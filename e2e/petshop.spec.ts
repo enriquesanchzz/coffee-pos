@@ -1,0 +1,91 @@
+import { expect, test } from "@playwright/test";
+import { db, loginAdmin, loginPin, payExactCash, PIN } from "./helpers";
+
+// Pet Shop: código de barras por variante, existencias con caducidad,
+// etiquetas y escaneo en el POS (dic 2026).
+test.describe.serial("Pet Shop: códigos, existencias y caducidad", () => {
+  const stamp = Date.now() % 100000;
+  const productName = `Premio E2E ${stamp}`;
+  let variantId = "";
+
+  test.beforeAll(async () => {
+    const category =
+      (await db.productCategory.findFirst({ where: { businessUnit: "PET_SHOP", parentId: null } })) ??
+      (await db.productCategory.create({ data: { name: `Pet E2E ${stamp}`, businessUnit: "PET_SHOP" } }));
+    const product = await db.product.create({
+      data: {
+        name: productName,
+        categoryId: category.id,
+        type: "REVENTA_DIRECTA",
+        variants: { create: { name: "Bolsa 100 g", price: 85 } },
+        branchProducts: { create: { branchId: "branch-principal" } },
+      },
+      include: { variants: true },
+    });
+    variantId = product.variants[0].id;
+  });
+
+  test("Productos separa Cafetería y Pet Shop; la variante genera su código, es comestible y recibe existencias con caducidad", async ({ page }) => {
+    await loginAdmin(page);
+    await page.goto("/productos");
+    await page.getByRole("button", { name: "Pet Shop", exact: true }).click();
+    await page.getByLabel("Buscar producto").fill(productName);
+    await page.getByText(productName).first().click();
+
+    // El inventario de la variante se creó solo.
+    const variant = await db.productVariant.findUniqueOrThrow({ where: { id: variantId } });
+    expect(variant.stockItemId).not.toBeNull();
+
+    await page.getByLabel("Comestible (snacks, premios)").check();
+    await expect.poll(async () => (await db.product.findFirstOrThrow({ where: { name: productName } })).tracksExpiration).toBe(true);
+
+    await page.getByText("Bolsa 100 g").click();
+    await page.getByRole("button", { name: "Generar código interno" }).click();
+    await expect
+      .poll(async () => (await db.productVariant.findUniqueOrThrow({ where: { id: variantId } })).barcode)
+      .toMatch(/^20\d{11}$/);
+
+    // Comestible: sin caducidad no deja agregar.
+    await page.fill("#stock-quantity", "5");
+    await expect(page.getByRole("button", { name: "Agregar existencias" })).toBeDisabled();
+    await page.fill("#stock-expiration", "2027-03-15");
+    await page.getByRole("button", { name: "Agregar existencias" }).click();
+    await expect(page.getByText("5 piezas · caduca")).toBeVisible();
+  });
+
+  test("la etiqueta de una variante se imprime a demanda, una a la vez", async ({ page }) => {
+    await loginAdmin(page);
+    // A demanda: el botón de la variante imprime una sola.
+    await page.goto("/productos");
+    await page.getByRole("button", { name: "Pet Shop", exact: true }).click();
+    await page.getByLabel("Buscar producto").fill(productName);
+    await page.getByText(productName).first().click();
+    await page.getByText("Bolsa 100 g").click();
+    const href = await page.getByRole("link", { name: "Imprimir etiqueta" }).getAttribute("href");
+    await page.goto(href!);
+    await expect(page.getByText("1 etiqueta de 50 × 25 mm")).toBeVisible();
+    await expect(page.locator("[data-label] svg")).toHaveCount(1);
+  });
+
+  test("escanear el código en el POS agrega la variante y venderla descuenta la pieza", async ({ page }) => {
+    const { barcode, stockItemId } = await db.productVariant.findUniqueOrThrow({ where: { id: variantId } });
+    await loginPin(page, PIN.ana);
+    await page.locator("body").click({ position: { x: 5, y: 5 } });
+    await page.keyboard.type(barcode!, { delay: 5 });
+    await page.keyboard.press("Enter");
+    await expect(page.getByText(`${productName} · Bolsa 100 g agregado.`)).toBeVisible();
+    await payExactCash(page);
+    const stock = await db.inventoryStock.findFirstOrThrow({ where: { ingredientId: stockItemId! } });
+    expect(stock.quantity.toNumber()).toBe(4);
+
+    // Un código desconocido avisa.
+    await page.locator("body").click({ position: { x: 5, y: 5 } });
+    await page.keyboard.type("2099999999999", { delay: 5 });
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("No hay ningún producto con el código 2099999999999.")).toBeVisible();
+  });
+
+  test.afterAll(async () => {
+    await db.product.updateMany({ where: { name: productName }, data: { isActive: false } });
+  });
+});

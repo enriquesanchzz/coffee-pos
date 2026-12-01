@@ -683,6 +683,13 @@ async function resolveSaleItems(
       include: { product: { select: { category: { select: { businessUnit: true } } } } },
     });
 
+    // Pet Shop de reventa: su propio artículo de inventario, 1 pieza por
+    // unidad vendida (lib/pet-stock.ts) — con faltantes y anulación igual
+    // que los insumos.
+    if (variant.stockItemId) {
+      addConsumption(variant.stockItemId, new Prisma.Decimal(item.quantity));
+    }
+
     if (variant.sizeOz) {
       const cup = cupIngredients.find((c) => c.cupCapacityOz!.gte(variant.sizeOz!));
       if (!cup) {

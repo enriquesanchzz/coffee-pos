@@ -223,13 +223,15 @@ test.describe.serial("Recordatorios (pantalla)", () => {
   test("mensaje propio de un producto de Pet Shop desde Productos", async ({ page }) => {
     await loginAdmin(page);
     await page.goto("/productos");
+    // Productos separa Cafetería y Pet Shop.
+    await page.getByRole("button", { name: "Pet Shop", exact: true }).click();
     await page.getByLabel("Buscar producto").fill(`Galletas ${TAG}`);
     await page.getByRole("button", { name: new RegExp(`Galletas ${TAG}`) }).first().click();
     await page.getByRole("button", { name: /^U\b/ }).click();
     await expect(page.getByLabel("Mensaje propio")).toBeVisible();
     await page.getByLabel("Días después de la compra").fill("14");
     await page.getByLabel("Mensaje propio").fill("Ya casi se acaban las {productos}");
-    await page.getByRole("button", { name: /Guardar/ }).first().click();
+    await page.getByRole("button", { name: "Guardar cambios" }).click();
     await expect
       .poll(async () => db.product.findUniqueOrThrow({ where: { id: product.galleta }, select: { reminderDays: true, reminderMessage: true } }))
       .toEqual({ reminderDays: 14, reminderMessage: "Ya casi se acaban las {productos}" });
