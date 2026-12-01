@@ -53,6 +53,21 @@ test.describe.serial("PIN por venta", () => {
     await expect(page.getByText("PIN o tarjeta no reconocidos")).toBeVisible();
   });
 
+  test("tocar un producto con el resultado a la vista pide quién atiende antes de abrirlo", async ({ page }) => {
+    await loginPin(page, PIN.ana);
+    await addProduct(page, "Latte", ["Chico", "Caliente"]);
+    await page.getByRole("button", { name: "Cobrar", exact: true }).click();
+    await page.getByRole("button", { name: "Exacto" }).click();
+    await page.getByRole("button", { name: /^Cobrar \$/ }).click();
+    await expect(page.locator("[data-receipt]")).toContainText("Venta registrada");
+
+    await page.getByLabel("Buscar en todo el menú").fill("Latte");
+    await page.locator(".aspect-square:visible").filter({ hasText: "Latte" }).first().click();
+    await expect(page.locator("[data-receipt]")).toBeHidden();
+    await expect(page.getByRole("dialog", { name: "¿Quién atiende esta venta?" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Agregar al carrito" })).toHaveCount(0);
+  });
+
   test("dejar una cuenta en espera también termina la venta", async ({ page }) => {
     await loginPin(page, PIN.ana);
     const table = `PV-${Date.now() % 100000}`;
