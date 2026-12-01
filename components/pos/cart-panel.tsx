@@ -414,7 +414,9 @@ export function CartPanel({
     <div className="h-full min-h-0">
       <div
         className={cn(
-          "h-full flex-col overflow-y-auto border-t border-border md:border-l md:border-t-0",
+          // Cobro: tinte del color de acento (el encabezado va sólido, ver
+          // checkout-form.tsx) para que el cambio de "armar" a "cobrar" se note.
+          "h-full flex-col overflow-y-auto border-t border-border bg-primary/[0.07] md:border-l md:border-t-0 dark:bg-primary/[0.12]",
           view === "checkout" ? "flex" : "hidden"
         )}
       >
