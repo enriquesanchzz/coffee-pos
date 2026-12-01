@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { CatalogCategory, CatalogProduct, ExtraIngredientOption } from "@/lib/catalog";
+import { useBarcodeScanner } from "./use-barcode-scanner";
+import { useToast } from "@/components/ui/toast";
 import type { CustomerOption } from "@/lib/customers";
 import Link from "next/link";
 import { ArrowLeftRight, ClipboardList, FileText } from "lucide-react";
@@ -92,6 +94,53 @@ export function PosWorkspace({
   const [confirmationOpen, setConfirmationOpen] = useState(false);
   // Cada incremento le pide a la cuenta cerrar el resultado de la venta.
   const [closeConfirmationSignal, setCloseConfirmationSignal] = useState(0);
+
+  // Escanear el código de barras de una variante la agrega a la cuenta
+  // (Pet Shop, ver ProductVariant.barcode). Si pide elegir opciones, abre el
+  // producto como si se tocara.
+  const [catalogQuery, setCatalogQuery] = useState("");
+  const notify = useToast();
+  const variantsByBarcode = useMemo(() => {
+    const map = new Map<string, { product: CatalogProduct; variant: CatalogProduct["variants"][number] }>();
+    for (const category of catalog) {
+      for (const product of category.products) {
+        for (const variant of product.variants) {
+          if (variant.barcode) map.set(variant.barcode.toUpperCase(), { product, variant });
+        }
+      }
+    }
+    return map;
+  }, [catalog]);
+  useBarcodeScanner((code) => {
+    const match = variantsByBarcode.get(code.toUpperCase());
+    setCatalogQuery("");
+    if (!match) {
+      notify(`No hay ningún producto con el código ${code}.`, "error");
+      return true;
+    }
+    if (confirmationOpen) {
+      setCloseConfirmationSignal((n) => n + 1);
+      if (locked) return true;
+    }
+    const { product, variant } = match;
+    if (variant.modifierGroups.some((g) => g.isRequired)) {
+      setSelectedProduct(product);
+      setProductDialogOpen(true);
+      return true;
+    }
+    addLine({
+      productVariantId: variant.id,
+      productName: product.name,
+      variantName: variant.name,
+      imageUrl: product.imageUrl,
+      unitBasePrice: variant.price,
+      modifiers: [],
+      extraIngredients: [],
+      notes: "",
+    });
+    notify(`${product.name} · ${variant.name} agregado.`);
+    return true;
+  }, !locked || confirmationOpen);
 
   useEffect(() => {
     if (!mobileCartOpen) return;
@@ -222,6 +271,8 @@ export function PosWorkspace({
         <div className="flex-1 overflow-hidden">
           <CatalogBrowser
             catalog={catalog}
+            query={catalogQuery}
+            onQueryChange={setCatalogQuery}
             onSelectProduct={(product) => {
               // Tocar un producto con el resultado de la venta anterior a la
               // vista empieza la siguiente: se cierra el resultado (como

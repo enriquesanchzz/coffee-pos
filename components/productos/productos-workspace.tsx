@@ -22,6 +22,9 @@ import type { BusinessUnit } from "@prisma/client";
 import { BUSINESS_UNIT_LABELS } from "@/lib/business-unit";
 import { BusinessUnitSelect } from "./business-unit-select";
 import { CategoryIconPicker } from "./category-icon-picker";
+import { PetVariantPanel } from "./pet-variant-panel";
+import { PetProductTools } from "./pet-product-tools";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { fetchVariantRecipeDetail as fetchVariantRecipeDetailAction, updateProductCategory as updateProductCategoryAction } from "@/actions/recipes";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -78,7 +81,12 @@ export function ProductosWorkspace({
   // menú real) se ocultan por default para no ensuciar la navegación
   // (QA-027); se pueden mostrar para reactivarlos.
   const [showInactive, setShowInactive] = useState(false);
-  const visibleProducts = showInactive ? products : products.filter((p) => p.isActive);
+  // Cafetería y Pet Shop por separado (negocio de la categoría): no se
+  // mezclan bebidas con productos para perro.
+  const [unit, setUnit] = useState<BusinessUnit>("CAFE");
+  const visibleProducts = (showInactive ? products : products.filter((p) => p.isActive)).filter(
+    (p) => p.businessUnit === unit
+  );
 
   const drilldownCategories: DrilldownCategory[] = categories
     .filter((c) => visibleProducts.some((p) => p.categoryId === c.id))
@@ -145,9 +153,29 @@ export function ProductosWorkspace({
   return (
     <div className="flex h-full flex-col">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3">
-        <div className="min-w-0">
-          <h1 className="text-lg font-semibold">Productos</h1>
-          <p className="text-sm text-muted-foreground">Bebidas con receta, merch, souvenirs y tarjetas de regalo.</p>
+        <div className="flex min-w-0 flex-wrap items-center gap-4">
+          <div className="min-w-0">
+            <h1 className="text-lg font-semibold">Productos</h1>
+            <p className="text-sm text-muted-foreground">
+              {unit === "CAFE"
+                ? "Bebidas con receta, merch, souvenirs y tarjetas de regalo."
+                : "Productos para perro: código de barras, existencias y caducidad."}
+            </p>
+          </div>
+          <SegmentedControl
+            label="Negocio"
+            options={[
+              { value: "CAFE" as const, label: BUSINESS_UNIT_LABELS.CAFE },
+              { value: "PET_SHOP" as const, label: BUSINESS_UNIT_LABELS.PET_SHOP },
+            ]}
+            value={unit}
+            onChange={(next) => {
+              setUnit(next);
+              backToBrowse();
+              setQuery("");
+            }}
+            className="flex-nowrap [&>button]:flex-none [&>button]:px-4"
+          />
         </div>
         <div className="flex flex-shrink-0 items-center gap-4">
           <label className="flex items-center gap-2 whitespace-nowrap text-sm text-muted-foreground">
@@ -225,6 +253,10 @@ export function ProductosWorkspace({
                 )}
               </div>
 
+              {selectedProduct.businessUnit === "PET_SHOP" && selectedProduct.type === "REVENTA_DIRECTA" && (
+                <PetProductTools product={selectedProduct} employeeId={employeeId} />
+              )}
+
               <div className="grid auto-rows-min grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-3 sm:gap-4">
                 {selectedProduct.variants.map((variant) => (
                   <VariantCard key={variant.id} variant={variant} onSelect={openVariant} />
@@ -278,6 +310,16 @@ export function ProductosWorkspace({
                 <>
                   {isLoadingDetail && <p className="text-sm text-muted-foreground">Cargando…</p>}
                   {detailError && <p role="alert" className="text-sm text-destructive">{detailError}</p>}
+                  {editingDetail && !isLoadingDetail && selectedProduct.businessUnit === "PET_SHOP" && (() => {
+                    const variant = selectedProduct.variants.find((v) => v.id === editingDetail.variantId);
+                    return variant ? (
+                      <PetVariantPanel
+                        employeeId={employeeId}
+                        variant={variant}
+                        tracksExpiration={selectedProduct.tracksExpiration}
+                      />
+                    ) : null;
+                  })()}
                   {editingDetail && !isLoadingDetail && (
                     <EditRecipeForm
                       detail={editingDetail}

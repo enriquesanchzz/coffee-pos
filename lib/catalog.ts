@@ -32,6 +32,8 @@ export type CatalogVariant = {
   // producto con un solo eje.
   sizeLabel: string | null;
   temperature: VariantTemperature | null;
+  // Para agregarla escaneando su código en el POS.
+  barcode: string | null;
   modifierGroups: CatalogModifierGroup[];
 };
 
@@ -154,6 +156,16 @@ export async function getCatalog(
     );
     if (depleted) unavailableVariantIds.add(recipe.productVariantId);
   }
+  // Pet Shop de reventa: sin piezas de su propio inventario (lib/pet-stock.ts).
+  for (const category of categories) {
+    for (const product of category.products) {
+      for (const variant of product.variants) {
+        if (variant.stockItemId && (stockByIngredient.get(variant.stockItemId) ?? 0) <= 0) {
+          unavailableVariantIds.add(variant.id);
+        }
+      }
+    }
+  }
 
   return categories
     .filter((category) => category.products.length > 0)
@@ -177,6 +189,7 @@ export async function getCatalog(
             id: variant.id,
             name: variant.name,
             price: Number(variant.price),
+            barcode: variant.barcode,
             sizeLabel: variant.name,
             temperature: variant.temperature,
             modifierGroups: variant.modifierGroups.map((group) => ({
@@ -225,7 +238,8 @@ export type ExtraIngredientOption = {
 export async function getExtraIngredientOptions(): Promise<ExtraIngredientOption[]> {
   const [ingredients, conversions, targetFoodCostPercent] = await Promise.all([
     prisma.ingredient.findMany({
-      where: { isActive: true },
+      // Sin los artículos de inventario de Pet Shop (no son extras de bebida).
+      where: { isActive: true, retailVariant: { is: null } },
       orderBy: { name: "asc" },
       include: { suppliers: { where: { isSelected: true }, take: 1 } },
     }),

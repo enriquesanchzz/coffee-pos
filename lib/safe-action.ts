@@ -40,6 +40,7 @@ const UNIQUE_MESSAGES: Record<string, string> = {
   "LoyaltyTier:program,name": "Ya existe un nivel con ese nombre en este programa.",
   "IngredientSupplier:ingredientId,supplierId": "Ese insumo ya está ligado a este proveedor.",
   "PromotionVariant:promotionId,productVariantId": "Ese producto ya está en la promoción.",
+  "ProductVariant:barcode": "Ese código de barras ya lo tiene otra variante.",
 };
 
 function uniqueMessage(model: string | undefined, fields: string): string {

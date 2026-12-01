@@ -274,7 +274,7 @@ export const receivePurchaseOrder = safeAction(async function receivePurchaseOrd
   await prisma.$transaction(async (tx) => {
     const order = await tx.purchaseOrder.findUnique({
       where: { id: input.purchaseOrderId },
-      include: { items: { include: { ingredient: true } } },
+      include: { items: { include: { ingredient: { include: { retailVariant: { select: { id: true } } } } } } },
     });
     if (!order) {
       throw new Error("La orden no existe.");
@@ -311,6 +311,11 @@ export const receivePurchaseOrder = safeAction(async function receivePurchaseOrd
         const size = item.unitsPerPresentation?.toNumber();
         const shown = size ? `${roundQty(pending / size)} ${item.presentationName}` : `${pending}`;
         throw new Error(`${item.ingredient.name}: no puedes recibir más de lo pendiente (quedan ${shown}).`);
+      }
+      // Pet Shop comestible (snacks, premios): la caducidad es obligatoria
+      // (lib/pet-stock.ts); para los insumos sigue siendo opcional.
+      if (line.receivedQuantity > 0 && item.ingredient.retailVariant && item.ingredient.tracksExpiration && !line.expirationDate) {
+        throw new Error(`${item.ingredient.name}: es comestible, captura su fecha de caducidad.`);
       }
 
       await tx.inventoryStock.upsert({

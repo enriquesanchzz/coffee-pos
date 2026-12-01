@@ -454,6 +454,9 @@ model Ingredient {
   saleAdjustments    SaleItemIngredientAdjustment[]
   costHistory        IngredientCostHistory[]
   reorderPoints      ReorderPoint[]
+  // Si es el artículo de inventario de una variante de Pet Shop (no un
+  // insumo de recetas): no aparece en los selectores de recetas ni extras.
+  retailVariant      ProductVariant?    @relation("VariantStockItem")
 
   @@map("ingredients")
 }
@@ -625,6 +628,11 @@ model Product {
   // Configuración → Recordatorios; reminderDays 0 = nunca para este producto.
   reminderDays    Int?
   reminderMessage String?
+  // Pet Shop comestible (snacks, premios): cada entrada de mercancía pide
+  // fecha de caducidad (lib/pet-stock.ts). Se refleja en
+  // Ingredient.tracksExpiration de los artículos de inventario de sus
+  // variantes.
+  tracksExpiration Boolean        @default(false)
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
@@ -666,6 +674,16 @@ model ProductVariant {
   // se dispara la alerta de "margen afectado". Se actualiza cuando el
   // gerente ajusta el precio o descarta la alerta.
   costAtLastPriceReview Decimal? @db.Decimal(10, 2)
+
+  // Código de barras: el del fabricante (capturado/escaneado) o uno interno
+  // generado (EAN-13 de uso en tienda, prefijo 20). Escanearlo en el POS
+  // agrega la variante a la cuenta.
+  barcode     String?     @unique
+  // Pet Shop de reventa: artículo de inventario propio de la variante (1
+  // pieza por venta) — así usa Inventario, Compras (con caducidad),
+  // conteos, ajustes y mínimos igual que los insumos (ver lib/pet-stock.ts).
+  stockItemId String?     @unique
+  stockItem   Ingredient? @relation("VariantStockItem", fields: [stockItemId], references: [id])
 
   recipes            Recipe[]
   modifierGroups     VariantModifierGroup[]

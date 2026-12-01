@@ -66,6 +66,32 @@ Convenciones:
   (`resetSettingsSection`). Las pruebas están en `e2e/configuracion.spec.ts`
   y restauran los valores al terminar.
 
+## Pet Shop: códigos de barras, existencias y caducidad (diciembre 2026, rama `petshop-inventario-codigos`)
+
+- **Productos** separa Cafetería | Pet Shop (por `ProductCategory.businessUnit`).
+- **Inventario por variante** (`lib/pet-stock.ts`): cada variante de un
+  producto de **reventa** de Pet Shop tiene su artículo de inventario
+  (`ProductVariant.stockItemId` → `Ingredient`, categoría "Pet Shop", 1
+  PIEZA por venta). `ensurePetStockItems()` los crea/sincroniza (nombre,
+  activo, caducidad) al guardar productos y al abrir Productos/Inventario.
+  `resolveSaleItems` descuenta la pieza, así que faltantes, anulación,
+  Compras, conteos, ajustes y mínimos funcionan igual que con insumos. No
+  aparecen en los selectores de recetas ni de extras (`retailVariant: null`).
+- **Código de barras** (`ProductVariant.barcode`, único): el del fabricante
+  o uno interno EAN-13 prefijo 20 (`lib/barcode.ts`). Etiquetas a demanda:
+  "Imprimir etiqueta" en la variante imprime **una** por clic. Página en
+  `/productos/etiquetas?items=id:n,…&size=50x25` (`lib/label-sizes.ts`,
+  SVG con `bwip-js`; tipos en `types/bwip-js.d.ts`).
+- **Comestible** (`Product.tracksExpiration`): la entrada rápida
+  ("Agregar existencias", `actions/pet-shop.ts`) y la recepción de Compras
+  exigen caducidad. Lo que hay se reparte por caducidad asumiendo que sale
+  primero lo que entró primero (`getVariantStockInfo`); se marca lo vencido
+  y lo que caduca en 30 días (`lib/pet-expiry.ts`).
+- **POS**: escanear el código (lector tipo teclado) agrega la variante
+  (`use-barcode-scanner.ts`; sin foco o en el buscador del menú).
+- Migración `20261201100000_petshop_codigos_inventario`; e2e en
+  `e2e/petshop.spec.ts`.
+
 ## PIN por venta y tarjeta de empleado (noviembre 2026, rama `pin-por-venta`)
 
 - **Configuración → Seguridad → "Pedir PIN o tarjeta en cada venta"**

@@ -22,11 +22,18 @@ function productGrid(products: CatalogProduct[], onSelectProduct: (p: CatalogPro
 export function CatalogBrowser({
   catalog,
   onSelectProduct,
+  query: controlledQuery,
+  onQueryChange,
 }: {
   catalog: CatalogCategory[];
   onSelectProduct: (product: CatalogProduct) => void;
+  // Opcional: el POS lo controla para limpiar el buscador tras escanear.
+  query?: string;
+  onQueryChange?: (q: string) => void;
 }) {
-  const [query, setQuery] = useState("");
+  const [localQuery, setLocalQuery] = useState("");
+  const query = controlledQuery ?? localQuery;
+  const setQuery = onQueryChange ?? setLocalQuery;
 
   if (catalog.length === 0) {
     return (

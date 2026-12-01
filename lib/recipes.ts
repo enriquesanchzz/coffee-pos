@@ -1,5 +1,6 @@
 import { Prisma, type BusinessUnit, type ProductType, type VariantTemperature } from "@prisma/client";
 import { prisma } from "./prisma";
+import { getVariantStockInfo, type VariantStockInfo } from "./pet-stock";
 import { DEFAULT_BRANCH_ID } from "./constants";
 import { calculateRecipeVersionCost } from "./recipe-cost";
 import { getIngredientCategories, type IngredientCategoryOption } from "./inventory";
@@ -90,7 +91,8 @@ export type IngredientPickerOptions = {
 export async function getIngredientPickerOptions(): Promise<IngredientPickerOptions> {
   const [ingredients, composedRecipes, categories] = await Promise.all([
     prisma.ingredient.findMany({
-      where: { isActive: true, categoryId: { not: "INSUMOS" } },
+      // Sin los artículos de inventario de Pet Shop (no son insumos de receta).
+      where: { isActive: true, categoryId: { not: "INSUMOS" }, retailVariant: { is: null } },
       orderBy: { name: "asc" },
       include: { suppliers: { where: { isSelected: true }, take: 1 } },
     }),
@@ -145,6 +147,10 @@ export type RecipeOverviewVariant = {
   size: string | null;
   color: string | null;
   note: string | null;
+  barcode: string | null;
+  // Pet Shop de reventa: existencias propias (null si no lleva inventario
+  // propio, p. ej. bebidas con receta).
+  stock: VariantStockInfo | null;
 };
 
 export type RecipeOverviewProduct = {
@@ -156,6 +162,8 @@ export type RecipeOverviewProduct = {
   categoryId: string;
   categoryName: string;
   parentCategoryName: string | null;
+  businessUnit: BusinessUnit;
+  tracksExpiration: boolean;
   variants: RecipeOverviewVariant[];
 };
 
@@ -187,6 +195,10 @@ export async function getRecipeOverview(): Promise<RecipeOverviewProduct[]> {
     },
   });
 
+  const stockInfo = await getVariantStockInfo(
+    products.flatMap((p) => p.variants.map((v) => v.stockItemId).filter((id): id is string => id !== null))
+  );
+
   return products.map((product) => ({
     id: product.id,
     name: product.name,
@@ -196,6 +208,8 @@ export async function getRecipeOverview(): Promise<RecipeOverviewProduct[]> {
     categoryId: product.categoryId,
     categoryName: product.category.name,
     parentCategoryName: product.category.parent?.name ?? null,
+    businessUnit: product.category.businessUnit,
+    tracksExpiration: product.tracksExpiration,
     variants: product.variants.map((variant) => ({
       id: variant.id,
       name: variant.name,
@@ -207,6 +221,8 @@ export async function getRecipeOverview(): Promise<RecipeOverviewProduct[]> {
       size: variant.size,
       color: variant.color,
       note: variant.note,
+      barcode: variant.barcode,
+      stock: variant.stockItemId ? stockInfo.get(variant.stockItemId) ?? { onHand: 0, lots: [] } : null,
     })),
   }));
 }

@@ -157,6 +157,9 @@ export function CategoryDrilldown({
             onChange={(e) => onQueryChange(e.target.value)}
             placeholder={searchPlaceholder}
             aria-label={searchLabel}
+            // El POS escucha aquí el lector de código de barras
+            // (components/pos/use-barcode-scanner.ts).
+            data-scan-target="catalog"
             className="rounded-full pl-9"
           />
         </div>

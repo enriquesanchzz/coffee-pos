@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { getSessionEmployeeId, assertSessionEmployee, SessionExpiredError } from "@/lib/session";
 import { requirePermission, requireAdminRole } from "@/lib/permissions";
+import { ensurePetStockItems } from "@/lib/pet-stock";
 import { recordRecipeCostSnapshot } from "@/lib/recipe-cost";
 import { getVariantRecipeDetail } from "@/lib/recipes";
 import { assertMoney, normalizeImageUrl } from "@/lib/validation";
@@ -381,6 +382,8 @@ export const createProductWithRecipe = safeAction(async function createProductWi
     return product.id;
   });
 
+  // Pet Shop de reventa: artículo de inventario por variante (lib/pet-stock.ts).
+  await ensurePetStockItems();
   revalidatePath("/productos");
   revalidatePath("/pos");
 
@@ -454,6 +457,8 @@ export const addVariantToProduct = safeAction(async function addVariantToProduct
     return createdVariant.id;
   });
 
+  // Pet Shop de reventa: artículo de inventario por variante (lib/pet-stock.ts).
+  await ensurePetStockItems();
   revalidatePath("/productos");
   revalidatePath("/pos");
 
@@ -581,6 +586,8 @@ export const updateVariantRecipe = safeAction(async function updateVariantRecipe
     await applyModifierGroups(tx, input.variantId, input.lines, input.milkOptions ?? [], input.extraOptions ?? []);
   });
 
+  // Pet Shop de reventa: artículo de inventario por variante (lib/pet-stock.ts).
+  await ensurePetStockItems();
   revalidatePath("/productos");
   revalidatePath("/pos");
 
@@ -651,6 +658,8 @@ export const updateProductCategory = safeAction(async function updateProductCate
     prisma.productCategory.updateMany({ where: { parentId: input.categoryId }, data: { businessUnit } }),
   ]);
 
+  // Pet Shop de reventa: artículo de inventario por variante (lib/pet-stock.ts).
+  await ensurePetStockItems();
   revalidatePath("/productos");
   revalidatePath("/pos");
 });
