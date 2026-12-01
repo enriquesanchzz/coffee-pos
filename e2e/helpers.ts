@@ -51,8 +51,10 @@ export async function payExactCash(page: Page) {
 // La venta registrada se confirma en un popup (ReceiptDialog); se valida y
 // se cierra para que no tape el resto de la pantalla.
 export async function expectSaleRegistered(page: Page, text = "Venta registrada") {
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText(text);
+  // Filtrado por texto: con PIN por venta, al cerrarlo aparece otro diálogo
+  // ("¿Quién atiende esta venta?").
+  const dialog = page.getByRole("dialog").filter({ hasText: text });
+  await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Cerrar", exact: true }).last().click();
   await expect(dialog).toBeHidden();
 }

@@ -721,29 +721,37 @@ export function CheckoutForm({
       {/* Zona A (auditoría UI/UX MF-4): fija arriba — Atrás, de qué cuenta se
           trata y el Total a cobrar, siempre a la vista al capturar el pago.
           Tocar el Total abre el desglose. */}
-      <div className="sticky top-0 z-10 -mx-4 -mt-4 flex flex-col gap-2 border-b border-border bg-background px-4 pb-3 pt-4">
+      {/* Fondo del color de acento (Apariencia): marca a simple vista que se
+          pasó de armar la cuenta a cobrarla. */}
+      <div className="sticky top-0 z-10 -mx-4 -mt-4 flex flex-col gap-2 bg-primary px-4 pb-3 pt-4 text-primary-foreground shadow-sm">
         <div className="flex items-center gap-3">
-          <Button type="button" variant="outline" className="h-11" onClick={onCancel} disabled={isPending}>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 border-primary-foreground/40 bg-transparent text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"
+            onClick={onCancel}
+            disabled={isPending}
+          >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             Atrás
           </Button>
           <div className="flex min-w-0 flex-1 flex-col items-end">
-            <p className="max-w-full truncate text-sm text-muted-foreground">{checkoutContext}</p>
+            <p className="max-w-full truncate text-sm text-primary-foreground/80">{checkoutContext}</p>
             <button
               type="button"
               onClick={() => setShowBreakdown((v) => !v)}
               aria-expanded={showBreakdown}
               aria-controls="checkout-breakdown"
-              className="flex min-h-11 items-center gap-1 rounded-md text-3xl font-bold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+              className="flex min-h-11 items-center gap-1 rounded-md text-3xl font-bold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-primary"
             >
               <span className="sr-only">Total a cobrar: </span>
               {isPreviewLoading || verifiedSubtotal === null ? (
-                <span className="inline-block h-8 w-28 animate-pulse rounded-md bg-muted" aria-label="Calculando total" />
+                <span className="inline-block h-8 w-28 animate-pulse rounded-md bg-primary-foreground/20" aria-label="Calculando total" />
               ) : (
                 formatCurrency(totalToCollect)
               )}
               <ChevronDown
-                className={cn("h-5 w-5 text-muted-foreground transition-transform", showBreakdown && "rotate-180")}
+                className={cn("h-5 w-5 text-primary-foreground/80 transition-transform", showBreakdown && "rotate-180")}
                 aria-hidden="true"
               />
               <span className="sr-only">{showBreakdown ? "Ocultar desglose" : "Ver desglose"}</span>
@@ -753,7 +761,7 @@ export function CheckoutForm({
         {showBreakdown ? (
           <div id="checkout-breakdown" className="flex flex-col gap-1 text-sm">
             {activeTabId && (
-              <div className="flex items-center justify-between text-muted-foreground">
+              <div className="flex items-center justify-between text-primary-foreground/80">
                 <span>Ya registrado{lines.length > 0 ? " + esta ronda" : ""}</span>
                 <span className="tabular-nums">
                   {formatCurrency(activeTabBaseTotal ?? 0)}
@@ -761,24 +769,24 @@ export function CheckoutForm({
                 </span>
               </div>
             )}
-            <div className="flex items-center justify-between text-muted-foreground">
+            <div className="flex items-center justify-between text-primary-foreground/80">
               <span>Subtotal</span>
               <span className="tabular-nums">{formatCurrency(rawSubtotal)}</span>
             </div>
             {appliedPromotions.map((promo) => (
-              <div key={promo.name} className="flex items-center justify-between text-success">
+              <div key={promo.name} className="flex items-center justify-between font-medium text-primary-foreground">
                 <span>Promoción: {promo.name}</span>
                 <span className="tabular-nums">ya incluye −{formatCurrency(promo.saving)}</span>
               </div>
             ))}
             {discountPreview > 0 && (
-              <div className="flex items-center justify-between text-muted-foreground">
+              <div className="flex items-center justify-between text-primary-foreground/80">
                 <span>Descuento</span>
                 <span className="tabular-nums">−{formatCurrency(discountPreview)}</span>
               </div>
             )}
             {tipValue > 0 && (
-              <div className="flex items-center justify-between text-muted-foreground">
+              <div className="flex items-center justify-between text-primary-foreground/80">
                 <span>Propina</span>
                 <span className="tabular-nums">+{formatCurrency(tipValue)}</span>
               </div>
@@ -786,7 +794,7 @@ export function CheckoutForm({
           </div>
         ) : (
           (appliedPromotions.length > 0 || discountPreview > 0 || tipValue > 0) && (
-            <p className="text-right text-sm text-muted-foreground">
+            <p className="text-right text-sm text-primary-foreground/80">
               {[
                 ...appliedPromotions.map((promo) => `Promoción: ${promo.name} −${formatCurrency(promo.saving)}`),
                 ...(discountPreview > 0 ? [`Descuento −${formatCurrency(discountPreview)}`] : []),
@@ -796,7 +804,7 @@ export function CheckoutForm({
           )
         )}
         {taxIncluded > 0 && (
-          <p className="text-right text-sm text-muted-foreground">
+          <p className="text-right text-sm text-primary-foreground/80">
             Incluye IVA ({settings.taxRatePercent}%) <span className="tabular-nums">{formatCurrency(taxIncluded)}</span>
           </p>
         )}
