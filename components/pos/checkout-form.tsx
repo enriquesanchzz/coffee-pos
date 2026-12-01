@@ -810,6 +810,217 @@ export function CheckoutForm({
         )}
       </div>
 
+      {/* Lo que cambia el total va ANTES del pago (cupón/descuento, luego
+          propina): así el Total de arriba ya es el definitivo cuando se
+          captura lo recibido y el cambio sale bien. Cupón o descuento va
+          plegado (es lo menos frecuente) y se queda abierto mientras haya un
+          descuento a medio capturar. */}
+      <div className="rounded-md border border-border">
+        <button
+          type="button"
+          onClick={() => setAdjustOpen((v) => !v)}
+          aria-expanded={adjustVisible}
+          aria-controls="checkout-adjust"
+          disabled={adjustForcedOpen}
+          className="flex min-h-11 w-full items-center justify-between gap-2 rounded-md px-3 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:hover:bg-transparent"
+        >
+          <span>Cupón o descuento</span>
+          <span className="flex items-center gap-2 font-normal text-muted-foreground">
+            {adjustSummary}
+            <ChevronDown className={cn("h-4 w-4 transition-transform", adjustVisible && "rotate-180")} aria-hidden="true" />
+          </span>
+        </button>
+        {adjustVisible && (
+          <div id="checkout-adjust" className="flex flex-col gap-4 border-t border-border p-3">
+      {customerCoupons.length > 0 && (
+        <div className="flex flex-col gap-2 rounded-md border border-primary/40 bg-primary/5 p-3">
+          <p className="text-sm font-medium">Cupones de {selectedCustomer?.name}</p>
+          <div className="flex flex-wrap gap-2">
+            {customerCoupons.map((coupon) => {
+              const isApplied = discountMode === "CODIGO" && resolvedCode?.id === coupon.id;
+              return (
+                <SegmentedButton
+                  key={coupon.id}
+                  selected={isApplied}
+                  className="flex-none"
+                  onClick={() => (isApplied ? (setDiscountMode("NINGUNO"), resetDiscountState()) : applyCustomerCoupon(coupon))}
+                >
+                  {coupon.label}
+                  <span className="font-mono text-xs opacity-70">{coupon.code}</span>
+                </SegmentedButton>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <div>
+        <p className="mb-2 text-sm font-medium">Descuento</p>
+        <SegmentedControl
+          label="Descuento"
+          options={discountModes}
+          value={discountMode}
+          onChange={(mode) => {
+            setDiscountMode(mode);
+            resetDiscountState();
+          }}
+          className="flex-nowrap"
+        />
+      </div>
+
+      {discountMode === "CODIGO" && (
+        <div className="flex flex-col gap-2 rounded-md border border-border p-3">
+          <div className="flex items-end gap-2">
+            <div className="flex flex-1 flex-col gap-1">
+              <Label htmlFor="code">Código</Label>
+              <Input
+                id="code"
+                value={codeInput}
+                onChange={(e) => {
+                  setCodeInput(e.target.value);
+                  setResolvedCode(null);
+                }}
+                onKeyDown={(e) => {
+                  // Enter aquí valida el código, no intenta cobrar — por
+                  // eso se detiene antes de llegar al onKeyDown del panel.
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (!isCheckingCode && codeInput) handleCheckCode();
+                  }
+                }}
+                placeholder="ej. VERANO10"
+              />
+            </div>
+            <Button type="button" variant="outline" onClick={handleCheckCode} disabled={isCheckingCode || !codeInput}>
+              {isCheckingCode ? "Validando…" : "Validar"}
+            </Button>
+          </div>
+          {codeError && <Alert variant="error">{codeError}</Alert>}
+          {resolvedCode && !codeError && (
+            <p className="text-sm text-muted-foreground">
+              Válido — {resolvedCode.label}
+              {isCodeAmountLoading || codeAmount === null ? ", calculando…" : `, descuento de ${formatCurrency(discountPreview)}`}
+            </p>
+          )}
+        </div>
+      )}
+
+      {discountMode === "MANUAL" && (
+        <div className="flex flex-col gap-2 rounded-md border border-border p-3">
+          <div className="flex gap-2">
+            <div className="flex flex-1 flex-col gap-1">
+              <Label htmlFor="manualType">Tipo</Label>
+              <Select id="manualType" value={manualType} onChange={(e) => setManualType(e.target.value as DiscountType)}>
+                {Object.entries(discountTypeLabels).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="flex w-28 flex-col gap-1">
+              <Label htmlFor="manualValue">Valor</Label>
+              <Input
+                id="manualValue"
+                type="number"
+                min="0"
+                step={manualType === "PORCENTAJE" ? "1" : "0.01"}
+                value={manualValue}
+                onChange={(e) => setManualValue(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="manualReason">Motivo</Label>
+            <Select
+              id="manualReason"
+              value={manualReason}
+              onChange={(e) => setManualReason(e.target.value as ManualDiscountReason)}
+            >
+              {Object.entries(manualDiscountReasonLabels).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="authorizingPin">PIN de quien autoriza</Label>
+            <Input
+              id="authorizingPin"
+              type="password"
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="PIN de un empleado con permiso"
+              value={authorizingPin}
+              onChange={(e) => setAuthorizingPin(e.target.value)}
+            />
+          </div>
+          {manualDiscountError && <Alert variant="error">{manualDiscountError}</Alert>}
+        </div>
+      )}
+
+          </div>
+        )}
+      </div>
+
+      <div>
+        <p className="mb-2 text-sm font-medium">Propina</p>
+        {isSplit ? (
+          <p className="text-xs text-muted-foreground">En pago dividido cada persona deja su propina en su renglón (abajo).</p>
+        ) : (
+        <>
+        <div role="group" aria-label="Propina" className="flex flex-wrap gap-2">
+          <SegmentedButton selected={tipMode === "NINGUNA"} className="flex-none px-2.5" onClick={() => setTipMode("NINGUNA")}>
+            Sin propina
+          </SegmentedButton>
+          {settings.tipPercents.map((pct) => (
+            <SegmentedButton
+              key={pct}
+              selected={tipMode === "PORCENTAJE" && tipPercent === pct}
+              className="flex-none px-2.5"
+              onClick={() => {
+                setTipMode("PORCENTAJE");
+                setTipPercent(pct);
+              }}
+            >
+              {pct}%
+            </SegmentedButton>
+          ))}
+          <SegmentedButton selected={tipMode === "MONTO"} className="flex-none px-2.5" onClick={() => setTipMode("MONTO")}>
+            Monto
+          </SegmentedButton>
+        </div>
+        {tipMode === "MONTO" && (
+          <Input
+            className="mt-2"
+            type="number"
+            min="0"
+            step="0.01"
+            inputMode="decimal"
+            placeholder="Monto de la propina"
+            aria-label="Monto de la propina"
+            value={tipCustom}
+            onChange={(e) => {
+              setTipCustom(e.target.value);
+              setConfirmHighTip(false);
+            }}
+          />
+        )}
+        {tipMode === "MONTO" && Number(tipCustom) < 0 && <FieldError>La propina no puede ser negativa.</FieldError>}
+        </>
+        )}
+        {isHighTip && (
+          <label className="mt-2 flex items-center gap-2 text-sm text-destructive">
+            <input type="checkbox" checked={confirmHighTip} onChange={(e) => setConfirmHighTip(e.target.checked)} />
+            {isSplit
+              ? `Confirmo propinas de más del ${settings.highTipThresholdPercent}% de la parte de alguien`
+              : `Confirmo una propina de ${formatCurrency(tipValue)} (más del ${settings.highTipThresholdPercent}% de la cuenta)`}
+          </label>
+        )}
+      </div>
+
       <div>
         <div className="mb-2 flex items-center justify-between">
           <p className="text-sm font-medium">Método de pago</p>
@@ -1061,214 +1272,6 @@ export function CheckoutForm({
           </div>
         </div>
       )}
-
-      <div>
-        <p className="mb-2 text-sm font-medium">Propina</p>
-        {isSplit ? (
-          <p className="text-xs text-muted-foreground">En pago dividido cada persona deja su propina en su renglón (abajo).</p>
-        ) : (
-        <>
-        <div role="group" aria-label="Propina" className="flex flex-wrap gap-2">
-          <SegmentedButton selected={tipMode === "NINGUNA"} className="flex-none" onClick={() => setTipMode("NINGUNA")}>
-            Sin propina
-          </SegmentedButton>
-          {settings.tipPercents.map((pct) => (
-            <SegmentedButton
-              key={pct}
-              selected={tipMode === "PORCENTAJE" && tipPercent === pct}
-              className="flex-none"
-              onClick={() => {
-                setTipMode("PORCENTAJE");
-                setTipPercent(pct);
-              }}
-            >
-              {pct}%
-            </SegmentedButton>
-          ))}
-          <SegmentedButton selected={tipMode === "MONTO"} className="flex-none" onClick={() => setTipMode("MONTO")}>
-            Monto
-          </SegmentedButton>
-        </div>
-        {tipMode === "MONTO" && (
-          <Input
-            className="mt-2"
-            type="number"
-            min="0"
-            step="0.01"
-            inputMode="decimal"
-            placeholder="Monto de la propina"
-            aria-label="Monto de la propina"
-            value={tipCustom}
-            onChange={(e) => {
-              setTipCustom(e.target.value);
-              setConfirmHighTip(false);
-            }}
-          />
-        )}
-        {tipMode === "MONTO" && Number(tipCustom) < 0 && <FieldError>La propina no puede ser negativa.</FieldError>}
-        </>
-        )}
-        {isHighTip && (
-          <label className="mt-2 flex items-center gap-2 text-sm text-destructive">
-            <input type="checkbox" checked={confirmHighTip} onChange={(e) => setConfirmHighTip(e.target.checked)} />
-            {isSplit
-              ? `Confirmo propinas de más del ${settings.highTipThresholdPercent}% de la parte de alguien`
-              : `Confirmo una propina de ${formatCurrency(tipValue)} (más del ${settings.highTipThresholdPercent}% de la cuenta)`}
-          </label>
-        )}
-      </div>
-
-      {/* Zona E: cupón o descuento, plegado porque es lo menos frecuente.
-          Se queda abierto mientras haya un descuento a medio capturar. */}
-      <div className="rounded-md border border-border">
-        <button
-          type="button"
-          onClick={() => setAdjustOpen((v) => !v)}
-          aria-expanded={adjustVisible}
-          aria-controls="checkout-adjust"
-          disabled={adjustForcedOpen}
-          className="flex min-h-11 w-full items-center justify-between gap-2 rounded-md px-3 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:hover:bg-transparent"
-        >
-          <span>Cupón o descuento</span>
-          <span className="flex items-center gap-2 font-normal text-muted-foreground">
-            {adjustSummary}
-            <ChevronDown className={cn("h-4 w-4 transition-transform", adjustVisible && "rotate-180")} aria-hidden="true" />
-          </span>
-        </button>
-        {adjustVisible && (
-          <div id="checkout-adjust" className="flex flex-col gap-4 border-t border-border p-3">
-      {customerCoupons.length > 0 && (
-        <div className="flex flex-col gap-2 rounded-md border border-primary/40 bg-primary/5 p-3">
-          <p className="text-sm font-medium">Cupones de {selectedCustomer?.name}</p>
-          <div className="flex flex-wrap gap-2">
-            {customerCoupons.map((coupon) => {
-              const isApplied = discountMode === "CODIGO" && resolvedCode?.id === coupon.id;
-              return (
-                <SegmentedButton
-                  key={coupon.id}
-                  selected={isApplied}
-                  className="flex-none"
-                  onClick={() => (isApplied ? (setDiscountMode("NINGUNO"), resetDiscountState()) : applyCustomerCoupon(coupon))}
-                >
-                  {coupon.label}
-                  <span className="font-mono text-xs opacity-70">{coupon.code}</span>
-                </SegmentedButton>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      <div>
-        <p className="mb-2 text-sm font-medium">Descuento</p>
-        <SegmentedControl
-          label="Descuento"
-          options={discountModes}
-          value={discountMode}
-          onChange={(mode) => {
-            setDiscountMode(mode);
-            resetDiscountState();
-          }}
-          className="flex-nowrap"
-        />
-      </div>
-
-      {discountMode === "CODIGO" && (
-        <div className="flex flex-col gap-2 rounded-md border border-border p-3">
-          <div className="flex items-end gap-2">
-            <div className="flex flex-1 flex-col gap-1">
-              <Label htmlFor="code">Código</Label>
-              <Input
-                id="code"
-                value={codeInput}
-                onChange={(e) => {
-                  setCodeInput(e.target.value);
-                  setResolvedCode(null);
-                }}
-                onKeyDown={(e) => {
-                  // Enter aquí valida el código, no intenta cobrar — por
-                  // eso se detiene antes de llegar al onKeyDown del panel.
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (!isCheckingCode && codeInput) handleCheckCode();
-                  }
-                }}
-                placeholder="ej. VERANO10"
-              />
-            </div>
-            <Button type="button" variant="outline" onClick={handleCheckCode} disabled={isCheckingCode || !codeInput}>
-              {isCheckingCode ? "Validando…" : "Validar"}
-            </Button>
-          </div>
-          {codeError && <Alert variant="error">{codeError}</Alert>}
-          {resolvedCode && !codeError && (
-            <p className="text-sm text-muted-foreground">
-              Válido — {resolvedCode.label}
-              {isCodeAmountLoading || codeAmount === null ? ", calculando…" : `, descuento de ${formatCurrency(discountPreview)}`}
-            </p>
-          )}
-        </div>
-      )}
-
-      {discountMode === "MANUAL" && (
-        <div className="flex flex-col gap-2 rounded-md border border-border p-3">
-          <div className="flex gap-2">
-            <div className="flex flex-1 flex-col gap-1">
-              <Label htmlFor="manualType">Tipo</Label>
-              <Select id="manualType" value={manualType} onChange={(e) => setManualType(e.target.value as DiscountType)}>
-                {Object.entries(discountTypeLabels).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="flex w-28 flex-col gap-1">
-              <Label htmlFor="manualValue">Valor</Label>
-              <Input
-                id="manualValue"
-                type="number"
-                min="0"
-                step={manualType === "PORCENTAJE" ? "1" : "0.01"}
-                value={manualValue}
-                onChange={(e) => setManualValue(e.target.value)}
-              />
-            </div>
-          </div>
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="manualReason">Motivo</Label>
-            <Select
-              id="manualReason"
-              value={manualReason}
-              onChange={(e) => setManualReason(e.target.value as ManualDiscountReason)}
-            >
-              {Object.entries(manualDiscountReasonLabels).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="authorizingPin">PIN de quien autoriza</Label>
-            <Input
-              id="authorizingPin"
-              type="password"
-              inputMode="numeric"
-              autoComplete="off"
-              placeholder="PIN de un empleado con permiso"
-              value={authorizingPin}
-              onChange={(e) => setAuthorizingPin(e.target.value)}
-            />
-          </div>
-          {manualDiscountError && <Alert variant="error">{manualDiscountError}</Alert>}
-        </div>
-      )}
-
-          </div>
-        )}
-      </div>
 
       {/* Fijo al fondo del panel con scroll: en celular el formulario es
           más alto que la pantalla y "Confirmar" quedaba fuera de vista. */}

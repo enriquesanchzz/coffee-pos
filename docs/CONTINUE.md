@@ -132,8 +132,10 @@ Hechos los 8 quick wins (pruebas en `e2e/ui-quick-wins.spec.ts`):
 - A (fija arriba): Atrás, contexto ("Mesa 4", "Para llevar · Juan") y Total
   en 30 px; tocarlo abre el desglose (`#checkout-breakdown`). Plegado se
   resume en una línea (promociones, descuento, propina) e IVA.
-- B método → C efectivo (cambio en 30 px) → D propina → E "Cupón o
-  descuento" plegable (muestra "N cupones disponibles" o el descuento
+- Orden (actualizado dic 2026): lo que cambia el total va antes del pago —
+  E "Cupón o descuento" plegable → D propina → B método → C efectivo
+  (cambio en 30 px) —; así el Total ya es el definitivo al capturar lo
+  recibido. E "Cupón o descuento" plegable (muestra "N cupones disponibles" o el descuento
   aplicado; se queda abierto mientras haya un código/descuento manual a
   medio capturar) → G botón fijo abajo.
 - F (errores, sin conexión, faltantes) vive en la barra fija, encima del
