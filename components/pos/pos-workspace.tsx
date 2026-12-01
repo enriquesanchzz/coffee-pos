@@ -90,6 +90,8 @@ export function PosWorkspace({
   // El aviso de la venta recién cobrada (cambio a entregar, ticket) se ve
   // primero; al cerrarlo aparece "¿Quién atiende?".
   const [confirmationOpen, setConfirmationOpen] = useState(false);
+  // Cada incremento le pide a la cuenta cerrar el resultado de la venta.
+  const [closeConfirmationSignal, setCloseConfirmationSignal] = useState(0);
 
   useEffect(() => {
     if (!mobileCartOpen) return;
@@ -221,6 +223,14 @@ export function PosWorkspace({
           <CatalogBrowser
             catalog={catalog}
             onSelectProduct={(product) => {
+              // Tocar un producto con el resultado de la venta anterior a la
+              // vista empieza la siguiente: se cierra el resultado (como
+              // "Nueva venta"). Con PIN por venta pendiente, primero se
+              // pregunta quién atiende — el producto no se abre todavía.
+              if (confirmationOpen) {
+                setCloseConfirmationSignal((n) => n + 1);
+                if (locked) return;
+              }
               setSelectedProduct(product);
               setProductDialogOpen(true);
             }}
@@ -281,6 +291,7 @@ export function PosWorkspace({
             allergenSuggestions={allergenSuggestions}
             activeTabSummary={activeTabSummary}
             onConfirmationOpenChange={setConfirmationOpen}
+            closeConfirmationSignal={closeConfirmationSignal}
             onTabChanged={() => {
               // Se lee el id activo del store al momento (no del render):
               // tras "Agregar a la cuenta" el panel ya lo limpió, y usar el

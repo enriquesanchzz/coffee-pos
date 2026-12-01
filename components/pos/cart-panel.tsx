@@ -49,6 +49,7 @@ export function CartPanel({
   activeTabSummary,
   onTabChanged,
   onConfirmationOpenChange,
+  closeConfirmationSignal = 0,
 }: {
   branchId: string;
   shiftId: string;
@@ -62,6 +63,9 @@ export function CartPanel({
   // Si el aviso de "Venta registrada"/"Pedido en espera" está abierto (el
   // PIN por venta espera a que se cierre, ver PosWorkspace).
   onConfirmationOpenChange?: (open: boolean) => void;
+  // Lo incrementa el POS al tocar un producto con el resultado a la vista:
+  // se cierra como si se presionara "Nueva venta".
+  closeConfirmationSignal?: number;
 }) {
   const {
     lines,
@@ -182,6 +186,11 @@ export function CartPanel({
   useEffect(() => {
     onConfirmationOpenChange?.(confirmationOpen);
   }, [confirmationOpen, onConfirmationOpenChange]);
+  useEffect(() => {
+    if (closeConfirmationSignal === 0) return;
+    setLastReceipt(null);
+    setTabConfirmation(null);
+  }, [closeConfirmationSignal]);
 
   function resetOrderState() {
     resetOrderCustomer();

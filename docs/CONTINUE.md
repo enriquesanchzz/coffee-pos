@@ -175,7 +175,9 @@ sigue rechazando.
 (`components/pos/receipt-panel.tsx`) es la tercera vista de la columna de
 la cuenta (armar → cobrar → resultado), con el encabezado del color de
 acento, el cambio a entregar en 36 px y "Imprimir ticket" / "Nueva venta"
-(o "Listo"); Esc también la cierra. En e2e se busca con
+(o "Listo"); Esc también la cierra, y tocar un producto del catálogo
+también (empieza la siguiente venta; con PIN por venta pendiente, primero
+pide quién atiende y no abre el producto). En e2e se busca con
 `[data-receipt]` (helper `expectSaleRegistered`).
 
 Pendiente MF-3 (alturas de 44/48 px en todo el POS).

@@ -111,5 +111,20 @@ test.describe("Quick wins UI/UX", () => {
       await db.customer.delete({ where: { id: customer.id } }).catch(() => {});
     }
   });
+
+  test("tocar un producto con el resultado de la venta a la vista lo cierra y empieza la siguiente", async ({ page }) => {
+    await loginPin(page, PIN.ana);
+    await addProduct(page, "Latte", ["Chico", "Caliente"]);
+    await page.getByRole("button", { name: "Cobrar", exact: true }).click();
+    await page.getByRole("button", { name: "Exacto" }).click();
+    await page.getByRole("button", { name: /^Cobrar \$/ }).click();
+    const receipt = page.locator("[data-receipt]");
+    await expect(receipt).toContainText("Venta registrada");
+
+    await page.getByLabel("Buscar en todo el menú").fill("Latte");
+    await page.locator(".aspect-square:visible").filter({ hasText: "Latte" }).first().click();
+    await expect(receipt).toBeHidden();
+    await expect(page.getByRole("dialog").getByRole("button", { name: "Agregar al carrito" })).toBeVisible();
+  });
 });
 
