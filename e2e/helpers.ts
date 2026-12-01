@@ -48,15 +48,14 @@ export async function payExactCash(page: Page) {
   await expectSaleRegistered(page);
 }
 
-// La venta registrada se confirma en un popup (ReceiptDialog); se valida y
-// se cierra para que no tape el resto de la pantalla.
+// El resultado (venta cobrada / pedido en espera) se muestra en la columna de
+// la cuenta (ReceiptPanel), no en un popup; se valida y se cierra para
+// volver a una venta nueva.
 export async function expectSaleRegistered(page: Page, text = "Venta registrada") {
-  // Filtrado por texto: con PIN por venta, al cerrarlo aparece otro diálogo
-  // ("¿Quién atiende esta venta?").
-  const dialog = page.getByRole("dialog").filter({ hasText: text });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Cerrar", exact: true }).last().click();
-  await expect(dialog).toBeHidden();
+  const receipt = page.locator("[data-receipt]").filter({ hasText: text });
+  await expect(receipt).toBeVisible();
+  await receipt.getByRole("button", { name: /^(Nueva venta|Listo)$/ }).click();
+  await expect(receipt).toBeHidden();
 }
 
 export async function stockOf(ingredientId: string) {

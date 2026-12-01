@@ -84,9 +84,9 @@ test.describe.serial("Lealtad por puntos", () => {
     await page.getByRole("button", { name: "Cobrar" }).click();
     await page.getByRole("button", { name: "Exacto" }).click();
     await page.getByRole("button", { name: /^(Cobrar \$|Faltan \$|Calculando…|Cobrando…)/ }).click();
-    const dialog = page.getByRole("dialog");
-    await expect(dialog).toContainText("Tus puntos");
-    await expect(dialog).toContainText(`¡Subiste a ${TIER}!`);
+    const receipt = page.locator("[data-receipt]");
+    await expect(receipt).toContainText("Tus puntos");
+    await expect(receipt).toContainText(`¡Subiste a ${TIER}!`);
     await expectSaleRegistered(page);
 
     const sale = await db.sale.findFirstOrThrow({ where: { customerId }, include: { items: true }, orderBy: { createdAt: "desc" } });

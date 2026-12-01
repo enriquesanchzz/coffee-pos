@@ -13,7 +13,9 @@ test.describe("Punto de venta", () => {
     await page.getByRole("button", { name: "+$100", exact: true }).click();
     await page.getByRole("button", { name: /^(Cobrar \$|Faltan \$|Calculando…|Cobrando…)/ }).click();
 
-    await expectSaleRegistered(page, "Cambio a entregar: $57.00");
+    // El cambio sale en grande en la columna de la cuenta (ReceiptPanel).
+    await expect(page.locator("[data-receipt]")).toContainText("Cambio a entregar");
+    await expectSaleRegistered(page, "$57.00");
     expect(await stockOf("ing-leche")).toBe(milkBefore - 180);
   });
 
