@@ -8,6 +8,8 @@ import { hashSecret } from "@/lib/password";
 import { isPinTaken, requirePasswordSession, resolveRoleName, SessionExpiredError } from "@/lib/session";
 import { normalizeEmail } from "@/lib/validation";
 import { requirePermission } from "@/lib/permissions";
+import { generateBadgeCode } from "@/lib/badge";
+import { Prisma } from "@prisma/client";
 
 const PIN_PATTERN = /^\d{4,6}$/;
 
@@ -215,4 +217,28 @@ export const updateEmployee = safeAction(async function updateEmployee(input: Up
   // Si alguien se quitó a sí mismo el rol o el acceso, el formulario debe
   // explicarlo en vez de que la siguiente página lo mande a /pos sin aviso.
   return { changedOwnAccess: actor?.id === input.employeeId };
+});
+
+// Tarjeta de empleado (PIN por venta): genera un código nuevo — si ya tenía
+// una, la anterior deja de funcionar (tarjeta perdida o robada).
+export const generateEmployeeBadge = safeAction(async function generateEmployeeBadge(employeeId: string) {
+  await requireEmployeeManager("EMPLEADO_MODIFICAR");
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      await prisma.employee.update({ where: { id: employeeId }, data: { badgeCode: generateBadgeCode() } });
+      revalidatePath(`/empleados/${employeeId}`);
+      return;
+    } catch (err) {
+      // Choque improbable con otro código (@unique): se intenta con otro.
+      if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002")) throw err;
+    }
+  }
+  throw new Error("No se pudo generar la tarjeta. Intenta de nuevo.");
+});
+
+// Quitar la tarjeta (sin reemplazo): el empleado vuelve a entrar solo con PIN.
+export const removeEmployeeBadge = safeAction(async function removeEmployeeBadge(employeeId: string) {
+  await requireEmployeeManager("EMPLEADO_MODIFICAR");
+  await prisma.employee.update({ where: { id: employeeId }, data: { badgeCode: null } });
+  revalidatePath(`/empleados/${employeeId}`);
 });

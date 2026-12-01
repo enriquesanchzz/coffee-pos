@@ -61,6 +61,9 @@ export type BusinessSettings = {
   pinMaxAttempts: number;
   pinLockMinutes: number;
   sessionHours: number;
+  // Pedir PIN o tarjeta al empezar cada venta (ver lib/session.ts
+  // posIdentified).
+  requirePinPerSale: boolean;
   taxMode: TaxMode;
   taxRatePercent: number;
   // Ticket impreso (lib/receipt.ts) — ver Configuración → Ticket.
@@ -120,6 +123,7 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   pinMaxAttempts: 5,
   pinLockMinutes: 5,
   sessionHours: 12,
+  requirePinPerSale: true,
   taxMode: "NINGUNO",
   taxRatePercent: 16,
   razonSocial: null,
@@ -165,3 +169,7 @@ export const COMMON_TIME_ZONES = [
 export function tooManyAttemptsText(minutes: number) {
   return `Demasiados intentos fallidos. Espera ${minutes} minuto${minutes === 1 ? "" : "s"} antes de volver a intentar.`;
 }
+
+// Pantalla de "¿Quién atiende esta venta?" (PIN por venta): la misma de
+// entrar por PIN, en modo venta.
+export const IDENTIFY_FOR_SALE_PATH = "/?venta=1";

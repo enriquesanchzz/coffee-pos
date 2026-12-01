@@ -40,7 +40,8 @@ test.describe("Textos y validaciones", () => {
     await page.goto("/");
     await page.getByRole("button", { name: "Entrar" }).click();
     await expect(page.getByText("Escribe tu PIN.")).toBeVisible();
-    await expect(page.locator("#pin")).toHaveAttribute("maxlength", "6");
+    // 40, no 6: el lector de la tarjeta de empleado escribe aquí su código.
+    await expect(page.locator("#pin")).toHaveAttribute("maxlength", "40");
   });
 
   test("QA-024 duplicado con mensaje del negocio (no nombres de columna)", async ({ page }) => {

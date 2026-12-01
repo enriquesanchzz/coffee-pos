@@ -4,7 +4,7 @@ import { getIronSession, type SessionOptions } from "iron-session";
 import { prisma } from "./prisma";
 import { verifySecret } from "./password";
 import { clearFailures, isLockedOut, recordFailure, tooManyAttemptsError } from "./rate-limit";
-import { DEFAULT_SETTINGS } from "./settings-shared";
+import { DEFAULT_SETTINGS, IDENTIFY_FOR_SALE_PATH } from "./settings-shared";
 import { DEFAULT_BRANCH_ID } from "./constants";
 import { syncAppTimeZone } from "./settings";
 
@@ -63,6 +63,11 @@ type SessionData = {
   // Inicio de la sesión (ms) — la duración se valida contra
   // Configuración → Seguridad (sessionHours), no solo con la cookie.
   issuedAt?: number;
+  // PIN por venta (Configuración → Seguridad, requirePinPerSale): alguien
+  // se identificó (PIN o tarjeta) y todavía no termina su venta. Cobrar,
+  // dejar en espera o agregar una ronda lo consumen (consumePosIdentification)
+  // y el POS vuelve a preguntar quién atiende.
+  posIdentified?: boolean;
 };
 
 const sessionOptions: SessionOptions = {
@@ -113,6 +118,41 @@ export async function setSessionEmployee(employeeId: string, authLevel: AuthLeve
   session.employeeId = employeeId;
   session.authLevel = authLevel;
   session.issuedAt = Date.now();
+  // Entrar con PIN, tarjeta o password cuenta como identificarse para la
+  // siguiente venta.
+  session.posIdentified = true;
+  await session.save();
+}
+
+async function requirePinPerSaleSetting() {
+  const branch = await prisma.branch.findUnique({
+    where: { id: DEFAULT_BRANCH_ID },
+    select: { requirePinPerSale: true },
+  });
+  return branch?.requirePinPerSale ?? DEFAULT_SETTINGS.requirePinPerSale;
+}
+
+// ¿El POS debe preguntar quién atiende antes de dejar vender?
+export async function needsPosIdentification(): Promise<boolean> {
+  if (!(await requirePinPerSaleSetting())) return false;
+  const session = await getSession();
+  return !session.posIdentified;
+}
+
+// Para las acciones que arman o cobran una venta (actions/pos.ts).
+export async function assertPosIdentified() {
+  if (await needsPosIdentification()) {
+    throw new SessionExpiredError("Ingresa tu PIN o pasa tu tarjeta para empezar la venta.", IDENTIFY_FOR_SALE_PATH);
+  }
+}
+
+// Venta terminada (cobrada, dejada en espera o ronda agregada): la siguiente
+// la vuelve a identificar quien la atienda.
+export async function consumePosIdentification() {
+  if (!(await requirePinPerSaleSetting())) return;
+  const session = await getSession();
+  if (!session.employeeId) return;
+  session.posIdentified = false;
   await session.save();
 }
 
@@ -192,6 +232,15 @@ export async function requirePasswordSession() {
 // Con límite de intentos fallidos por IP (lib/rate-limit.ts): pasado el
 // límite lanza TooManyAttemptsError (lib/rate-limit.ts) en vez de seguir
 // comparando.
+// Código de tarjeta de empleado (ver Employee.badgeCode y lib/badge.ts):
+// "E-" + letras/números. Un PIN son solo dígitos, así que no se confunden.
+export function looksLikeBadgeCode(value: string) {
+  return /^E-[A-Z0-9]{6,}$/i.test(value.trim());
+}
+
+// Solo PIN: se usa también para AUTORIZAR (descuento manual, anulación,
+// apertura/cierre de caja, conteos), donde una tarjeta olvidada en el
+// mostrador no debe bastar.
 export async function findEmployeeByPin(pin: string) {
   if (!pin) return null;
   if (await isLockedOut("pin")) {
@@ -199,6 +248,25 @@ export async function findEmployeeByPin(pin: string) {
   }
 
   const match = await matchPin(pin);
+  if (match) {
+    await clearFailures("pin");
+  } else {
+    await recordFailure("pin");
+  }
+  return match;
+}
+
+// Para IDENTIFICARSE en el POS (login / quién atiende la venta): PIN o
+// código de tarjeta — el lector la "teclea" en el mismo campo. Mismo límite
+// de intentos que el PIN.
+export async function findEmployeeForLogin(value: string) {
+  if (!looksLikeBadgeCode(value)) return findEmployeeByPin(value);
+  if (await isLockedOut("pin")) {
+    throw await tooManyAttemptsError();
+  }
+  const match = await prisma.employee.findFirst({
+    where: { badgeCode: value.trim().toUpperCase(), isActive: true },
+  });
   if (match) {
     await clearFailures("pin");
   } else {

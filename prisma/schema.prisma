@@ -341,6 +341,9 @@ model Branch {
   pinMaxAttempts             Int             @default(5)
   pinLockMinutes             Int             @default(5)
   sessionHours               Int             @default(12)
+  // Configuración → Seguridad: pedir PIN (o tarjeta) al empezar cada venta,
+  // para que quede a nombre de quien realmente la hizo.
+  requirePinPerSale          Boolean         @default(true)
   // Impuestos: "NINGUNO" | "INCLUIDO" (precios con IVA incluido; se desglosa)
   taxMode                    String          @default("NINGUNO")
   taxRatePercent             Decimal         @default(16) @db.Decimal(5, 2)
@@ -910,6 +913,10 @@ model Employee {
   email        String?  @unique
   pin          String? // login por PIN, alternativa a password
   passwordHash String?
+  // Código de la tarjeta de empleado (QR que lee el lector del POS en vez de
+  // teclear el PIN). Aleatorio y distinto del PIN: quien vea la tarjeta no
+  // conoce el PIN, y una tarjeta perdida se reemplaza generando otro.
+  badgeCode    String?  @unique
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt

@@ -11,6 +11,8 @@ import { CartPanel } from "./cart-panel";
 import { ProductDialog } from "./product-dialog";
 import { OpenTabsDialog } from "./open-tabs-dialog";
 import { OrderBar } from "./order-bar";
+import { LoginForm } from "./login-form";
+import { useBusinessSettings } from "@/components/layout/business-settings-context";
 import { useIsTabletUp } from "./use-is-tablet-up";
 import { useCartStore } from "./cart-store";
 import { getTabDetail as getTabDetailAction, listOpenTabs as listOpenTabsAction, type OpenTabDetail } from "@/actions/pos";
@@ -30,6 +32,7 @@ export function PosWorkspace({
   customers,
   extraIngredientOptions,
   allergenSuggestions,
+  locked = false,
 }: {
   catalog: CatalogCategory[];
   branchId: string;
@@ -38,6 +41,9 @@ export function PosWorkspace({
   customers: CustomerOption[];
   extraIngredientOptions: ExtraIngredientOption[];
   allergenSuggestions: string[];
+  // PIN por venta: la venta anterior terminó y falta identificar quién
+  // atiende la siguiente (lib/session.ts needsPosIdentification).
+  locked?: boolean;
 }) {
   // Lo que contiene cada variante (de su producto), para la alerta de
   // alergias del carrito.
@@ -80,6 +86,10 @@ export function PosWorkspace({
   // la barra fija "Ver cuenta" (QA-005); en tablet/escritorio es columna.
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
   const isTabletUp = useIsTabletUp();
+  const { businessName, pinLockMinutes } = useBusinessSettings();
+  // El aviso de la venta recién cobrada (cambio a entregar, ticket) se ve
+  // primero; al cerrarlo aparece "¿Quién atiende?".
+  const [confirmationOpen, setConfirmationOpen] = useState(false);
 
   useEffect(() => {
     if (!mobileCartOpen) return;
@@ -270,6 +280,7 @@ export function PosWorkspace({
             allergensByVariant={allergensByVariant}
             allergenSuggestions={allergenSuggestions}
             activeTabSummary={activeTabSummary}
+            onConfirmationOpenChange={setConfirmationOpen}
             onTabChanged={() => {
               // Se lee el id activo del store al momento (no del render):
               // tras "Agregar a la cuenta" el panel ya lo limpió, y usar el
@@ -313,6 +324,20 @@ export function PosWorkspace({
         shiftId={shiftId}
         employeeId={employee.id}
       />
+
+      {locked && !confirmationOpen && (
+        // PIN por venta: cubre todo el POS hasta que alguien se identifica
+        // (loginWithPin regresa a /pos ya identificado). El servidor también
+        // lo exige en cada acción de venta (assertPosIdentified).
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="¿Quién atiende esta venta?"
+          className="fixed inset-0 z-[45] flex items-center justify-center bg-background/95 p-4 backdrop-blur-sm"
+        >
+          <LoginForm businessName={businessName} lockMinutes={pinLockMinutes} forSale titleAs="h2" />
+        </div>
+      )}
     </div>
   );
 }

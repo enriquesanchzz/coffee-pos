@@ -54,6 +54,7 @@ export async function getBusinessSettings(): Promise<BusinessSettings> {
     pinMaxAttempts: branch.pinMaxAttempts,
     pinLockMinutes: branch.pinLockMinutes,
     sessionHours: branch.sessionHours,
+    requirePinPerSale: branch.requirePinPerSale,
     taxMode: TAX_MODES.includes(branch.taxMode as TaxMode) ? (branch.taxMode as TaxMode) : d.taxMode,
     taxRatePercent: branch.taxRatePercent.toNumber(),
     razonSocial: branch.razonSocial?.trim() || null,
