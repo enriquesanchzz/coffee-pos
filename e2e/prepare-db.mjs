@@ -12,3 +12,12 @@ run("npx prisma migrate deploy");
 run("npx ts-node prisma/seed.ts");
 run("npx ts-node prisma/seed-demo.ts");
 run("npx ts-node prisma/seed-lapso.ts");
+
+// PIN por venta (Configuración → Seguridad) viene encendido por default; la
+// suite hace varias ventas seguidas con un solo inicio de sesión, así que se
+// apaga aquí. e2e/pin-por-venta.spec.ts lo enciende para probarlo.
+run(
+  `npx prisma db execute --schema prisma/schema.prisma --stdin <<'SQL'
+UPDATE "branches" SET "requirePinPerSale" = false;
+SQL`
+);

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { getCurrentEmployee, resolveRoleName } from "@/lib/session";
+import { getCurrentEmployee, needsPosIdentification, resolveRoleName } from "@/lib/session";
 import { getCatalog, getOpenShift, getExtraIngredientOptions } from "@/lib/catalog";
 import { getCustomerOptions, getKnownAllergenTags } from "@/lib/customers";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
@@ -13,6 +13,11 @@ export const metadata: Metadata = { title: "Punto de Venta" };
 export default async function PosPage() {
   const employee = await getCurrentEmployee();
   if (!employee) redirect("/");
+  // PIN por venta (Configuración → Seguridad): sin redirigir — al cobrar el
+  // servidor refresca esta página con la identificación ya consumida y el
+  // aviso de "Venta registrada" (cambio a entregar) debe seguir a la vista.
+  // El POS se cubre con "¿Quién atiende?" al cerrar ese aviso.
+  const locked = await needsPosIdentification();
   const isAdmin = resolveRoleName(employee, DEFAULT_BRANCH_ID) === "ADMINISTRADOR";
 
   const [shift, catalog, customers, extraIngredientOptions, allergenTags] = await Promise.all([
@@ -27,6 +32,7 @@ export default async function PosPage() {
     <AuthenticatedShell isAdmin={isAdmin} employeeName={employee.name} contentClassName="overflow-hidden" srTitle="Punto de Venta">
       {shift ? (
         <PosWorkspace
+          locked={locked}
           catalog={catalog}
           branchId={DEFAULT_BRANCH_ID}
           shiftId={shift.id}

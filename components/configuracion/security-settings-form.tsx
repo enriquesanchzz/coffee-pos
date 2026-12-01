@@ -17,6 +17,7 @@ export function SecuritySettingsForm({ initial }: { initial: BusinessSettings })
   const [attempts, setAttempts] = useSyncedState(String(initial.pinMaxAttempts));
   const [lockMinutes, setLockMinutes] = useSyncedState(String(initial.pinLockMinutes));
   const [sessionHours, setSessionHours] = useSyncedState(String(initial.sessionHours));
+  const [pinPerSale, setPinPerSale] = useSyncedState(initial.requirePinPerSale);
 
   return (
     <SettingsCard
@@ -26,6 +27,7 @@ export function SecuritySettingsForm({ initial }: { initial: BusinessSettings })
           pinMaxAttempts: Number(attempts),
           pinLockMinutes: Number(lockMinutes),
           sessionHours: Number(sessionHours),
+          requirePinPerSale: pinPerSale,
         })
       }
       onReset={() => resetSettingsSection("seguridad")}
@@ -54,6 +56,21 @@ export function SecuritySettingsForm({ initial }: { initial: BusinessSettings })
           <p className="text-xs text-muted-foreground">Después se vuelve a pedir PIN o password. Entre 1 y 24.</p>
         </div>
       </div>
+      <label className="flex items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="mt-0.5"
+          checked={pinPerSale}
+          onChange={(e) => setPinPerSale(e.target.checked)}
+        />
+        <span>
+          <span className="font-medium">Pedir PIN o tarjeta en cada venta</span>
+          <span className="block text-muted-foreground">
+            Al cobrar o dejar una cuenta en espera, el POS vuelve a preguntar quién atiende: cada venta queda a nombre
+            de quien la hizo. Apágalo si atiende una sola persona.
+          </span>
+        </span>
+      </label>
     </SettingsCard>
   );
 }

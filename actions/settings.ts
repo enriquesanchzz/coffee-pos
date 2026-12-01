@@ -491,6 +491,7 @@ export const updateSecuritySettings = safeAction(async function updateSecuritySe
   pinMaxAttempts: number;
   pinLockMinutes: number;
   sessionHours: number;
+  requirePinPerSale?: boolean;
 }) {
   await requireConfigActor();
   await prisma.branch.update({
@@ -499,6 +500,7 @@ export const updateSecuritySettings = safeAction(async function updateSecuritySe
       pinMaxAttempts: wholeNumber(input.pinMaxAttempts, "Los intentos de PIN", 3, 20),
       pinLockMinutes: wholeNumber(input.pinLockMinutes, "Los minutos de bloqueo", 1, 120),
       sessionHours: wholeNumber(input.sessionHours, "La duración de la sesión", 1, 24),
+      ...(typeof input.requirePinPerSale === "boolean" ? { requirePinPerSale: input.requirePinPerSale } : {}),
     },
   });
   revalidatePath("/", "layout");
@@ -562,7 +564,12 @@ export const resetSettingsSection = safeAction(async function resetSettingsSecti
     },
     descuentos: { maxManualDiscountPercent: d.maxManualDiscountPercent },
     inventario: { shortagePolicy: d.shortagePolicy },
-    seguridad: { pinMaxAttempts: d.pinMaxAttempts, pinLockMinutes: d.pinLockMinutes, sessionHours: d.sessionHours },
+    seguridad: {
+      pinMaxAttempts: d.pinMaxAttempts,
+      pinLockMinutes: d.pinLockMinutes,
+      sessionHours: d.sessionHours,
+      requirePinPerSale: d.requirePinPerSale,
+    },
     impuestos: { taxMode: d.taxMode, taxRatePercent: d.taxRatePercent },
   }[section];
   if (section === "lealtad") {

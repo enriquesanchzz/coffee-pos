@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import {
   clearSession,
   findEmployeeByEmailPassword,
-  findEmployeeByPin,
+  findEmployeeForLogin,
   resolveRoleName,
   setSessionEmployee,
 } from "@/lib/session";
@@ -26,15 +26,18 @@ async function lookup<T>(fn: () => Promise<T>): Promise<T | "bloqueado"> {
 
 export async function loginWithPin(formData: FormData) {
   const pin = String(formData.get("pin") ?? "").trim();
+  // Pantalla "¿Quién atiende esta venta?" (PIN por venta): los errores se
+  // quedan en ese modo.
+  const venta = formData.get("venta") === "1" ? "&venta=1" : "";
   // Vacío no cuenta como intento fallido (QA-029).
-  if (!pin) redirect("/?error=vacio");
-  const employee = await lookup(() => findEmployeeByPin(pin));
+  if (!pin) redirect(`/?error=vacio${venta}`);
+  const employee = await lookup(() => findEmployeeForLogin(pin));
 
   if (employee === "bloqueado") {
-    redirect("/?error=bloqueado");
+    redirect(`/?error=bloqueado${venta}`);
   }
   if (!employee) {
-    redirect("/?error=pin");
+    redirect(`/?error=pin${venta}`);
   }
 
   await setSessionEmployee(employee.id, "pin");

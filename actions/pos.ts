@@ -15,7 +15,14 @@ import {
 } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID } from "@/lib/constants";
-import { getSessionEmployeeId, findEmployeeByPin, assertSessionEmployee, SessionExpiredError } from "@/lib/session";
+import {
+  getSessionEmployeeId,
+  findEmployeeByPin,
+  assertSessionEmployee,
+  assertPosIdentified,
+  consumePosIdentification,
+  SessionExpiredError,
+} from "@/lib/session";
 import { hasPermission, requirePermission } from "@/lib/permissions";
 import { getBusinessSettings } from "@/lib/settings";
 import { includedTax, PAYMENT_METHOD_LABELS } from "@/lib/settings-shared";
@@ -1058,6 +1065,9 @@ export const createSale = safeAction(async function createSale(input: CreateSale
 
   const alreadyRegistered = await findSaleByClientRequestId(input.clientRequestId);
   if (alreadyRegistered) return serializeSale(alreadyRegistered);
+  // PIN por venta: después del chequeo de reintento (un reintento de una
+  // venta ya registrada no vuelve a pedir PIN).
+  await assertPosIdentified();
 
   const sale = await prisma.$transaction(async (tx) => {
     const shift = await tx.shift.findUnique({ where: { id: input.shiftId } });
@@ -1186,6 +1196,7 @@ export const createSale = safeAction(async function createSale(input: CreateSale
     return createdSale;
   });
 
+  await consumePosIdentification();
   revalidatePath("/pos");
   return serializeSale(sale);
 });
@@ -1238,6 +1249,7 @@ export const openTab = safeAction(async function openTab(input: OpenTabInput) {
 
   const alreadyOpened = await findSaleByClientRequestId(input.clientRequestId);
   if (alreadyOpened) return { ...serializeSale(alreadyOpened), tableNumber: alreadyOpened.tableNumber };
+  await assertPosIdentified();
 
   const sale = await prisma.$transaction(async (tx) => {
     const shift = await tx.shift.findUnique({ where: { id: input.shiftId } });
@@ -1319,6 +1331,7 @@ export const openTab = safeAction(async function openTab(input: OpenTabInput) {
     return createdSale;
   });
 
+  await consumePosIdentification();
   revalidatePath("/pos");
   return { ...serializeSale(sale), tableNumber: sale.tableNumber };
 });
@@ -1379,6 +1392,15 @@ export const addItemsToTab = safeAction(async function addItemsToTab(input: AddI
 
   await requirePermission(input.employeeId, input.branchId, "VENTA_REALIZAR");
 
+  // Reintento de una ronda que ya entró: se regresa sin pedir PIN otra vez.
+  if (input.clientRequestId) {
+    const applied = await prisma.sale.findFirst({
+      where: { id: input.saleId, lastRoundRequestId: input.clientRequestId },
+    });
+    if (applied) return serializeSale(applied);
+  }
+  await assertPosIdentified();
+
   const sale = await prisma.$transaction(async (tx) => {
     const existing = await loadOpenTab(tx, input.saleId, input.branchId, input.shiftId);
 
@@ -1409,6 +1431,7 @@ export const addItemsToTab = safeAction(async function addItemsToTab(input: AddI
     });
   });
 
+  await consumePosIdentification();
   revalidatePath("/pos");
   return serializeSale(sale);
 });
@@ -1442,6 +1465,7 @@ export const closeTab = safeAction(async function closeTab(input: CloseTabInput)
   // cuenta ya está COMPLETADA con este mismo id — se regresa tal cual.
   const alreadyClosed = await findSaleByClientRequestId(input.clientRequestId);
   if (alreadyClosed && alreadyClosed.id === input.saleId) return serializeSale(alreadyClosed);
+  await assertPosIdentified();
 
   const sale = await prisma.$transaction(async (tx) => {
     let existing = await loadOpenTab(tx, input.saleId, input.branchId, input.shiftId);
@@ -1575,6 +1599,7 @@ export const closeTab = safeAction(async function closeTab(input: CloseTabInput)
     return closedSale;
   });
 
+  await consumePosIdentification();
   revalidatePath("/pos");
   return serializeSale(sale);
 });
@@ -1839,6 +1864,7 @@ export const removeTabItem = safeAction(async function removeTabItem(
   input: RemoveTabItemInput
 ): Promise<{ sale: ReturnType<typeof serializeSale>; removedItem: RemovedTabItemForUndo }> {
   await assertSessionEmployee(input.employeeId);
+  await assertPosIdentified();
   await requirePermission(input.employeeId, input.branchId, "VENTA_REALIZAR");
 
   let removedItem: RemovedTabItemForUndo = null;
@@ -1919,6 +1945,7 @@ export type UpdateTabItemQuantityInput = {
 // la cantidad vieja y la nueva.
 export const updateTabItemQuantity = safeAction(async function updateTabItemQuantity(input: UpdateTabItemQuantityInput) {
   await assertSessionEmployee(input.employeeId);
+  await assertPosIdentified();
   if (!Number.isInteger(input.quantity) || input.quantity <= 0) {
     throw new Error("La cantidad debe ser un número entero mayor a cero — para quitar el producto, usa \"Quitar\".");
   }

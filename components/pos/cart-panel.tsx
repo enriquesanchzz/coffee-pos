@@ -48,6 +48,7 @@ export function CartPanel({
   allergenSuggestions,
   activeTabSummary,
   onTabChanged,
+  onConfirmationOpenChange,
 }: {
   branchId: string;
   shiftId: string;
@@ -58,6 +59,9 @@ export function CartPanel({
   // Resumen de la cuenta que se está retomando (null = carrito normal).
   activeTabSummary: OpenTabDetail | null;
   onTabChanged: () => void;
+  // Si el aviso de "Venta registrada"/"Pedido en espera" está abierto (el
+  // PIN por venta espera a que se cierre, ver PosWorkspace).
+  onConfirmationOpenChange?: (open: boolean) => void;
 }) {
   const {
     lines,
@@ -174,6 +178,10 @@ export function CartPanel({
   // abierta no avisaba nada, QA de octubre 2026).
   const [lastReceipt, setLastReceipt] = useState<SaleReceipt | null>(null);
   const [tabConfirmation, setTabConfirmation] = useState<TabConfirmation | null>(null);
+  const confirmationOpen = lastReceipt !== null || tabConfirmation !== null;
+  useEffect(() => {
+    onConfirmationOpenChange?.(confirmationOpen);
+  }, [confirmationOpen, onConfirmationOpenChange]);
 
   function resetOrderState() {
     resetOrderCustomer();

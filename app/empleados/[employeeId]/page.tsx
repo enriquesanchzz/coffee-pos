@@ -6,6 +6,7 @@ import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { getRoles, getEmployeeDetail } from "@/lib/employees";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { EmployeeForm } from "@/components/empleados/employee-form";
+import { EmployeeBadgeCard } from "@/components/empleados/employee-badge-card";
 import { orNotFound } from "@/lib/not-found";
 
 export const metadata: Metadata = { title: "Editar empleado" };
@@ -25,6 +26,7 @@ export default async function EditarEmpleadoPage({
   return (
     <AuthenticatedShell isAdmin employeeName={actor.name}>
       <EmployeeForm roles={roles} employee={employee} currentEmployeeId={actor.id} />
+      <EmployeeBadgeCard employeeId={employee.id} employeeName={employee.name} hasBadge={employee.hasBadge} />
     </AuthenticatedShell>
   );
 }

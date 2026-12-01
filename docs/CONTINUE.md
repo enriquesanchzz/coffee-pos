@@ -66,6 +66,28 @@ Convenciones:
   (`resetSettingsSection`). Las pruebas están en `e2e/configuracion.spec.ts`
   y restauran los valores al terminar.
 
+## PIN por venta y tarjeta de empleado (noviembre 2026, rama `pin-por-venta`)
+
+- **Configuración → Seguridad → "Pedir PIN o tarjeta en cada venta"**
+  (`Branch.requirePinPerSale`, encendido por default). La sesión lleva
+  `posIdentified` (lib/session.ts): entrar con PIN/tarjeta/password lo
+  pone; `createSale`, `openTab`, `addItemsToTab` y `closeTab` lo consumen al
+  terminar (`consumePosIdentification`), y esas acciones más
+  `removeTabItem`/`updateTabItemQuantity` lo exigen (`assertPosIdentified`,
+  después del chequeo de reintento idempotente). Sin identificación, el POS
+  se cubre con "¿Quién atiende esta venta?" (capa en `pos-workspace.tsx`,
+  que espera a que se cierre el aviso de "Venta registrada" para no tapar
+  el cambio a entregar); errores de PIN van a `/?venta=1`.
+- **Tarjeta de empleado**: `Employee.badgeCode` ("E-" + 10 caracteres,
+  `lib/badge.ts`), distinto del PIN. Se genera/reemplaza/quita en
+  Empleados → editar, y se imprime en `/empleados/[id]/tarjeta` (QR, el
+  mismo tipo de lector de las tarjetas de lealtad). `findEmployeeForLogin`
+  acepta PIN o tarjeta **solo para identificarse**; `findEmployeeByPin`
+  (autorizar descuentos, anulaciones, caja, conteos) sigue siendo solo PIN.
+- E2E: `prepare-db.mjs` apaga el ajuste para la suite;
+  `e2e/pin-por-venta.spec.ts` lo enciende.
+- Migración `20261128100000_pin_por_venta`.
+
 ## Auditoría UI/UX del flujo de venta (noviembre 2026, rama `ui-quick-wins`)
 
 Hechos los 8 quick wins (pruebas en `e2e/ui-quick-wins.spec.ts`):
