@@ -13,7 +13,7 @@ import { OrderBar } from "./order-bar";
 import { useOrderCustomerStore } from "./order-customer-store";
 import { useIsTabletUp } from "./use-is-tablet-up";
 import { CheckoutForm, type SaleReceipt } from "./checkout-form";
-import { ReceiptDialog, type TabConfirmation } from "./receipt-dialog";
+import { ReceiptPanel, type TabConfirmation } from "./receipt-panel";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CancelSaleDialog } from "@/components/caja/cancel-sale-dialog";
 import type { ShiftSaleRow } from "@/lib/shift";
@@ -410,14 +410,25 @@ export function CartPanel({
   // El cobro y la cuenta se montan juntos y solo se oculta el que no está
   // en uso: así "← Atrás" no borra lo capturado en el cobro (recibido,
   // propina, descuento — QA-028).
+  // Tercera vista de la columna (armar → cobrar → resultado): el resultado
+  // del cobro o de "dejar en espera" ocupa el mismo lugar, no un popup.
   return (
     <div className="h-full min-h-0">
+      <ReceiptPanel
+        employeeId={employeeId}
+        saleReceipt={lastReceipt}
+        tabConfirmation={tabConfirmation}
+        onClose={() => {
+          setLastReceipt(null);
+          setTabConfirmation(null);
+        }}
+      />
       <div
         className={cn(
           // Cobro: tinte del color de acento (el encabezado va sólido, ver
           // checkout-form.tsx) para que el cambio de "armar" a "cobrar" se note.
           "h-full flex-col overflow-y-auto border-t border-border bg-primary/[0.07] md:border-l md:border-t-0 dark:bg-primary/[0.12]",
-          view === "checkout" ? "flex" : "hidden"
+          view === "checkout" && !confirmationOpen ? "flex" : "hidden"
         )}
       >
         <CheckoutForm
@@ -435,7 +446,7 @@ export function CartPanel({
     <div
       className={cn(
         "h-full min-h-0 flex-col border-t border-border md:border-l md:border-t-0",
-        view === "cart" ? "flex" : "hidden"
+        view === "cart" && !confirmationOpen ? "flex" : "hidden"
       )}
     >
       {/* Tipo de orden, mesa y cliente: en tablet/escritorio van en la
@@ -721,15 +732,6 @@ export function CartPanel({
           </Button>
         </div>
       </div>
-      <ReceiptDialog
-        employeeId={employeeId}
-        saleReceipt={lastReceipt}
-        tabConfirmation={tabConfirmation}
-        onClose={() => {
-          setLastReceipt(null);
-          setTabConfirmation(null);
-        }}
-      />
       <ConfirmDialog
         open={shortageMessage !== null}
         title="Insumos insuficientes"

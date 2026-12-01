@@ -170,6 +170,14 @@ espera con esa referencia fuera de Mesa, `openTab` la guarda como
 "Nombre (2)", "Nombre (3)"… y la regresa al cliente; una mesa ocupada se
 sigue rechazando.
 
+**Resultado del cobro en la columna (dic 2026):** "Venta registrada" y
+"Pedido dejado en espera" ya no son popup: `ReceiptPanel`
+(`components/pos/receipt-panel.tsx`) es la tercera vista de la columna de
+la cuenta (armar → cobrar → resultado), con el encabezado del color de
+acento, el cambio a entregar en 36 px y "Imprimir ticket" / "Nueva venta"
+(o "Listo"); Esc también la cierra. En e2e se busca con
+`[data-receipt]` (helper `expectSaleRegistered`).
+
 Pendiente MF-3 (alturas de 44/48 px en todo el POS).
 
 ## Auditoría de seguridad y procesos (noviembre 2026, rama `auditoria-seguridad`)
