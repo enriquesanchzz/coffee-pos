@@ -54,6 +54,7 @@ export type EmployeeDetail = {
   isCashier: boolean;
   hasPin: boolean;
   hasPassword: boolean;
+  hasBadge: boolean;
 };
 
 export async function getEmployeeDetail(id: string): Promise<EmployeeDetail> {
@@ -74,5 +75,6 @@ export async function getEmployeeDetail(id: string): Promise<EmployeeDetail> {
     isCashier: branch?.isCashier ?? false,
     hasPin: Boolean(employee.pin),
     hasPassword: Boolean(employee.passwordHash),
+    hasBadge: Boolean(employee.badgeCode),
   };
 }

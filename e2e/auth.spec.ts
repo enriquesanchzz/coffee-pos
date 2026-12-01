@@ -6,7 +6,7 @@ test.describe("Acceso", () => {
     await page.goto("/");
     await page.fill("#pin", "0000");
     await page.click("button[type=submit]");
-    await expect(page.getByText("PIN incorrecto")).toBeVisible();
+    await expect(page.getByText("PIN o tarjeta no reconocidos")).toBeVisible();
   });
 
   test("PIN correcto entra al POS", async ({ page }) => {

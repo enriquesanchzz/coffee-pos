@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addProduct, db, loginPin, PIN } from "./helpers";
+import { addProduct, db, loginAdmin, loginPin, PIN } from "./helpers";
 
 test.describe("Fase 4 UX", () => {
   test("la búsqueda del POS ignora acentos", async ({ page }) => {
@@ -38,11 +38,14 @@ test.describe("Fase 4 UX", () => {
   });
 
   test("Clientes se puede buscar sin acentos", async ({ page }) => {
-    const name = `Íñigo Búsqueda ${Date.now()}`;
+    const stamp = Date.now();
+    const name = `Íñigo Búsqueda ${stamp}`;
     await db.customer.create({ data: { name } });
-    await loginPin(page, PIN.ana);
+    await loginAdmin(page);
     await page.goto("/clientes");
-    await page.getByLabel("Buscar clientes").fill("inigo busqueda");
+    // Con el número único: la base de prueba acumula "Íñigo Búsqueda" de
+    // corridas anteriores y el nuevo podía caer en otra página.
+    await page.getByLabel("Buscar clientes").fill(`inigo busqueda ${stamp}`);
     await page.getByLabel("Buscar clientes").press("Enter");
     await expect(page.getByText(name)).toBeVisible();
   });

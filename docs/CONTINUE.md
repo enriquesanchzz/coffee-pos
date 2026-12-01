@@ -66,6 +66,28 @@ Convenciones:
   (`resetSettingsSection`). Las pruebas están en `e2e/configuracion.spec.ts`
   y restauran los valores al terminar.
 
+## PIN por venta y tarjeta de empleado (noviembre 2026, rama `pin-por-venta`)
+
+- **Configuración → Seguridad → "Pedir PIN o tarjeta en cada venta"**
+  (`Branch.requirePinPerSale`, encendido por default). La sesión lleva
+  `posIdentified` (lib/session.ts): entrar con PIN/tarjeta/password lo
+  pone; `createSale`, `openTab`, `addItemsToTab` y `closeTab` lo consumen al
+  terminar (`consumePosIdentification`), y esas acciones más
+  `removeTabItem`/`updateTabItemQuantity` lo exigen (`assertPosIdentified`,
+  después del chequeo de reintento idempotente). Sin identificación, el POS
+  se cubre con "¿Quién atiende esta venta?" (capa en `pos-workspace.tsx`,
+  que espera a que se cierre el aviso de "Venta registrada" para no tapar
+  el cambio a entregar); errores de PIN van a `/?venta=1`.
+- **Tarjeta de empleado**: `Employee.badgeCode` ("E-" + 10 caracteres,
+  `lib/badge.ts`), distinto del PIN. Se genera/reemplaza/quita en
+  Empleados → editar, y se imprime en `/empleados/[id]/tarjeta` (QR, el
+  mismo tipo de lector de las tarjetas de lealtad). `findEmployeeForLogin`
+  acepta PIN o tarjeta **solo para identificarse**; `findEmployeeByPin`
+  (autorizar descuentos, anulaciones, caja, conteos) sigue siendo solo PIN.
+- E2E: `prepare-db.mjs` apaga el ajuste para la suite;
+  `e2e/pin-por-venta.spec.ts` lo enciende.
+- Migración `20261128100000_pin_por_venta`.
+
 ## Auditoría UI/UX del flujo de venta (noviembre 2026, rama `ui-quick-wins`)
 
 Hechos los 8 quick wins (pruebas en `e2e/ui-quick-wins.spec.ts`):
@@ -205,9 +227,16 @@ y su plan de acción, implementados en la rama `claude/cool-maxwell-gud92q`.
   inferior con barra fija "Ver cuenta" y "Confirmar venta" fijo al fondo.
 - **D3 Promociones por horario y día**: los horarios pueden cruzar la
   medianoche (la parte de madrugada cuenta como el día anterior).
-- **D4 Acceso**: todo usa PIN salvo Administración, Empleados y
-  Configuración (candado en el menú; login con email/password y enlace de
-  regreso al POS).
+- **D4 Acceso** (actualizado nov 2026): POS y Caja usan PIN; **todo** lo de
+  la sección Administración del menú (Ventas, Clientes, Códigos de descuento,
+  Promociones, Reportes, Compras, Productos, Inventario, Empleados,
+  Configuración) exige rol ADMINISTRADOR con sesión de email + password —
+  `requireAdminPage(next)` en `lib/admin-page.ts` para páginas,
+  `requireAdminRole` (lib/permissions.ts) también exige password para quien
+  opera, y el login regresa a `?next=`. Lealtad y Recordatorios se movieron
+  de Configuración a Clientes (`/clientes/lealtad`, ajustes al pie de
+  `/clientes/recordatorios`) e Inventario a `/inventario/ajustes`; las rutas
+  viejas redirigen.
 - **D5 Recuperar password**: lo restablece otro administrador en Empleados
   (texto en el login). No hay recuperación por email.
 - **D6 Compras por presentación**: `Ingredient.purchasePresentationName/Size`
