@@ -54,7 +54,11 @@ test.describe("Punto de venta", () => {
     await page.goto("/caja");
     await page.getByRole("button", { name: "Anular", exact: true }).first().click();
     await page.fill("#cancel-reason", "prueba e2e");
+    // Un barista no autoriza anulaciones (ni la suya): pide gerente/admin.
     await page.fill("#cancel-pin", PIN.luis);
+    await page.getByRole("button", { name: "Anular venta" }).click();
+    await expect(page.getByRole("dialog").getByText(/pide el de un gerente o administrador/)).toBeVisible();
+    await page.fill("#cancel-pin", PIN.ana);
     await page.getByRole("button", { name: "Anular venta" }).click();
     await expect(page.getByRole("dialog")).toBeHidden();
 

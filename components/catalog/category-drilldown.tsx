@@ -124,7 +124,7 @@ export function CategoryDrilldown({
                 aria-pressed={isActive}
                 onClick={() => selectTop(id)}
                 className={cn(
-                  "flex flex-1 items-center gap-2 rounded-full px-3 py-2 text-left text-sm font-medium transition-colors",
+                  "flex min-h-11 flex-1 items-center gap-2 rounded-full px-3 py-2 text-left text-sm font-medium transition-colors",
                   isActive ? "bg-primary text-primary-foreground" : "text-foreground hover:bg-muted"
                 )}
               >
@@ -160,7 +160,7 @@ export function CategoryDrilldown({
             // El POS escucha aquí el lector de código de barras
             // (components/pos/use-barcode-scanner.ts).
             data-scan-target="catalog"
-            className="rounded-full pl-9"
+            className="h-11 rounded-full pl-9"
           />
         </div>
 

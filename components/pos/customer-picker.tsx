@@ -3,13 +3,16 @@
 import { useBusinessSettings } from "@/components/layout/business-settings-context";
 import { Alert } from "@/components/ui/alert";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import type { SaleOrderType, DomicilioOrigen } from "@prisma/client";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn, buildWhatsAppLoyaltyLink } from "@/lib/utils";
-import { createCustomer as createCustomerAction } from "@/actions/customers";
+import {
+  createCustomer as createCustomerAction,
+  searchCustomers as searchCustomersAction,
+} from "@/actions/customers";
 import type { CustomerOption } from "@/lib/customers";
 import { withActionErrors } from "@/lib/action-result";
 import { useToast } from "@/components/ui/toast";
@@ -22,6 +25,9 @@ import { zonedDateKey } from "@/lib/time";
 
 // Ver lib/action-result.ts: convierte {__actionError} de vuelta en Error.
 const createCustomer = withActionErrors(createCustomerAction);
+const searchCustomers = withActionErrors(searchCustomersAction);
+// Igual que CUSTOMER_SEARCH_MIN_LENGTH en lib/customers.ts (solo servidor).
+const CUSTOMER_SEARCH_MIN_LENGTH = 2;
 
 // Selección/creación de cliente — vive en la comanda (CartPanel), debajo
 // del selector de tipo de venta, en vez de estar escondida dentro del
@@ -31,7 +37,6 @@ const createCustomer = withActionErrors(createCustomerAction);
 // (CartPanel) porque CheckoutForm, un componente hermano, también los
 // necesita al confirmar la venta.
 export function CustomerPicker({
-  customers,
   employeeId,
   orderType,
   selectedCustomer,
@@ -43,7 +48,6 @@ export function CustomerPicker({
   allergenSuggestions = [],
   compact = false,
 }: {
-  customers: CustomerOption[];
   employeeId: string;
   orderType: SaleOrderType;
   selectedCustomer: CustomerOption | null;
@@ -64,11 +68,37 @@ export function CustomerPicker({
   useEffect(() => setTodayKey(zonedDateKey(new Date())), []);
   // Lo que se teclea en el buscador — sirve para precargar "Crear X".
   const [customerQuery, setCustomerQuery] = useState("");
-  // Clientes creados desde este mismo picker — el prop `customers` viene
-  // del server component padre y no se refresca solo; se mezclan
-  // localmente para que aparezcan de inmediato en esta misma venta.
-  const [localCustomers, setLocalCustomers] = useState<CustomerOption[]>([]);
-  const allCustomers = [...customers, ...localCustomers];
+  // Resultados del servidor para lo tecleado (searchCustomers): el
+  // navegador ya no recibe toda la base de clientes. Se pide 250 ms después
+  // de la última tecla y una respuesta vieja no pisa a una más nueva.
+  const [results, setResults] = useState<CustomerOption[]>([]);
+  const [searching, setSearching] = useState(false);
+  const searchSeq = useRef(0);
+  useEffect(() => {
+    const query = customerQuery.trim();
+    const seq = ++searchSeq.current;
+    if (query.length < CUSTOMER_SEARCH_MIN_LENGTH) {
+      setResults([]);
+      setSearching(false);
+      return;
+    }
+    setSearching(true);
+    const timer = setTimeout(async () => {
+      try {
+        const found = await searchCustomers({ employeeId, query });
+        if (seq === searchSeq.current) setResults(found);
+      } catch {
+        if (seq === searchSeq.current) setResults([]);
+      } finally {
+        if (seq === searchSeq.current) setSearching(false);
+      }
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [customerQuery, employeeId]);
+  // El cliente elegido siempre está entre las opciones (para mostrar su
+  // nombre en el campo aunque ya no esté en los resultados).
+  const allCustomers =
+    selectedCustomer && !results.some((c) => c.id === selectedCustomer.id) ? [selectedCustomer, ...results] : results;
   const notify = useToast();
   const [justCreatedCustomer, setJustCreatedCustomer] = useState<{
     id: string;
@@ -134,7 +164,6 @@ export function CustomerPicker({
           gender: null,
           pets: [],
         };
-        setLocalCustomers((prev) => [...prev, option]);
         handleSelect(option);
         notify(`Cliente "${name}" creado y seleccionado.`);
         setJustCreatedCustomer({
@@ -173,12 +202,22 @@ export function CustomerPicker({
           value: c.id,
           label: c.name,
           description: c.phone ? `· ${c.phone}` : undefined,
-          keywords: [c.phone, c.loyaltyCode].filter(Boolean).join(" "),
+          // Teléfono también solo en dígitos, como lo busca el servidor.
+          keywords: [c.phone, c.phone?.replace(/\D/g, ""), c.loyaltyCode].filter(Boolean).join(" "),
         }))}
-        emptyText="Ningún cliente coincide."
+        emptyText={
+          customerQuery.trim().length < CUSTOMER_SEARCH_MIN_LENGTH
+            ? "Escribe nombre, teléfono o tarjeta."
+            : searching
+              ? "Buscando…"
+              : "Ningún cliente coincide."
+        }
         action={{
           label: (query) => `+ Crear “${query}” como cliente nuevo`,
           onSelect: () => handleOpenNewCustomerForm(),
+          // Mientras busca no se ofrece "Crear": un Enter rápido crearía un
+          // duplicado de alguien que sí existe.
+          showWhen: () => !searching,
         }}
         inputClassName={cn(compact && "h-11", orderType === "DOMICILIO" && !selectedCustomer && "border-destructive")}
       />
@@ -190,7 +229,7 @@ export function CustomerPicker({
             <button
               type="button"
               onClick={handleClear}
-              className={buttonVariants({ variant: "outline", size: "sm", className: "ml-1 h-8" })}
+              className={buttonVariants({ variant: "outline", size: "sm", className: "ml-1 h-11" })}
             >
               Quitar
             </button>
@@ -211,7 +250,7 @@ export function CustomerPicker({
             allergenSuggestions={allergenSuggestions}
             onPetsChange={(pets) => {
               onSelectCustomer({ ...selectedCustomer, pets });
-              setLocalCustomers((prev) => prev.map((c) => (c.id === selectedCustomer.id ? { ...c, pets } : c)));
+              setResults((prev) => prev.map((c) => (c.id === selectedCustomer.id ? { ...c, pets } : c)));
             }}
           />
         </Dialog>
@@ -333,7 +372,7 @@ function SelectedCustomerPets({
         <button
           type="button"
           onClick={onManagePets}
-          className={buttonVariants({ variant: "outline", size: "sm", className: "h-8" })}
+          className={buttonVariants({ variant: "outline", size: "sm", className: "h-11" })}
         >
           {customer.pets.length > 0 ? `Mascotas (${customer.pets.length})` : "+ Mascota"}
         </button>

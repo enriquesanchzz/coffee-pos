@@ -105,7 +105,7 @@ export function CancelSaleDialog({
               autoComplete="off"
               value={pin}
               onChange={(e) => setPin(e.target.value)}
-              placeholder="PIN de un empleado con permiso"
+              placeholder="PIN de gerente o administrador"
             />
           </div>
           {error && <Alert variant="error">{error}</Alert>}

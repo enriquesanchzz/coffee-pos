@@ -43,7 +43,6 @@ export function CartPanel({
   branchId,
   shiftId,
   employeeId,
-  customers,
   allergensByVariant,
   allergenSuggestions,
   activeTabSummary,
@@ -54,7 +53,6 @@ export function CartPanel({
   branchId: string;
   shiftId: string;
   employeeId: string;
-  customers: CustomerOption[];
   allergensByVariant: Record<string, string[]>;
   allergenSuggestions: string[];
   // Resumen de la cuenta que se está retomando (null = carrito normal).
@@ -466,7 +464,6 @@ export function CartPanel({
         {isTabletUp === false && (
           <OrderBar
             variant="panel"
-            customers={customers}
             employeeId={employeeId}
             allergenSuggestions={allergenSuggestions}
           />
@@ -722,14 +719,14 @@ export function CartPanel({
         <div className="flex gap-2">
           <Button
             variant="outline"
-            className="flex-1"
+            className="h-12 flex-1"
             disabled={lines.length === 0 || isSavingTab}
             onClick={() => handleLeaveOpen()}
           >
             {isSavingTab ? "Guardando…" : activeTabId ? "Agregar a la cuenta" : "Dejar en espera"}
           </Button>
           <Button
-            className={cn("flex-1", posAccentClass)}
+            className={cn("h-12 flex-1", posAccentClass)}
             disabled={lines.length === 0 && !activeTabId}
             onClick={() => {
               setLastReceipt(null);

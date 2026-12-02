@@ -169,4 +169,21 @@ test.describe.serial("Auditoría", () => {
     await db.employeeBranch.deleteMany({ where: { employeeId: employee.id } });
     await db.employee.delete({ where: { id: employee.id } });
   });
+
+  test("el POS no manda la base de clientes al navegador; se buscan en el servidor", async ({ page }) => {
+    const suffix = Date.now() % 1_000_000;
+    const customer = await db.customer.create({
+      data: { name: `Privado Ñandú ${suffix}`, phone: `+52 55 77${String(suffix).padStart(6, "0").slice(0, 2)} ${String(suffix).padStart(6, "0").slice(2)}` },
+    });
+    await loginPin(page, PIN.luis);
+    expect(await page.content()).not.toContain(customer.name);
+
+    const combobox = page.locator("#customer");
+    // Sin acentos y por dígitos del teléfono.
+    await combobox.fill(`nandu ${suffix}`);
+    await expect(page.getByRole("option", { name: new RegExp(`^${customer.name} ·`) })).toBeVisible();
+    await combobox.fill("");
+    await combobox.fill(customer.phone!.replace(/\D/g, "").slice(2));
+    await expect(page.getByRole("option", { name: new RegExp(`^${customer.name} ·`) })).toBeVisible();
+  });
 });

@@ -31,7 +31,6 @@ export function PosWorkspace({
   branchId,
   shiftId,
   employee,
-  customers,
   extraIngredientOptions,
   allergenSuggestions,
   locked = false,
@@ -40,7 +39,6 @@ export function PosWorkspace({
   branchId: string;
   shiftId: string;
   employee: { id: string; name: string };
-  customers: CustomerOption[];
   extraIngredientOptions: ExtraIngredientOption[];
   allergenSuggestions: string[];
   // PIN por venta: la venta anterior terminó y falta identificar quién
@@ -259,7 +257,6 @@ export function PosWorkspace({
           {isTabletUp ? (
             <OrderBar
               variant="bar"
-              customers={customers}
               employeeId={employee.id}
               allergenSuggestions={allergenSuggestions}
               actions={posActions}
@@ -337,7 +334,6 @@ export function PosWorkspace({
             branchId={branchId}
             shiftId={shiftId}
             employeeId={employee.id}
-            customers={customers}
             allergensByVariant={allergensByVariant}
             allergenSuggestions={allergenSuggestions}
             activeTabSummary={activeTabSummary}
