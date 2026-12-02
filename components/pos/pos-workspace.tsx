@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from "react";
 import type { CatalogCategory, CatalogProduct, ExtraIngredientOption } from "@/lib/catalog";
 import { useBarcodeScanner } from "./use-barcode-scanner";
 import { useToast } from "@/components/ui/toast";
-import type { CustomerOption } from "@/lib/customers";
 import Link from "next/link";
 import { ArrowLeftRight, ClipboardList, FileText } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -13,7 +12,7 @@ import { CartPanel } from "./cart-panel";
 import { ProductDialog } from "./product-dialog";
 import { OpenTabsDialog } from "./open-tabs-dialog";
 import { OrderBar } from "./order-bar";
-import { LoginForm } from "./login-form";
+import { SaleIdentifyDialog } from "./sale-identify-dialog";
 import { useBusinessSettings } from "@/components/layout/business-settings-context";
 import { useIsTabletUp } from "./use-is-tablet-up";
 import { useCartStore } from "./cart-store";
@@ -86,7 +85,7 @@ export function PosWorkspace({
   // la barra fija "Ver cuenta" (QA-005); en tablet/escritorio es columna.
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
   const isTabletUp = useIsTabletUp();
-  const { businessName, pinLockMinutes } = useBusinessSettings();
+  const { pinLockMinutes } = useBusinessSettings();
   // El aviso de la venta recién cobrada (cambio a entregar, ticket) se ve
   // primero; al cerrarlo aparece "¿Quién atiende?".
   const [confirmationOpen, setConfirmationOpen] = useState(false);
@@ -334,6 +333,7 @@ export function PosWorkspace({
             branchId={branchId}
             shiftId={shiftId}
             employeeId={employee.id}
+            employeeName={employee.name}
             allergensByVariant={allergensByVariant}
             allergenSuggestions={allergenSuggestions}
             activeTabSummary={activeTabSummary}
@@ -384,17 +384,8 @@ export function PosWorkspace({
       />
 
       {locked && !confirmationOpen && (
-        // PIN por venta: cubre todo el POS hasta que alguien se identifica
-        // (loginWithPin regresa a /pos ya identificado). El servidor también
-        // lo exige en cada acción de venta (assertPosIdentified).
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="¿Quién atiende esta venta?"
-          className="fixed inset-0 z-[45] flex items-center justify-center bg-background/95 p-4 backdrop-blur-sm"
-        >
-          <LoginForm businessName={businessName} lockMinutes={pinLockMinutes} forSale titleAs="h2" />
-        </div>
+        // PIN por venta: popup sobre el POS hasta que alguien se identifica.
+        <SaleIdentifyDialog lockMinutes={pinLockMinutes} />
       )}
     </div>
   );

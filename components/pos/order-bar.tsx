@@ -4,7 +4,6 @@ import type { SaleOrderType } from "@prisma/client";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import type { CustomerOption } from "@/lib/customers";
 import { cn } from "@/lib/utils";
 import { useCartStore } from "./cart-store";
 import { CustomerPicker } from "./customer-picker";

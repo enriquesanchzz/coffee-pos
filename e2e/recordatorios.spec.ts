@@ -227,7 +227,7 @@ test.describe.serial("Recordatorios (pantalla)", () => {
     await page.getByRole("button", { name: "Pet Shop", exact: true }).click();
     await page.getByLabel("Buscar producto").fill(`Galletas ${TAG}`);
     await page.getByRole("button", { name: new RegExp(`Galletas ${TAG}`) }).first().click();
-    await page.getByRole("button", { name: /^U\b/ }).click();
+    await page.getByRole("button", { name: /^Abrir U\b/ }).click();
     await expect(page.getByLabel("Mensaje propio")).toBeVisible();
     await page.getByLabel("Días después de la compra").fill("14");
     await page.getByLabel("Mensaje propio").fill("Ya casi se acaban las {productos}");

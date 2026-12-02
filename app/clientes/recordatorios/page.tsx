@@ -4,6 +4,7 @@ import { getBusinessSettings } from "@/lib/settings";
 import { getDueReminders } from "@/lib/reminders";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { PageHeader } from "@/components/layout/page-header";
+import { ClientesLayout } from "@/components/clientes/clientes-layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ReminderList } from "@/components/clientes/reminder-list";
 import { ReminderSettingsForm } from "@/components/configuracion/reminder-settings-form";
@@ -20,9 +21,10 @@ export default async function RecordatoriosPage() {
   const petShop = reminders.filter((r) => r.kind === "PET_SHOP_RESURTIDO");
 
   return (
-    <AuthenticatedShell isAdmin employeeName={employee.name}>
-      <div className="mx-auto flex max-w-3xl flex-col gap-4 p-6">
-        <PageHeader title="Recordatorios" />
+    <AuthenticatedShell isAdmin employeeName={employee.name} contentClassName="overflow-hidden">
+      <ClientesLayout>
+      <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4 sm:p-6">
+        <PageHeader level={2} title="Recordatorios" />
         <p className="-mt-2 text-sm text-muted-foreground">
           Mensajes listos para mandar por WhatsApp. Al enviarlo u omitirlo sale de la lista, y vuelve a salir solo si el
           cliente compra otra vez. Días y mensajes, abajo en{" "}
@@ -71,6 +73,7 @@ export default async function RecordatoriosPage() {
           <ReminderSettingsForm initial={settings} />
         </div>
       </div>
+      </ClientesLayout>
     </AuthenticatedShell>
   );
 }

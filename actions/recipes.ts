@@ -663,3 +663,37 @@ export const updateProductCategory = safeAction(async function updateProductCate
   revalidatePath("/productos");
   revalidatePath("/pos");
 });
+
+// Vista de producto (tabla con todas sus variantes): precio y si está
+// activa, varias a la vez. La receta, modificadores y demás campos se
+// siguen editando al abrir cada variante (updateVariantRecipe).
+export const updateVariantsQuick = safeAction(async function updateVariantsQuick(input: {
+  employeeId: string;
+  productId: string;
+  variants: { variantId: string; price: number; isActive: boolean }[];
+}) {
+  await assertSessionEmployee(input.employeeId);
+  await requirePermission(input.employeeId, DEFAULT_BRANCH_ID, "RECETA_MODIFICAR");
+  await requireAdminRole(input.employeeId, DEFAULT_BRANCH_ID);
+  if (input.variants.length === 0) return;
+  for (const v of input.variants) {
+    if (!(v.price > 0)) throw new Error("Cada precio debe ser mayor a cero.");
+    assertMoney(v.price, "El precio");
+  }
+  await prisma.$transaction(async (tx) => {
+    const owned = await tx.productVariant.count({
+      where: { id: { in: input.variants.map((v) => v.variantId) }, productId: input.productId },
+    });
+    if (owned !== new Set(input.variants.map((v) => v.variantId)).size) {
+      throw new Error("Alguna variante no pertenece a este producto.");
+    }
+    for (const v of input.variants) {
+      await tx.productVariant.update({
+        where: { id: v.variantId },
+        data: { price: Math.round(v.price * 100) / 100, isActive: v.isActive },
+      });
+    }
+  });
+  revalidatePath("/productos");
+  revalidatePath("/pos");
+});

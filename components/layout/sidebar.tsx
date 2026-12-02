@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
-import { NAV_MODULES, type NavIconName } from "@/lib/navigation";
+import { isInModule, NAV_MODULES, type NavIconName } from "@/lib/navigation";
 import { useBusinessSettings } from "./business-settings-context";
 
 // Los 6 módulos definidos en el ADR / roadmap (ver docs/roadmap.md), más
@@ -51,7 +51,7 @@ const ICONS: Record<NavIconName, LucideIcon> = {
 // SessionBar). Las sub-secciones de Compras/Reportes no se repiten aquí:
 // viven en la columna izquierda de cada módulo, igual que las categorías
 // del POS.
-const modules = NAV_MODULES.map((mod) => ({ ...mod, icon: ICONS[mod.icon], enabled: true }));
+const modules = NAV_MODULES.map((mod) => ({ ...mod, Icon: ICONS[mod.icon], enabled: true }));
 
 export function Sidebar({ isAdmin }: { isAdmin: boolean }) {
   const { businessName } = useBusinessSettings();
@@ -70,8 +70,8 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }) {
 
       <nav aria-label="Módulos" className="flex flex-1 flex-col gap-1">
         {visibleModules.map((mod, index) => {
-          const Icon = mod.icon;
-          const isActive = pathname === mod.href || pathname?.startsWith(`${mod.href}/`);
+          const Icon = mod.Icon;
+          const isActive = isInModule(pathname, mod);
           const isFirstAdminItem = mod.adminOnly && !visibleModules[index - 1]?.adminOnly;
           return (
             <div key={mod.label}>

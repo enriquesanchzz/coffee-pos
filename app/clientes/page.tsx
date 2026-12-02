@@ -4,6 +4,7 @@ import { requireAdminPage } from "@/lib/admin-page";
 import { getCustomers } from "@/lib/customers";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { PageHeader } from "@/components/layout/page-header";
+import { ClientesLayout } from "@/components/clientes/clientes-layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -26,15 +27,16 @@ export default async function ClientesPage({
   const pageHref = (p: number) => `/clientes?${new URLSearchParams({ ...(query ? { q: query } : {}), page: String(p) })}`;
 
   return (
-    <AuthenticatedShell isAdmin employeeName={employee.name}>
-      <div className="mx-auto flex max-w-3xl flex-col gap-4 p-6">
-        <PageHeader title="Clientes" action={{ href: "/clientes/nuevo", label: "+ Nuevo cliente" }} />
+    <AuthenticatedShell isAdmin employeeName={employee.name} contentClassName="overflow-hidden">
+      <ClientesLayout>
+      <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4 sm:p-6">
+        <PageHeader level={2} title="Clientes" action={{ href: "/clientes/nuevo", label: "+ Nuevo cliente" }} />
 
         <form action="/clientes" role="search" className="flex gap-2">
           <Input
             name="q"
             defaultValue={query}
-            placeholder="Buscar cliente…"
+            placeholder="Buscar…"
             aria-label="Buscar clientes"
           />
           <Button type="submit" variant="outline">
@@ -42,18 +44,7 @@ export default async function ClientesPage({
           </Button>
         </form>
         <p className="-mt-2 text-xs text-muted-foreground">
-          Por nombre, teléfono, email o código de tarjeta. ·{" "}
-          <Link href="/clientes/cumpleanos" className="underline">
-            Ver cumpleaños próximos
-          </Link>{" "}
-          ·{" "}
-          <Link href="/clientes/recordatorios" className="underline">
-            Recordatorios por WhatsApp
-          </Link>{" "}
-          ·{" "}
-          <Link href="/clientes/lealtad" className="underline">
-            Lealtad y niveles
-          </Link>
+          Por nombre, teléfono, email o código de tarjeta.
         </p>
 
         <Card>
@@ -121,6 +112,7 @@ export default async function ClientesPage({
           </nav>
         )}
       </div>
+      </ClientesLayout>
     </AuthenticatedShell>
   );
 }

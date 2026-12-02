@@ -80,6 +80,7 @@ export function CategoryDrilldown({
   renderLeaf,
   renderSearchResults,
   onEditCategory,
+  navHeader,
 }: {
   categories: DrilldownCategory[];
   query: string;
@@ -90,6 +91,8 @@ export function CategoryDrilldown({
   renderSearchResults: (query: string) => React.ReactNode;
   /** Si se da, cada píldora de nivel 1 gana un botón de editar (solo /productos). */
   onEditCategory?: (category: DrilldownCategory) => void;
+  /** Nivel previo a las categorías en la misma columna (Productos: Cafetería / Pet Shop). */
+  navHeader?: React.ReactNode;
 }) {
   const topEntries = useMemo(() => buildTopEntries(categories), [categories]);
 
@@ -112,6 +115,7 @@ export function CategoryDrilldown({
   return (
     <div className="flex h-full">
       <nav className="flex w-36 flex-shrink-0 flex-col gap-1 overflow-y-auto p-2 sm:w-48 sm:p-3">
+        {navHeader && <div className="mb-2 flex flex-col gap-1 border-b border-border pb-2">{navHeader}</div>}
         {topEntries.map((entry) => {
           const id = entry.kind === "standalone" ? entry.category.id : entry.id;
           const name = entry.kind === "standalone" ? entry.category.name : entry.name;

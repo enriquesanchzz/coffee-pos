@@ -19,6 +19,9 @@ export type NavModule = {
   // Además del rol, piden email y password (QA-016).
   needsPassword?: boolean;
   children?: NavChild[];
+  // Otras rutas que también pertenecen al módulo (Administración incluye
+  // las pantallas de /configuracion).
+  alsoMatches?: string[];
 };
 
 export type NavIconName =
@@ -51,8 +54,18 @@ export const REPORTES_SECTIONS: NavChild[] = [
   { href: "/reportes?view=clientes", label: "Clientes" },
 ];
 
-// Configuración dividida por tipo de ajuste (cada uno su pantalla).
-export const CONFIGURACION_SECTIONS: NavChild[] = [
+export const CLIENTES_SECTIONS: NavChild[] = [
+  { href: "/clientes", label: "Clientes" },
+  { href: "/clientes/mascotas", label: "Mascotas" },
+  { href: "/clientes/recordatorios", label: "Recordatorios" },
+  { href: "/clientes/cumpleanos", label: "Cumpleaños" },
+  { href: "/clientes/lealtad", label: "Lealtad" },
+];
+
+// Administración = Resumen del día + Configuración dividida por tipo de
+// ajuste (cada uno su pantalla). Un solo menú (dic 2026).
+export const ADMINISTRACION_SECTIONS: NavChild[] = [
+  { href: "/administracion", label: "Resumen" },
   { href: "/configuracion", label: "Negocio" },
   { href: "/configuracion/cobro", label: "Cobro" },
   { href: "/configuracion/caja", label: "Caja y turnos" },
@@ -67,9 +80,17 @@ export const CONFIGURACION_SECTIONS: NavChild[] = [
 export const NAV_MODULES: NavModule[] = [
   { href: "/pos", label: "Punto de Venta", icon: "pos", adminOnly: false },
   { href: "/caja", label: "Caja", icon: "caja", adminOnly: false },
-  { href: "/administracion", label: "Administración", icon: "administracion", adminOnly: true, needsPassword: true },
+  {
+    href: "/administracion",
+    label: "Administración",
+    icon: "administracion",
+    adminOnly: true,
+    needsPassword: true,
+    children: ADMINISTRACION_SECTIONS,
+    alsoMatches: ["/configuracion"],
+  },
   { href: "/ventas", label: "Ventas", icon: "ventas", adminOnly: true, needsPassword: true },
-  { href: "/clientes", label: "Clientes", icon: "clientes", adminOnly: true, needsPassword: true },
+  { href: "/clientes", label: "Clientes", icon: "clientes", adminOnly: true, needsPassword: true, children: CLIENTES_SECTIONS },
   { href: "/descuentos", label: "Códigos de descuento", icon: "descuentos", adminOnly: true, needsPassword: true },
   { href: "/promociones", label: "Promociones", icon: "promociones", adminOnly: true, needsPassword: true },
   { href: "/reportes", label: "Reportes", icon: "reportes", adminOnly: true, needsPassword: true, children: REPORTES_SECTIONS },
@@ -77,14 +98,6 @@ export const NAV_MODULES: NavModule[] = [
   { href: "/productos", label: "Productos", icon: "productos", adminOnly: true, needsPassword: true },
   { href: "/inventario", label: "Inventario", icon: "inventario", adminOnly: true, needsPassword: true },
   { href: "/empleados", label: "Empleados", icon: "empleados", adminOnly: true, needsPassword: true },
-  {
-    href: "/configuracion",
-    label: "Configuración",
-    icon: "configuracion",
-    adminOnly: true,
-    needsPassword: true,
-    children: CONFIGURACION_SECTIONS,
-  },
 ];
 
 export function visibleModules(isAdmin: boolean) {
@@ -99,7 +112,7 @@ function splitHref(href: string) {
 // ¿La URL actual cae dentro de este módulo? (/compras/conteos/abc → Compras)
 export function isInModule(pathname: string | null, mod: NavModule) {
   if (!pathname) return false;
-  return pathname === mod.href || pathname.startsWith(`${mod.href}/`);
+  return [mod.href, ...(mod.alsoMatches ?? [])].some((href) => pathname === href || pathname.startsWith(`${href}/`));
 }
 
 // Sub-sección activa: la de prefijo de ruta más largo que coincida y, si

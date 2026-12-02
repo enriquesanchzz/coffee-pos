@@ -14,6 +14,8 @@ import { Badge } from "@/components/ui/badge";
 import { formatCurrency } from "@/lib/utils";
 import { formatTime, zonedDateKey, zonedEndOfDay, zonedStartOfDay } from "@/lib/time";
 import { buttonVariants } from "@/components/ui/button";
+import { StatCard } from "@/components/ui/stat-card";
+import { ConfiguracionLayout } from "@/components/configuracion/configuracion-layout";
 
 export const metadata: Metadata = { title: "Administración" };
 
@@ -29,7 +31,6 @@ const adminSections = [
   { href: "/productos", label: "Productos", description: "Catálogo, recetas y variantes." },
   { href: "/inventario", label: "Inventario", description: "Insumos, categorías y stock." },
   { href: "/empleados", label: "Empleados", description: "Roles y acceso." },
-  { href: "/configuracion", label: "Configuración", description: "Apariencia y ajustes del sistema." },
 ];
 
 export default async function AdministracionPage() {
@@ -52,67 +53,49 @@ export default async function AdministracionPage() {
   const lowStockItems = inventory.filter((item) => item.isLow);
 
   return (
-    <AuthenticatedShell isAdmin employeeName={actor.name}>
-      <div className="mx-auto flex max-w-3xl flex-col gap-4 p-6">
+    <AuthenticatedShell isAdmin employeeName={actor.name} contentClassName="overflow-hidden">
+      <ConfiguracionLayout>
         <div>
-          <h1 className="text-lg font-semibold">Administración</h1>
-          <p className="text-sm text-muted-foreground">Resumen del día y accesos rápidos.</p>
+          <h2 className="text-lg font-semibold">Resumen</h2>
+          <p className="text-sm text-muted-foreground">Ventas, caja y stock de hoy, y accesos rápidos.</p>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm">Ventas de hoy</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-2xl font-semibold">{formatCurrency(todayStats.totalRevenue)}</p>
-              <p className="text-xs text-muted-foreground">
+          <StatCard
+            label="Ventas de hoy"
+            value={formatCurrency(todayStats.totalRevenue)}
+            hint={
+              <>
                 {todayStats.totalSales} venta{todayStats.totalSales === 1 ? "" : "s"} · ticket prom.{" "}
                 {formatCurrency(todayStats.averageTicket)}
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm">Turno de caja</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {shift ? (
-                <>
-                  <p className="flex items-center gap-2 text-2xl font-semibold">
-                    Abierto
-                    <Badge variant="outline" className="text-[10px]">
-                      {shift.type}
-                    </Badge>
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    desde las{" "}
-                    {formatTime(shift.openedAt, { hour: "2-digit", minute: "2-digit" })}
-                  </p>
-                </>
+              </>
+            }
+          />
+          <StatCard
+            label="Turno de caja"
+            value={
+              shift ? (
+                <span className="flex items-center gap-2">
+                  Abierto
+                  <span className="rounded-full border border-current px-2 py-0.5 text-[10px] font-semibold opacity-90">
+                    {shift.type}
+                  </span>
+                </span>
               ) : (
-                <>
-                  <p className="text-2xl font-semibold">Cerrado</p>
-                  <p className="text-xs text-muted-foreground">No hay turno abierto.</p>
-                </>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm">Stock bajo</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-2xl font-semibold">{lowStockItems.length}</p>
-              <p className="text-xs text-muted-foreground">
-                {lowStockItems.length === 0
-                  ? "Todo el inventario está en orden."
-                  : "insumo" + (lowStockItems.length === 1 ? "" : "s") + " sin stock o por debajo del mínimo"}
-              </p>
-            </CardContent>
-          </Card>
+                "Cerrado"
+              )
+            }
+            hint={shift ? `desde las ${formatTime(shift.openedAt, { hour: "2-digit", minute: "2-digit" })}` : "No hay turno abierto."}
+          />
+          <StatCard
+            label="Stock bajo"
+            value={lowStockItems.length}
+            hint={
+              lowStockItems.length === 0
+                ? "Todo el inventario está en orden."
+                : "insumo" + (lowStockItems.length === 1 ? "" : "s") + " sin stock o por debajo del mínimo"
+            }
+          />
         </div>
 
         {lowStockItems.length > 0 && (
@@ -179,7 +162,7 @@ export default async function AdministracionPage() {
             </div>
           </CardContent>
         </Card>
-      </div>
+      </ConfiguracionLayout>
     </AuthenticatedShell>
   );
 }
