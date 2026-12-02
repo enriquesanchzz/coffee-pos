@@ -11,10 +11,11 @@ import type {
   ProductBasicInfo,
   IngredientCategoryOption,
 } from "@/lib/recipes";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, Coffee, PawPrint } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { CategoryDrilldown, type DrilldownCategory } from "@/components/catalog/category-drilldown";
 import { ProductCard } from "./product-card";
-import { VariantCard, AddVariantCard } from "./variant-card";
+import { VariantsTable } from "./variants-table";
 import { NewProductForm } from "./new-product-form";
 import { AddVariantForm } from "./add-variant-form";
 import { EditRecipeForm } from "./edit-recipe-form";
@@ -24,7 +25,6 @@ import { BusinessUnitSelect } from "./business-unit-select";
 import { CategoryIconPicker } from "./category-icon-picker";
 import { PetVariantPanel } from "./pet-variant-panel";
 import { PetProductTools } from "./pet-product-tools";
-import { SegmentedControl } from "@/components/ui/segmented-control";
 import { fetchVariantRecipeDetail as fetchVariantRecipeDetailAction, updateProductCategory as updateProductCategoryAction } from "@/actions/recipes";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -162,20 +162,6 @@ export function ProductosWorkspace({
                 : "Productos para perro: código de barras, existencias y caducidad."}
             </p>
           </div>
-          <SegmentedControl
-            label="Negocio"
-            options={[
-              { value: "CAFE" as const, label: BUSINESS_UNIT_LABELS.CAFE },
-              { value: "PET_SHOP" as const, label: BUSINESS_UNIT_LABELS.PET_SHOP },
-            ]}
-            value={unit}
-            onChange={(next) => {
-              setUnit(next);
-              backToBrowse();
-              setQuery("");
-            }}
-            className="flex-nowrap [&>button]:flex-none [&>button]:px-4"
-          />
         </div>
         <div className="flex flex-shrink-0 items-center gap-4">
           <label className="flex items-center gap-2 whitespace-nowrap text-sm text-muted-foreground">
@@ -197,6 +183,34 @@ export function ProductosWorkspace({
       <div className="flex-1 overflow-hidden">
         {mainView === "browse" && (
           <CategoryDrilldown
+            // Al cambiar de negocio se vuelve a su primera categoría.
+            key={unit}
+            navHeader={
+              <div role="group" aria-label="Negocio" className="flex flex-col gap-1">
+                {(["CAFE", "PET_SHOP"] as const).map((value) => {
+                  const Icon = value === "CAFE" ? Coffee : PawPrint;
+                  const active = unit === value;
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        setUnit(value);
+                        setQuery("");
+                      }}
+                      className={cn(
+                        "flex min-h-11 items-center gap-2 rounded-lg border-2 px-3 py-2 text-left text-sm font-semibold transition-colors",
+                        active ? "border-primary bg-primary/10 text-foreground" : "border-transparent text-muted-foreground hover:bg-muted"
+                      )}
+                    >
+                      <Icon className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
+                      {BUSINESS_UNIT_LABELS[value]}
+                    </button>
+                  );
+                })}
+              </div>
+            }
             categories={drilldownCategories}
             query={query}
             onQueryChange={setQuery}
@@ -257,18 +271,16 @@ export function ProductosWorkspace({
                 <PetProductTools product={selectedProduct} employeeId={employeeId} />
               )}
 
-              <div className="grid auto-rows-min grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-3 sm:gap-4">
-                {selectedProduct.variants.map((variant) => (
-                  <VariantCard key={variant.id} variant={variant} onSelect={openVariant} />
-                ))}
-                <AddVariantCard
-                  onClick={() => {
-                    setMainView("add-variant");
-                    setEditingDetail(null);
-                    setEditingVariantId(null);
-                  }}
-                />
-              </div>
+              <VariantsTable
+                product={selectedProduct}
+                employeeId={employeeId}
+                onOpenVariant={openVariant}
+                onAddVariant={() => {
+                  setMainView("add-variant");
+                  setEditingDetail(null);
+                  setEditingVariantId(null);
+                }}
+              />
             </div>
           </div>
         )}

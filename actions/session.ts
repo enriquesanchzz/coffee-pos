@@ -44,6 +44,22 @@ export async function loginWithPin(formData: FormData) {
   redirect("/pos");
 }
 
+// PIN por venta desde el popup del POS ("¿Quién atiende esta venta?"): igual
+// que loginWithPin pero sin redirigir — un PIN equivocado se queda en el
+// popup en vez de llevar a la pantalla completa de login. Mismo límite de
+// intentos (findEmployeeForLogin).
+export async function identifyForSale(
+  pin: string
+): Promise<{ ok: true; name: string } | { ok: false; error: "vacio" | "pin" | "bloqueado" }> {
+  const value = String(pin ?? "").trim().slice(0, 40);
+  if (!value) return { ok: false, error: "vacio" };
+  const employee = await lookup(() => findEmployeeForLogin(value));
+  if (employee === "bloqueado") return { ok: false, error: "bloqueado" };
+  if (!employee) return { ok: false, error: "pin" };
+  await setSessionEmployee(employee.id, "pin");
+  return { ok: true, name: employee.name };
+}
+
 // Login "fuerte" (email + password), exigido para entrar a Administración —
 // ver nota en lib/session.ts sobre el modelo híbrido de login.
 export async function loginAdmin(formData: FormData) {

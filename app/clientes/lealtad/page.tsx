@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { SettingsHeadingLevel } from "@/components/configuracion/settings-heading";
 import { prisma } from "@/lib/prisma";
-import Link from "next/link";
 import { requireAdminPage } from "@/lib/admin-page";
 import { getBusinessSettings } from "@/lib/settings";
 import { activePrograms, PROGRAM_LABELS } from "@/lib/loyalty-points";
 import { variantLabel } from "@/lib/coupon-label";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { PageHeader } from "@/components/layout/page-header";
+import { ClientesLayout } from "@/components/clientes/clientes-layout";
 import { LoyaltySettingsForm } from "@/components/configuracion/loyalty-settings-form";
 import { BirthdaySettingsForm } from "@/components/configuracion/birthday-settings-form";
 import { LoyaltyTiersEditor } from "@/components/configuracion/loyalty-tiers-editor";
@@ -47,12 +47,10 @@ export default async function ClientesLealtadPage() {
   }
 
   return (
-    <AuthenticatedShell isAdmin employeeName={actor.name}>
-      <div className="mx-auto flex max-w-3xl flex-col gap-4 p-6">
-        <Link href="/clientes" className="text-sm text-muted-foreground hover:underline">
-          ← Clientes
-        </Link>
-        <PageHeader
+    <AuthenticatedShell isAdmin employeeName={actor.name} contentClassName="overflow-hidden">
+      <ClientesLayout>
+      <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4 sm:p-6">
+        <PageHeader level={2}
           title="Lealtad"
           description="Puntos por compra, niveles con recompensa, cupón de bienvenida y cupones de cumpleaños."
         />
@@ -86,6 +84,7 @@ export default async function ClientesLealtadPage() {
       <BirthdaySettingsForm initial={settings} />
         </SettingsHeadingLevel>
       </div>
+      </ClientesLayout>
     </AuthenticatedShell>
   );
 }

@@ -14,6 +14,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { StatCard } from "@/components/ui/stat-card";
+import { Download } from "lucide-react";
 
 export const metadata: Metadata = { title: "Ventas" };
 
@@ -64,7 +66,8 @@ export default async function VentasPage({ searchParams }: { searchParams: Promi
             description="Todas las ventas del periodo — cobradas, canceladas y en espera — con sus métricas."
           />
           {/* <a> y no <Link>: es una descarga, no una navegación del router. */}
-          <a href={`/ventas/exportar?${query}`} download className={buttonVariants({ variant: "outline" })}>
+          <a href={`/ventas/exportar?${query}`} download className={buttonVariants()}>
+            <Download className="h-4 w-4" aria-hidden="true" />
             Exportar CSV
           </a>
         </div>
@@ -232,13 +235,5 @@ export default async function VentasPage({ searchParams }: { searchParams: Promi
 }
 
 function Metric({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <Card>
-      <CardContent className="flex flex-col gap-0.5 p-4">
-        <p className="text-xs text-muted-foreground">{label}</p>
-        <p className="text-lg font-semibold">{value}</p>
-        {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-      </CardContent>
-    </Card>
-  );
+  return <StatCard label={label} value={<span className="text-lg">{value}</span>} hint={hint} />;
 }

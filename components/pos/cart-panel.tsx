@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Coffee, LogOut, Trash2, TriangleAlert, XCircle } from "lucide-react";
+import { Coffee, LogOut, Trash2, TriangleAlert, UserRound, XCircle } from "lucide-react";
 import { useCartStore, lineUnitPrice, cartLineToSaleItemInput } from "./cart-store";
 import { openTab as openTabAction, addItemsToTab as addItemsToTabAction, removeTabItem as removeTabItemAction, updateTabItemQuantity as updateTabItemQuantityAction, type OpenTabDetail, type OpenTabItem } from "@/actions/pos";
 import { useToast } from "@/components/ui/toast";
@@ -21,7 +21,6 @@ import { isShortageError } from "@/lib/stock";
 import { isAuthorizationRequiredError } from "@/lib/tab-corrections";
 import { Dialog } from "@/components/ui/dialog";
 import { QuantityStepper } from "@/components/ui/quantity-stepper";
-import type { CustomerOption } from "@/lib/customers";
 import { findAllergyConflicts } from "@/lib/allergens";
 import { Alert } from "@/components/ui/alert";
 import { withActionErrors, NetworkError } from "@/lib/action-result";
@@ -43,6 +42,7 @@ export function CartPanel({
   branchId,
   shiftId,
   employeeId,
+  employeeName,
   allergensByVariant,
   allergenSuggestions,
   activeTabSummary,
@@ -53,6 +53,9 @@ export function CartPanel({
   branchId: string;
   shiftId: string;
   employeeId: string;
+  // Quién atiende (la venta queda a su nombre); con PIN por venta cambia al
+  // identificarse en el popup.
+  employeeName: string;
   allergensByVariant: Record<string, string[]>;
   allergenSuggestions: string[];
   // Resumen de la cuenta que se está retomando (null = carrito normal).
@@ -460,7 +463,16 @@ export function CartPanel({
           barra de arriba del catálogo (pos-workspace.tsx) para dejarle la
           columna a los productos; en celular, aquí. */}
       <div className="flex flex-col gap-3 border-b border-border px-4 py-3">
-        <p className="font-semibold">Cuenta actual</p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="font-semibold">Cuenta actual</p>
+          <span
+            className="inline-flex h-9 min-w-0 items-center gap-1.5 rounded-full bg-primary px-3 text-sm text-primary-foreground"
+            aria-label={`Atiende: ${employeeName}`}
+          >
+            <UserRound className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
+            Atiende: <span className="truncate font-semibold">{employeeName}</span>
+          </span>
+        </div>
         {isTabletUp === false && (
           <OrderBar
             variant="panel"

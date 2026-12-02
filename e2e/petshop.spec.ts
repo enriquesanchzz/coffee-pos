@@ -39,7 +39,7 @@ test.describe.serial("Pet Shop: códigos, existencias y caducidad", () => {
     await page.getByLabel("Comestible (snacks, premios)").check();
     await expect.poll(async () => (await db.product.findFirstOrThrow({ where: { name: productName } })).tracksExpiration).toBe(true);
 
-    await page.getByText("Bolsa 100 g").click();
+    await page.getByRole("button", { name: "Abrir Bolsa 100 g" }).click();
     await page.getByRole("button", { name: "Generar código interno" }).click();
     await expect
       .poll(async () => (await db.productVariant.findUniqueOrThrow({ where: { id: variantId } })).barcode)
@@ -60,7 +60,7 @@ test.describe.serial("Pet Shop: códigos, existencias y caducidad", () => {
     await page.getByRole("button", { name: "Pet Shop", exact: true }).click();
     await page.getByLabel("Buscar producto").fill(productName);
     await page.getByText(productName).first().click();
-    await page.getByText("Bolsa 100 g").click();
+    await page.getByRole("button", { name: "Abrir Bolsa 100 g" }).click();
     const href = await page.getByRole("link", { name: "Imprimir etiqueta" }).getAttribute("href");
     await page.goto(href!);
     await expect(page.getByText("1 etiqueta de 50 × 25 mm")).toBeVisible();

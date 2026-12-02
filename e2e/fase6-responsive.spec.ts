@@ -91,7 +91,7 @@ test.describe("Textos y validaciones", () => {
   test("Configuración se divide por tipo de ajuste en la columna", async ({ page }) => {
     await loginAdmin(page);
     await page.goto("/configuracion");
-    const nav = page.getByRole("navigation", { name: "Secciones de Configuración" });
+    const nav = page.getByRole("navigation", { name: "Secciones de Administración" });
     await expect(nav.getByRole("link", { name: "Negocio" })).toHaveAttribute("aria-current", "page");
     await nav.getByRole("link", { name: "Costos y precios" }).click();
     await expect(nav.getByRole("link", { name: "Costos y precios" })).toHaveAttribute("aria-current", "page");

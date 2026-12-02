@@ -5,6 +5,7 @@ import { getUpcomingBirthdays, type UpcomingBirthday } from "@/lib/birthdays";
 import { getBusinessSettings } from "@/lib/settings";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { PageHeader } from "@/components/layout/page-header";
+import { ClientesLayout } from "@/components/clientes/clientes-layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
 import { formatDate } from "@/lib/time";
@@ -60,9 +61,10 @@ export default async function CumpleanosPage() {
   const couponsOn = settings.birthdayCustomerPercent > 0 || settings.birthdayPetPercent > 0;
 
   return (
-    <AuthenticatedShell isAdmin employeeName={employee.name}>
-      <div className="mx-auto flex max-w-3xl flex-col gap-4 p-6">
-        <PageHeader title="Cumpleaños" />
+    <AuthenticatedShell isAdmin employeeName={employee.name} contentClassName="overflow-hidden">
+      <ClientesLayout>
+      <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4 sm:p-6">
+        <PageHeader level={2} title="Cumpleaños" />
         <p className="-mt-2 text-sm text-muted-foreground">
           Clientes y mascotas que cumplen años en los próximos 30 días.{" "}
           {couponsOn ? (
@@ -145,6 +147,7 @@ export default async function CumpleanosPage() {
           </CardContent>
         </Card>
       </div>
+      </ClientesLayout>
     </AuthenticatedShell>
   );
 }

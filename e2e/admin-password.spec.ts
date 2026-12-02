@@ -37,7 +37,7 @@ test.describe("Administración con password", () => {
     await expect(page.getByRole("heading", { name: "Ajustes" })).toBeVisible();
 
     await page.goto("/configuracion");
-    const nav = page.getByRole("navigation", { name: /Configuración/ });
+    const nav = page.getByRole("navigation", { name: /Administración/ });
     await expect(nav.getByRole("link", { name: "Lealtad" })).toHaveCount(0);
     await expect(nav.getByRole("link", { name: "Inventario" })).toHaveCount(0);
   });

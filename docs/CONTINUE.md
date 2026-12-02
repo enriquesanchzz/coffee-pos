@@ -212,6 +212,31 @@ diálogo) y 48 px las acciones principales ("Dejar en espera", "Cobrar",
 "Agregar al carrito"). Medido con Playwright: nada interactivo del POS
 queda por debajo de 44 px.
 
+## Ajustes de Administración y POS (dic 2026, rama `ajustes-admin-ui`)
+
+- **Indicadores en color de acento**: `components/ui/stat-card.tsx`
+  (`StatCard`, fondo `bg-primary`) en el Resumen de Administración y las
+  métricas de Ventas; "Exportar CSV" es botón primario.
+- **Administración = Resumen + Configuración** en un solo módulo del menú:
+  `ADMINISTRACION_SECTIONS` (lib/navigation.ts) con `alsoMatches:
+  ["/configuracion"]`; las rutas `/configuracion/*` no cambiaron.
+  `ConfiguracionLayout` ahora titula "Administración".
+- **Clientes con submenú** (`CLIENTES_SECTIONS`, `ClientesLayout`):
+  Clientes, Mascotas (nueva, `/clientes/mascotas`, búsqueda sin acentos por
+  nombre/raza/alergia/dueño), Recordatorios, Cumpleaños, Lealtad.
+- **Empleados por tipo**: columna Administradores/Gerentes/Baristas/
+  Auxiliares/Inactivos (`/empleados?rol=X`).
+- **Productos**: Cafetería / Pet Shop van en la columna de categorías
+  (`navHeader` de `CategoryDrilldown`) → categoría → subcategoría. Al abrir
+  un producto, `VariantsTable` muestra todas sus variantes; precio y
+  "activa" se editan ahí (`updateVariantsQuick`), lo demás con "Abrir".
+- **PIN por venta como popup** (`SaleIdentifyDialog` +
+  `identifyForSale` en actions/session.ts): un PIN equivocado se queda en
+  el popup (antes `loginWithPin` llevaba a la página completa de login). El
+  encabezado de la cuenta muestra "Atiende: X".
+- `SectionLayout` en celular: las secciones van en una fila horizontal
+  arriba (la columna dejaba el contenido muy angosto).
+
 ## Auditoría de seguridad y procesos (noviembre 2026, rama `auditoria-seguridad`)
 
 Corregido (pruebas en `e2e/auditoria.spec.ts` y `e2e/zz-limite-pin.spec.ts`):
