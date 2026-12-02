@@ -24,7 +24,6 @@ const orderTypes: { value: SaleOrderType; label: string }[] = [
 // useIsTabletUp): los campos tienen id fijo (#table-number, #customer).
 export function OrderBar({
   variant,
-  customers,
   employeeId,
   allergenSuggestions,
   actions,
@@ -33,7 +32,6 @@ export function OrderBar({
   // Botones de caja (Cuentas en espera, Retiro/ingreso, Apertura): en la
   // barra van a la derecha de la primera fila.
   actions?: React.ReactNode;
-  customers: CustomerOption[];
   employeeId: string;
   allergenSuggestions: string[];
 }) {
@@ -86,7 +84,6 @@ export function OrderBar({
   const customerPicker = (
     <CustomerPicker
       compact={isBar}
-      customers={customers}
       employeeId={employeeId}
       orderType={orderType}
       selectedCustomer={selectedCustomer}

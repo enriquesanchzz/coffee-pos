@@ -1235,18 +1235,20 @@ export function CheckoutForm({
                 placeholder="0.00"
                 value={cashReceived}
                 onChange={(e) => setCashReceived(e.target.value)}
+                className="h-11"
               />
             </div>
             <Button
               type="button"
               variant="outline"
+              className="h-11"
               // Mientras se calcula el total "Exacto" capturaría $0.
               disabled={isPreviewLoading || verifiedSubtotal === null}
               onClick={() => setCashReceived(totalToCollect.toFixed(2))}
             >
               Exacto
             </Button>
-            <Button type="button" variant="ghost" onClick={() => setCashReceived("")}>
+            <Button type="button" variant="ghost" className="h-11" onClick={() => setCashReceived("")}>
               Limpiar
             </Button>
           </div>
@@ -1256,7 +1258,7 @@ export function CheckoutForm({
                 key={bill}
                 type="button"
                 onClick={() => setCashReceived(String((Number(cashReceived) || 0) + bill))}
-                className="min-h-10 rounded-md border border-border px-3 py-2 text-sm hover:bg-muted"
+                className="min-h-11 rounded-md border border-border px-3 py-2 text-sm hover:bg-muted"
               >
                 +${bill}
               </button>

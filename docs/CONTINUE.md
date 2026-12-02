@@ -206,7 +206,11 @@ también (empieza la siguiente venta; con PIN por venta pendiente, primero
 pide quién atiende y no abre el producto). En e2e se busca con
 `[data-receipt]` (helper `expectSaleRegistered`).
 
-Pendiente MF-3 (alturas de 44/48 px en todo el POS).
+MF-3 (dic 2026): controles del POS a 44 px (píldoras de categoría,
+buscador, efectivo y billetes, extras, Quitar/Mascotas del cliente, cerrar
+diálogo) y 48 px las acciones principales ("Dejar en espera", "Cobrar",
+"Agregar al carrito"). Medido con Playwright: nada interactivo del POS
+queda por debajo de 44 px.
 
 ## Auditoría de seguridad y procesos (noviembre 2026, rama `auditoria-seguridad`)
 
@@ -238,17 +242,32 @@ Corregido (pruebas en `e2e/auditoria.spec.ts` y `e2e/zz-limite-pin.spec.ts`):
 - Cantidades de venta enteras; `next` 15.5.29 y `sharp` 0.35.5 (avisos de
   seguridad).
 
-Pendiente (decisiones del negocio o de infraestructura):
+Resuelto después (dic 2026, rama `pendientes-auditoria`):
+
+- **Anular ventas**: BARISTA ya no tiene `VENTA_CANCELAR` (migración
+  `20261202100000_barista_sin_anular`; GERENTE lo tiene explícito, antes lo
+  heredaba). Anular una venta o cuenta, y autorizar correcciones de cuenta
+  pasados 5 min, pide el PIN de un gerente o administrador
+  (`requireCancelAuthorizer` en `actions/pos.ts`).
+- **Clientes en el POS**: el navegador ya no recibe toda la base;
+  `searchCustomers` (`actions/customers.ts` → `searchCustomerOptions` en
+  `lib/customers.ts`) regresa hasta 20 coincidencias (sin acentos, por
+  nombre, teléfono —también solo dígitos— o tarjeta) desde 2 letras, 250 ms
+  después de la última tecla. Mientras busca no se ofrece "Crear X" (un
+  Enter rápido crearía un duplicado).
+- **Respaldo** (`~/.coffee-pos-scripts/backup-db.sh`, fuera del repo): bajo
+  launchd, macOS deja crear archivos en iCloud Drive pero no listar ni
+  borrar; `find`/`rsync` fallaban y el script moría antes de copiar fotos.
+  Ahora no purga (cada respaldo ~210 KB) y copia las fotos nuevas con
+  `cp -X`, recordando las ya copiadas en `~/.coffee-pos-scripts/icloud-fotos.txt`.
+- **Tope de descuento manual**: ya era configurable (Configuración →
+  Descuento manual) y el servidor lo valida; solo estaba apagado.
+- Billetes rápidos del efectivo: se quedan sumando (decisión del negocio).
+
+Pendiente (infraestructura):
 
 - HTTPS y separar la red del POS de la WiFi de clientes (hoy PIN, password y
   cookie viajan en texto plano).
-- BARISTA tiene `VENTA_CANCELAR` en la matriz: puede anular sus propias
-  ventas con su propio PIN (`cancelSale`).
-- El POS manda toda la base de clientes al navegador (`getCustomerOptions`).
-- El PIN de 4 dígitos del admin abre Ventas/Clientes/Reportes/Compras.
-- Respaldo: `find` en `~/.coffee-pos-scripts/backup-db.sh` falla por
-  permisos de iCloud bajo launchd (no purga ni respalda fotos).
-- Tope de descuento manual en Configuración está vacío (permite 100 %).
 
 ## Auditoría QA/UX/A11y y plan de acción (octubre 2026, fases 0–6)
 

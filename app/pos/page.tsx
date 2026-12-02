@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getCurrentEmployee, needsPosIdentification, resolveRoleName } from "@/lib/session";
 import { getCatalog, getOpenShift, getExtraIngredientOptions } from "@/lib/catalog";
-import { getCustomerOptions, getKnownAllergenTags } from "@/lib/customers";
+import { getKnownAllergenTags } from "@/lib/customers";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { PosWorkspace } from "@/components/pos/pos-workspace";
@@ -20,10 +20,9 @@ export default async function PosPage() {
   const locked = await needsPosIdentification();
   const isAdmin = resolveRoleName(employee, DEFAULT_BRANCH_ID) === "ADMINISTRADOR";
 
-  const [shift, catalog, customers, extraIngredientOptions, allergenTags] = await Promise.all([
+  const [shift, catalog, extraIngredientOptions, allergenTags] = await Promise.all([
     getOpenShift(DEFAULT_BRANCH_ID),
     getCatalog(DEFAULT_BRANCH_ID),
-    getCustomerOptions(),
     getExtraIngredientOptions(),
     getKnownAllergenTags(),
   ]);
@@ -37,7 +36,6 @@ export default async function PosPage() {
           branchId={DEFAULT_BRANCH_ID}
           shiftId={shift.id}
           employee={{ id: employee.id, name: employee.name }}
-          customers={customers}
           extraIngredientOptions={extraIngredientOptions}
           allergenSuggestions={allergenTags}
         />

@@ -1815,6 +1815,14 @@ export type RemoveTabItemInput = {
   authorizingPin?: string;
 };
 
+// Quien autoriza anulaciones y correcciones: VENTA_CANCELAR (gerente o
+// administrador en la matriz de roles).
+async function requireCancelAuthorizer(authorizerId: string, branchId: string) {
+  if (!(await hasPermission(authorizerId, branchId, "VENTA_CANCELAR"))) {
+    throw new Error("Ese PIN no puede autorizar: pide el de un gerente o administrador.");
+  }
+}
+
 // Quitar o reducir un producto que lleva más de TAB_FREE_CORRECTION_MINUTES
 // en la cuenta ya no es un error de captura: es la forma clásica de cobrar
 // de menos algo que sí se sirvió. Exige el PIN de otra persona con
@@ -1828,8 +1836,8 @@ async function authorizeTabCorrection(
 ): Promise<string | null> {
   if (Date.now() - item.createdAt.getTime() < TAB_FREE_CORRECTION_MINUTES * 60_000) return null;
   // Gerente/administrador corrigen sin pedirle a nadie. Un barista no:
-  // aunque tenga VENTA_CANCELAR (así está la matriz de roles), su propio
-  // PIN no basta — tiene que verlo otra persona.
+  // necesita el PIN de otra persona con VENTA_CANCELAR (gerente o
+  // administrador en la matriz de roles).
   const role = await prisma.employeeBranch.findUnique({
     where: { employeeId_branchId: { employeeId, branchId } },
     select: { role: { select: { name: true } } },
@@ -1838,13 +1846,13 @@ async function authorizeTabCorrection(
   const pin = authorizingPin?.trim();
   if (!pin) {
     throw new Error(
-      `${AUTHORIZATION_REQUIRED_PREFIX} Este producto lleva más de ${TAB_FREE_CORRECTION_MINUTES} minutos en la cuenta. Pide a otra persona con permiso de anular que ingrese su PIN.`
+      `${AUTHORIZATION_REQUIRED_PREFIX} Este producto lleva más de ${TAB_FREE_CORRECTION_MINUTES} minutos en la cuenta. Pide a un gerente o administrador que ingrese su PIN.`
     );
   }
   const authorizer = await findEmployeeByPin(pin);
   if (!authorizer) throw new Error("PIN de autorización incorrecto.");
   if (authorizer.id === employeeId) throw new Error("La autorización debe ser de otra persona.");
-  await requirePermission(authorizer.id, branchId, "VENTA_CANCELAR");
+  await requireCancelAuthorizer(authorizer.id, branchId);
   return authorizer.id;
 }
 
@@ -2048,7 +2056,7 @@ export const cancelSale = safeAction(async function cancelSale(input: CancelSale
   if (!authorizer) {
     throw new Error("PIN de autorización incorrecto.");
   }
-  await requirePermission(authorizer.id, input.branchId, "VENTA_CANCELAR");
+  await requireCancelAuthorizer(authorizer.id, input.branchId);
 
   await prisma.$transaction(async (tx) => {
     const sale = await tx.sale.findUnique({ where: { id: input.saleId }, include: { shift: true } });

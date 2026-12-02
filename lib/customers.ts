@@ -246,8 +246,33 @@ export function toCustomerOption(
   };
 }
 
-export async function getCustomerOptions(): Promise<CustomerOption[]> {
+export const CUSTOMER_SEARCH_MIN_LENGTH = 2;
+const CUSTOMER_SEARCH_LIMIT = 20;
+
+// Buscador de clientes del POS: el navegador solo recibe los que coinciden
+// (antes se mandaba toda la base). Se filtra en el servidor con la misma
+// búsqueda tolerante del mostrador (sin acentos, cada palabra en algún
+// campo) sobre nombre, teléfono y tarjeta; el teléfono también por dígitos
+// ("55 1234" encuentra "+52 55 1234 5678").
+export async function searchCustomerOptions(query: string): Promise<CustomerOption[]> {
+  const trimmed = query.trim();
+  if (trimmed.length < CUSTOMER_SEARCH_MIN_LENGTH) return [];
+  const digits = trimmed.replace(/\D/g, "");
+  const candidates = await prisma.customer.findMany({
+    select: { id: true, name: true, phone: true, loyaltyCard: { select: { code: true } } },
+    orderBy: { name: "asc" },
+  });
+  const ids = candidates
+    .filter(
+      (c) =>
+        matchesSearch(trimmed, c.name, c.phone, c.loyaltyCard?.code) ||
+        (digits.length >= 3 && digits.length === trimmed.replace(/[\s()+-]/g, "").length && (c.phone ?? "").replace(/\D/g, "").includes(digits))
+    )
+    .slice(0, CUSTOMER_SEARCH_LIMIT)
+    .map((c) => c.id);
+  if (ids.length === 0) return [];
   const customers = await prisma.customer.findMany({
+    where: { id: { in: ids } },
     orderBy: { name: "asc" },
     include: CUSTOMER_OPTION_INCLUDE,
   });

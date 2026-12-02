@@ -8,6 +8,7 @@ import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { getSessionEmployeeId, assertSessionEmployee } from "@/lib/session";
 import { requirePermission } from "@/lib/permissions";
 import { normalizeEmail, normalizePhoneMx } from "@/lib/validation";
+import { searchCustomerOptions } from "@/lib/customers";
 
 // Validaciones comunes de alta/edición — el teléfono es @unique en la base;
 // sin este chequeo el duplicado solo llegaba como error genérico de Prisma.
@@ -183,4 +184,12 @@ export const updateCustomer = safeAction(async function updateCustomer(input: Up
 
   revalidatePath("/clientes");
   revalidatePath(`/clientes/${input.customerId}`);
+});
+
+// Buscador de clientes del POS (ver searchCustomerOptions): el navegador ya
+// no recibe toda la base, solo lo que coincide con lo que se teclea.
+export const searchCustomers = safeAction(async function searchCustomers(input: { employeeId: string; query: string }) {
+  await assertSessionEmployee(input.employeeId);
+  await requirePermission(input.employeeId, DEFAULT_BRANCH_ID, "VENTA_REALIZAR");
+  return searchCustomerOptions(String(input.query ?? "").slice(0, 80));
 });

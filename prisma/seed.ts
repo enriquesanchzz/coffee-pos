@@ -28,7 +28,8 @@ const auxiliarPermissions: Permission[] = [
 
 const baristaPermissions: Permission[] = [
   Permission.VENTA_REALIZAR,
-  Permission.VENTA_CANCELAR,
+  // Sin VENTA_CANCELAR: anular una venta (o autorizar una corrección de
+  // cuenta) lo autoriza el PIN de un gerente o administrador.
   Permission.COMPRA_REGISTRAR,
   Permission.ORDEN_COMPRA_CREAR,
   Permission.CLIENTE_CONFIGURAR,
@@ -36,6 +37,7 @@ const baristaPermissions: Permission[] = [
 ];
 
 const gerentePermissionsPropios: Permission[] = [
+  Permission.VENTA_CANCELAR,
   Permission.REPORTE_UTILIDAD_VER,
   Permission.REPORTE_UTILIDAD_CREAR,
   Permission.REPORTE_INVENTARIO_VER,

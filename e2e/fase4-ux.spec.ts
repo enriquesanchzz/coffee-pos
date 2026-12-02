@@ -15,6 +15,8 @@ test.describe("Fase 4 UX", () => {
     const combobox = page.locator("#customer");
     await combobox.fill(customer.name);
     await expect(combobox).toHaveAttribute("aria-expanded", "true");
+    // La búsqueda es en el servidor: se espera a que aparezca.
+    await expect(page.getByRole("option", { name: customer.name, exact: true })).toBeVisible();
     await combobox.press("Enter");
     await expect(page.getByText(`Cliente: ${customer.name}`)).toBeVisible();
   });

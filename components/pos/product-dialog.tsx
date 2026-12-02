@@ -9,7 +9,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { formatCurrency, posAccentClass, unitStep, unitLabel } from "@/lib/utils";
+import { cn, formatCurrency, posAccentClass, unitStep, unitLabel } from "@/lib/utils";
 import {
   resolveProductVariant,
   type CatalogModifierOption,
@@ -272,6 +272,7 @@ export function ProductDialog({
           <div className="flex items-end gap-2">
             <Combobox
               className="flex-1"
+              inputClassName="h-11"
               aria-label="Ingrediente extra"
               placeholder="Buscar ingrediente…"
               value={addingExtraId || null}
@@ -295,7 +296,7 @@ export function ProductDialog({
                 step={unitStep(
                   selectedExtraOption ? selectedExtraOption.standardDoseUnit ?? selectedExtraOption.baseUnit : undefined
                 )}
-                className="w-20"
+                className="h-11 w-20"
                 value={addingExtraQty}
                 onChange={(e) => setAddingExtraQty(e.target.value)}
               />
@@ -308,6 +309,7 @@ export function ProductDialog({
             <Button
               type="button"
               variant="outline"
+              className="h-11"
               onClick={handleAddExtra}
               disabled={!addingExtraId || extraQtyError !== null}
             >
@@ -363,7 +365,7 @@ export function ProductDialog({
           </div>
 
           <Button
-            className={posAccentClass}
+            className={cn("h-12", posAccentClass)}
             onClick={handleAdd}
             disabled={!variant || missingRequired.length > 0}
           >

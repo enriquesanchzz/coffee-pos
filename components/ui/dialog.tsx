@@ -91,7 +91,7 @@ export function Dialog({
         type="button"
         data-dialog-close="true"
         onClick={() => onOpenChange(false)}
-        className="-mr-2 -mt-1 rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+        className="-mr-2 -mt-1 flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
         aria-label="Cerrar"
       >
         <X className="h-4 w-4" />
