@@ -212,6 +212,22 @@ diálogo) y 48 px las acciones principales ("Dejar en espera", "Cobrar",
 "Agregar al carrito"). Medido con Playwright: nada interactivo del POS
 queda por debajo de 44 px.
 
+## Gráficas en Reportes → Estadísticas (dic 2026, rama `graficas-reportes`)
+
+`components/reportes/charts.tsx`, hechas a mano (HTML/CSS, sin librería) con
+los tokens del tema, así que siguen el acento y el modo oscuro:
+
+- `ColumnChart`: ingresos por día (todos los días del periodo, también los
+  de $0; por semana si son más de 62) y por hora (de la primera a la última
+  con ventas, la hora pico en el acento y el resto en gris). Tooltip al
+  pasar el cursor o con el teclado y "Ver como tabla" con los mismos datos.
+- `BarList`: barras horizontales ordenadas con su cifra (productos más
+  vendidos por piezas, canal, método de pago, negocio). Columnas de ancho
+  fijo para que todas las barras compartan escala.
+- `getStatsReport` ganó `paymentMethodSales` (cobrado sin propinas por
+  método; un pago dividido cuenta en cada uno). Las tarjetas de arriba usan
+  `StatCard`.
+
 ## Ajustes de Administración y POS (dic 2026, rama `ajustes-admin-ui`)
 
 - **Indicadores en color de acento**: `components/ui/stat-card.tsx`

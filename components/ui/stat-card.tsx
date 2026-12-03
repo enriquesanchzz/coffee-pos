@@ -20,7 +20,7 @@ export function StatCard({
   return (
     <div className={cn("flex flex-col gap-0.5 rounded-lg bg-primary p-4 text-primary-foreground shadow-sm", className)}>
       <p className="text-xs font-medium opacity-85">{label}</p>
-      <div className="text-2xl font-bold tabular-nums">{value}</div>
+      <div className="break-words text-xl font-bold tabular-nums sm:text-2xl">{value}</div>
       {hint && <p className="text-xs opacity-85">{hint}</p>}
       {children}
     </div>
