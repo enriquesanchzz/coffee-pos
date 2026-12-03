@@ -1,5 +1,5 @@
 import "server-only";
-import { Prisma, type BusinessUnit, type VariantTemperature } from "@prisma/client";
+import { Prisma, type BusinessUnit, type PaymentMethod, type VariantTemperature } from "@prisma/client";
 import { netByUnit, BUSINESS_UNITS } from "./business-unit";
 import { prisma } from "./prisma";
 import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID } from "./constants";
@@ -371,6 +371,10 @@ export type SaleDetailStat = {
 // a ninguna. `tickets` cuenta ventas que tocaron esa unidad.
 export type BusinessUnitStat = { unit: BusinessUnit; revenue: number; tickets: number };
 
+// Cobrado por método sin propinas (cuadra con totalRevenue); un pago
+// dividido cuenta en cada método por su parte.
+export type PaymentMethodStat = { method: PaymentMethod; revenue: number; payments: number };
+
 export type StatsReport = {
   totalSales: number;
   totalRevenue: number;
@@ -379,6 +383,7 @@ export type StatsReport = {
   dailySales: DailySalesStat[];
   hourlySales: HourlySalesStat[];
   channelSales: ChannelSalesStat[];
+  paymentMethodSales: PaymentMethodStat[];
   businessUnitSales: BusinessUnitStat[];
   // Tickets que incluyen productos de ambas unidades (venta cruzada).
   mixedTickets: number;
@@ -390,6 +395,7 @@ export async function getStatsReport(from: Date, to: Date): Promise<StatsReport>
     where: { branchId: DEFAULT_BRANCH_ID, status: "COMPLETADA", createdAt: { gte: from, lte: to } },
     include: {
       discountCode: { select: { businessUnit: true, productVariantId: true } },
+      payments: { select: { method: true, amount: true, tipAmount: true } },
       items: {
         include: { productVariant: { include: { product: { include: { category: { select: { businessUnit: true } } } } } } },
       },
@@ -405,6 +411,7 @@ export async function getStatsReport(from: Date, to: Date): Promise<StatsReport>
   const byDay = new Map<string, { salesCount: number; revenue: number }>();
   const byHour = new Map<number, { salesCount: number; revenue: number }>();
   const byChannel = new Map<string, { salesCount: number; revenue: number }>();
+  const byMethod = new Map<PaymentMethod, { revenue: number; payments: number }>();
   const byUnit: Record<BusinessUnit, { revenue: number; tickets: number }> = {
     CAFE: { revenue: 0, tickets: 0 },
     PET_SHOP: { revenue: 0, tickets: 0 },
@@ -443,6 +450,13 @@ export async function getStatsReport(from: Date, to: Date): Promise<StatsReport>
     channelEntry.revenue += sale.total.toNumber();
     byChannel.set(sale.orderType, channelEntry);
 
+    for (const payment of sale.payments) {
+      const methodEntry = byMethod.get(payment.method) ?? { revenue: 0, payments: 0 };
+      methodEntry.revenue += payment.amount.toNumber() - payment.tipAmount.toNumber();
+      methodEntry.payments += 1;
+      byMethod.set(payment.method, methodEntry);
+    }
+
     for (const item of sale.items) {
       if (!item.productVariantId || !item.productVariant) continue;
       const entry = byVariant.get(item.productVariantId) ?? {
@@ -470,6 +484,9 @@ export async function getStatsReport(from: Date, to: Date): Promise<StatsReport>
   const channelSales = Array.from(byChannel.entries())
     .map(([orderType, v]) => ({ orderType, ...v }))
     .sort((a, b) => b.revenue - a.revenue);
+  const paymentMethodSales = Array.from(byMethod.entries())
+    .map(([method, v]) => ({ method, ...v }))
+    .sort((a, b) => b.revenue - a.revenue);
   // Detalle venta por venta — permite ver exactamente qué se cobró un día
   // específico acotando from/to al mismo día (DateRangePicker ya lo
   // soporta), no solo el agregado diario de arriba.
@@ -490,6 +507,7 @@ export async function getStatsReport(from: Date, to: Date): Promise<StatsReport>
     dailySales,
     hourlySales,
     channelSales,
+    paymentMethodSales,
     businessUnitSales: BUSINESS_UNITS.map((unit) => ({ unit, ...byUnit[unit] })),
     mixedTickets,
     sales: saleDetails,
