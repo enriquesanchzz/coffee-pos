@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { createCustomer as createCustomerAction, updateCustomer as updateCustomerAction } from "@/actions/customers";
-import { buildWhatsAppLoyaltyLink, cn } from "@/lib/utils";
+import { buildWhatsAppLoyaltyLink, cn, publicOrigin } from "@/lib/utils";
 import { withActionErrors } from "@/lib/action-result";
 import { useToast } from "@/components/ui/toast";
 
@@ -92,7 +92,7 @@ export function CustomerForm({
   if (created) {
     const whatsappLink = buildWhatsAppLoyaltyLink({
       phone,
-      origin: window.location.origin,
+      origin: publicOrigin(),
       loyaltyCardCode: created.loyaltyCardCode,
       welcomeCouponCode: created.welcomeCouponCode,
       businessName,

@@ -6,6 +6,8 @@ import { defineConfig, devices } from "@playwright/test";
 // nunca contra la base de desarrollo. Se prepara dentro de webServer.command porque
 // Playwright levanta el servidor antes que globalSetup.
 const PORT = Number(process.env.E2E_PORT ?? 3100);
+// Puerta pública de server.js (la que usa el túnel de Cloudflare).
+export const PUBLIC_PORT = PORT + 1;
 export const E2E_DATABASE_URL =
   process.env.E2E_DATABASE_URL ?? "postgresql://postgres:postgres@localhost:5432/nomada_pos_test";
 
@@ -34,6 +36,6 @@ export default defineConfig({
     url: `http://localhost:${PORT}`,
     reuseExistingServer: false,
     timeout: 240_000,
-    env: { DATABASE_URL: E2E_DATABASE_URL },
+    env: { DATABASE_URL: E2E_DATABASE_URL, PUBLIC_PORT: String(PUBLIC_PORT) },
   },
 });

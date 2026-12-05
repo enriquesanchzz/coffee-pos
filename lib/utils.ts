@@ -89,9 +89,17 @@ export function toWhatsAppNumber(phone: string): string | null {
 // (ver app/lealtad/[code]/page.tsx) — el cajero lo abre y lo manda con
 // un clic, no hay envío automático por API (fuera de alcance hasta que
 // el negocio tenga una cuenta de WhatsApp Business API, ver
-// docs/CONTINUE.md). `origin` viene de `window.location.origin` — esta
-// función no toca `window` para poder importarse en cualquier lado.
+// docs/CONTINUE.md). `origin` viene de publicOrigin() — esta función no
+// toca `window` para poder importarse en cualquier lado.
 // Regresa null si el teléfono no es utilizable (ver toWhatsAppNumber).
+// Origen para links que salen del café (WhatsApp): el dominio público
+// (NEXT_PUBLIC_SITE_URL, p. ej. https://patadeperro.club, se fija al
+// compilar) o, si no hay, el de la red local. Solo en el navegador.
+export function publicOrigin(): string {
+  const site = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, "");
+  return site || window.location.origin;
+}
+
 export function buildWhatsAppLoyaltyLink({
   phone,
   origin,

@@ -1,0 +1,47 @@
+import { expect, test } from "@playwright/test";
+import { db } from "./helpers";
+import { PUBLIC_PORT } from "../playwright.config";
+
+// Puerta pública de server.js (PUBLIC_PORT): lo único que ve internet a
+// través del túnel de Cloudflare. Solo la tarjeta de lealtad y sus
+// archivos; el POS, la administración, las APIs y cualquier POST, 404.
+const PUBLIC = `http://127.0.0.1:${PUBLIC_PORT}`;
+
+test.describe("puerta pública", () => {
+  test("solo deja ver la tarjeta de lealtad", async ({ page, request }) => {
+    const card = await db.loyaltyCard.findFirstOrThrow({ where: { code: { not: null } } });
+
+    // La tarjeta carga completa (HTML + JS/CSS de /_next/static) sin errores.
+    const failed: string[] = [];
+    page.on("response", (r) => {
+      if (r.status() >= 400) failed.push(`${r.status()} ${r.url()}`);
+    });
+    await page.goto(`${PUBLIC}/lealtad/${card.code}`);
+    await expect(page.locator("svg").first()).toBeVisible();
+    await expect(page.getByRole("heading").first()).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    expect(failed).toEqual([]);
+
+    // Todo lo demás, cerrado.
+    for (const path of [
+      "/",
+      "/pos",
+      "/administracion",
+      "/clientes",
+      "/ventas/exportar",
+      "/api/health",
+      "/login",
+      `/lealtad/${card.code}/../../pos`,
+      `/lealtad/%2e%2e/pos`,
+    ]) {
+      const res = await request.get(`${PUBLIC}${path}`, { maxRedirects: 0 });
+      expect(res.status(), path).toBe(404);
+    }
+    const post = await request.post(`${PUBLIC}/lealtad/${card.code}`, { data: {} });
+    expect(post.status()).toBe(404);
+
+    // La red del café sigue igual por el puerto normal.
+    const lan = await request.get("/api/health");
+    expect(lan.status()).toBe(200);
+  });
+});
