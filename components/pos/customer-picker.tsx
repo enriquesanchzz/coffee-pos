@@ -8,7 +8,7 @@ import type { SaleOrderType, DomicilioOrigen } from "@prisma/client";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { cn, buildWhatsAppLoyaltyLink } from "@/lib/utils";
+import { cn, buildWhatsAppLoyaltyLink, publicOrigin } from "@/lib/utils";
 import {
   createCustomer as createCustomerAction,
   searchCustomers as searchCustomersAction,
@@ -401,7 +401,7 @@ function WhatsAppLoyaltyLink({
     setHref(
       buildWhatsAppLoyaltyLink({
         phone,
-        origin: window.location.origin,
+        origin: publicOrigin(),
         loyaltyCardCode,
         welcomeCouponCode,
         businessName,

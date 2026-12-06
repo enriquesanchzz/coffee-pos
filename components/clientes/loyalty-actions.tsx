@@ -2,12 +2,11 @@
 
 import { useBusinessSettings } from "@/components/layout/business-settings-context";
 import { useEffect, useState } from "react";
-import { buildWhatsAppLoyaltyLink } from "@/lib/utils";
+import { buildWhatsAppLoyaltyLink, publicOrigin } from "@/lib/utils";
 
 // Acciones de lealtad en el detalle del cliente (QA-020): abrir la tarjeta
 // pública y reenviarla por WhatsApp — antes solo se ofrecían justo al
-// crear al cliente. Componente cliente porque el link usa el origen del
-// navegador (window.location.origin).
+// crear al cliente. Componente cliente porque el link usa publicOrigin().
 export function LoyaltyActions({
   phone,
   loyaltyCode,
@@ -21,7 +20,7 @@ export function LoyaltyActions({
   // servidor coincida al hidratar.
   const { businessName, welcomeCouponPercent } = useBusinessSettings();
   const [origin, setOrigin] = useState<string | null>(null);
-  useEffect(() => setOrigin(window.location.origin), []);
+  useEffect(() => setOrigin(publicOrigin()), []);
   const whatsappLink =
     origin && phone
       ? buildWhatsAppLoyaltyLink({

@@ -308,7 +308,9 @@ Resuelto después (dic 2026, rama `pendientes-auditoria`):
 Pendiente (infraestructura):
 
 - HTTPS y separar la red del POS de la WiFi de clientes (hoy PIN, password y
-  cookie viajan en texto plano).
+  cookie viajan en texto plano dentro de la red del café). La parte pública
+  (tarjeta de lealtad) ya va por HTTPS con Cloudflare Tunnel; ver "Dirección
+  pública".
 
 ## Auditoría QA/UX/A11y y plan de acción (octubre 2026, fases 0–6)
 
@@ -2682,6 +2684,33 @@ POS", el "Módulo Productos" y "Productos + POS 2". Lo que sigue:
    abierta indefinidamente — no hay forma de cancelarla si el cliente se
    va sin pagar), y decidir si vale la pena permitir transferir items
    entre cuentas/mesas (fuera de alcance de "Productos + POS 2").
+
+## Dirección pública: patadeperro.club (rama `direccion-publica`)
+
+La tarjeta de lealtad que se manda por WhatsApp apuntaba a la IP de la red del
+café (`http://192.168.x.x:3000/lealtad/…`): fuera de esa WiFi no abría. Ahora
+se publica en internet con **Cloudflare Tunnel**, sin abrir puertos del router:
+
+- `server.js` abre un **segundo puerto solo en 127.0.0.1** (`PUBLIC_PORT`,
+  3001 en producción) al que se conecta `cloudflared`. Ahí solo pasan GET/HEAD
+  a `/lealtad/<código>`, `/media/<uuid>.webp`, `/_next/static/…` e
+  `/icon.svg`; todo lo demás (POS, administración, APIs, Server Actions,
+  cualquier POST) da 404 aunque cambien el Host o el túnel quede mal
+  configurado. La red del café sigue por el puerto 3000 igual que antes.
+  La IP del visitante sale de `CF-Connecting-IP`.
+- Los links de WhatsApp usan `publicOrigin()` (`lib/utils.ts`):
+  `NEXT_PUBLIC_SITE_URL` del `.env` (se fija **al compilar**; cambiarlo pide
+  `npm run build`) o, si no está, el origen de la red local como antes.
+- Cuando exista la tienda en línea, sus rutas se agregan a `PUBLIC_PATHS` en
+  `server.js` (o se sirve aparte); lo demás sigue cerrado.
+- Prueba: `e2e/puerta-publica.spec.ts` (la tarjeta carga completa por la
+  puerta pública; POS, administración, APIs, `..` y POST dan 404).
+
+Producción: `.env` con `PUBLIC_PORT=3001` y
+`NEXT_PUBLIC_SITE_URL=https://patadeperro.club`; el túnel (`cloudflared`,
+Homebrew) corre como servicio y manda `patadeperro.club` → `http://127.0.0.1:3001`.
+El dominio se compró en Squarespace; sus DNS se manejan en Cloudflare
+conservando los registros del correo de Google (MX, SPF, DKIM).
 
 ## Convenciones a mantener
 
