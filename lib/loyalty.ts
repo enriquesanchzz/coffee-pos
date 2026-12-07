@@ -1,12 +1,16 @@
 import { prisma } from "./prisma";
 import { getLoyaltySummary, type LoyaltyProgramSummary } from "./loyalty-points";
 import { couponLabel, COUPON_LABEL_INCLUDE } from "./coupon-label";
+import { WELCOME_COUPON_PREFIX } from "./welcome-coupon";
 
 export type PublicLoyaltyCard = {
   customerName: string;
   code: string;
   programs: LoyaltyProgramSummary[];
   coupons: { code: string; label: string }[];
+  // Registro en línea sin confirmar en caja: su cupón de bienvenida espera
+  // (inactivo) a la primera visita. Ver lib/public-signup.ts.
+  pendingWelcomePercent: number | null;
 };
 
 // DTO mínimo para /lealtad/[code] — ruta pública (sin sesión), así que
@@ -21,7 +25,8 @@ export async function getPublicLoyaltyCard(code: string): Promise<PublicLoyaltyC
   });
   if (!card) return null;
 
-  const [programs, coupons] = await Promise.all([
+  const webPending = card.customer.source === "WEB" && !card.customer.webConfirmedAt;
+  const [programs, coupons, pendingWelcome] = await Promise.all([
     getLoyaltySummary(prisma, card.customerId),
     prisma.discountCode.findMany({
       where: {
@@ -33,6 +38,12 @@ export async function getPublicLoyaltyCard(code: string): Promise<PublicLoyaltyC
       include: COUPON_LABEL_INCLUDE,
       orderBy: { id: "asc" },
     }),
+    webPending
+      ? prisma.discountCode.findFirst({
+          where: { customerId: card.customerId, isActive: false, usedAt: null, code: { startsWith: WELCOME_COUPON_PREFIX } },
+          select: { value: true },
+        })
+      : null,
   ]);
 
   return {
@@ -40,5 +51,6 @@ export async function getPublicLoyaltyCard(code: string): Promise<PublicLoyaltyC
     code: card.code!,
     programs,
     coupons: coupons.map((c) => ({ code: c.code, label: couponLabel(c) })),
+    pendingWelcomePercent: pendingWelcome ? pendingWelcome.value.toNumber() : null,
   };
 }

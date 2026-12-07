@@ -2719,6 +2719,37 @@ Homebrew) corre como servicio y manda `patadeperro.club` → `http://127.0.0.1:3
 El dominio se compró en Squarespace; sus DNS se manejan en Cloudflare
 conservando los registros del correo de Google (MX, SPF, DKIM).
 
+## Registro en línea (rama `registro-web`)
+
+`patadeperro.club/registro` (la portada `/` redirige ahí): el cliente se da de
+alta solo desde su celular con nombre, teléfono, cumpleaños opcional y sus
+mascotas (nombre, especie, cumpleaños, alergias), el consentimiento de WhatsApp
+(opcional, `Customer.whatsappOptInAt`, lo pide Meta para la API) y el aviso de
+privacidad (obligatorio, `privacyAcceptedAt`). Al terminar ve su tarjeta.
+
+- **Marca**: Administración → Sitio web (`publicSiteName`, por defecto
+  "Pata de Perro"; `publicLogoUrl`; `webSignupEnabled` cierra el registro).
+  Registro, tarjeta y aviso usan `components/publico/public-shell.tsx`.
+- **Envío**: `POST /api/registro` (ruta, no Server Action) →
+  `lib/public-signup.ts`: valida todo, campo trampa contra bots, límite de 5
+  registros por IP y 60 en total por hora (en memoria). Los errores de captura
+  no gastan cupo.
+- **Cupón de bienvenida inactivo** (`Customer.source = WEB`): se activa
+  cuando quien atiende confirma el teléfono en el POS (aviso "Se registró en
+  línea" en el cliente elegido → `confirmWebCustomer`), y su vigencia corre
+  desde ahí. Así inventar teléfonos no da cupones. La tarjeta lo muestra como
+  "se activa en tu primera visita".
+- **Teléfono repetido**: aviso genérico, sin decir de quién es.
+- **Puerta pública** (`server.js`): GET a `/registro` y `/privacidad`; el
+  único POST es `/api/registro` con JSON; cualquier petición con header
+  `Next-Action` se rechaza (las Server Actions se eligen por ese header, no
+  por la ruta: sin esto, un POST a una ruta pública podría ejecutar acciones
+  internas). Las mismas rutas se agregaron al túnel (`~/.cloudflared/config.yml`).
+- **Aviso de privacidad** (`/privacidad`): borrador con los datos de
+  Configuración (razón social o nombre del sitio, dirección, teléfono; nunca
+  el RFC). El negocio debe revisarlo con su contador o abogado.
+- Pruebas: `e2e/registro-web.spec.ts` y `e2e/puerta-publica.spec.ts`.
+
 ## Convenciones a mantener
 
 - Toda mutación que toque inventario o dinero va en una transacción de

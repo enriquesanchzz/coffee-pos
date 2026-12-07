@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn, buildWhatsAppLoyaltyLink, publicOrigin } from "@/lib/utils";
 import {
+  confirmWebCustomer as confirmWebCustomerAction,
   createCustomer as createCustomerAction,
   searchCustomers as searchCustomersAction,
 } from "@/actions/customers";
@@ -26,6 +27,7 @@ import { zonedDateKey } from "@/lib/time";
 // Ver lib/action-result.ts: convierte {__actionError} de vuelta en Error.
 const createCustomer = withActionErrors(createCustomerAction);
 const searchCustomers = withActionErrors(searchCustomersAction);
+const confirmWebCustomer = withActionErrors(confirmWebCustomerAction);
 // Igual que CUSTOMER_SEARCH_MIN_LENGTH en lib/customers.ts (solo servidor).
 const CUSTOMER_SEARCH_MIN_LENGTH = 2;
 
@@ -160,6 +162,7 @@ export function CustomerPicker({
           phone: newCustomerPhone.trim() || null,
           address: null,
           loyaltyCode: created.loyaltyCardCode,
+          webPending: false,
           birthDate: null,
           gender: null,
           pets: [],
@@ -239,6 +242,16 @@ export function CustomerPicker({
             todayKey={todayKey}
             onManagePets={() => setPetsOpen(true)}
           />
+          {selectedCustomer.webPending && (
+            <WebSignupConfirm
+              employeeId={employeeId}
+              customer={selectedCustomer}
+              onConfirmed={(updated) => {
+                onSelectCustomer(updated);
+                setResults((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+              }}
+            />
+          )}
         </div>
       )}
       {selectedCustomer && (
@@ -327,6 +340,53 @@ export function CustomerPicker({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+// Cliente que se registró en línea (patadeperro.club/registro): su cupón de
+// bienvenida se activa hasta que quien atiende confirma que el teléfono es
+// suyo — así inventar teléfonos en el sitio no da cupones.
+function WebSignupConfirm({
+  employeeId,
+  customer,
+  onConfirmed,
+}: {
+  employeeId: string;
+  customer: CustomerOption;
+  onConfirmed: (customer: CustomerOption) => void;
+}) {
+  const notify = useToast();
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+  const lastDigits = customer.phone?.slice(-4) ?? "";
+
+  return (
+    <div className="flex basis-full flex-col gap-2 rounded-md border border-primary/40 bg-primary/10 p-3 text-sm">
+      <p>
+        <span className="font-semibold">Se registró en línea.</span> Pregúntale su teléfono: debe terminar en{" "}
+        <span className="font-mono font-semibold">{lastDigits}</span>. Al confirmarlo se activa su cupón de bienvenida.
+      </p>
+      {error && <Alert variant="error">{error}</Alert>}
+      <Button
+        type="button"
+        className="h-11 w-fit"
+        disabled={isPending}
+        onClick={() => {
+          setError(null);
+          startTransition(async () => {
+            try {
+              const updated = await confirmWebCustomer({ employeeId, customerId: customer.id });
+              onConfirmed(updated);
+              notify("Teléfono confirmado: su cupón de bienvenida ya está activo.");
+            } catch (err) {
+              setError(err instanceof Error ? err.message : "No se pudo confirmar.");
+            }
+          });
+        }}
+      >
+        {isPending ? "Confirmando…" : "Confirmar teléfono"}
+      </Button>
     </div>
   );
 }

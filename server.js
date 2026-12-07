@@ -11,8 +11,9 @@
 // 2. Puerta pública (PUBLIC_PORT, p. ej. 3001): un segundo puerto, solo en
 //    127.0.0.1, al que se conecta el túnel de Cloudflare (cloudflared) para
 //    publicar el dominio. Ahí solo pasan las rutas pensadas para clientes
-//    (PUBLIC_PATHS: tarjeta de lealtad, fotos, archivos de Next); todo lo
-//    demás —POS, administración, Server Actions, APIs— responde 404 aunque
+//    (PUBLIC_PATHS: tarjeta de lealtad, registro, aviso de privacidad,
+//    fotos, archivos de Next; PUBLIC_POST_PATHS: el envío del registro);
+//    todo lo demás —POS, administración, Server Actions, APIs— responde 404 aunque
 //    alguien cambie el Host o el túnel se configure mal. La red del café
 //    sigue entrando por PORT sin cambios. Ver docs/CONTINUE.md.
 const { createServer } = require("node:http");
@@ -24,21 +25,37 @@ const trustProxy = process.env.TRUST_PROXY === "1";
 // Igual que PUBLIC_GATE_HEADER en lib/public-gate.ts.
 const PUBLIC_GATE_HEADER = "x-puerta-publica";
 
-// Rutas que se pueden ver desde internet. Solo GET/HEAD: la tarjeta es de
-// solo lectura y así ninguna Server Action (POST) cruza la puerta.
+// Rutas que se pueden ver desde internet (GET/HEAD): tarjeta de lealtad,
+// registro en línea y aviso de privacidad, con sus imágenes y archivos.
 const PUBLIC_PATHS = [
   /^\/lealtad\/[A-Za-z0-9_-]+\/?$/,
+  /^\/registro\/?$/,
+  /^\/privacidad\/?$/,
   /^\/media\/[A-Za-z0-9_-]+\.webp$/,
   /^\/_next\/static\//,
   /^\/icon\.svg$/,
   /^\/favicon\.ico$/,
 ];
 
+// Único POST desde internet: el formulario de registro (una ruta, no una
+// Server Action). Las Server Actions se eligen por el header Next-Action,
+// no por la ruta, así que cualquier petición que lo traiga se rechaza: si
+// no, un POST a una ruta pública podría ejecutar acciones internas.
+const PUBLIC_POST_PATHS = [/^\/api\/registro$/];
+
 function isPublicRequest(req) {
-  if (req.method !== "GET" && req.method !== "HEAD") return false;
+  if (req.headers["next-action"]) return false;
   const path = (req.url || "/").split("?")[0];
-  if (path.includes("..") || path.includes("%")) return false;
-  return PUBLIC_PATHS.some((re) => re.test(path));
+  // Sin escapes, salvo los corchetes de las rutas dinámicas en los archivos
+  // de Next (/_next/static/chunks/app/lealtad/%5Bcode%5D/page-….js).
+  const unescaped = path.startsWith("/_next/static/") ? path.replace(/%5B|%5D/gi, "") : path;
+  if (path.includes("..") || unescaped.includes("%")) return false;
+  if (req.method === "GET" || req.method === "HEAD") return PUBLIC_PATHS.some((re) => re.test(path));
+  if (req.method === "POST") {
+    const type = String(req.headers["content-type"] || "");
+    return type.startsWith("application/json") && PUBLIC_POST_PATHS.some((re) => re.test(path));
+  }
+  return false;
 }
 
 const app = next({ dev: false, hostname, port });
@@ -61,6 +78,12 @@ app.prepare().then(() => {
   const publicPort = Number(process.env.PUBLIC_PORT || 0);
   if (publicPort) {
     createServer((req, res) => {
+      // La portada del dominio, por ahora, es el registro.
+      if ((req.method === "GET" || req.method === "HEAD") && (req.url === "/" || req.url?.startsWith("/?"))) {
+        res.writeHead(302, { Location: "/registro" });
+        res.end();
+        return;
+      }
       if (!isPublicRequest(req)) {
         res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
         res.end("No encontrada");

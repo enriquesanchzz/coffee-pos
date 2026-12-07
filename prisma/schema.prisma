@@ -288,6 +288,11 @@ model Branch {
   ticketPromoMessage         String? // ej. "10% en tu próxima visita con este ticket"
   wifiNetwork                String?
   wifiPassword               String?
+  // Sitio público (patadeperro.club, ver docs/CONTINUE.md "Registro en
+  // línea"): marca que ven los clientes y si el registro está abierto.
+  publicSiteName             String?
+  publicLogoUrl              String?
+  webSignupEnabled           Boolean  @default(true)
   // Cobro
   tipPercents                Int[]           @default([10, 15, 20])
   highTipThresholdPercent    Int             @default(50) // % del total arriba del cual se confirma la propina
@@ -1285,6 +1290,14 @@ enum CustomerGender {
   OTRO
 }
 
+// Dónde se dio de alta el cliente. WEB = se registró solo en el sitio
+// público; su cupón de bienvenida queda inactivo hasta que quien atiende
+// confirma su teléfono en caja (Customer.webConfirmedAt).
+enum CustomerSource {
+  CAJA
+  WEB
+}
+
 enum PetSpecies {
   PERRO
   GATO
@@ -1385,6 +1398,14 @@ model Customer {
   phone          String?         @unique
   address        String? // para pedidos "A domicilio"
   createdAt      DateTime        @default(now())
+  source         CustomerSource  @default(CAJA)
+  // Registro en línea: cuándo se confirmó en caja (activa su cupón de
+  // bienvenida). null en WEB = falta confirmar; en CAJA no se usa.
+  webConfirmedAt DateTime?
+  // Consentimiento para recibir mensajes por WhatsApp (lo pide Meta para
+  // la API de WhatsApp Business) y aceptación del aviso de privacidad.
+  whatsappOptInAt   DateTime?
+  privacyAcceptedAt DateTime?
 
   loyaltyCard     LoyaltyCard?
   sales           Sale[]

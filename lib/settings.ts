@@ -64,6 +64,9 @@ export async function getBusinessSettings(): Promise<BusinessSettings> {
     ticketPromoMessage: branch.ticketPromoMessage?.trim() || null,
     wifiNetwork: branch.wifiNetwork?.trim() || null,
     wifiPassword: branch.wifiPassword?.trim() || null,
+    publicSiteName: branch.publicSiteName?.trim() || d.publicSiteName,
+    publicLogoUrl: branch.publicLogoUrl?.trim() || null,
+    webSignupEnabled: branch.webSignupEnabled,
   };
 }
 

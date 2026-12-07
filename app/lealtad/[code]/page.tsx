@@ -3,8 +3,12 @@ import QRCode from "qrcode";
 import { getPublicLoyaltyCard } from "@/lib/loyalty";
 import { orNotFound } from "@/lib/not-found";
 import { getBusinessSettings } from "@/lib/settings";
+import { PublicShell } from "@/components/publico/public-shell";
 
-export const metadata: Metadata = { title: "Tarjeta de lealtad" };
+export async function generateMetadata(): Promise<Metadata> {
+  const { publicSiteName } = await getBusinessSettings();
+  return { title: { absolute: `Tarjeta de lealtad · ${publicSiteName}` } };
+}
 
 // Página pública (sin sesión — la única de la app) de la tarjeta de
 // lealtad de un cliente. El link se manda por WhatsApp al registrar al
@@ -16,21 +20,30 @@ export const metadata: Metadata = { title: "Tarjeta de lealtad" };
 // en el checkout.
 export default async function TarjetaLealtadPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ code: string }>;
+  // ?nuevo=1: recién registrado en línea (components/publico/signup-form.tsx).
+  searchParams: Promise<{ nuevo?: string }>;
 }) {
   const { code } = await params;
+  const justRegistered = (await searchParams).nuevo === "1";
   // Tarjeta inexistente -> 404 real (ver not-found.tsx de esta ruta).
   const [card, settings] = await Promise.all([orNotFound(getPublicLoyaltyCard(code)), getBusinessSettings()]);
   const qrSvg = await QRCode.toString(card.code, { type: "svg", width: 180, margin: 1 });
   const firstName = card.customerName.trim().split(" ")[0];
 
   return (
-    <div className="flex min-h-screen flex-col items-center bg-muted/30 px-4 py-10">
-      <div className="w-full max-w-sm rounded-2xl border border-border bg-background p-6 shadow-sm">
-        <p className="text-center text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          {settings.businessName}
-        </p>
+    <PublicShell settings={settings}>
+      {justRegistered && (
+        <div className="mb-4 rounded-xl border border-primary/30 bg-primary/10 p-4 text-sm">
+          <p className="font-semibold">¡Listo, ya tienes tu tarjeta!</p>
+          <p className="text-muted-foreground">
+            Guarda esta página en tus favoritos o tómale captura: en caja te buscamos por tu teléfono o con este QR.
+          </p>
+        </div>
+      )}
+      <div className="w-full rounded-2xl border border-border bg-background p-6 shadow-sm">
         <h1 className="mt-1 text-center text-xl font-semibold">Hola, {firstName}</h1>
         <p className="text-center text-sm text-muted-foreground">Esta es tu tarjeta de lealtad</p>
 
@@ -75,12 +88,16 @@ export default async function TarjetaLealtadPage({
             <p className="text-xs text-muted-foreground">Muéstralos en caja.</p>
           </div>
         )}
+
+        {card.pendingWelcomePercent !== null && (
+          <div className="mt-6 flex flex-col gap-1 rounded-xl border border-dashed border-primary/50 p-4 text-center">
+            <p className="text-sm font-semibold">🎁 Cupón de bienvenida: {card.pendingWelcomePercent}%</p>
+            <p className="text-xs text-muted-foreground">
+              Se activa en tu primera visita: muestra esta tarjeta en caja y confirmamos tu teléfono.
+            </p>
+          </div>
+        )}
       </div>
-      {(settings.address || settings.phone) && (
-        <p className="mt-4 max-w-sm text-center text-xs text-muted-foreground">
-          {[settings.address, settings.phone].filter(Boolean).join(" · ")}
-        </p>
-      )}
-    </div>
+    </PublicShell>
   );
 }
