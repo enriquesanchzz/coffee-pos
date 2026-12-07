@@ -18,7 +18,7 @@ export function LoyaltyActions({
 }) {
   // El origen se lee al montar (no en el render) para que el HTML del
   // servidor coincida al hidratar.
-  const { businessName, welcomeCouponPercent } = useBusinessSettings();
+  const { publicSiteName, welcomeCouponPercent } = useBusinessSettings();
   const [origin, setOrigin] = useState<string | null>(null);
   useEffect(() => setOrigin(publicOrigin()), []);
   const whatsappLink =
@@ -28,7 +28,7 @@ export function LoyaltyActions({
           origin,
           loyaltyCardCode: loyaltyCode,
           welcomeCouponCode,
-          businessName,
+          businessName: publicSiteName,
           welcomeCouponPercent,
         })
       : null;
