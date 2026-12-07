@@ -23,8 +23,12 @@ test.describe("puerta pública", () => {
     expect(failed).toEqual([]);
 
     // Todo lo demás, cerrado.
+    // La portada lleva al registro.
+    const home = await request.get(`${PUBLIC}/`, { maxRedirects: 0 });
+    expect(home.status()).toBe(302);
+    expect(home.headers()["location"]).toBe("/registro");
+
     for (const path of [
-      "/",
       "/pos",
       "/administracion",
       "/clientes",
@@ -39,6 +43,14 @@ test.describe("puerta pública", () => {
     }
     const post = await request.post(`${PUBLIC}/lealtad/${card.code}`, { data: {} });
     expect(post.status()).toBe(404);
+    // Solo /api/registro acepta POST, y nunca una Server Action (que se
+    // elige por el header Next-Action, no por la ruta).
+    expect((await request.post(`${PUBLIC}/registro`, { data: {} })).status()).toBe(404);
+    expect(
+      (await request.post(`${PUBLIC}/api/registro`, { data: {}, headers: { "next-action": "abc123" } })).status()
+    ).toBe(404);
+    expect((await request.post(`${PUBLIC}/api/registro`, { form: { a: "1" } })).status()).toBe(404);
+    expect((await request.post(`${PUBLIC}/api/registro`, { data: {} })).status()).toBe(400);
 
     // La red del café sigue igual por el puerto normal.
     const lan = await request.get("/api/health");

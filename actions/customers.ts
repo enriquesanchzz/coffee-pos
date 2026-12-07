@@ -8,7 +8,8 @@ import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { getSessionEmployeeId, assertSessionEmployee } from "@/lib/session";
 import { requirePermission } from "@/lib/permissions";
 import { normalizeEmail, normalizePhoneMx } from "@/lib/validation";
-import { searchCustomerOptions } from "@/lib/customers";
+import { searchCustomerOptions, CUSTOMER_OPTION_INCLUDE, toCustomerOption, type CustomerOption } from "@/lib/customers";
+import { generateWelcomeCouponCode, WELCOME_COUPON_PREFIX } from "@/lib/welcome-coupon";
 
 // Validaciones comunes de alta/edición — el teléfono es @unique en la base;
 // sin este chequeo el duplicado solo llegaba como error genérico de Prisma.
@@ -49,14 +50,6 @@ export type CreateCustomerInput = {
   gender?: CustomerGender; // opcional — solo para estadísticas, ver lib/customers.ts
 };
 
-// Código legible del cupón de bienvenida — suficiente entropía (36^6 ≈
-// 2 mil millones de combinaciones) para que una colisión contra el
-// @unique de DiscountCode.code sea prácticamente imposible a esta
-// escala.
-function generateWelcomeCouponCode(): string {
-  const suffix = Math.random().toString(36).slice(2, 8).toUpperCase();
-  return `BIENVENIDA-${suffix}`;
-}
 
 export const createCustomer = safeAction(async function createCustomer(input: CreateCustomerInput) {
   await assertSessionEmployee(input.employeeId);
@@ -192,4 +185,47 @@ export const searchCustomers = safeAction(async function searchCustomers(input: 
   await assertSessionEmployee(input.employeeId);
   await requirePermission(input.employeeId, DEFAULT_BRANCH_ID, "VENTA_REALIZAR");
   return searchCustomerOptions(String(input.query ?? "").slice(0, 80));
+});
+
+// Registro en línea: quien atiende confirma en caja que el teléfono es del
+// cliente (se lo pregunta o ve su tarjeta en el celular) y eso activa su
+// cupón de bienvenida, con la vigencia de Configuración → Lealtad contada
+// desde hoy. Ver lib/public-signup.ts.
+export const confirmWebCustomer = safeAction(async function confirmWebCustomer(input: {
+  employeeId: string;
+  customerId: string;
+}): Promise<CustomerOption> {
+  await assertSessionEmployee(input.employeeId);
+  await requirePermission(input.employeeId, DEFAULT_BRANCH_ID, "CLIENTE_CONFIGURAR");
+
+  const customer = await prisma.$transaction(async (tx) => {
+    const current = await tx.customer.findUnique({ where: { id: input.customerId } });
+    if (!current) throw new Error("No se encontró al cliente.");
+    if (current.source === "WEB" && !current.webConfirmedAt) {
+      const now = new Date();
+      await tx.customer.update({ where: { id: current.id }, data: { webConfirmedAt: now } });
+      const branch = await tx.branch.findUnique({
+        where: { id: DEFAULT_BRANCH_ID },
+        select: { welcomeCouponValidDays: true },
+      });
+      const validDays = branch?.welcomeCouponValidDays ?? null;
+      await tx.discountCode.updateMany({
+        where: {
+          customerId: current.id,
+          isActive: false,
+          usedAt: null,
+          code: { startsWith: WELCOME_COUPON_PREFIX },
+        },
+        data: {
+          isActive: true,
+          expiresAt: validDays ? new Date(now.getTime() + validDays * 24 * 60 * 60 * 1000) : null,
+        },
+      });
+    }
+    return tx.customer.findUniqueOrThrow({ where: { id: current.id }, include: CUSTOMER_OPTION_INCLUDE });
+  });
+
+  revalidatePath("/clientes");
+  revalidatePath(`/clientes/${customer.id}`);
+  return toCustomerOption(customer);
 });

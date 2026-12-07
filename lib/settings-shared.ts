@@ -74,7 +74,14 @@ export type BusinessSettings = {
   ticketPromoMessage: string | null;
   wifiNetwork: string | null;
   wifiPassword: string | null;
+  // Sitio público (Administración → Sitio web): marca que ven los clientes
+  // en el registro y la tarjeta, y si el registro en línea está abierto.
+  publicSiteName: string;
+  publicLogoUrl: string | null;
+  webSignupEnabled: boolean;
 };
+
+export const DEFAULT_PUBLIC_SITE_NAME = "Pata de Perro";
 
 // Mensajes de recordatorio por defecto. Marcadores: {cliente} (nombre de
 // pila), {negocio}, y en Pet Shop {productos} y {mascota}.
@@ -133,6 +140,9 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   ticketPromoMessage: null,
   wifiNetwork: null,
   wifiPassword: null,
+  publicSiteName: DEFAULT_PUBLIC_SITE_NAME,
+  publicLogoUrl: null,
+  webSignupEnabled: true,
 };
 
 // IVA contenido en un total con impuesto incluido: total − total ÷ (1 + tasa).

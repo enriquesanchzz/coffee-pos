@@ -579,3 +579,26 @@ export const resetSettingsSection = safeAction(async function resetSettingsSecti
   }
   revalidatePath("/", "layout");
 });
+
+// Sitio público (patadeperro.club): nombre y logo que ven los clientes en
+// el registro y en su tarjeta, y si el registro en línea está abierto.
+export const updatePublicSiteSettings = safeAction(async function updatePublicSiteSettings(input: {
+  publicSiteName: string;
+  publicLogoUrl: string;
+  webSignupEnabled: boolean;
+}) {
+  await requireConfigActor();
+  const publicSiteName = input.publicSiteName.trim();
+  if (!publicSiteName) throw new Error("El nombre del sitio es obligatorio.");
+  if (publicSiteName.length > 60) throw new Error("El nombre del sitio puede tener hasta 60 caracteres.");
+
+  await prisma.branch.update({
+    where: { id: DEFAULT_BRANCH_ID },
+    data: {
+      publicSiteName,
+      publicLogoUrl: normalizeImageUrl(input.publicLogoUrl),
+      webSignupEnabled: input.webSignupEnabled,
+    },
+  });
+  revalidatePath("/", "layout");
+});

@@ -22,5 +22,9 @@ export function publicSettings(settings: BusinessSettings): BusinessSettings {
     address: settings.address,
     timeZone: settings.timeZone,
     logoUrl: settings.logoUrl,
+    publicSiteName: settings.publicSiteName,
+    publicLogoUrl: settings.publicLogoUrl,
+    webSignupEnabled: settings.webSignupEnabled,
+    welcomeCouponPercent: settings.welcomeCouponPercent,
   };
 }

@@ -223,6 +223,9 @@ export type CustomerOption = {
   gender: string | null;
   // Para las alertas de alergias y el aviso de cumpleaños en el POS.
   pets: CustomerPet[];
+  // Se registró en línea y falta confirmar su teléfono en caja (activa su
+  // cupón de bienvenida, ver confirmWebCustomer).
+  webPending: boolean;
 };
 
 // Lo que hace falta cargar de un cliente para toCustomerOption.
@@ -243,6 +246,7 @@ export function toCustomerOption(
     birthDate: customer.birthDate?.toISOString() ?? null,
     gender: customer.gender,
     pets: customer.pets.map(toCustomerPet),
+    webPending: customer.source === "WEB" && !customer.webConfirmedAt,
   };
 }
 
