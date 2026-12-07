@@ -33,7 +33,7 @@ export function CustomerForm({
   employeeId: string;
   customer?: CustomerDetail;
 }) {
-  const { businessName, welcomeCouponPercent } = useBusinessSettings();
+  const { publicSiteName, welcomeCouponPercent } = useBusinessSettings();
   const router = useRouter();
   const isEdit = Boolean(customer);
   const [name, setName] = useState(customer?.name ?? "");
@@ -95,7 +95,7 @@ export function CustomerForm({
       origin: publicOrigin(),
       loyaltyCardCode: created.loyaltyCardCode,
       welcomeCouponCode: created.welcomeCouponCode,
-      businessName,
+      businessName: publicSiteName,
       welcomeCouponPercent,
     });
 

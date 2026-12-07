@@ -269,13 +269,25 @@ export function CustomerPicker({
         </Dialog>
       )}
 
-      {justCreatedCustomer && justCreatedCustomer.id === selectedCustomer?.id && (
+      {justCreatedCustomer && justCreatedCustomer.id === selectedCustomer?.id ? (
         <WhatsAppLoyaltyLink
           className={cn(compact && "basis-full w-fit")}
           phone={selectedCustomer?.phone ?? ""}
           loyaltyCardCode={justCreatedCustomer.loyaltyCardCode}
           welcomeCouponCode={justCreatedCustomer.welcomeCouponCode}
         />
+      ) : (
+        // Cualquier cliente elegido: reenviarle su tarjeta (p. ej. quien
+        // intentó registrarse en línea con un teléfono que ya estaba).
+        selectedCustomer?.loyaltyCode &&
+        selectedCustomer.phone && (
+          <WhatsAppLoyaltyLink
+            className={cn(compact && "basis-full w-fit")}
+            phone={selectedCustomer.phone}
+            loyaltyCardCode={selectedCustomer.loyaltyCode}
+            welcomeCouponCode={null}
+          />
+        )
       )}
 
       {showNewCustomerForm && (
@@ -454,7 +466,7 @@ function WhatsAppLoyaltyLink({
   loyaltyCardCode: string;
   welcomeCouponCode: string | null;
 }) {
-  const { businessName, welcomeCouponPercent } = useBusinessSettings();
+  const { publicSiteName, welcomeCouponPercent } = useBusinessSettings();
   const [href, setHref] = useState<string | null>(null);
 
   useEffect(() => {
@@ -464,11 +476,11 @@ function WhatsAppLoyaltyLink({
         origin: publicOrigin(),
         loyaltyCardCode,
         welcomeCouponCode,
-        businessName,
+        businessName: publicSiteName,
         welcomeCouponPercent,
       })
     );
-  }, [phone, loyaltyCardCode, welcomeCouponCode, businessName, welcomeCouponPercent]);
+  }, [phone, loyaltyCardCode, welcomeCouponCode, publicSiteName, welcomeCouponPercent]);
 
   if (!href) return null;
 

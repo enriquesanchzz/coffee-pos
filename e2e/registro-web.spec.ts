@@ -119,3 +119,23 @@ test.describe("registro en línea", () => {
     }
   });
 });
+
+test.describe("reenviar tarjeta en caja", () => {
+  test("cualquier cliente elegido tiene su link de WhatsApp con la tarjeta", async ({ page }) => {
+    // El registro en línea manda a pedir la tarjeta en caja si el teléfono ya existía.
+    const customer = await db.customer.findUniqueOrThrow({ where: { phone: PHONE }, include: { loyaltyCard: true } });
+    await loginPin(page, PIN.luis);
+    await page.locator("#customer").fill(PHONE.slice(2));
+    await page.getByRole("option", { name: new RegExp(`^${NAME} ·`) }).click();
+    const link = page.getByRole("link", { name: "Enviar tarjeta por WhatsApp" });
+    await expect(link).toBeVisible();
+    const href = decodeURIComponent((await link.getAttribute("href")) ?? "");
+    expect(href).toContain(`wa.me/52${PHONE}`);
+    expect(href).toContain(`/lealtad/${customer.loyaltyCard!.code}`);
+    expect(href).toContain("Pata de Perro");
+  });
+
+  test("ninguna tarjeta se queda sin código", async () => {
+    expect(await db.loyaltyCard.count({ where: { code: null } })).toBe(0);
+  });
+});

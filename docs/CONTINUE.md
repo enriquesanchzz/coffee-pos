@@ -2739,7 +2739,12 @@ privacidad (obligatorio, `privacyAcceptedAt`). Al terminar ve su tarjeta.
   línea" en el cliente elegido → `confirmWebCustomer`), y su vigencia corre
   desde ahí. Así inventar teléfonos no da cupones. La tarjeta lo muestra como
   "se activa en tu primera visita".
-- **Teléfono repetido**: aviso genérico, sin decir de quién es.
+- **Teléfono repetido**: aviso genérico, sin decir de quién es ("pídela en
+  caja"). En el POS, cualquier cliente elegido con teléfono y tarjeta tiene
+  "Enviar tarjeta por WhatsApp" (antes solo el recién creado). Los mensajes
+  usan el nombre del sitio público. Las tarjetas viejas sin código
+  (`LoyaltyCard.code` null, de antes de que existiera) recibieron uno en la
+  migración `20261208100000_loyalty_card_codes`.
 - **Puerta pública** (`server.js`): GET a `/registro` y `/privacidad`; el
   único POST es `/api/registro` con JSON; cualquier petición con header
   `Next-Action` se rechaza (las Server Actions se eligen por ese header, no
