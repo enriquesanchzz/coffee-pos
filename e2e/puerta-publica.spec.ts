@@ -45,3 +45,27 @@ test.describe("puerta pública", () => {
     expect(lan.status()).toBe(200);
   });
 });
+
+test.describe("puerta pública: ajustes privados", () => {
+  test("no manda wifi, RFC ni ajustes de seguridad a internet", async ({ request }) => {
+    const branch = await db.branch.findFirstOrThrow();
+    const before = { wifiPassword: branch.wifiPassword, rfc: branch.rfc };
+    await db.branch.update({ where: { id: branch.id }, data: { wifiPassword: "WIFI-SECRETO-E2E", rfc: "XEXX010101000" } });
+    try {
+      const card = await db.loyaltyCard.findFirstOrThrow({ where: { code: { not: null } } });
+      for (const path of [`/lealtad/${card.code}`, "/lealtad/no-existe-e2e"]) {
+        const html = await (await request.get(`${PUBLIC}${path}`)).text();
+        expect(html, path).not.toContain("WIFI-SECRETO-E2E");
+        expect(html, path).not.toContain("XEXX010101000");
+      }
+      // En la red del café los ajustes siguen completos (el ticket los usa).
+      const lan = await (await request.get(`/lealtad/${card.code}`)).text();
+      expect(lan).toContain("WIFI-SECRETO-E2E");
+      // Y nadie puede hacerse pasar por la puerta pública desde la red local.
+      const spoof = await (await request.get(`/lealtad/${card.code}`, { headers: { "x-puerta-publica": "1" } })).text();
+      expect(spoof).toContain("WIFI-SECRETO-E2E");
+    } finally {
+      await db.branch.update({ where: { id: branch.id }, data: before });
+    }
+  });
+});

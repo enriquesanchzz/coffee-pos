@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { TimeZoneSync } from "@/components/layout/time-zone-sync";
 import { BusinessSettingsProvider } from "@/components/layout/business-settings-context";
 import { ToastProvider } from "@/components/ui/toast";
+import { isPublicRequest, publicSettings } from "@/lib/public-gate";
 import "./globals.css";
 
 // Nombre del negocio desde Configuración → Negocio (antes fijo).
@@ -22,11 +23,14 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const [theme, timeZone, settings] = await Promise.all([
+  const [theme, timeZone, allSettings, fromInternet] = await Promise.all([
     getThemeSettings(),
     syncAppTimeZone(),
     getBusinessSettings(),
+    isPublicRequest(),
   ]);
+  // Estos ajustes viajan al navegador: desde internet, solo los públicos.
+  const settings = fromInternet ? publicSettings(allSettings) : allSettings;
 
   return (
     <html
