@@ -2703,6 +2703,13 @@ se publica en internet con **Cloudflare Tunnel**, sin abrir puertos del router:
   `npm run build`) o, si no está, el origen de la red local como antes.
 - Cuando exista la tienda en línea, sus rutas se agregan a `PUBLIC_PATHS` en
   `server.js` (o se sirve aparte); lo demás sigue cerrado.
+- **Ajustes privados**: `app/layout.tsx` manda todos los ajustes de
+  Configuración al navegador (contexto de React), incluidas la contraseña del
+  wifi, el RFC y los límites de PIN. La puerta pública marca sus peticiones
+  con `x-puerta-publica: 1` (y la red del café borra ese header), y entonces
+  el layout manda solo `publicSettings()` (`lib/public-gate.ts`): nombre,
+  contacto, zona horaria y logo. Se detectó el día siguiente de publicar el
+  dominio; el túnel se apagó hasta desplegar la corrección.
 - Prueba: `e2e/puerta-publica.spec.ts` (la tarjeta carga completa por la
   puerta pública; POS, administración, APIs, `..` y POST dan 404).
 

@@ -21,6 +21,8 @@ const next = require("next");
 const port = Number(process.env.PORT || 3000);
 const hostname = process.env.HOSTNAME || "0.0.0.0";
 const trustProxy = process.env.TRUST_PROXY === "1";
+// Igual que PUBLIC_GATE_HEADER en lib/public-gate.ts.
+const PUBLIC_GATE_HEADER = "x-puerta-publica";
 
 // Rutas que se pueden ver desde internet. Solo GET/HEAD: la tarjeta es de
 // solo lectura y así ninguna Server Action (POST) cruza la puerta.
@@ -48,6 +50,8 @@ app.prepare().then(() => {
       req.headers["x-forwarded-for"] = req.socket.remoteAddress || "unknown";
       delete req.headers["x-real-ip"];
     }
+    // Solo la puerta pública lo pone; desde la red del café no se acepta.
+    delete req.headers[PUBLIC_GATE_HEADER];
     handle(req, res);
   }).listen(port, hostname, () => {
     console.log(`> Listo en http://${hostname}:${port}`);
@@ -67,6 +71,9 @@ app.prepare().then(() => {
       const visitor = req.headers["cf-connecting-ip"];
       req.headers["x-forwarded-for"] = typeof visitor === "string" && visitor ? visitor : "public";
       delete req.headers["x-real-ip"];
+      // app/layout.tsx manda al navegador solo ajustes públicos (nada de
+      // wifi, RFC ni seguridad) cuando la petición viene de internet.
+      req.headers[PUBLIC_GATE_HEADER] = "1";
       handle(req, res);
     }).listen(publicPort, "127.0.0.1", () => {
       console.log(`> Puerta pública en http://127.0.0.1:${publicPort} (solo rutas de clientes)`);
