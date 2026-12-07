@@ -3,12 +3,16 @@
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ImageUpload } from "@/components/ui/image-upload";
-import { updatePublicSiteSettings as updatePublicSiteSettingsAction } from "@/actions/settings";
+import {
+  updateOnlineStoreSettings as updateOnlineStoreSettingsAction,
+  updatePublicSiteSettings as updatePublicSiteSettingsAction,
+} from "@/actions/settings";
 import { withActionErrors } from "@/lib/action-result";
 import { DEFAULT_PUBLIC_SITE_NAME, type BusinessSettings } from "@/lib/settings-shared";
 import { SettingsCard, useSyncedState } from "./settings-card";
 
 const updatePublicSiteSettings = withActionErrors(updatePublicSiteSettingsAction);
+const updateOnlineStoreSettings = withActionErrors(updateOnlineStoreSettingsAction);
 
 export function PublicSiteForm({ initial, siteUrl }: { initial: BusinessSettings; siteUrl: string | null }) {
   const [name, setName] = useSyncedState(initial.publicSiteName);
@@ -69,6 +73,109 @@ export function PublicSiteForm({ initial, siteUrl }: { initial: BusinessSettings
           </span>
         </span>
       </label>
+    </SettingsCard>
+  );
+}
+
+export function OnlineStoreForm({ initial, siteUrl }: { initial: BusinessSettings; siteUrl: string | null }) {
+  const [enabled, setEnabled] = useSyncedState(initial.onlineStoreEnabled);
+  const [pickup, setPickup] = useSyncedState(initial.storePickupEnabled);
+  const [delivery, setDelivery] = useSyncedState(initial.storeDeliveryEnabled);
+  const [fee, setFee] = useSyncedState(String(initial.storeDeliveryFee));
+  const [freeFrom, setFreeFrom] = useSyncedState(initial.storeFreeDeliveryFrom === null ? "" : String(initial.storeFreeDeliveryFrom));
+  const [area, setArea] = useSyncedState(initial.storeDeliveryArea ?? "");
+
+  return (
+    <SettingsCard
+      title="Tienda en línea"
+      description={
+        <>
+          Productos de Pet Shop de reventa con existencias
+          {siteUrl ? (
+            <>
+              {" "}
+              en{" "}
+              <a href={`${siteUrl}/tienda`} target="_blank" rel="noopener noreferrer" className="underline">
+                {siteUrl.replace(/^https?:\/\//, "")}/tienda
+              </a>
+            </>
+          ) : null}
+          . Se paga al recoger o al entregar; los pedidos llegan a Pedidos en línea.
+        </>
+      }
+      onSave={() =>
+        updateOnlineStoreSettings({
+          onlineStoreEnabled: enabled,
+          storePickupEnabled: pickup,
+          storeDeliveryEnabled: delivery,
+          storeDeliveryFee: Number(fee || 0),
+          storeFreeDeliveryFrom: freeFrom.trim() === "" ? null : Number(freeFrom),
+          storeDeliveryArea: area,
+        })
+      }
+    >
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-0.5" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+        <span>
+          <span className="font-medium">Tienda abierta</span>
+          <span className="block text-muted-foreground">
+            Cerrada, la tienda no se muestra y la portada lleva al registro. Para ocultar un producto, desmárcalo en
+            Productos.
+          </span>
+        </span>
+      </label>
+      <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={pickup} onChange={(e) => setPickup(e.target.checked)} />
+          Recoger en tienda
+        </label>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={delivery} onChange={(e) => setDelivery(e.target.checked)} />
+          Envío local
+        </label>
+      </div>
+      {delivery && (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="store-delivery-fee">Costo de envío ($)</Label>
+              <Input
+                id="store-delivery-fee"
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="1"
+                value={fee}
+                onChange={(e) => setFee(e.target.value)}
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="store-free-from">Envío gratis desde ($, opcional)</Label>
+              <Input
+                id="store-free-from"
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="1"
+                placeholder="Sin envío gratis"
+                value={freeFrom}
+                onChange={(e) => setFreeFrom(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="store-area">Zona de entrega</Label>
+            <Input
+              id="store-area"
+              maxLength={300}
+              placeholder="ej. Centro, Providencia y colonias a 5 km"
+              value={area}
+              onChange={(e) => setArea(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">Se muestra al elegir envío.</p>
+          </div>
+        </>
+      )}
     </SettingsCard>
   );
 }

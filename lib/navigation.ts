@@ -27,6 +27,7 @@ export type NavModule = {
 export type NavIconName =
   | "pos"
   | "caja"
+  | "pedidos"
   | "administracion"
   | "ventas"
   | "clientes"
@@ -81,6 +82,7 @@ export const ADMINISTRACION_SECTIONS: NavChild[] = [
 export const NAV_MODULES: NavModule[] = [
   { href: "/pos", label: "Punto de Venta", icon: "pos", adminOnly: false },
   { href: "/caja", label: "Caja", icon: "caja", adminOnly: false },
+  { href: "/pedidos", label: "Pedidos en línea", icon: "pedidos", adminOnly: false },
   {
     href: "/administracion",
     label: "Administración",

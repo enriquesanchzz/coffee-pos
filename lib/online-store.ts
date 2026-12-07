@@ -1,0 +1,451 @@
+import "server-only";
+import { headers } from "next/headers";
+import { Prisma, type OnlineOrderFulfillment } from "@prisma/client";
+import { prisma } from "./prisma";
+import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID } from "./constants";
+import { normalizePhoneMx } from "./validation";
+import { generateWelcomeCouponCode } from "./welcome-coupon";
+
+// Tienda en línea de Pata de Perro (patadeperro.club/tienda). Solo Pet Shop
+// de reventa (productos con su propio inventario, lib/pet-stock.ts). Se paga
+// al recoger o al entregar: el pedido no descuenta inventario hasta que se
+// cobra en el POS (createSale con onlineOrderId), pero mientras está NUEVO o
+// LISTO aparta sus piezas: la tienda ofrece existencias − apartado.
+
+type Db = Prisma.TransactionClient | typeof prisma;
+
+export const OPEN_ORDER_STATUSES = ["NUEVO", "LISTO"] as const;
+
+// "Envío a domicilio": producto sin receta (no descuenta nada) que el POS
+// agrega a la venta de un pedido con envío. Su precio es la tarifa de
+// Administración → Sitio web; también se puede agregar a mano en el POS.
+export const DELIVERY_CATEGORY_ID = "tienda-envios";
+export const DELIVERY_PRODUCT_ID = "tienda-envio-producto";
+export const DELIVERY_VARIANT_ID = "tienda-envio-variante";
+
+export async function syncDeliveryProduct(db: Db, fee: number) {
+  await db.productCategory.upsert({
+    where: { id: DELIVERY_CATEGORY_ID },
+    update: {},
+    create: { id: DELIVERY_CATEGORY_ID, name: "Envíos", businessUnit: "PET_SHOP" },
+  });
+  await db.product.upsert({
+    where: { id: DELIVERY_PRODUCT_ID },
+    update: { isActive: true },
+    create: {
+      id: DELIVERY_PRODUCT_ID,
+      name: "Envío a domicilio",
+      categoryId: DELIVERY_CATEGORY_ID,
+      type: "RECETA",
+      isPerishable: false,
+      showOnline: false,
+    },
+  });
+  await db.productVariant.upsert({
+    where: { id: DELIVERY_VARIANT_ID },
+    update: { price: fee, isActive: true },
+    create: { id: DELIVERY_VARIANT_ID, productId: DELIVERY_PRODUCT_ID, name: "Local", price: fee },
+  });
+  await db.branchProduct.upsert({
+    where: { branchId_productId: { branchId: DEFAULT_BRANCH_ID, productId: DELIVERY_PRODUCT_ID } },
+    update: { isActive: true },
+    create: { branchId: DEFAULT_BRANCH_ID, productId: DELIVERY_PRODUCT_ID, isActive: true },
+  });
+}
+
+// --- Catálogo ------------------------------------------------------------
+
+export type StoreVariant = { id: string; name: string; price: number; available: number };
+export type StoreProduct = {
+  id: string;
+  name: string;
+  imageUrl: string | null;
+  description: string | null;
+  category: string;
+  variants: StoreVariant[];
+};
+
+const STORE_PRODUCT_WHERE = {
+  isActive: true,
+  showOnline: true,
+  type: "REVENTA_DIRECTA",
+  category: { businessUnit: "PET_SHOP" },
+  branchProducts: { some: { branchId: DEFAULT_BRANCH_ID, isActive: true } },
+} satisfies Prisma.ProductWhereInput;
+
+const STORE_VARIANT_WHERE = {
+  isActive: true,
+  stockItemId: { not: null },
+  price: { gt: 0 },
+} satisfies Prisma.ProductVariantWhereInput;
+
+// Piezas apartadas por pedidos abiertos, por variante.
+async function reservedByVariant(db: Db, variantIds: string[], excludeOrderId?: string) {
+  if (variantIds.length === 0) return new Map<string, number>();
+  const rows = await db.onlineOrderItem.groupBy({
+    by: ["productVariantId"],
+    where: {
+      productVariantId: { in: variantIds },
+      order: { status: { in: [...OPEN_ORDER_STATUSES] }, ...(excludeOrderId ? { id: { not: excludeOrderId } } : {}) },
+    },
+    _sum: { quantity: true },
+  });
+  return new Map(rows.map((r) => [r.productVariantId, r._sum.quantity ?? 0]));
+}
+
+async function availableByVariant(db: Db, variants: { id: string; stockItemId: string | null }[]) {
+  const stockIds = variants.map((v) => v.stockItemId).filter((id): id is string => !!id);
+  const [stocks, reserved] = await Promise.all([
+    db.inventoryStock.findMany({
+      where: { ingredientId: { in: stockIds }, stockLocationId: DEFAULT_STOCK_LOCATION_ID },
+      select: { ingredientId: true, quantity: true },
+    }),
+    reservedByVariant(
+      db,
+      variants.map((v) => v.id)
+    ),
+  ]);
+  const onHand = new Map(stocks.map((s) => [s.ingredientId, Math.floor(s.quantity.toNumber())]));
+  return new Map(
+    variants.map((v) => [v.id, Math.max(0, (onHand.get(v.stockItemId ?? "") ?? 0) - (reserved.get(v.id) ?? 0))])
+  );
+}
+
+function toStoreProducts(
+  products: Prisma.ProductGetPayload<{ include: { category: true; variants: true } }>[],
+  available: Map<string, number>
+): StoreProduct[] {
+  return products
+    .filter((p) => p.variants.length > 0)
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      imageUrl: p.imageUrl,
+      description: p.onlineDescription?.trim() || null,
+      category: p.category.name,
+      variants: p.variants.map((v) => ({
+        id: v.id,
+        name: v.name,
+        price: v.price.toNumber(),
+        available: available.get(v.id) ?? 0,
+      })),
+    }));
+}
+
+export async function getStoreCatalog(): Promise<StoreProduct[]> {
+  const products = await prisma.product.findMany({
+    where: STORE_PRODUCT_WHERE,
+    include: { category: true, variants: { where: STORE_VARIANT_WHERE, orderBy: { price: "asc" } } },
+    orderBy: { name: "asc" },
+  });
+  const available = await availableByVariant(
+    prisma,
+    products.flatMap((p) => p.variants)
+  );
+  return toStoreProducts(products, available);
+}
+
+export async function getStoreProduct(productId: string): Promise<StoreProduct | null> {
+  const product = await prisma.product.findFirst({
+    where: { id: productId, ...STORE_PRODUCT_WHERE },
+    include: { category: true, variants: { where: STORE_VARIANT_WHERE, orderBy: { price: "asc" } } },
+  });
+  if (!product) return null;
+  const available = await availableByVariant(prisma, product.variants);
+  return toStoreProducts([product], available)[0] ?? null;
+}
+
+// Para el carrito (guardado en el navegador): precios y existencias
+// actuales de las variantes que trae.
+export async function getStoreVariants(variantIds: string[]) {
+  const variants = await prisma.productVariant.findMany({
+    where: { id: { in: variantIds.slice(0, 50) }, ...STORE_VARIANT_WHERE, product: STORE_PRODUCT_WHERE },
+    include: { product: true },
+  });
+  const available = await availableByVariant(prisma, variants);
+  return variants.map((v) => ({
+    id: v.id,
+    productId: v.productId,
+    productName: v.product.name,
+    variantName: v.name,
+    imageUrl: v.product.imageUrl,
+    price: v.price.toNumber(),
+    available: available.get(v.id) ?? 0,
+  }));
+}
+
+export function deliveryFeeFor(
+  subtotal: number,
+  settings: { storeDeliveryFee: number; storeFreeDeliveryFrom: number | null }
+) {
+  if (settings.storeFreeDeliveryFrom !== null && subtotal >= settings.storeFreeDeliveryFrom) return 0;
+  return settings.storeDeliveryFee;
+}
+
+// --- Pedido ----------------------------------------------------------------
+
+export class OrderError extends Error {}
+
+export type PlaceOrderInput = {
+  items: { variantId: string; quantity: number }[];
+  fulfillment: OnlineOrderFulfillment;
+  name: string;
+  phone: string;
+  address?: string;
+  notes?: string;
+  privacyAccepted: boolean;
+  // Campo trampa (ver components/publico/signup-form.tsx).
+  website?: string;
+};
+
+const WINDOW_MS = 60 * 60 * 1000;
+const MAX_PER_IP = 6;
+const MAX_TOTAL = 100;
+const perIp = new Map<string, number[]>();
+let total: number[] = [];
+
+async function takeSlot() {
+  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const now = Date.now();
+  const mine = (perIp.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
+  total = total.filter((t) => now - t < WINDOW_MS);
+  if (mine.length >= MAX_PER_IP || total.length >= MAX_TOTAL) {
+    throw new OrderError("Demasiados pedidos seguidos. Intenta más tarde o llámanos.");
+  }
+  mine.push(now);
+  total.push(now);
+  perIp.set(ip, mine);
+  if (perIp.size > 5000) perIp.clear();
+}
+
+function cleanText(value: unknown, label: string, max: number, required: boolean) {
+  const v = typeof value === "string" ? value.trim().replace(/[ \t]+/g, " ") : "";
+  if (required && !v) throw new OrderError(`${label} es obligatorio.`);
+  if (v.length > max) throw new OrderError(`${label}: máximo ${max} caracteres.`);
+  return v;
+}
+
+function randomFolio() {
+  return `PDP-${Math.floor(1000 + Math.random() * 9000)}${Math.floor(Math.random() * 10)}`;
+}
+
+export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ publicToken: string; folio: string }> {
+  const branch = await prisma.branch.findUnique({ where: { id: DEFAULT_BRANCH_ID } });
+  if (!branch?.onlineStoreEnabled) throw new OrderError("La tienda en línea no está recibiendo pedidos por ahora.");
+  if (typeof input.website === "string" && input.website.trim()) {
+    throw new OrderError("No se pudo completar el pedido. Llámanos o visítanos.");
+  }
+
+  const fulfillment = input.fulfillment;
+  if (fulfillment !== "RECOGER" && fulfillment !== "ENVIO") throw new OrderError("Elige cómo recibir tu pedido.");
+  if (fulfillment === "RECOGER" && !branch.storePickupEnabled) throw new OrderError("Por ahora no hay recoger en tienda.");
+  if (fulfillment === "ENVIO" && !branch.storeDeliveryEnabled) throw new OrderError("Por ahora no hay envío a domicilio.");
+
+  const name = cleanText(input.name, "Tu nombre", 80, true);
+  let phone: string | null;
+  try {
+    phone = normalizePhoneMx(typeof input.phone === "string" ? input.phone : "", "Tu teléfono");
+  } catch (err) {
+    throw new OrderError(err instanceof Error ? err.message : "Revisa tu teléfono.");
+  }
+  if (!phone) throw new OrderError("Tu teléfono es obligatorio.");
+  const address = fulfillment === "ENVIO" ? cleanText(input.address, "La dirección de entrega", 300, true) : null;
+  const notes = cleanText(input.notes, "Las notas", 300, false) || null;
+  if (input.privacyAccepted !== true) throw new OrderError("Para pedir, acepta el aviso de privacidad.");
+
+  if (!Array.isArray(input.items) || input.items.length === 0) throw new OrderError("Tu carrito está vacío.");
+  const quantities = new Map<string, number>();
+  for (const item of input.items) {
+    const qty = Number(item?.quantity);
+    if (typeof item?.variantId !== "string" || !Number.isInteger(qty) || qty < 1 || qty > 50) {
+      throw new OrderError("Revisa las cantidades de tu carrito.");
+    }
+    quantities.set(item.variantId, (quantities.get(item.variantId) ?? 0) + qty);
+  }
+  if (quantities.size > 30) throw new OrderError("Máximo 30 productos distintos por pedido.");
+
+  await takeSlot();
+
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await prisma.$transaction(
+        async (tx) => {
+          const variants = await tx.productVariant.findMany({
+            where: { id: { in: [...quantities.keys()] }, ...STORE_VARIANT_WHERE, product: STORE_PRODUCT_WHERE },
+            include: { product: true },
+          });
+          if (variants.length !== quantities.size) {
+            throw new OrderError("Algún producto de tu carrito ya no está disponible. Revisa tu carrito.");
+          }
+          const available = await availableByVariant(tx, variants);
+          let subtotal = new Prisma.Decimal(0);
+          for (const v of variants) {
+            const qty = quantities.get(v.id)!;
+            const left = available.get(v.id) ?? 0;
+            if (qty > left) {
+              throw new OrderError(
+                left === 0
+                  ? `${v.product.name} (${v.name}) se agotó. Quítalo de tu carrito.`
+                  : `De ${v.product.name} (${v.name}) solo quedan ${left}.`
+              );
+            }
+            subtotal = subtotal.add(v.price.mul(qty));
+          }
+          const deliveryFee =
+            fulfillment === "ENVIO"
+              ? deliveryFeeFor(subtotal.toNumber(), {
+                  storeDeliveryFee: branch.storeDeliveryFee.toNumber(),
+                  storeFreeDeliveryFrom: branch.storeFreeDeliveryFrom?.toNumber() ?? null,
+                })
+              : 0;
+
+          // Cliente: el del teléfono si ya existe (sin modificarlo: el pedido
+          // guarda su propia dirección), o uno nuevo con tarjeta, igual que el
+          // registro en línea (cupón de bienvenida por activar en caja).
+          let customer = await tx.customer.findUnique({ where: { phone }, select: { id: true } });
+          if (!customer) {
+            const now = new Date();
+            customer = await tx.customer.create({
+              data: { name, phone, address, source: "WEB", privacyAcceptedAt: now },
+              select: { id: true },
+            });
+            await tx.loyaltyCard.create({ data: { customerId: customer.id } });
+            if (branch.welcomeCouponPercent > 0) {
+              await tx.discountCode.create({
+                data: {
+                  code: generateWelcomeCouponCode(),
+                  type: "PORCENTAJE",
+                  value: branch.welcomeCouponPercent,
+                  customerId: customer.id,
+                  isActive: false,
+                },
+              });
+            }
+          }
+
+          const order = await tx.onlineOrder.create({
+            data: {
+              folio: randomFolio(),
+              fulfillment,
+              customerId: customer.id,
+              name,
+              phone,
+              address,
+              notes,
+              subtotal,
+              deliveryFee,
+              items: {
+                create: variants.map((v) => ({
+                  productVariantId: v.id,
+                  productName: v.product.name,
+                  variantName: v.name,
+                  unitPrice: v.price,
+                  quantity: quantities.get(v.id)!,
+                })),
+              },
+            },
+          });
+          return { publicToken: order.publicToken, folio: order.folio };
+        },
+        // Dos pedidos a la vez por la última pieza: uno de los dos se reintenta.
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+      );
+    } catch (err) {
+      const code = err && typeof err === "object" && "code" in err ? (err as { code: string }).code : null;
+      if ((code === "P2034" || code === "P2002") && attempt < 3) continue;
+      throw err;
+    }
+  }
+}
+
+// --- Consultas ---------------------------------------------------------------
+
+export const ORDER_INCLUDE = {
+  items: { orderBy: { productName: "asc" } },
+  sale: { select: { id: true, total: true, createdAt: true } },
+} satisfies Prisma.OnlineOrderInclude;
+
+export type OnlineOrderView = {
+  id: string;
+  folio: string;
+  status: "NUEVO" | "LISTO" | "ENTREGADO" | "CANCELADO";
+  fulfillment: OnlineOrderFulfillment;
+  name: string;
+  phone: string;
+  address: string | null;
+  notes: string | null;
+  subtotal: number;
+  deliveryFee: number;
+  total: number;
+  createdAt: string;
+  readyAt: string | null;
+  closedAt: string | null;
+  cancelReason: string | null;
+  publicToken: string;
+  customerId: string | null;
+  saleId: string | null;
+  items: { id: string; productVariantId: string; productName: string; variantName: string; unitPrice: number; quantity: number }[];
+};
+
+export function toOrderView(order: Prisma.OnlineOrderGetPayload<{ include: typeof ORDER_INCLUDE }>): OnlineOrderView {
+  const subtotal = order.subtotal.toNumber();
+  const deliveryFee = order.deliveryFee.toNumber();
+  return {
+    id: order.id,
+    folio: order.folio,
+    status: order.status,
+    fulfillment: order.fulfillment,
+    name: order.name,
+    phone: order.phone,
+    address: order.address,
+    notes: order.notes,
+    subtotal,
+    deliveryFee,
+    total: subtotal + deliveryFee,
+    createdAt: order.createdAt.toISOString(),
+    readyAt: order.readyAt?.toISOString() ?? null,
+    closedAt: order.closedAt?.toISOString() ?? null,
+    cancelReason: order.cancelReason,
+    publicToken: order.publicToken,
+    customerId: order.customerId,
+    saleId: order.saleId,
+    items: order.items.map((i) => ({
+      id: i.id,
+      productVariantId: i.productVariantId,
+      productName: i.productName,
+      variantName: i.variantName,
+      unitPrice: i.unitPrice.toNumber(),
+      quantity: i.quantity,
+    })),
+  };
+}
+
+export async function getOrderByToken(token: string) {
+  const order = await prisma.onlineOrder.findUnique({ where: { publicToken: token }, include: ORDER_INCLUDE });
+  return order ? toOrderView(order) : null;
+}
+
+export async function listOnlineOrders(status: "abiertos" | "entregados" | "cancelados") {
+  const where: Prisma.OnlineOrderWhereInput =
+    status === "abiertos"
+      ? { status: { in: [...OPEN_ORDER_STATUSES] } }
+      : { status: status === "entregados" ? "ENTREGADO" : "CANCELADO" };
+  const orders = await prisma.onlineOrder.findMany({
+    where,
+    include: ORDER_INCLUDE,
+    orderBy: { createdAt: status === "abiertos" ? "asc" : "desc" },
+    take: status === "abiertos" ? 200 : 100,
+  });
+  return orders.map(toOrderView);
+}
+
+export async function countOrders() {
+  const rows = await prisma.onlineOrder.groupBy({
+    by: ["status"],
+    where: { status: { in: [...OPEN_ORDER_STATUSES] } },
+    _count: true,
+  });
+  const nuevos = rows.find((r) => r.status === "NUEVO")?._count ?? 0;
+  const listos = rows.find((r) => r.status === "LISTO")?._count ?? 0;
+  return { nuevos, abiertos: nuevos + listos };
+}

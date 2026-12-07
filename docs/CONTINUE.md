@@ -2755,6 +2755,45 @@ privacidad (obligatorio, `privacyAcceptedAt`). Al terminar ve su tarjeta.
   el RFC). El negocio debe revisarlo con su contador o abogado.
 - Pruebas: `e2e/registro-web.spec.ts` y `e2e/puerta-publica.spec.ts`.
 
+## Tienda en línea (rama `tienda-en-linea`)
+
+`patadeperro.club` (la portada `/` → `/tienda`; si la tienda está cerrada,
+`/tienda` manda al registro). v1 decidida con el usuario (dic 2026): **solo
+Pet Shop de reventa**, **recoger en tienda o envío local**, **pago al
+recoger/entregar** (sin pasarela), corre en la Mac.
+
+- **Catálogo** (`lib/online-store.ts`): productos `REVENTA_DIRECTA` de
+  categorías `PET_SHOP`, activos en la sucursal, con `Product.showOnline` y
+  variantes con inventario propio y precio > 0. Disponible = existencias −
+  **apartado** (piezas de pedidos `NUEVO`/`LISTO`). En Productos → Pet Shop,
+  cada producto tiene "Mostrar en la tienda en línea" y su descripción.
+- **Páginas públicas**: `/tienda` (búsqueda + categorías), `/tienda/producto/<id>`,
+  `/tienda/carrito` (carrito en el navegador, `components/publico/store-cart.ts`;
+  precios y existencias de `GET /api/tienda/carrito`) y `/tienda/pedido/<token>`
+  (estado del pedido; el token no se adivina).
+- **Pedido** (`POST /api/tienda/pedido` → `placeOnlineOrder`): revalida todo,
+  transacción `Serializable` (la última pieza no se vende dos veces), límite
+  por IP y total, campo trampa. Cliente: el del teléfono si existe (sin
+  modificarlo) o uno nuevo `WEB` con tarjeta y cupón por activar, igual que
+  el registro. Folio `PDP-#####`.
+- **Envío**: Administración → Sitio web → Tienda en línea (abrir/cerrar,
+  recoger/envío, costo, gratis desde, zona). El envío entra a la venta como
+  el producto "Envío a domicilio" (`tienda-envio-*`, sin receta, categoría
+  "Envíos" de Pet Shop; su precio se sincroniza al guardar la tarifa).
+- **Equipo** (`/pedidos`, cualquiera con `VENTA_REALIZAR`): por atender /
+  entregados / cancelados; marcar listo, avisar por WhatsApp (`wa.me` con el
+  link del pedido), **Cobrar en caja** (`/pos?pedido=<id>` carga la comanda,
+  tipo, cliente y domicilio; `createSale({ onlineOrderId })` lo marca
+  `ENTREGADO` en la misma transacción) y cancelar con motivo (lo ve el
+  cliente). El POS consulta cada 30 s y avisa de pedidos nuevos (botón
+  "Pedidos" con contador). Anular la venta cancela el pedido.
+- **Puerta pública** (`server.js`): GET a las rutas de `/tienda` y
+  `/api/tienda/carrito`; POST solo `/api/tienda/pedido` (y `/api/registro`).
+  `/pedidos` no se ve desde internet. Mismas rutas en el túnel.
+- **Fuera de v1**: pago en línea (Mercado Pago/Stripe: pedir credenciales
+  antes), paqueterías, bebidas, avisos automáticos por WhatsApp (falta la API).
+- Pruebas: `e2e/tienda.spec.ts`.
+
 ## Convenciones a mantener
 
 - Toda mutación que toque inventario o dinero va en una transacción de

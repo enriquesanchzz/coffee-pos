@@ -67,6 +67,12 @@ export async function getBusinessSettings(): Promise<BusinessSettings> {
     publicSiteName: branch.publicSiteName?.trim() || d.publicSiteName,
     publicLogoUrl: branch.publicLogoUrl?.trim() || null,
     webSignupEnabled: branch.webSignupEnabled,
+    onlineStoreEnabled: branch.onlineStoreEnabled,
+    storePickupEnabled: branch.storePickupEnabled,
+    storeDeliveryEnabled: branch.storeDeliveryEnabled,
+    storeDeliveryFee: branch.storeDeliveryFee.toNumber(),
+    storeFreeDeliveryFrom: branch.storeFreeDeliveryFrom?.toNumber() ?? null,
+    storeDeliveryArea: branch.storeDeliveryArea?.trim() || null,
   };
 }
 

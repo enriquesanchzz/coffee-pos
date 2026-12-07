@@ -172,6 +172,69 @@ enum SaleOrderType {
 enum DomicilioOrigen {
   TELEFONO
   APP
+  WEB
+}
+
+enum OnlineOrderStatus {
+  NUEVO
+  LISTO
+  ENTREGADO
+  CANCELADO
+}
+
+enum OnlineOrderFulfillment {
+  RECOGER
+  ENVIO
+}
+
+// Pedido de la tienda en línea (lib/online-store.ts). Se paga al recoger o
+// al entregar: no descuenta inventario hasta cobrarse en el POS (la venta
+// queda en saleId), pero mientras está NUEVO o LISTO aparta sus piezas
+// (la tienda muestra existencias menos lo apartado).
+model OnlineOrder {
+  id           String                 @id @default(cuid())
+  // Folio corto para hablar del pedido ("PDP-4821").
+  folio        String                 @unique
+  // Para la página pública del pedido (/tienda/pedido/<token>): no adivinable.
+  publicToken  String                 @unique @default(cuid())
+  status       OnlineOrderStatus      @default(NUEVO)
+  fulfillment  OnlineOrderFulfillment
+  customerId   String?
+  customer     Customer?              @relation(fields: [customerId], references: [id])
+  name         String
+  phone        String
+  address      String?
+  notes        String?
+  subtotal     Decimal                @db.Decimal(10, 2)
+  deliveryFee  Decimal                @default(0) @db.Decimal(10, 2)
+  saleId       String?                @unique
+  sale         Sale?                  @relation(fields: [saleId], references: [id])
+  cancelReason String?
+  readyAt      DateTime?
+  closedAt     DateTime?
+  createdAt    DateTime               @default(now())
+  updatedAt    DateTime               @updatedAt
+
+  items OnlineOrderItem[]
+
+  @@index([status, createdAt])
+  @@map("online_orders")
+}
+
+model OnlineOrderItem {
+  id               String         @id @default(cuid())
+  orderId          String
+  order            OnlineOrder    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productVariantId String
+  productVariant   ProductVariant @relation(fields: [productVariantId], references: [id], onDelete: Restrict)
+  productName      String
+  variantName      String
+  unitPrice        Decimal        @db.Decimal(10, 2)
+  quantity         Int
+
+  @@index([orderId])
+  @@index([productVariantId])
+  @@map("online_order_items")
 }
 
 // Eje de temperatura de una variante de bebida (ver ProductVariant.temperature).
@@ -293,6 +356,16 @@ model Branch {
   publicSiteName             String?
   publicLogoUrl              String?
   webSignupEnabled           Boolean  @default(true)
+  // Tienda en línea (patadeperro.club/tienda, ver lib/online-store.ts).
+  // Cerrada por defecto: se abre en Administración → Sitio web.
+  onlineStoreEnabled         Boolean  @default(false)
+  storePickupEnabled         Boolean  @default(true)
+  storeDeliveryEnabled       Boolean  @default(true)
+  storeDeliveryFee           Decimal  @default(0) @db.Decimal(10, 2)
+  // Envío gratis desde este subtotal; null = nunca gratis.
+  storeFreeDeliveryFrom      Decimal? @db.Decimal(10, 2)
+  // Texto libre: colonias o zona que cubre el envío local.
+  storeDeliveryArea          String?
   // Cobro
   tipPercents                Int[]           @default([10, 15, 20])
   highTipThresholdPercent    Int             @default(50) // % del total arriba del cual se confirma la propina
@@ -638,6 +711,9 @@ model Product {
   // Ingredient.tracksExpiration de los artículos de inventario de sus
   // variantes.
   tracksExpiration Boolean        @default(false)
+  // Tienda en línea (solo Pet Shop de reventa): si se muestra y su texto.
+  showOnline        Boolean       @default(true)
+  onlineDescription String?
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
@@ -697,6 +773,7 @@ model ProductVariant {
   promotionVariants  PromotionVariant[]
   loyaltyTierRewards LoyaltyTier[]
   discountCodes      DiscountCode[]
+  onlineOrderItems   OnlineOrderItem[]
 
   @@map("product_variants")
 }
@@ -1416,6 +1493,7 @@ model Customer {
   pets            Pet[]
   birthdayGrants  BirthdayGrant[]
   reminders       CustomerReminder[]
+  onlineOrders    OnlineOrder[]
 
   @@map("customers")
 }
@@ -1573,6 +1651,8 @@ model Sale {
   loyaltyEntries LoyaltyPointsEntry[]
   tierGrants     LoyaltyTierGrant[]
   itemVoids      SaleItemVoid[]
+  // Pedido de la tienda en línea que se cobró con esta venta.
+  onlineOrder    OnlineOrder?
 
   @@map("sales")
 }

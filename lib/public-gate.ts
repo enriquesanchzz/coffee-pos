@@ -26,5 +26,12 @@ export function publicSettings(settings: BusinessSettings): BusinessSettings {
     publicLogoUrl: settings.publicLogoUrl,
     webSignupEnabled: settings.webSignupEnabled,
     welcomeCouponPercent: settings.welcomeCouponPercent,
+    onlineStoreEnabled: settings.onlineStoreEnabled,
+    storePickupEnabled: settings.storePickupEnabled,
+    storeDeliveryEnabled: settings.storeDeliveryEnabled,
+    storeDeliveryFee: settings.storeDeliveryFee,
+    storeFreeDeliveryFrom: settings.storeFreeDeliveryFrom,
+    storeDeliveryArea: settings.storeDeliveryArea,
+    paymentMethods: settings.paymentMethods,
   };
 }

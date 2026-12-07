@@ -164,6 +164,9 @@ export type RecipeOverviewProduct = {
   parentCategoryName: string | null;
   businessUnit: BusinessUnit;
   tracksExpiration: boolean;
+  // Tienda en línea (lib/online-store.ts).
+  showOnline: boolean;
+  onlineDescription: string | null;
   variants: RecipeOverviewVariant[];
 };
 
@@ -210,6 +213,8 @@ export async function getRecipeOverview(): Promise<RecipeOverviewProduct[]> {
     parentCategoryName: product.category.parent?.name ?? null,
     businessUnit: product.category.businessUnit,
     tracksExpiration: product.tracksExpiration,
+    showOnline: product.showOnline,
+    onlineDescription: product.onlineDescription,
     variants: product.variants.map((variant) => ({
       id: variant.id,
       name: variant.name,
