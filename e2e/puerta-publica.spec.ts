@@ -26,7 +26,7 @@ test.describe("puerta pública", () => {
     // La portada lleva al registro.
     const home = await request.get(`${PUBLIC}/`, { maxRedirects: 0 });
     expect(home.status()).toBe(302);
-    expect(home.headers()["location"]).toBe("/registro");
+    expect(home.headers()["location"]).toBe("/tienda");
 
     for (const path of [
       "/pos",

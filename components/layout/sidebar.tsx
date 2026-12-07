@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  ShoppingBag,
   Receipt,
   ShoppingCart,
   Wallet,
@@ -34,6 +35,7 @@ import { useBusinessSettings } from "./business-settings-context";
 const ICONS: Record<NavIconName, LucideIcon> = {
   pos: ShoppingCart,
   caja: Wallet,
+  pedidos: ShoppingBag,
   administracion: LayoutDashboard,
   ventas: Receipt,
   clientes: Users,

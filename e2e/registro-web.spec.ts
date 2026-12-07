@@ -104,7 +104,8 @@ test.describe("registro en línea", () => {
     await page.goto("/configuracion/sitio-web");
     const toggle = page.getByLabel(/Registro en línea abierto/);
     await toggle.uncheck();
-    await page.getByRole("button", { name: "Guardar" }).click();
+    // Primera tarjeta (Sitio para clientes); la segunda es la tienda.
+    await page.getByRole("button", { name: "Guardar" }).first().click();
     await expect.poll(async () => (await db.branch.findFirstOrThrow()).webSignupEnabled).toBe(false);
     try {
       const html = await (await request.get(`${PUBLIC}/registro`)).text();

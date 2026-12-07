@@ -79,6 +79,13 @@ export type BusinessSettings = {
   publicSiteName: string;
   publicLogoUrl: string | null;
   webSignupEnabled: boolean;
+  // Tienda en línea (lib/online-store.ts).
+  onlineStoreEnabled: boolean;
+  storePickupEnabled: boolean;
+  storeDeliveryEnabled: boolean;
+  storeDeliveryFee: number;
+  storeFreeDeliveryFrom: number | null;
+  storeDeliveryArea: string | null;
 };
 
 export const DEFAULT_PUBLIC_SITE_NAME = "Pata de Perro";
@@ -143,6 +150,12 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   publicSiteName: DEFAULT_PUBLIC_SITE_NAME,
   publicLogoUrl: null,
   webSignupEnabled: true,
+  onlineStoreEnabled: false,
+  storePickupEnabled: true,
+  storeDeliveryEnabled: true,
+  storeDeliveryFee: 0,
+  storeFreeDeliveryFrom: null,
+  storeDeliveryArea: null,
 };
 
 // IVA contenido en un total con impuesto incluido: total − total ÷ (1 + tasa).

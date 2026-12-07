@@ -31,17 +31,21 @@ const PUBLIC_PATHS = [
   /^\/lealtad\/[A-Za-z0-9_-]+\/?$/,
   /^\/registro\/?$/,
   /^\/privacidad\/?$/,
+  /^\/tienda\/?$/,
+  /^\/tienda\/carrito\/?$/,
+  /^\/tienda\/(producto|pedido)\/[A-Za-z0-9_-]+\/?$/,
+  /^\/api\/tienda\/carrito$/,
   /^\/media\/[A-Za-z0-9_-]+\.webp$/,
   /^\/_next\/static\//,
   /^\/icon\.svg$/,
   /^\/favicon\.ico$/,
 ];
 
-// Único POST desde internet: el formulario de registro (una ruta, no una
-// Server Action). Las Server Actions se eligen por el header Next-Action,
+// Únicos POST desde internet: el registro y el pedido de la tienda (rutas,
+// no Server Actions). Las Server Actions se eligen por el header Next-Action,
 // no por la ruta, así que cualquier petición que lo traiga se rechaza: si
 // no, un POST a una ruta pública podría ejecutar acciones internas.
-const PUBLIC_POST_PATHS = [/^\/api\/registro$/];
+const PUBLIC_POST_PATHS = [/^\/api\/registro$/, /^\/api\/tienda\/pedido$/];
 
 function isPublicRequest(req) {
   if (req.headers["next-action"]) return false;
@@ -78,9 +82,10 @@ app.prepare().then(() => {
   const publicPort = Number(process.env.PUBLIC_PORT || 0);
   if (publicPort) {
     createServer((req, res) => {
-      // La portada del dominio, por ahora, es el registro.
+      // La portada del dominio es la tienda (que manda al registro si está
+      // cerrada).
       if ((req.method === "GET" || req.method === "HEAD") && (req.url === "/" || req.url?.startsWith("/?"))) {
-        res.writeHead(302, { Location: "/registro" });
+        res.writeHead(302, { Location: "/tienda" });
         res.end();
         return;
       }

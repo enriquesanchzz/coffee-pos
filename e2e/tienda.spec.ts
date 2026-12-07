@@ -1,0 +1,201 @@
+import { expect, test } from "@playwright/test";
+import { db, loginAdmin, loginPin, payExactCash, PIN } from "./helpers";
+import { PUBLIC_PORT } from "../playwright.config";
+
+// Tienda en línea (Pet Shop) por la puerta pública: configuración, pedido
+// con envío, apartado de piezas, cobro en caja y cancelación.
+const PUBLIC = `http://127.0.0.1:${PUBLIC_PORT}`;
+const STAMP = String(Date.now() % 100000000).padStart(8, "0");
+const PRODUCT = `Collar E2E ${STAMP}`;
+const PHONE = `34${STAMP}`;
+const BRANCH = "branch-principal";
+const LOCATION = "stock-branch-principal";
+
+let productId = "";
+let chicoId = "";
+let chicoStockId = "";
+
+test.describe.configure({ mode: "serial" });
+
+test.beforeAll(async () => {
+  const category = await db.productCategory.create({ data: { name: `Accesorios E2E ${STAMP}`, businessUnit: "PET_SHOP" } });
+  const product = await db.product.create({
+    data: {
+      name: PRODUCT,
+      categoryId: category.id,
+      type: "REVENTA_DIRECTA",
+      isPerishable: false,
+      onlineDescription: "Collar de nylon ajustable.",
+      variants: { create: [{ name: "Chico", price: 150 }, { name: "Grande", price: 200 }] },
+      branchProducts: { create: { branchId: BRANCH } },
+    },
+    include: { variants: true },
+  });
+  productId = product.id;
+  const stockCategory = await db.ingredientCategory.upsert({ where: { name: "Pet Shop" }, update: {}, create: { name: "Pet Shop" } });
+  for (const variant of product.variants) {
+    const item = await db.ingredient.create({
+      data: {
+        name: `${PRODUCT} — ${variant.name}`,
+        categoryId: stockCategory.id,
+        kind: "ATOMICO",
+        baseUnit: "PIEZA",
+        purchaseUnit: "PIEZA",
+      },
+    });
+    await db.productVariant.update({ where: { id: variant.id }, data: { stockItemId: item.id } });
+    await db.inventoryStock.create({
+      data: { ingredientId: item.id, stockLocationId: LOCATION, quantity: variant.name === "Chico" ? 3 : 0 },
+    });
+    if (variant.name === "Chico") {
+      chicoId = variant.id;
+      chicoStockId = item.id;
+    }
+  }
+});
+
+test.afterAll(async () => {
+  await db.branch.updateMany({ data: { onlineStoreEnabled: false } });
+});
+
+test("Administración abre la tienda con envío local", async ({ page }) => {
+  await loginAdmin(page);
+  await page.goto("/configuracion/sitio-web");
+  await page.getByLabel("Tienda abierta").check();
+  await page.getByLabel("Costo de envío ($)").fill("40");
+  await page.getByLabel("Envío gratis desde ($, opcional)").fill("500");
+  await page.getByLabel("Zona de entrega").fill("Centro y colonias cercanas");
+  const card = page.locator("section, div").filter({ has: page.getByLabel("Tienda abierta") }).last();
+  await card.getByRole("button", { name: "Guardar" }).click();
+  await expect.poll(async () => (await db.branch.findFirstOrThrow()).onlineStoreEnabled).toBe(true);
+  const delivery = await db.productVariant.findUniqueOrThrow({ where: { id: "tienda-envio-variante" } });
+  expect(delivery.price.toNumber()).toBe(40);
+});
+
+test("el cliente pide con envío y ve su pedido", async ({ page }) => {
+  await page.goto(`${PUBLIC}/`);
+  await expect(page).toHaveURL(/\/tienda$/);
+  await page.getByLabel("Buscar productos").fill(PRODUCT);
+  await page.getByRole("link", { name: new RegExp(PRODUCT) }).click();
+  await expect(page.getByRole("heading", { name: PRODUCT })).toBeVisible();
+  await expect(page.getByText("Collar de nylon ajustable.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Grande · agotado" })).toBeVisible();
+  await expect(page.getByText("Quedan 3")).toBeVisible();
+  await page.getByRole("button", { name: "Más" }).click();
+  await page.getByRole("button", { name: "Agregar al carrito" }).click();
+  await page.getByRole("link", { name: "Ver carrito" }).click();
+
+  await expect(page.getByRole("heading", { name: "Tu carrito" })).toBeVisible();
+  await page.getByRole("button", { name: "Envío a domicilio" }).click();
+  await expect(page.getByText("Entregamos en: Centro y colonias cercanas.")).toBeVisible();
+  await page.getByLabel("Tu nombre").fill(`Cliente Tienda ${STAMP}`);
+  await page.getByLabel("Teléfono (WhatsApp)").fill(PHONE);
+  await page.getByLabel("Dirección de entrega").fill("Calle Uno 123, Centro");
+  await page.getByLabel(/acepto el/).check();
+  await expect(page.getByText("$340.00")).toBeVisible();
+  await page.getByRole("button", { name: "Hacer pedido" }).click();
+
+  await page.waitForURL(/\/tienda\/pedido\/[a-z0-9]+$/);
+  await expect(page.getByText(/^Pedido PDP-\d+$/)).toBeVisible();
+  await expect(page.getByText("Recibimos tu pedido")).toBeVisible();
+
+  const order = await db.onlineOrder.findFirstOrThrow({ where: { phone: PHONE }, include: { items: true, customer: true } });
+  expect(order.status).toBe("NUEVO");
+  expect(order.fulfillment).toBe("ENVIO");
+  expect(order.deliveryFee.toNumber()).toBe(40);
+  expect(order.items).toMatchObject([{ productVariantId: chicoId, quantity: 2 }]);
+  expect(order.customer?.source).toBe("WEB");
+
+  // El carrito se vació y las 2 piezas quedaron apartadas.
+  await page.goto(`${PUBLIC}/tienda/producto/${productId}`);
+  await expect(page.getByText("Quedan 1")).toBeVisible();
+});
+
+test("no deja pedir más de lo disponible", async ({ request }) => {
+  const res = await request.post(`${PUBLIC}/api/tienda/pedido`, {
+    data: {
+      items: [{ variantId: chicoId, quantity: 2 }],
+      fulfillment: "RECOGER",
+      name: "Otra Persona",
+      phone: "3411112222",
+      privacyAccepted: true,
+    },
+  });
+  expect(res.status()).toBe(400);
+  expect((await res.json()).error).toContain("solo quedan 1");
+});
+
+test("en caja: marcar listo, cobrar y queda entregado", async ({ page }) => {
+  const order = await db.onlineOrder.findFirstOrThrow({ where: { phone: PHONE } });
+  await loginPin(page, PIN.luis);
+  await page.goto("/pedidos");
+  const card = page.locator("li").filter({ hasText: order.folio });
+  await card.getByRole("button", { name: "Marcar listo para enviar" }).click();
+  await expect.poll(async () => (await db.onlineOrder.findUniqueOrThrow({ where: { id: order.id } })).status).toBe("LISTO");
+  const whatsapp = card.getByRole("link", { name: "Avisar que está listo" });
+  expect(decodeURIComponent((await whatsapp.getAttribute("href")) ?? "")).toContain(`va en camino`);
+
+  await card.getByRole("link", { name: "Cobrar en caja" }).click();
+  await page.waitForURL(/\/pos$/);
+  await expect(page.getByText(`Pedido ${order.folio}`).first()).toBeVisible();
+  await expect(page.getByText(PRODUCT).first()).toBeVisible();
+  await expect(page.getByText("Envío a domicilio").first()).toBeVisible();
+  await payExactCash(page);
+
+  const closed = await db.onlineOrder.findUniqueOrThrow({ where: { id: order.id }, include: { sale: true } });
+  expect(closed.status).toBe("ENTREGADO");
+  expect(closed.sale?.total.toNumber()).toBe(340);
+  expect(closed.sale?.orderType).toBe("DOMICILIO");
+  const stock = await db.inventoryStock.findFirstOrThrow({ where: { ingredientId: chicoStockId } });
+  expect(stock.quantity.toNumber()).toBe(1);
+
+  await page.goto(`${PUBLIC}/tienda/pedido/${closed.publicToken}`);
+  await expect(page.getByText("Entregado (hecho)")).toBeAttached();
+});
+
+test("cancelar un pedido libera las piezas y el cliente ve el motivo", async ({ page, request }) => {
+  const res = await request.post(`${PUBLIC}/api/tienda/pedido`, {
+    data: {
+      items: [{ variantId: chicoId, quantity: 1 }],
+      fulfillment: "RECOGER",
+      name: `Cliente Tienda ${STAMP}`,
+      phone: PHONE,
+      privacyAccepted: true,
+    },
+  });
+  expect(res.status()).toBe(200);
+  const { publicToken, folio } = await res.json();
+
+  await loginPin(page, PIN.luis);
+  await page.goto("/pedidos");
+  const card = page.locator("li").filter({ hasText: folio });
+  await card.getByRole("button", { name: "Cancelar pedido" }).click();
+  await page.getByLabel("Motivo").fill("No pasó a recogerlo");
+  await page.getByRole("dialog").getByRole("button", { name: "Cancelar pedido" }).click();
+  await expect.poll(async () => (await db.onlineOrder.findUniqueOrThrow({ where: { folio } })).status).toBe("CANCELADO");
+
+  await page.goto(`${PUBLIC}/tienda/pedido/${publicToken}`);
+  await expect(page.getByText("Pedido cancelado")).toBeVisible();
+  await expect(page.getByText(/No pasó a recogerlo/)).toBeVisible();
+  await page.goto(`${PUBLIC}/tienda/producto/${productId}`);
+  await expect(page.getByText("Quedan 1")).toBeVisible();
+});
+
+test("la tienda no manda ajustes privados", async ({ request }) => {
+  const branch = await db.branch.findFirstOrThrow();
+  const before = { wifiPassword: branch.wifiPassword, rfc: branch.rfc };
+  await db.branch.update({ where: { id: branch.id }, data: { wifiPassword: "WIFI-SECRETO-E2E", rfc: "XEXX010101000" } });
+  try {
+    for (const path of ["/tienda", "/tienda/carrito", `/tienda/producto/${productId}`]) {
+      const res = await request.get(`${PUBLIC}${path}`);
+      expect(res.status(), path).toBe(200);
+      const html = await res.text();
+      expect(html, path).not.toContain("WIFI-SECRETO-E2E");
+      expect(html, path).not.toContain("XEXX010101000");
+    }
+    // Las pantallas del equipo no se ven desde internet.
+    expect((await request.get(`${PUBLIC}/pedidos`)).status()).toBe(404);
+  } finally {
+    await db.branch.update({ where: { id: branch.id }, data: before });
+  }
+});

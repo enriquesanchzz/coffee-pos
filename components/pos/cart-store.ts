@@ -99,6 +99,10 @@ type CartState = {
   // venta nueva. null = venta normal de un solo paso, sin cambios.
   activeTabId: string | null;
   setActiveTabId: (activeTabId: string | null) => void;
+  // Pedido de la tienda en línea que se está cobrando (Pedidos en línea →
+  // "Cobrar en caja"): createSale lo marca entregado. Se suelta al limpiar.
+  onlineOrder: { id: string; folio: string } | null;
+  setOnlineOrder: (onlineOrder: { id: string; folio: string } | null) => void;
   addLine: (input: AddLineInput) => void;
   incrementLine: (lineId: string) => void;
   decrementLine: (lineId: string) => void;
@@ -136,6 +140,8 @@ export const useCartStore = create<CartState>()(
   setTableNumber: (tableNumber) => set({ tableNumber }),
   activeTabId: null,
   setActiveTabId: (activeTabId) => set({ activeTabId }),
+  onlineOrder: null,
+  setOnlineOrder: (onlineOrder) => set({ onlineOrder }),
 
   // Agrupa por variante + mismo set de modificadores/extras/nota (misma
   // "receta" exacta), sumando cantidad en vez de crear una línea duplicada.
@@ -201,7 +207,7 @@ export const useCartStore = create<CartState>()(
       state.lines.some((l) => l.lineId === line.lineId) ? state : { lines: [...state.lines, line] }
     ),
 
-  clear: () => set({ lines: [] }),
+  clear: () => set({ lines: [], onlineOrder: null }),
 
   subtotal: () =>
     get().lines.reduce(
@@ -212,7 +218,7 @@ export const useCartStore = create<CartState>()(
   ownerKey: null,
   claimCart: (ownerKey) => {
     if (get().ownerKey === ownerKey) return;
-    set({ ownerKey, lines: [], orderType: "PARA_LLEVAR", tableNumber: "", activeTabId: null });
+    set({ ownerKey, lines: [], orderType: "PARA_LLEVAR", tableNumber: "", activeTabId: null, onlineOrder: null });
   },
     }),
     {
@@ -224,6 +230,7 @@ export const useCartStore = create<CartState>()(
         orderType: state.orderType,
         tableNumber: state.tableNumber,
         activeTabId: state.activeTabId,
+        onlineOrder: state.onlineOrder,
         ownerKey: state.ownerKey,
       }),
     }

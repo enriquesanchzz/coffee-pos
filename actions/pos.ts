@@ -79,6 +79,9 @@ export type CreateSaleInput = {
   customerId?: string;
   discountCodeId?: string;
   manualDiscount?: ManualDiscountInput;
+  // Pedido de la tienda en línea que se está cobrando (lib/online-store.ts):
+  // queda ENTREGADO y ligado a esta venta en la misma transacción.
+  onlineOrderId?: string;
 };
 
 // Propina: valor libre capturado por el cajero (monto ya calculado en el
@@ -1200,11 +1203,20 @@ export const createSale = safeAction(async function createSale(input: CreateSale
       await awardSalePoints(tx, createdSale.id, input.customerId);
     }
 
+    if (input.onlineOrderId) {
+      const { count } = await tx.onlineOrder.updateMany({
+        where: { id: input.onlineOrderId, status: { in: ["NUEVO", "LISTO"] }, saleId: null },
+        data: { status: "ENTREGADO", saleId: createdSale.id, closedAt: new Date() },
+      });
+      if (count === 0) throw new Error("Ese pedido en línea ya se cobró o se canceló.");
+    }
+
     return createdSale;
   });
 
   await consumePosIdentification();
   revalidatePath("/pos");
+  if (input.onlineOrderId) revalidatePath("/pedidos");
   return serializeSale(sale);
 });
 
@@ -2084,6 +2096,12 @@ export const cancelSale = safeAction(async function cancelSale(input: CancelSale
     if (claimed.count === 0) {
       throw new Error("La venta cambió mientras se anulaba. Vuelve a intentarlo.");
     }
+    // Pedido de la tienda en línea cobrado con esta venta: queda cancelado
+    // (el cliente lo ve en su página del pedido).
+    await tx.onlineOrder.updateMany({
+      where: { saleId: sale.id, status: "ENTREGADO" },
+      data: { status: "CANCELADO", cancelReason: "Se anuló el cobro en caja", closedAt: new Date() },
+    });
     // Orden de bloqueo igual que closeTab: venta → cliente → inventario.
     if (sale.customerId) await lockCustomer(tx, sale.customerId);
 

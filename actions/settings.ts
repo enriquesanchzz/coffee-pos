@@ -13,6 +13,7 @@ import { DEFAULT_SETTINGS, isValidTimeZone, type ShortagePolicy, type TaxMode } 
 import type { LoyaltyProgram, LoyaltyRewardType, PaymentMethod, Prisma } from "@prisma/client";
 import { activePrograms, loadLoyaltyConfig, lockLoyaltyConfig, syncAllPermanentDiscounts } from "@/lib/loyalty-points";
 import { issueDueBirthdayCoupons } from "@/lib/birthdays";
+import { syncDeliveryProduct } from "@/lib/online-store";
 
 // Configuración global simple (hoy solo el % de food cost objetivo) —
 // exclusiva de Administración, mismo patrón que actions/employees.ts:
@@ -599,6 +600,44 @@ export const updatePublicSiteSettings = safeAction(async function updatePublicSi
       publicLogoUrl: normalizeImageUrl(input.publicLogoUrl),
       webSignupEnabled: input.webSignupEnabled,
     },
+  });
+  revalidatePath("/", "layout");
+});
+
+// Tienda en línea (lib/online-store.ts): abrir/cerrar, formas de entrega y
+// envío local. La tarifa también es el precio del producto "Envío a
+// domicilio" que el POS agrega a la venta de un pedido con envío.
+export const updateOnlineStoreSettings = safeAction(async function updateOnlineStoreSettings(input: {
+  onlineStoreEnabled: boolean;
+  storePickupEnabled: boolean;
+  storeDeliveryEnabled: boolean;
+  storeDeliveryFee: number;
+  storeFreeDeliveryFrom: number | null;
+  storeDeliveryArea: string;
+}) {
+  await requireConfigActor();
+  if (input.onlineStoreEnabled && !input.storePickupEnabled && !input.storeDeliveryEnabled) {
+    throw new Error("Activa al menos una forma de entrega: recoger en tienda o envío.");
+  }
+  const fee = money(input.storeDeliveryFee, "El costo de envío", 2000);
+  const freeFrom =
+    input.storeFreeDeliveryFrom === null ? null : money(input.storeFreeDeliveryFrom, "El envío gratis desde", 100000);
+  const area = input.storeDeliveryArea.trim();
+  if (area.length > 300) throw new Error("La zona de entrega puede tener hasta 300 caracteres.");
+
+  await prisma.$transaction(async (tx) => {
+    await tx.branch.update({
+      where: { id: DEFAULT_BRANCH_ID },
+      data: {
+        onlineStoreEnabled: input.onlineStoreEnabled,
+        storePickupEnabled: input.storePickupEnabled,
+        storeDeliveryEnabled: input.storeDeliveryEnabled,
+        storeDeliveryFee: fee,
+        storeFreeDeliveryFrom: freeFrom,
+        storeDeliveryArea: area || null,
+      },
+    });
+    if (input.storeDeliveryEnabled) await syncDeliveryProduct(tx, fee);
   });
   revalidatePath("/", "layout");
 });

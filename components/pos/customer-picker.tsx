@@ -345,6 +345,7 @@ export function CustomerPicker({
               options={[
                 { value: "TELEFONO" as const, label: "Teléfono del negocio" },
                 { value: "APP" as const, label: "App de delivery" },
+                { value: "WEB" as const, label: "Tienda en línea" },
               ]}
               value={domicilioOrigen}
               onChange={onDomicilioOrigenChange}

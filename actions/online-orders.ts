@@ -1,0 +1,119 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { safeAction } from "@/lib/safe-action";
+import { prisma } from "@/lib/prisma";
+import { DEFAULT_BRANCH_ID } from "@/lib/constants";
+import { assertSessionEmployee } from "@/lib/session";
+import { requirePermission } from "@/lib/permissions";
+import { CUSTOMER_OPTION_INCLUDE, toCustomerOption, type CustomerOption } from "@/lib/customers";
+import { countOrders, DELIVERY_VARIANT_ID, ORDER_INCLUDE, OPEN_ORDER_STATUSES, toOrderView, type OnlineOrderView } from "@/lib/online-store";
+
+// Pedidos de la tienda en línea, del lado de caja (cualquiera que venda:
+// VENTA_REALIZAR). Ver lib/online-store.ts.
+
+async function requireSeller(employeeId: string) {
+  await assertSessionEmployee(employeeId);
+  await requirePermission(employeeId, DEFAULT_BRANCH_ID, "VENTA_REALIZAR");
+}
+
+function revalidateOrders() {
+  revalidatePath("/pedidos");
+  revalidatePath("/pos");
+}
+
+// Aviso en el POS (se consulta cada 30 s).
+export const getOnlineOrderCounts = safeAction(async function getOnlineOrderCounts(input: { employeeId: string }) {
+  await requireSeller(input.employeeId);
+  return countOrders();
+});
+
+export const markOnlineOrderReady = safeAction(async function markOnlineOrderReady(input: {
+  employeeId: string;
+  orderId: string;
+}): Promise<OnlineOrderView> {
+  await requireSeller(input.employeeId);
+  const { count } = await prisma.onlineOrder.updateMany({
+    where: { id: input.orderId, status: "NUEVO" },
+    data: { status: "LISTO", readyAt: new Date() },
+  });
+  if (count === 0) throw new Error("Ese pedido ya no está como nuevo; recarga la lista.");
+  revalidateOrders();
+  return toOrderView(await prisma.onlineOrder.findUniqueOrThrow({ where: { id: input.orderId }, include: ORDER_INCLUDE }));
+});
+
+export const cancelOnlineOrder = safeAction(async function cancelOnlineOrder(input: {
+  employeeId: string;
+  orderId: string;
+  reason: string;
+}): Promise<OnlineOrderView> {
+  await requireSeller(input.employeeId);
+  const reason = input.reason.trim();
+  if (!reason) throw new Error("Escribe el motivo: el cliente lo ve en su pedido.");
+  if (reason.length > 200) throw new Error("El motivo puede tener hasta 200 caracteres.");
+  const { count } = await prisma.onlineOrder.updateMany({
+    where: { id: input.orderId, status: { in: [...OPEN_ORDER_STATUSES] } },
+    data: { status: "CANCELADO", cancelReason: reason, closedAt: new Date() },
+  });
+  if (count === 0) throw new Error("Ese pedido ya se cobró o se canceló; recarga la lista.");
+  revalidateOrders();
+  return toOrderView(await prisma.onlineOrder.findUniqueOrThrow({ where: { id: input.orderId }, include: ORDER_INCLUDE }));
+});
+
+export type OnlineOrderForPos = {
+  order: OnlineOrderView;
+  lines: {
+    productVariantId: string;
+    productName: string;
+    variantName: string;
+    imageUrl: string | null;
+    unitBasePrice: number;
+    quantity: number;
+  }[];
+  customer: CustomerOption | null;
+};
+
+// "Cobrar en caja": lo que el POS carga en la comanda. El precio es el
+// actual de cada variante (el servidor siempre cobra ese); el envío entra
+// como el producto "Envío a domicilio" si el pedido lo lleva.
+export const loadOnlineOrderForPos = safeAction(async function loadOnlineOrderForPos(input: {
+  employeeId: string;
+  orderId: string;
+}): Promise<OnlineOrderForPos> {
+  await requireSeller(input.employeeId);
+  const order = await prisma.onlineOrder.findUnique({ where: { id: input.orderId }, include: ORDER_INCLUDE });
+  if (!order) throw new Error("No se encontró el pedido.");
+  if (order.status !== "NUEVO" && order.status !== "LISTO") {
+    throw new Error(order.status === "ENTREGADO" ? "Ese pedido ya se cobró." : "Ese pedido está cancelado.");
+  }
+  const variantIds = order.items.map((i) => i.productVariantId);
+  if (order.deliveryFee.gt(0)) variantIds.push(DELIVERY_VARIANT_ID);
+  const variants = await prisma.productVariant.findMany({ where: { id: { in: variantIds } }, include: { product: true } });
+  const byId = new Map(variants.map((v) => [v.id, v]));
+  const lines = order.items.map((item) => {
+    const v = byId.get(item.productVariantId);
+    return {
+      productVariantId: item.productVariantId,
+      productName: item.productName,
+      variantName: item.variantName,
+      imageUrl: v?.product.imageUrl ?? null,
+      unitBasePrice: v ? v.price.toNumber() : item.unitPrice.toNumber(),
+      quantity: item.quantity,
+    };
+  });
+  const delivery = byId.get(DELIVERY_VARIANT_ID);
+  if (order.deliveryFee.gt(0) && delivery) {
+    lines.push({
+      productVariantId: delivery.id,
+      productName: delivery.product.name,
+      variantName: delivery.name,
+      imageUrl: null,
+      unitBasePrice: delivery.price.toNumber(),
+      quantity: 1,
+    });
+  }
+  const customer = order.customerId
+    ? await prisma.customer.findUnique({ where: { id: order.customerId }, include: CUSTOMER_OPTION_INCLUDE })
+    : null;
+  return { order: toOrderView(order), lines, customer: customer ? toCustomerOption(customer) : null };
+});

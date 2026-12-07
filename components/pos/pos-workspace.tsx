@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import type { CatalogCategory, CatalogProduct, ExtraIngredientOption } from "@/lib/catalog";
 import { useBarcodeScanner } from "./use-barcode-scanner";
 import { useToast } from "@/components/ui/toast";
 import Link from "next/link";
-import { ArrowLeftRight, ClipboardList, FileText } from "lucide-react";
+import { ArrowLeftRight, ClipboardList, FileText, ShoppingBag } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CatalogBrowser } from "./catalog-browser";
 import { CartPanel } from "./cart-panel";
@@ -19,11 +20,18 @@ import { useCartStore } from "./cart-store";
 import { getTabDetail as getTabDetailAction, listOpenTabs as listOpenTabsAction, type OpenTabDetail } from "@/actions/pos";
 import { CashMovementDialog } from "@/components/caja/cash-movement-dialog";
 import { withActionErrors } from "@/lib/action-result";
+import { useOrderCustomerStore } from "./order-customer-store";
+import {
+  getOnlineOrderCounts as getOnlineOrderCountsAction,
+  loadOnlineOrderForPos as loadOnlineOrderForPosAction,
+} from "@/actions/online-orders";
 import { cn, formatCurrency, posAccentClass } from "@/lib/utils";
 
 // Ver lib/action-result.ts: convierte {__actionError} de vuelta en Error.
 const getTabDetail = withActionErrors(getTabDetailAction);
 const listOpenTabs = withActionErrors(listOpenTabsAction);
+const getOnlineOrderCounts = withActionErrors(getOnlineOrderCountsAction);
+const loadOnlineOrderForPos = withActionErrors(loadOnlineOrderForPosAction);
 
 export function PosWorkspace({
   catalog,
@@ -150,12 +158,74 @@ export function PosWorkspace({
 
   // Recupera el carrito guardado (ver cart-store.ts) y lo descarta si era
   // de otro empleado o de otro turno.
+  const [cartReady, setCartReady] = useState(false);
   useEffect(() => {
     const ownerKey = `${employee.id}:${shiftId}`;
     Promise.resolve(useCartStore.persist.rehydrate()).then(() => {
       useCartStore.getState().claimCart(ownerKey);
+      setCartReady(true);
     });
   }, [employee.id, shiftId]);
+
+  // Pedidos en línea (lib/online-store.ts): aviso con los nuevos (cada 30 s)
+  // y "Cobrar en caja" desde /pedidos abre /pos?pedido=<id>, que carga el
+  // pedido en la comanda con su cliente.
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const onlineOrder = useCartStore((s) => s.onlineOrder);
+  const [onlineCounts, setOnlineCounts] = useState<{ nuevos: number; abiertos: number } | null>(null);
+  const lastNuevos = useRef<number | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    async function poll() {
+      try {
+        const counts = await getOnlineOrderCounts({ employeeId: employee.id });
+        if (cancelled) return;
+        if (lastNuevos.current !== null && counts.nuevos > lastNuevos.current) {
+          notify(counts.nuevos - lastNuevos.current === 1 ? "Llegó un pedido en línea." : "Llegaron pedidos en línea.");
+        }
+        lastNuevos.current = counts.nuevos;
+        setOnlineCounts(counts);
+      } catch {
+        // Sin conexión: se reintenta en la siguiente vuelta.
+      }
+    }
+    void poll();
+    const timer = setInterval(poll, 30_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [employee.id, notify]);
+
+  const orderToLoad = searchParams.get("pedido");
+  useEffect(() => {
+    if (!cartReady || !orderToLoad || locked) return;
+    router.replace("/pos");
+    const cart = useCartStore.getState();
+    if (cart.onlineOrder?.id === orderToLoad) return;
+    if (cart.lines.length > 0 || cart.activeTabId) {
+      notify("Termina o deja en espera la cuenta actual antes de cobrar el pedido en línea.");
+      return;
+    }
+    loadOnlineOrderForPos({ employeeId: employee.id, orderId: orderToLoad })
+      .then(({ order, lines, customer }) => {
+        const store = useCartStore.getState();
+        store.clear();
+        store.setActiveTabId(null);
+        store.setOrderType(order.fulfillment === "ENVIO" ? "DOMICILIO" : "PARA_LLEVAR");
+        for (const line of lines) {
+          store.addLine({ ...line, modifiers: [], extraIngredients: [], notes: "" });
+        }
+        store.setOnlineOrder({ id: order.id, folio: order.folio });
+        const orderCustomer = useOrderCustomerStore.getState();
+        orderCustomer.setSelectedCustomer(customer);
+        orderCustomer.setDomicilioAddress(order.address ?? customer?.address ?? "");
+        orderCustomer.setDomicilioOrigen("WEB");
+        notify(`Pedido ${order.folio} cargado en la cuenta.`);
+      })
+      .catch((err) => notify(err instanceof Error ? err.message : "No se pudo cargar el pedido."));
+  }, [cartReady, orderToLoad, locked, employee.id, router, notify]);
 
   // Aviso del navegador antes de cerrar/recargar con una orden a medias.
   useEffect(() => {
@@ -200,6 +270,25 @@ export function PosWorkspace({
   // auditoría UX-08); "Cuentas en espera" se acorta a "En espera".
   const posActions = (
     <>
+          {onlineOrder && (
+            <span className="inline-flex h-11 items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-3 text-sm font-medium">
+              <ShoppingBag className="h-4 w-4" aria-hidden="true" />
+              Pedido {onlineOrder.folio}
+            </span>
+          )}
+          <Link
+            href="/pedidos"
+            aria-label={`Pedidos en línea${onlineCounts?.nuevos ? ` (${onlineCounts.nuevos} nuevos)` : ""}`}
+            className={buttonVariants({ variant: "outline", className: "h-11 px-3" })}
+          >
+            <ShoppingBag className="h-4 w-4" aria-hidden="true" />
+            <span className="hidden xl:inline">Pedidos</span>
+            {!!onlineCounts?.nuevos && (
+              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs font-semibold text-primary-foreground">
+                {onlineCounts.nuevos}
+              </span>
+            )}
+          </Link>
           <Button
             type="button"
             variant="outline"

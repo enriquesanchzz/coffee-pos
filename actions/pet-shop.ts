@@ -73,6 +73,24 @@ export const setProductTracksExpiration = safeAction(async function setProductTr
   refresh();
 });
 
+// Tienda en línea: si el producto se muestra y su descripción.
+export const setProductOnlineInfo = safeAction(async function setProductOnlineInfo(input: {
+  employeeId: string;
+  productId: string;
+  showOnline: boolean;
+  onlineDescription: string;
+}) {
+  await requireProductAdmin(input.employeeId);
+  const description = input.onlineDescription.trim();
+  if (description.length > 1000) throw new Error("La descripción puede tener hasta 1000 caracteres.");
+  await prisma.product.update({
+    where: { id: input.productId },
+    data: { showOnline: input.showOnline, onlineDescription: description || null },
+  });
+  refresh();
+  revalidatePath("/tienda");
+});
+
 // Entrada rápida de mercancía sin orden de compra (las órdenes siguen en
 // Compras): suma piezas al inventario de la variante y, si es comestible,
 // registra su caducidad.

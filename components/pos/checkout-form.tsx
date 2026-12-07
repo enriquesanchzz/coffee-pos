@@ -119,7 +119,7 @@ export function CheckoutForm({
   onConfirmed: (receipt: SaleReceipt) => void;
   onCancel: () => void;
 }) {
-  const { lines, subtotal, clear, orderType, tableNumber, activeTabId } = useCartStore();
+  const { lines, subtotal, clear, orderType, tableNumber, activeTabId, onlineOrder } = useCartStore();
   const activeTabBaseTotal = activeTabSummary?.total;
   // Configuración → Cobro / Descuentos / Impuestos.
   const settings = useBusinessSettings();
@@ -570,6 +570,7 @@ export function CheckoutForm({
             manualDiscount,
             allowShortage: allowShortageNow,
             clientRequestId,
+            onlineOrderId: onlineOrder?.id,
           });
           saleId = created.id;
         }
