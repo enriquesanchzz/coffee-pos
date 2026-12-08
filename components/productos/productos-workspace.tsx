@@ -343,6 +343,7 @@ export function ProductosWorkspace({
                       employeeId={employeeId}
                       targetFoodCostPercent={targetFoodCostPercent}
                       onSaved={() => handleSaved()}
+                      photosManagedElsewhere={selectedProduct.businessUnit === "PET_SHOP" && selectedProduct.type === "REVENTA_DIRECTA"}
                     />
                   )}
                 </>

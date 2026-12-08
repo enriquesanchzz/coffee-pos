@@ -167,6 +167,8 @@ export type RecipeOverviewProduct = {
   // Tienda en línea (lib/online-store.ts).
   showOnline: boolean;
   onlineDescription: string | null;
+  // Fotos adicionales (la principal es imageUrl).
+  imageUrls: string[];
   variants: RecipeOverviewVariant[];
 };
 
@@ -215,6 +217,7 @@ export async function getRecipeOverview(): Promise<RecipeOverviewProduct[]> {
     tracksExpiration: product.tracksExpiration,
     showOnline: product.showOnline,
     onlineDescription: product.onlineDescription,
+    imageUrls: product.imageUrls,
     variants: product.variants.map((variant) => ({
       id: variant.id,
       name: variant.name,

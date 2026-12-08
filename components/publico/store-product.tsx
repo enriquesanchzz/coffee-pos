@@ -6,7 +6,7 @@ import { Minus, PawPrint, Plus } from "lucide-react";
 import type { StoreProduct } from "@/lib/online-store";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { formatCurrency } from "@/lib/utils";
+import { cn, formatCurrency } from "@/lib/utils";
 import { useStoreCart } from "./store-cart";
 
 export function StoreProductView({ product }: { product: StoreProduct }) {
@@ -14,6 +14,8 @@ export function StoreProductView({ product }: { product: StoreProduct }) {
   const [variantId, setVariantId] = useState(firstAvailable.id);
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
+  const [photoIndex, setPhotoIndex] = useState(0);
+  const mainPhoto = product.images[photoIndex] ?? product.images[0] ?? null;
   const add = useStoreCart((s) => s.add);
   const inCart = useStoreCart((s) => s.lines.find((l) => l.variantId === variantId)?.quantity ?? 0);
   const variant = product.variants.find((v) => v.id === variantId) ?? firstAvailable;
@@ -21,12 +23,39 @@ export function StoreProductView({ product }: { product: StoreProduct }) {
 
   return (
     <div className="grid gap-6 md:grid-cols-2">
-      <div className="relative aspect-square overflow-hidden rounded-2xl border border-border bg-muted">
-        {product.imageUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={product.imageUrl} alt={product.name} className="h-full w-full object-cover" />
-        ) : (
-          <PawPrint className="absolute left-1/2 top-1/2 h-16 w-16 -translate-x-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+      <div className="flex flex-col gap-3">
+        <div className="relative aspect-square overflow-hidden rounded-2xl border border-border bg-muted">
+          {mainPhoto ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={mainPhoto}
+              alt={product.images.length > 1 ? `${product.name}, foto ${photoIndex + 1} de ${product.images.length}` : product.name}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <PawPrint className="absolute left-1/2 top-1/2 h-16 w-16 -translate-x-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          )}
+        </div>
+        {product.images.length > 1 && (
+          <ul className="flex gap-2 overflow-x-auto pb-1" aria-label="Fotos">
+            {product.images.map((url, i) => (
+              <li key={url} className="flex-shrink-0">
+                <button
+                  type="button"
+                  aria-label={`Ver foto ${i + 1}`}
+                  aria-pressed={i === photoIndex}
+                  onClick={() => setPhotoIndex(i)}
+                  className={cn(
+                    "h-16 w-16 overflow-hidden rounded-lg border-2",
+                    i === photoIndex ? "border-primary" : "border-transparent opacity-80 hover:opacity-100"
+                  )}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={url} alt="" className="h-full w-full object-cover" />
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
 

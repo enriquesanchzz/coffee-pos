@@ -1,7 +1,7 @@
 import "server-only";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
-import { DEFAULT_STOCK_LOCATION_ID } from "./constants";
+import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID } from "./constants";
 
 // Inventario de Pet Shop (dic 2026). Cada variante de un producto de
 // reventa de Pet Shop tiene su propio artículo de inventario (Ingredient,
@@ -97,4 +97,56 @@ export async function getVariantStockInfo(stockItemIds: string[]): Promise<Map<s
     result.set(id, { onHand, lots });
   }
   return result;
+}
+
+// Entrada de piezas a una variante de Pet Shop (entrada rápida en Productos o
+// existencias iniciales al dar de alta el producto). Si el producto es
+// comestible, la caducidad es obligatoria. Llamar con ensurePetStockItems ya
+// aplicado en la misma transacción.
+export async function addPetStockEntry(
+  tx: Prisma.TransactionClient,
+  input: { variantId: string; quantity: number; expirationDate?: string | null; employeeId: string; note: string }
+) {
+  if (!Number.isInteger(input.quantity) || input.quantity <= 0 || input.quantity > 100_000) {
+    throw new Error("La cantidad debe ser un número entero de piezas mayor a cero.");
+  }
+  const expiration = input.expirationDate ? new Date(`${input.expirationDate}T12:00:00Z`) : null;
+  if (expiration && Number.isNaN(expiration.getTime())) throw new Error("Fecha de caducidad inválida.");
+  const variant = await tx.productVariant.findUniqueOrThrow({
+    where: { id: input.variantId },
+    include: { product: true },
+  });
+  if (!variant.stockItemId) {
+    throw new Error("Esta variante no lleva inventario propio (solo los productos de reventa de Pet Shop).");
+  }
+  if (variant.product.tracksExpiration && !expiration) {
+    throw new Error(`${variant.product.name} (${variant.name}) es comestible: captura la fecha de caducidad.`);
+  }
+  const quantity = new Prisma.Decimal(input.quantity);
+  await tx.ingredientBatch.create({
+    data: {
+      ingredientId: variant.stockItemId,
+      stockLocationId: DEFAULT_STOCK_LOCATION_ID,
+      quantity,
+      unit: "PIEZA",
+      expirationDate: expiration,
+    },
+  });
+  await tx.inventoryStock.upsert({
+    where: { ingredientId_stockLocationId: { ingredientId: variant.stockItemId, stockLocationId: DEFAULT_STOCK_LOCATION_ID } },
+    update: { quantity: { increment: quantity } },
+    create: { ingredientId: variant.stockItemId, stockLocationId: DEFAULT_STOCK_LOCATION_ID, quantity },
+  });
+  await tx.inventoryMovement.create({
+    data: {
+      type: "COMPRA",
+      ingredientId: variant.stockItemId,
+      stockLocationId: DEFAULT_STOCK_LOCATION_ID,
+      quantity,
+      unit: "PIEZA",
+      branchId: DEFAULT_BRANCH_ID,
+      employeeId: input.employeeId,
+      notes: input.note,
+    },
+  });
 }

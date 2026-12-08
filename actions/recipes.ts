@@ -7,10 +7,10 @@ import { prisma } from "@/lib/prisma";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { getSessionEmployeeId, assertSessionEmployee, SessionExpiredError } from "@/lib/session";
 import { requirePermission, requireAdminRole } from "@/lib/permissions";
-import { ensurePetStockItems } from "@/lib/pet-stock";
+import { addPetStockEntry, ensurePetStockItems } from "@/lib/pet-stock";
 import { recordRecipeCostSnapshot } from "@/lib/recipe-cost";
 import { getVariantRecipeDetail } from "@/lib/recipes";
-import { assertMoney, normalizeImageUrl } from "@/lib/validation";
+import { assertMoney, normalizeImageUrl, normalizeProductPhotos } from "@/lib/validation";
 import { isBusinessUnit } from "@/lib/business-unit";
 import { normalizeAllergenTags } from "@/lib/allergens";
 
@@ -128,6 +128,10 @@ export type CreateVariantInput = {
   size?: string;
   color?: string;
   note?: string;
+  // Pet Shop de reventa, al dar de alta: piezas con las que arranca (y su
+  // caducidad si el producto es comestible). Ver addPetStockEntry.
+  initialStock?: number;
+  initialExpiration?: string;
 };
 
 // Busca en las líneas de receta recién capturadas la que usa un
@@ -264,6 +268,12 @@ export type CreateProductWithRecipeInput = {
   employeeId: string;
   productName: string;
   imageUrl?: string;
+  // Galería (la primera es la principal); si viene, reemplaza a imageUrl.
+  photos?: string[];
+  // Texto para la tienda en línea (Pet Shop).
+  onlineDescription?: string;
+  // Pet Shop comestible (snacks, premios): pide caducidad en cada entrada.
+  tracksExpiration?: boolean;
   // Lo que contiene, para las alertas de alergias de mascotas.
   allergenTags?: string[];
   categoryId?: string;
@@ -327,10 +337,18 @@ export const createProductWithRecipe = safeAction(async function createProductWi
         })
       : await tx.productCategory.findUniqueOrThrow({ where: { id: input.categoryId } });
 
+    const photos = input.photos ? normalizeProductPhotos(input.photos) : null;
+    const onlineDescription = input.onlineDescription?.trim() || null;
+    if (onlineDescription && onlineDescription.length > 1000) {
+      throw new Error("La descripción puede tener hasta 1000 caracteres.");
+    }
     const product = await tx.product.create({
       data: {
         name: productName,
-        imageUrl: normalizeImageUrl(input.imageUrl),
+        imageUrl: photos ? photos.imageUrl : normalizeImageUrl(input.imageUrl),
+        imageUrls: photos?.imageUrls ?? [],
+        onlineDescription,
+        tracksExpiration: type === "REVENTA_DIRECTA" && input.tracksExpiration === true,
         allergenTags: normalizeAllergenTags(input.allergenTags, "Lo que contiene"),
         categoryId: category.id,
         type,
@@ -341,6 +359,7 @@ export const createProductWithRecipe = safeAction(async function createProductWi
       data: { branchId: DEFAULT_BRANCH_ID, productId: product.id, isActive: true },
     });
 
+    const stockToAdd: { variantId: string; quantity: number; expirationDate?: string }[] = [];
     for (const variant of input.variants) {
       const createdVariant = await tx.productVariant.create({
         data: {
@@ -354,6 +373,9 @@ export const createProductWithRecipe = safeAction(async function createProductWi
           note: variant.note?.trim() || null,
         },
       });
+      if (variant.initialStock && variant.initialStock > 0) {
+        stockToAdd.push({ variantId: createdVariant.id, quantity: variant.initialStock, expirationDate: variant.initialExpiration });
+      }
 
       if (type === "RECETA") {
         const recipe = await tx.recipe.create({
@@ -379,11 +401,16 @@ export const createProductWithRecipe = safeAction(async function createProductWi
       }
     }
 
+    // Pet Shop de reventa: artículo de inventario por variante
+    // (lib/pet-stock.ts) y, si se capturaron, sus existencias iniciales.
+    await ensurePetStockItems(tx);
+    for (const entry of stockToAdd) {
+      await addPetStockEntry(tx, { ...entry, employeeId: input.employeeId, note: "Existencias iniciales (alta del producto)" });
+    }
+
     return product.id;
   });
 
-  // Pet Shop de reventa: artículo de inventario por variante (lib/pet-stock.ts).
-  await ensurePetStockItems();
   revalidatePath("/productos");
   revalidatePath("/pos");
 

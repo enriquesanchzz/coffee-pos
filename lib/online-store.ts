@@ -60,6 +60,8 @@ export type StoreProduct = {
   id: string;
   name: string;
   imageUrl: string | null;
+  // Galería completa (la principal primero).
+  images: string[];
   description: string | null;
   category: string;
   variants: StoreVariant[];
@@ -121,6 +123,7 @@ function toStoreProducts(
       id: p.id,
       name: p.name,
       imageUrl: p.imageUrl,
+      images: [p.imageUrl, ...p.imageUrls].filter((u): u is string => !!u),
       description: p.onlineDescription?.trim() || null,
       category: p.category.name,
       variants: p.variants.map((v) => ({
