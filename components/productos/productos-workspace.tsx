@@ -25,7 +25,13 @@ import { BusinessUnitSelect } from "./business-unit-select";
 import { CategoryIconPicker } from "./category-icon-picker";
 import { PetVariantPanel } from "./pet-variant-panel";
 import { PetProductTools } from "./pet-product-tools";
-import { fetchVariantRecipeDetail as fetchVariantRecipeDetailAction, updateProductCategory as updateProductCategoryAction } from "@/actions/recipes";
+import {
+  deleteProduct as deleteProductAction,
+  fetchVariantRecipeDetail as fetchVariantRecipeDetailAction,
+  setProductActive as setProductActiveAction,
+  updateProductCategory as updateProductCategoryAction,
+} from "@/actions/recipes";
+import { Alert } from "@/components/ui/alert";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -38,6 +44,8 @@ import { useToast } from "@/components/ui/toast";
 // Ver lib/action-result.ts: convierte {__actionError} de vuelta en Error.
 const fetchVariantRecipeDetail = withActionErrors(fetchVariantRecipeDetailAction);
 const updateProductCategory = withActionErrors(updateProductCategoryAction);
+const deleteProduct = withActionErrors(deleteProductAction);
+const setProductActive = withActionErrors(setProductActiveAction);
 
 type MainView = "browse" | "product-variants" | "new-product" | "add-variant" | "edit-variant";
 
@@ -244,6 +252,7 @@ export function ProductosWorkspace({
               employeeId={employeeId}
               targetFoodCostPercent={targetFoodCostPercent}
               onSaved={handleSaved}
+              onCancel={backToBrowse}
             />
           </div>
         )}
@@ -279,6 +288,15 @@ export function ProductosWorkspace({
                   setMainView("add-variant");
                   setEditingDetail(null);
                   setEditingVariantId(null);
+                }}
+              />
+
+              <ProductDangerZone
+                product={selectedProduct}
+                employeeId={employeeId}
+                onDeleted={() => {
+                  backToBrowse();
+                  router.refresh();
                 }}
               />
             </div>
@@ -365,6 +383,93 @@ export function ProductosWorkspace({
           }}
         />
       )}
+    </div>
+  );
+}
+
+// Eliminar (o archivar, si ya tiene ventas) y reactivar el producto.
+function ProductDangerZone({
+  product,
+  employeeId,
+  onDeleted,
+}: {
+  product: RecipeOverviewProduct;
+  employeeId: string;
+  onDeleted: () => void;
+}) {
+  const router = useRouter();
+  const notify = useToast();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+
+  function remove() {
+    setError(null);
+    startTransition(async () => {
+      try {
+        const { result } = await deleteProduct({ employeeId, productId: product.id });
+        setConfirmOpen(false);
+        notify(
+          result === "deleted"
+            ? `${product.name} eliminado.`
+            : `${product.name} ya tiene ventas u otros registros: se archivó (no aparece en caja ni en la tienda).`
+        );
+        onDeleted();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "No se pudo eliminar.");
+      }
+    });
+  }
+
+  function reactivate() {
+    setError(null);
+    startTransition(async () => {
+      try {
+        await setProductActive({ employeeId, productId: product.id, isActive: true });
+        notify(`${product.name} reactivado.`);
+        router.refresh();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "No se pudo reactivar.");
+      }
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-2 border-t border-border pt-4">
+      {!product.isActive && (
+        <p className="text-sm text-muted-foreground">
+          Producto archivado: no aparece en caja ni en la tienda en línea.
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {!product.isActive && (
+          <Button type="button" className="h-11" disabled={isPending} onClick={reactivate}>
+            Reactivar producto
+          </Button>
+        )}
+        <Button type="button" variant="outline" className="h-11 text-destructive" disabled={isPending} onClick={() => setConfirmOpen(true)}>
+          Eliminar producto
+        </Button>
+      </div>
+      {error && !confirmOpen && <Alert variant="error">{error}</Alert>}
+
+      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen} title={`Eliminar ${product.name}`}>
+        <div className="flex flex-col gap-3">
+          <p className="text-sm text-muted-foreground">
+            Se borra con sus variantes{product.businessUnit === "PET_SHOP" ? ", fotos y existencias" : " y recetas"}. Si ya se
+            vendió alguna vez, en lugar de borrarse se archiva para no perder el historial de ventas.
+          </p>
+          {error && <Alert variant="error">{error}</Alert>}
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="destructive" className="h-11" disabled={isPending} onClick={remove}>
+              {isPending ? "Eliminando…" : "Eliminar"}
+            </Button>
+            <Button type="button" variant="outline" className="h-11" disabled={isPending} onClick={() => setConfirmOpen(false)}>
+              Cancelar
+            </Button>
+          </div>
+        </div>
+      </Dialog>
     </div>
   );
 }

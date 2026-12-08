@@ -2806,7 +2806,14 @@ recoger/entregar** (sin pasarela), corre en la Mac.
   iniciales** (y caducidad si se marca **Comestible** en el alta): se
   registran en la misma transacción con `addPetStockEntry` (lib/pet-stock.ts,
   la misma entrada que "Agregar existencias" de la variante).
-- Pruebas: `e2e/tienda.spec.ts`, `e2e/fotos-producto.spec.ts`.
+- **Eliminar producto** (`deleteProduct`, actions/recipes.ts): borra de
+  verdad producto, variantes, recetas, modificadores y —en Pet Shop— su
+  artículo de inventario con entradas/lotes. Si alguna llave foránea lo
+  impide (ventas, pedidos en línea, combos, promociones, compras, conteos…)
+  se archiva (`isActive=false`, `showOnline=false`); "Reactivar producto"
+  con `setProductActive`. El producto de envíos de la tienda está protegido.
+  El alta tiene "← Productos" y "Cancelar".
+- Pruebas: `e2e/tienda.spec.ts`, `e2e/fotos-producto.spec.ts`, `e2e/borrar-producto.spec.ts`.
 
 ## Convenciones a mantener
 

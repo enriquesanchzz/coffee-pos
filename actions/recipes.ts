@@ -724,3 +724,94 @@ export const updateVariantsQuick = safeAction(async function updateVariantsQuick
   revalidatePath("/productos");
   revalidatePath("/pos");
 });
+
+// Productos que el sistema necesita (envíos de la tienda en línea): no se borran.
+const PROTECTED_PRODUCT_IDS = new Set(["tienda-envio-producto"]);
+
+export type DeleteProductResult = { result: "deleted" | "archived" };
+
+// Eliminar un producto. Si nunca se vendió ni se usó en otro lado (pedidos
+// en línea, combos, promociones, recompensas, cupones, compras, conteos), se
+// borra de verdad junto con sus variantes, recetas y — en Pet Shop — su
+// artículo de inventario con las existencias iniciales. Si ya tiene
+// historial, se archiva (isActive = false): deja de aparecer en caja y en la
+// tienda, pero las ventas pasadas y los reportes quedan intactos; se puede
+// reactivar con setProductActive.
+export const deleteProduct = safeAction(async function deleteProduct(input: { employeeId: string; productId: string }): Promise<DeleteProductResult> {
+  await assertSessionEmployee(input.employeeId);
+  await requirePermission(input.employeeId, DEFAULT_BRANCH_ID, "RECETA_MODIFICAR");
+  await requireAdminRole(input.employeeId, DEFAULT_BRANCH_ID);
+  if (PROTECTED_PRODUCT_IDS.has(input.productId)) {
+    throw new Error("Este producto lo usa el sistema (envíos de la tienda) y no se puede eliminar.");
+  }
+
+  const product = await prisma.product.findUnique({
+    where: { id: input.productId },
+    include: { variants: { select: { id: true, stockItemId: true } } },
+  });
+  if (!product) throw new Error("El producto ya no existe.");
+  const variantIds = product.variants.map((v) => v.id);
+  const stockItemIds = product.variants.map((v) => v.stockItemId).filter((id): id is string => !!id);
+
+  let result: DeleteProductResult["result"] = "deleted";
+  try {
+    await prisma.$transaction(async (tx) => {
+      const versions = await tx.recipeVersion.findMany({
+        where: { recipe: { productVariantId: { in: variantIds } } },
+        select: { id: true },
+      });
+      const versionIds = versions.map((v) => v.id);
+      await tx.recipeCostHistory.deleteMany({ where: { recipeVersionId: { in: versionIds } } });
+      await tx.recipeIngredient.deleteMany({ where: { recipeVersionId: { in: versionIds } } });
+      await tx.recipeVersion.deleteMany({ where: { id: { in: versionIds } } });
+      await tx.recipe.deleteMany({ where: { productVariantId: { in: variantIds } } });
+      await tx.modifierOption.deleteMany({ where: { group: { productVariantId: { in: variantIds } } } });
+      await tx.variantModifierGroup.deleteMany({ where: { productVariantId: { in: variantIds } } });
+      await tx.branchProduct.deleteMany({ where: { productId: product.id } });
+      // Pet Shop: su artículo de inventario propio (entradas, lotes, mínimos).
+      if (stockItemIds.length > 0) {
+        await tx.inventoryMovement.deleteMany({ where: { ingredientId: { in: stockItemIds }, relatedSaleItemId: null } });
+        await tx.ingredientBatch.deleteMany({ where: { ingredientId: { in: stockItemIds } } });
+        await tx.inventoryStock.deleteMany({ where: { ingredientId: { in: stockItemIds } } });
+        await tx.reorderPoint.deleteMany({ where: { ingredientId: { in: stockItemIds } } });
+        await tx.ingredientSupplier.deleteMany({ where: { ingredientId: { in: stockItemIds } } });
+        await tx.ingredientCostHistory.deleteMany({ where: { ingredientId: { in: stockItemIds } } });
+      }
+      // Ventas, pedidos, combos, promociones, compras, conteos, etc. lo
+      // impiden con su llave foránea → se archiva (abajo).
+      await tx.productVariant.deleteMany({ where: { productId: product.id } });
+      await tx.product.delete({ where: { id: product.id } });
+      if (stockItemIds.length > 0) {
+        await tx.ingredient.deleteMany({ where: { id: { in: stockItemIds } } });
+      }
+    });
+  } catch (err) {
+    // Llave foránea (P2003 / 23503): tiene historial.
+    const isForeignKey =
+      (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2003") ||
+      (err instanceof Error && /foreign key|23503/i.test(err.message));
+    if (!isForeignKey) throw err;
+    await prisma.product.update({ where: { id: product.id }, data: { isActive: false, showOnline: false } });
+    result = "archived";
+  }
+
+  revalidatePath("/productos");
+  revalidatePath("/inventario");
+  revalidatePath("/pos");
+  revalidatePath("/tienda");
+  return { result };
+});
+
+// Reactivar (o archivar) un producto sin borrarlo.
+export const setProductActive = safeAction(async function setProductActive(input: { employeeId: string; productId: string; isActive: boolean }) {
+  await assertSessionEmployee(input.employeeId);
+  await requirePermission(input.employeeId, DEFAULT_BRANCH_ID, "RECETA_MODIFICAR");
+  await requireAdminRole(input.employeeId, DEFAULT_BRANCH_ID);
+  if (PROTECTED_PRODUCT_IDS.has(input.productId)) {
+    throw new Error("Este producto lo usa el sistema (envíos de la tienda).");
+  }
+  await prisma.product.update({ where: { id: input.productId }, data: { isActive: input.isActive } });
+  revalidatePath("/productos");
+  revalidatePath("/pos");
+  revalidatePath("/tienda");
+});
