@@ -4,7 +4,8 @@ import { useState, useTransition } from "react";
 import type { BusinessUnit, ProductType, VariantTemperature } from "@prisma/client";
 import type { ProductCategoryOption, IngredientOption, ComposedRecipeOption, IngredientCategoryOption } from "@/lib/recipes";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { ChevronLeft } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
@@ -104,6 +105,7 @@ export function NewProductForm({
   employeeId,
   targetFoodCostPercent,
   onSaved,
+  onCancel,
 }: {
   categories: ProductCategoryOption[];
   ingredientOptions: {
@@ -114,6 +116,7 @@ export function NewProductForm({
   employeeId: string;
   targetFoodCostPercent: number;
   onSaved: (newProductId: string) => void;
+  onCancel: () => void;
 }) {
   const [productType, setProductType] = useState<ProductType>("RECETA");
   const [productName, setProductName] = useState("");
@@ -207,7 +210,11 @@ export function NewProductForm({
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-4 p-6">
       <div>
-        <h1 className="text-lg font-semibold">Nuevo producto</h1>
+        <button type="button" onClick={onCancel} className={buttonVariants({ variant: "outline", className: "w-fit" })}>
+          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+          Productos
+        </button>
+        <h1 className="mt-2 text-lg font-semibold">Nuevo producto</h1>
         <p className="text-sm text-muted-foreground">
           Crea el producto, sus variantes y — si es una bebida — la receta de cada una.
         </p>
@@ -462,9 +469,14 @@ export function NewProductForm({
 
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
-      <Button onClick={handleSubmit} disabled={isPending}>
-        {isPending ? "Guardando..." : "Crear producto"}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={handleSubmit} disabled={isPending} className="h-11">
+          {isPending ? "Guardando..." : "Crear producto"}
+        </Button>
+        <Button type="button" variant="outline" onClick={onCancel} disabled={isPending} className="h-11">
+          Cancelar
+        </Button>
+      </div>
     </div>
   );
 }
