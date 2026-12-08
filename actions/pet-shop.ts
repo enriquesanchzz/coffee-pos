@@ -1,14 +1,16 @@
 "use server";
 
+import { normalizeProductPhotos } from "@/lib/validation";
+
 import { safeAction } from "@/lib/safe-action";
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID } from "@/lib/constants";
+import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { assertSessionEmployee } from "@/lib/session";
 import { requireAdminRole, requirePermission } from "@/lib/permissions";
 import { generateInternalEan13, normalizeBarcode } from "@/lib/barcode";
-import { ensurePetStockItems } from "@/lib/pet-stock";
+import { addPetStockEntry, ensurePetStockItems } from "@/lib/pet-stock";
 
 // Pet Shop: código de barras por variante, entradas de mercancía y
 // "comestible" (caducidad). Ver lib/pet-stock.ts.
@@ -79,14 +81,18 @@ export const setProductOnlineInfo = safeAction(async function setProductOnlineIn
   productId: string;
   showOnline: boolean;
   onlineDescription: string;
+  // Galería: la primera es la principal (también la del POS).
+  photos: string[];
 }) {
   await requireProductAdmin(input.employeeId);
   const description = input.onlineDescription.trim();
   if (description.length > 1000) throw new Error("La descripción puede tener hasta 1000 caracteres.");
+  const photos = normalizeProductPhotos(input.photos);
   await prisma.product.update({
     where: { id: input.productId },
-    data: { showOnline: input.showOnline, onlineDescription: description || null },
+    data: { showOnline: input.showOnline, onlineDescription: description || null, ...photos },
   });
+  revalidatePath("/pos");
   refresh();
   revalidatePath("/tienda");
 });
@@ -104,50 +110,14 @@ export const addVariantStock = safeAction(async function addVariantStock(input: 
   await assertSessionEmployee(input.employeeId);
   await requirePermission(input.employeeId, DEFAULT_BRANCH_ID, "INVENTARIO_AJUSTAR");
   await requireAdminRole(input.employeeId, DEFAULT_BRANCH_ID);
-  if (!Number.isInteger(input.quantity) || input.quantity <= 0 || input.quantity > 100_000) {
-    throw new Error("La cantidad debe ser un número entero de piezas mayor a cero.");
-  }
-  const expiration = input.expirationDate ? new Date(`${input.expirationDate}T12:00:00Z`) : null;
-  if (expiration && Number.isNaN(expiration.getTime())) throw new Error("Fecha de caducidad inválida.");
-
   await prisma.$transaction(async (tx) => {
     await ensurePetStockItems(tx);
-    const variant = await tx.productVariant.findUniqueOrThrow({
-      where: { id: input.variantId },
-      include: { product: true },
-    });
-    if (!variant.stockItemId) {
-      throw new Error("Esta variante no lleva inventario propio (solo los productos de reventa de Pet Shop).");
-    }
-    if (variant.product.tracksExpiration && !expiration) {
-      throw new Error("Este producto es comestible: captura la fecha de caducidad.");
-    }
-    const quantity = new Prisma.Decimal(input.quantity);
-    await tx.ingredientBatch.create({
-      data: {
-        ingredientId: variant.stockItemId,
-        stockLocationId: DEFAULT_STOCK_LOCATION_ID,
-        quantity,
-        unit: "PIEZA",
-        expirationDate: expiration,
-      },
-    });
-    await tx.inventoryStock.upsert({
-      where: { ingredientId_stockLocationId: { ingredientId: variant.stockItemId, stockLocationId: DEFAULT_STOCK_LOCATION_ID } },
-      update: { quantity: { increment: quantity } },
-      create: { ingredientId: variant.stockItemId, stockLocationId: DEFAULT_STOCK_LOCATION_ID, quantity },
-    });
-    await tx.inventoryMovement.create({
-      data: {
-        type: "COMPRA",
-        ingredientId: variant.stockItemId,
-        stockLocationId: DEFAULT_STOCK_LOCATION_ID,
-        quantity,
-        unit: "PIEZA",
-        branchId: DEFAULT_BRANCH_ID,
-        employeeId: input.employeeId,
-        notes: `Entrada rápida (Productos)${input.note?.trim() ? `: ${input.note.trim()}` : ""}`,
-      },
+    await addPetStockEntry(tx, {
+      variantId: input.variantId,
+      quantity: input.quantity,
+      expirationDate: input.expirationDate,
+      employeeId: input.employeeId,
+      note: `Entrada rápida (Productos)${input.note?.trim() ? `: ${input.note.trim()}` : ""}`,
     });
   });
   refresh();

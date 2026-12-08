@@ -2792,7 +2792,21 @@ recoger/entregar** (sin pasarela), corre en la Mac.
   `/pedidos` no se ve desde internet. Mismas rutas en el túnel.
 - **Fuera de v1**: pago en línea (Mercado Pago/Stripe: pedir credenciales
   antes), paqueterías, bebidas, avisos automáticos por WhatsApp (falta la API).
-- Pruebas: `e2e/tienda.spec.ts`.
+- **Fotos y descripción** (rama `fotos-descripcion`): galería de hasta 8
+  fotos por producto (`Product.imageUrl` = principal, la del POS;
+  `Product.imageUrls` = las demás; `normalizeProductPhotos`). Se suben varias
+  a la vez con `components/ui/multi-image-upload.tsx`, en el alta del producto
+  y en la ficha de Pet Shop ("Fotos y tienda en línea", junto con la
+  descripción). El formulario de la variante ya no toca la foto de los
+  productos de Pet Shop. La página del producto en la tienda muestra la
+  galería con miniaturas.
+- **Alta de reventa más corta**: "Una sola presentación" (por defecto) pide
+  solo precio; la variante "Única" se crea sola. "Varias" muestra las
+  variantes como antes. En Pet Shop, cada presentación lleva **Existencias
+  iniciales** (y caducidad si se marca **Comestible** en el alta): se
+  registran en la misma transacción con `addPetStockEntry` (lib/pet-stock.ts,
+  la misma entrada que "Agregar existencias" de la variante).
+- Pruebas: `e2e/tienda.spec.ts`, `e2e/fotos-producto.spec.ts`.
 
 ## Convenciones a mantener
 

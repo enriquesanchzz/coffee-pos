@@ -714,6 +714,9 @@ model Product {
   // Tienda en línea (solo Pet Shop de reventa): si se muestra y su texto.
   showOnline        Boolean       @default(true)
   onlineDescription String?
+  // Fotos adicionales (galería de la tienda en línea); la principal sigue
+  // en imageUrl (POS, tarjetas de producto).
+  imageUrls         String[]      @default([])
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 

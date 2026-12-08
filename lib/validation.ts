@@ -54,6 +54,16 @@ export function normalizeRfc(rfc: string | undefined | null): string | null {
 // lib/uploads.ts) o un link https:// externo (fotos dadas de alta antes de
 // tener almacenamiento propio).
 const MEDIA_URL = /^\/media\/[0-9a-f-]{36}\.webp$/;
+// Galería de un producto: la primera es la principal (Product.imageUrl), las
+// demás van a Product.imageUrls. Sin repetidas, máximo 8.
+export function normalizeProductPhotos(urls: unknown): { imageUrl: string | null; imageUrls: string[] } {
+  if (urls === undefined || urls === null) return { imageUrl: null, imageUrls: [] };
+  if (!Array.isArray(urls)) throw new Error("Las fotos tienen un formato inválido.");
+  const clean = [...new Set(urls.map((u) => normalizeImageUrl(typeof u === "string" ? u : "")).filter((u): u is string => !!u))];
+  if (clean.length > 8) throw new Error("Máximo 8 fotos por producto.");
+  return { imageUrl: clean[0] ?? null, imageUrls: clean.slice(1) };
+}
+
 export function normalizeImageUrl(url: string | undefined | null): string | null {
   const value = url?.trim();
   if (!value) return null;

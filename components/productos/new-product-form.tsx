@@ -18,7 +18,8 @@ import { CategoryIconPicker } from "./category-icon-picker";
 import { withActionErrors } from "@/lib/action-result";
 import { useToast } from "@/components/ui/toast";
 import { randomId } from "@/lib/id";
-import { ImageUpload } from "@/components/ui/image-upload";
+import { MultiImageUpload } from "@/components/ui/multi-image-upload";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { TagInput } from "@/components/ui/tag-input";
 import { COMMON_ALLERGENS } from "@/lib/allergens";
 
@@ -37,6 +38,9 @@ type VariantDraft = {
   size: string;
   color: string;
   note: string;
+  // Pet Shop de reventa: piezas con las que arranca (y caducidad si es comestible).
+  initialStock: string;
+  initialExpiration: string;
 };
 
 // Usada por "+ Agregar variante" (solo en el cliente, después de montar).
@@ -53,6 +57,8 @@ function emptyVariant(): VariantDraft {
     size: "",
     color: "",
     note: "",
+    initialStock: "",
+    initialExpiration: "",
   };
 }
 
@@ -71,6 +77,8 @@ function initialVariant(): VariantDraft {
     size: "",
     color: "",
     note: "",
+    initialStock: "",
+    initialExpiration: "",
   };
 }
 
@@ -109,7 +117,8 @@ export function NewProductForm({
 }) {
   const [productType, setProductType] = useState<ProductType>("RECETA");
   const [productName, setProductName] = useState("");
-  const [imageUrl, setImageUrl] = useState("");
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [onlineDescription, setOnlineDescription] = useState("");
   const [allergenTags, setAllergenTags] = useState<string[]>([]);
   // Sin preselección: antes quedaba en la primera categoría ("Bagels") y
   // un producto nuevo podía terminar ahí sin que nadie lo eligiera (QA-009).
@@ -118,6 +127,10 @@ export function NewProductForm({
   const [newCategoryIcon, setNewCategoryIcon] = useState<string | null>(null);
   const [newCategoryUnit, setNewCategoryUnit] = useState<BusinessUnit>("CAFE");
   const [variants, setVariants] = useState<VariantDraft[]>([initialVariant()]);
+  // Reventa: la mayoría tiene una sola presentación — entonces no se pide
+  // "variante": solo precio (y existencias); la variante "Única" se crea sola.
+  const [hasVariants, setHasVariants] = useState(false);
+  const [tracksExpiration, setTracksExpiration] = useState(false);
   const [ingredients, setIngredients] = useState(ingredientOptions.ingredients);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -130,6 +143,13 @@ export function NewProductForm({
       categoriesByParent.set(c.parentName, [...(categoriesByParent.get(c.parentName) ?? []), c]);
     }
   }
+
+  const selectedUnit: BusinessUnit | null =
+    categoryId === NEW_CATEGORY_VALUE ? newCategoryUnit : (categories.find((c) => c.id === categoryId)?.businessUnit ?? null);
+  const isRetail = productType === "REVENTA_DIRECTA";
+  const isPetRetail = isRetail && selectedUnit === "PET_SHOP";
+  const singleVariant = isRetail && !hasVariants;
+  const variantsToSave = singleVariant ? [{ ...variants[0], name: SINGLE_VARIANT_NAME }] : variants;
 
   function updateVariant(key: string, patch: Partial<VariantDraft>) {
     setVariants((prev) => prev.map((v) => (v.key === key ? { ...v, ...patch } : v)));
@@ -153,13 +173,15 @@ export function NewProductForm({
           employeeId,
           productName,
           type: productType,
-          imageUrl: imageUrl || undefined,
+          photos,
+          onlineDescription: productType === "REVENTA_DIRECTA" ? onlineDescription : undefined,
           allergenTags,
           categoryId: categoryId === NEW_CATEGORY_VALUE ? undefined : categoryId,
           newCategoryName: categoryId === NEW_CATEGORY_VALUE ? newCategoryName : undefined,
           newCategoryIcon: categoryId === NEW_CATEGORY_VALUE ? newCategoryIcon || undefined : undefined,
           newCategoryBusinessUnit: categoryId === NEW_CATEGORY_VALUE ? newCategoryUnit : undefined,
-          variants: variants.map((v) => ({
+          tracksExpiration: isPetRetail && tracksExpiration,
+          variants: variantsToSave.map((v) => ({
             name: v.name,
             price: Number(v.price) || 0,
             lines: linesToInput(v.lines),
@@ -170,6 +192,8 @@ export function NewProductForm({
             size: v.size || undefined,
             color: v.color || undefined,
             note: v.note || undefined,
+            initialStock: isPetRetail && v.initialStock.trim() ? Number(v.initialStock) : undefined,
+            initialExpiration: isPetRetail && tracksExpiration && v.initialExpiration ? v.initialExpiration : undefined,
           })),
         });
         onSaved(created.id);
@@ -229,7 +253,28 @@ export function NewProductForm({
             />
           </div>
 
-          <ImageUpload id="product-image" label="Foto (opcional)" value={imageUrl} onChange={setImageUrl} />
+          <MultiImageUpload
+            id="product-photos"
+            label="Fotos (opcional)"
+            value={photos}
+            onChange={setPhotos}
+            hint="Puedes elegir varias a la vez. La principal (★ para cambiarla) es la del POS y la tienda."
+          />
+          {productType === "REVENTA_DIRECTA" && (
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="product-description">Descripción (opcional)</Label>
+              <textarea
+                id="product-description"
+                rows={3}
+                maxLength={1000}
+                value={onlineDescription}
+                onChange={(e) => setOnlineDescription(e.target.value)}
+                placeholder="Materiales, medidas, para qué mascota es…"
+                className="rounded-md border border-input bg-background px-3 py-2 text-sm"
+              />
+              <p className="text-xs text-muted-foreground">Se muestra en la tienda en línea (productos de Pet Shop).</p>
+            </div>
+          )}
           <TagInput
             id="product-allergens"
             label="Contiene (alérgenos para mascotas, opcional)"
@@ -286,6 +331,67 @@ export function NewProductForm({
         </CardContent>
       </Card>
 
+      {isRetail && (
+        <Card>
+          <CardContent className="flex flex-col gap-3 pt-4">
+            <SegmentedControl
+              label="Presentaciones"
+              options={[
+                { value: "una", label: "Una sola presentación" },
+                { value: "varias", label: "Varias (tallas, colores, tamaños)" },
+              ]}
+              value={hasVariants ? "varias" : "una"}
+              onChange={(v) => setHasVariants(v === "varias")}
+            />
+            {isPetRetail && (
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={tracksExpiration}
+                  onChange={(e) => setTracksExpiration(e.target.checked)}
+                />
+                <span>
+                  <span className="font-medium">Comestible (snacks, premios)</span>
+                  <span className="block text-muted-foreground">Cada entrada de mercancía pide su fecha de caducidad.</span>
+                </span>
+              </label>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {singleVariant ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>{isPetRetail ? "Precio y existencias" : "Precio"}</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="single-price">Precio</Label>
+              <Input
+                id="single-price"
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="0.5"
+                value={variants[0].price}
+                onChange={(e) => updateVariant(variants[0].key, { price: e.target.value })}
+                className="w-40"
+              />
+            </div>
+            {isPetRetail && (
+              <InitialStockFields
+                idPrefix="single"
+                variant={variants[0]}
+                tracksExpiration={tracksExpiration}
+                onChange={(patch) => updateVariant(variants[0].key, patch)}
+              />
+            )}
+          </CardContent>
+        </Card>
+      ) : (
+        <>
       {variants.map((variant, index) => (
         <Card key={variant.key}>
           <CardHeader className="flex flex-row items-center justify-between">
@@ -301,7 +407,7 @@ export function NewProductForm({
               </Button>
             )}
           </CardHeader>
-          <CardContent>
+          <CardContent className="flex flex-col gap-4">
             <VariantFields
               idPrefix={variant.key}
               productType={productType}
@@ -332,6 +438,14 @@ export function NewProductForm({
               employeeId={employeeId}
               targetFoodCostPercent={targetFoodCostPercent}
             />
+            {isPetRetail && (
+              <InitialStockFields
+                idPrefix={variant.key}
+                variant={variant}
+                tracksExpiration={tracksExpiration}
+                onChange={(patch) => updateVariant(variant.key, patch)}
+              />
+            )}
           </CardContent>
         </Card>
       ))}
@@ -343,12 +457,62 @@ export function NewProductForm({
       >
         + Agregar variante
       </Button>
+        </>
+      )}
 
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
       <Button onClick={handleSubmit} disabled={isPending}>
         {isPending ? "Guardando..." : "Crear producto"}
       </Button>
+    </div>
+  );
+}
+
+// Nombre de la variante que se crea sola cuando el producto tiene una sola
+// presentación (no se le pide al usuario).
+const SINGLE_VARIANT_NAME = "Única";
+
+// Pet Shop de reventa: piezas con las que arranca la variante al darla de
+// alta (opcional; después se agregan en la variante o con Compras).
+function InitialStockFields({
+  idPrefix,
+  variant,
+  tracksExpiration,
+  onChange,
+}: {
+  idPrefix: string;
+  variant: VariantDraft;
+  tracksExpiration: boolean;
+  onChange: (patch: Partial<VariantDraft>) => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-3">
+      <div className="flex w-40 flex-col gap-1">
+        <Label htmlFor={`${idPrefix}-stock`}>Existencias iniciales</Label>
+        <Input
+          id={`${idPrefix}-stock`}
+          type="number"
+          inputMode="numeric"
+          min="0"
+          step="1"
+          placeholder="0"
+          value={variant.initialStock}
+          onChange={(e) => onChange({ initialStock: e.target.value })}
+        />
+      </div>
+      {tracksExpiration && Number(variant.initialStock) > 0 && (
+        <div className="flex flex-col gap-1">
+          <Label htmlFor={`${idPrefix}-expiration`}>Caducidad</Label>
+          <Input
+            id={`${idPrefix}-expiration`}
+            type="date"
+            value={variant.initialExpiration}
+            onChange={(e) => onChange({ initialExpiration: e.target.value })}
+          />
+        </div>
+      )}
+      <p className="basis-full text-xs text-muted-foreground">Piezas que tienes hoy. Las siguientes entradas, en el producto o en Compras.</p>
     </div>
   );
 }

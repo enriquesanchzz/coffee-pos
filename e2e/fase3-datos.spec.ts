@@ -95,13 +95,13 @@ test.describe("QA-009/010 validación de datos", () => {
     await loginAdmin(page);
     await page.goto("/productos");
     await page.getByRole("button", { name: "+ Nuevo producto" }).click();
-    await page.setInputFiles("#product-image", {
+    await page.setInputFiles("#product-photos", {
       name: "no-es-foto.jpg",
       mimeType: "image/jpeg",
       buffer: Buffer.from("esto no es una imagen"),
     });
     await expect(page.getByText("No se pudo leer la imagen. Usa una foto JPG, PNG o WebP.")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Subir foto" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Subir fotos" })).toBeVisible();
   });
 
   test("el login de Administración no distingue mayúsculas en el email", async ({ page }) => {

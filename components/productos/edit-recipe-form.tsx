@@ -49,7 +49,11 @@ export function EditRecipeForm({
   employeeId,
   targetFoodCostPercent,
   onSaved,
+  photosManagedElsewhere = false,
 }: {
+  // Pet Shop: las fotos (galería) se editan en la ficha del producto
+  // (PetProductTools), no aquí; este formulario no las toca.
+  photosManagedElsewhere?: boolean;
   detail: VariantRecipeDetail;
   ingredientOptions: {
     ingredients: IngredientOption[];
@@ -105,7 +109,7 @@ export function EditRecipeForm({
           price: Number(price) || 0,
           isActive,
           lines: lineInputs,
-          imageUrl,
+          imageUrl: photosManagedElsewhere ? undefined : imageUrl,
           allergenTags,
           ...(isPetShop
             ? {
@@ -146,7 +150,13 @@ export function EditRecipeForm({
           <CardTitle>Variante</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <ImageUpload id="product-image" label="Foto del producto (opcional)" value={imageUrl} onChange={setImageUrl} />
+          {photosManagedElsewhere ? (
+            <p className="text-sm text-muted-foreground">
+              Las fotos y la descripción se editan en el producto (regresa a él: “Fotos y tienda en línea”).
+            </p>
+          ) : (
+            <ImageUpload id="product-image" label="Foto del producto (opcional)" value={imageUrl} onChange={setImageUrl} />
+          )}
           <TagInput
             id="product-allergens"
             label="Contiene (alérgenos para mascotas, opcional)"
