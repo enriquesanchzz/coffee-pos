@@ -43,7 +43,7 @@ export function LoginForm({
               aria-invalid={error === "pin" || error === "vacio" || undefined}
               aria-describedby={error ? "pin-error" : undefined}
               autoFocus
-              placeholder="••••"
+              placeholder="Escribe tu PIN"
             />
           </div>
           {error === "vacio" && (

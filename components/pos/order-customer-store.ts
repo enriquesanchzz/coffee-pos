@@ -15,6 +15,10 @@ type OrderCustomerState = {
   customerVerified: boolean;
   domicilioAddress: string;
   domicilioOrigen: DomicilioOrigen;
+  // Falta cliente o domicilio en "A domicilio": lo marca "Cobrar" antes de
+  // abrir el cobro y se muestra junto al campo Cliente (auditoría dic 2026).
+  domicilioError: string | null;
+  setDomicilioError: (error: string | null) => void;
   setSelectedCustomer: (customer: CustomerOption | null, verified?: boolean) => void;
   setCustomerVerified: (verified: boolean) => void;
   setDomicilioAddress: (address: string) => void;
@@ -27,16 +31,25 @@ export const useOrderCustomerStore = create<OrderCustomerState>()((set) => ({
   customerVerified: false,
   domicilioAddress: "",
   domicilioOrigen: "TELEFONO",
+  domicilioError: null,
+  setDomicilioError: (domicilioError) => set({ domicilioError }),
   // El mismo cliente con datos actualizados (mascotas) conserva la marca.
   setSelectedCustomer: (selectedCustomer, verified) =>
     set((state) => ({
       selectedCustomer,
+      domicilioError: null,
       customerVerified:
         verified ?? (selectedCustomer !== null && state.selectedCustomer?.id === selectedCustomer.id && state.customerVerified),
     })),
   setCustomerVerified: (customerVerified) => set({ customerVerified }),
-  setDomicilioAddress: (domicilioAddress) => set({ domicilioAddress }),
+  setDomicilioAddress: (domicilioAddress) => set({ domicilioAddress, domicilioError: null }),
   setDomicilioOrigen: (domicilioOrigen) => set({ domicilioOrigen }),
   resetOrderCustomer: () =>
-    set({ selectedCustomer: null, customerVerified: false, domicilioAddress: "", domicilioOrigen: "TELEFONO" }),
+    set({
+      selectedCustomer: null,
+      customerVerified: false,
+      domicilioAddress: "",
+      domicilioOrigen: "TELEFONO",
+      domicilioError: null,
+    }),
 }));

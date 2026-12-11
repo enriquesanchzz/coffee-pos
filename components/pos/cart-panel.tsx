@@ -21,6 +21,7 @@ import { isShortageError } from "@/lib/stock";
 import { isAuthorizationRequiredError } from "@/lib/tab-corrections";
 import { Dialog } from "@/components/ui/dialog";
 import { QuantityStepper } from "@/components/ui/quantity-stepper";
+import { MAX_LINE_QUANTITY } from "@/lib/constants";
 import { findAllergyConflicts } from "@/lib/allergens";
 import { Alert } from "@/components/ui/alert";
 import { withActionErrors, NetworkError } from "@/lib/action-result";
@@ -43,6 +44,7 @@ export function CartPanel({
   shiftId,
   employeeId,
   employeeName,
+  cashierName,
   allergensByVariant,
   allergenSuggestions,
   activeTabSummary,
@@ -56,6 +58,8 @@ export function CartPanel({
   // Quién atiende (la venta queda a su nombre); con PIN por venta cambia al
   // identificarse en el popup.
   employeeName: string;
+  // Quien abrió la caja (puede no ser quien atiende).
+  cashierName: string;
   allergensByVariant: Record<string, string[]>;
   allergenSuggestions: string[];
   // Resumen de la cuenta que se está retomando (null = carrito normal).
@@ -131,6 +135,7 @@ export function CartPanel({
     setDomicilioAddress,
     domicilioOrigen,
     resetOrderCustomer,
+    setDomicilioError,
   } = useOrderCustomerStore();
   const isTabletUp = useIsTabletUp();
 
@@ -374,7 +379,7 @@ export function CartPanel({
               setRegisteredError(err instanceof Error ? err.message : "No se pudo deshacer.");
             }
           },
-        });
+        }, { placement: "catalogo" });
       }
       return true;
     } catch (err) {
@@ -464,7 +469,12 @@ export function CartPanel({
           columna a los productos; en celular, aquí. */}
       <div className="flex flex-col gap-3 border-b border-border px-4 py-3">
         <div className="flex items-center justify-between gap-2">
-          <p className="font-semibold">Cuenta actual</p>
+          <div className="min-w-0">
+            <p className="font-semibold">Cuenta actual</p>
+            <p className="truncate text-xs text-muted-foreground" data-testid="caja-abierta-por">
+              Caja: {cashierName}
+            </p>
+          </div>
           <span
             className="inline-flex h-9 min-w-0 items-center gap-1.5 rounded-full bg-primary px-3 text-sm text-primary-foreground"
             aria-label={`Atiende: ${employeeName}`}
@@ -591,6 +601,7 @@ export function CartPanel({
                       <QuantityStepper
                         value={item.quantity}
                         min={0}
+                        max={MAX_LINE_QUANTITY}
                         disabled={isPending}
                         itemName={`${item.productName} ${item.productVariantName}`}
                         onDecrement={() => handleAdjustRegistered(item.id, item.quantity - 1, item)}
@@ -682,10 +693,12 @@ export function CartPanel({
                   <button
                     onClick={() => {
                       removeLine(line.lineId);
-                      notify(`"${line.productName}" quitado.`, "info", {
-                        label: "Deshacer",
-                        onClick: () => restoreLine(line),
-                      });
+                      notify(
+                        `"${line.productName}" quitado.`,
+                        "info",
+                        { label: "Deshacer", onClick: () => restoreLine(line) },
+                        { placement: "catalogo" }
+                      );
                     }}
                     className="flex h-11 w-11 flex-shrink-0 items-center justify-center text-muted-foreground hover:text-destructive"
                     aria-label={`Quitar ${line.productName} ${line.variantName}`}
@@ -698,6 +711,7 @@ export function CartPanel({
                   <QuantityStepper
                     value={line.quantity}
                     min={0}
+                    max={MAX_LINE_QUANTITY}
                     itemName={`${line.productName} ${line.variantName}`}
                     onDecrement={() => decrementLine(line.lineId)}
                     onIncrement={() => incrementLine(line.lineId)}
@@ -741,6 +755,17 @@ export function CartPanel({
             className={cn("h-12 flex-1", posAccentClass)}
             disabled={lines.length === 0 && !activeTabId}
             onClick={() => {
+              // A domicilio sin cliente o sin dirección: se avisa junto al
+              // campo Cliente ahora, no después de capturar el pago.
+              if (orderType === "DOMICILIO" && !activeTabId && (!selectedCustomer || !domicilioAddress.trim())) {
+                setDomicilioError(
+                  !selectedCustomer
+                    ? "Para cobrar a domicilio, busca o crea al cliente."
+                    : "Para cobrar a domicilio, captura el domicilio de entrega."
+                );
+                document.getElementById(!selectedCustomer ? "customer" : "domicilio-address")?.focus();
+                return;
+              }
               setLastReceipt(null);
               setTabConfirmation(null);
               setView("checkout");

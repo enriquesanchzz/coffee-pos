@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { deflateSync } from "node:zlib";
 import { db, loginAdmin } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
@@ -10,7 +11,6 @@ const PRODUCT = `Juguete Fotos ${STAMP}`;
 
 // PNG de 2×2 de un color (suficiente para /api/uploads).
 function png(r: number, g: number, b: number) {
-  const zlib = require("node:zlib") as typeof import("node:zlib");
   const crcTable = Array.from({ length: 256 }, (_, n) => {
     let c = n;
     for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
@@ -39,7 +39,7 @@ function png(r: number, g: number, b: number) {
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk("IHDR", ihdr),
-    chunk("IDAT", zlib.deflateSync(raw)),
+    chunk("IDAT", deflateSync(raw)),
     chunk("IEND", Buffer.alloc(0)),
   ]);
 }

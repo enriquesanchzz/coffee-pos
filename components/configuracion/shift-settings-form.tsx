@@ -17,6 +17,7 @@ export function ShiftSettingsForm({ initial }: { initial: BusinessSettings }) {
   const [hour, setHour] = useSyncedState(String(initial.shiftChangeHour));
   const [openingCash, setOpeningCash] = useSyncedState(String(initial.defaultOpeningCash));
   const [tolerance, setTolerance] = useSyncedState(String(initial.cashDifferenceTolerance));
+  const [warnHours, setWarnHours] = useSyncedState(String(initial.shiftWarnHours));
 
   return (
     <SettingsCard
@@ -26,6 +27,7 @@ export function ShiftSettingsForm({ initial }: { initial: BusinessSettings }) {
           shiftChangeHour: Number(hour),
           defaultOpeningCash: Number(openingCash),
           cashDifferenceTolerance: Number(tolerance),
+          shiftWarnHours: Number(warnHours),
         })
       }
       onReset={() => resetSettingsSection("caja")}
@@ -61,6 +63,19 @@ export function ShiftSettingsForm({ initial }: { initial: BusinessSettings }) {
             onChange={(e) => setTolerance(e.target.value)}
           />
           <p className="text-xs text-muted-foreground">Arriba de este monto, el corte exige capturar un motivo.</p>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="shift-warn-hours">Avisar si la caja lleva abierta más de (horas)</Label>
+          <Input
+            id="shift-warn-hours"
+            type="number"
+            min="4"
+            max="168"
+            step="1"
+            value={warnHours}
+            onChange={(e) => setWarnHours(e.target.value)}
+          />
+          <p className="text-xs text-muted-foreground">El POS muestra un aviso para hacer el corte. Entre 4 y 168.</p>
         </div>
       </div>
     </SettingsCard>

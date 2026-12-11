@@ -1,4 +1,4 @@
-import type { VariantTemperature } from "@prisma/client";
+import type { BusinessUnit, VariantTemperature } from "@prisma/client";
 import { prisma } from "./prisma";
 import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID } from "./constants";
 
@@ -63,6 +63,8 @@ export type CatalogCategory = {
   id: string;
   name: string;
   icon: string | null;
+  // Cafetería / Pet Shop (selector del POS).
+  businessUnit: BusinessUnit;
   parentId: string | null;
   parentName: string | null;
   products: CatalogProduct[];
@@ -173,6 +175,7 @@ export async function getCatalog(
       id: category.id,
       name: category.name,
       icon: category.icon,
+      businessUnit: category.businessUnit,
       parentId: category.parentId,
       parentName: category.parent?.name ?? null,
       products: category.products.map((product) => ({
@@ -287,5 +290,40 @@ export async function getOpenShift(branchId: string = DEFAULT_BRANCH_ID) {
   return prisma.shift.findFirst({
     where: { branchId, status: "ABIERTO" },
     orderBy: { openedAt: "desc" },
+    include: { cashier: { select: { name: true } } },
   });
+}
+
+// "Más vendidos" del POS: productos con más piezas vendidas (ventas
+// completadas) en los últimos `days` días, de más a menos. Solo ids: el
+// POS los cruza con el catálogo, así que un producto ya inactivo o sin
+// existencias no aparece.
+export async function getTopSellerProductIds(
+  branchId: string = DEFAULT_BRANCH_ID,
+  { days = 30, limit = 8 }: { days?: number; limit?: number } = {}
+): Promise<string[]> {
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const rows = await prisma.saleItem.groupBy({
+    by: ["productVariantId"],
+    where: {
+      productVariantId: { not: null },
+      sale: { branchId, status: "COMPLETADA", createdAt: { gte: since } },
+    },
+    _sum: { quantity: true },
+  });
+  const variants = await prisma.productVariant.findMany({
+    where: { id: { in: rows.map((r) => r.productVariantId!) } },
+    select: { id: true, productId: true },
+  });
+  const productByVariant = new Map(variants.map((v) => [v.id, v.productId]));
+  const totals = new Map<string, number>();
+  for (const row of rows) {
+    const productId = productByVariant.get(row.productVariantId!);
+    if (!productId) continue;
+    totals.set(productId, (totals.get(productId) ?? 0) + (row._sum.quantity ?? 0));
+  }
+  return [...totals.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, limit)
+    .map(([id]) => id);
 }

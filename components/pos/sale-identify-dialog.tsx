@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { UserRound } from "lucide-react";
 import { identifyForSale } from "@/actions/session";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/components/ui/toast";
+import { useFocusTrap } from "@/components/ui/use-focus-trap";
 
 const ERRORS = {
   vacio: "Escribe tu PIN.",
@@ -26,6 +27,9 @@ export function SaleIdentifyDialog({ lockMinutes }: { lockMinutes: number }) {
   const [pin, setPin] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  // El POS de atrás queda inerte y Tab no se sale del diálogo (H6).
+  const rootRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(rootRef);
 
   function submit() {
     setError(null);
@@ -46,7 +50,7 @@ export function SaleIdentifyDialog({ lockMinutes }: { lockMinutes: number }) {
   }
 
   return (
-    <div className="fixed inset-0 z-[45] flex items-center justify-center bg-black/50 p-4">
+    <div ref={rootRef} className="fixed inset-0 z-[45] flex items-center justify-center bg-black/50 p-4">
       <div
         role="dialog"
         aria-modal="true"
@@ -79,7 +83,7 @@ export function SaleIdentifyDialog({ lockMinutes }: { lockMinutes: number }) {
               maxLength={40}
               autoComplete="off"
               autoFocus
-              placeholder="••••"
+              placeholder="Escribe tu PIN"
               value={pin}
               onChange={(e) => setPin(e.target.value)}
               aria-invalid={error ? true : undefined}

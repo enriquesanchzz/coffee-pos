@@ -383,6 +383,10 @@ export function CheckoutForm({
     : total > 0 && tipValue > (total * settings.highTipThresholdPercent) / 100;
   const taxIncluded = includedTax(total, settings);
   const cashReceivedCents = Math.round((Number(cashReceived) || 0) * 100);
+  // H5: un monto negativo no "falta": es un error de captura.
+  const isNegativeAmount = (value: string) => value.trim() !== "" && Number(value) < 0;
+  const cashReceivedNegative = isNegativeAmount(cashReceived);
+  const splitHasNegative = (splitRows ?? []).some((r) => isNegativeAmount(r.amount) || isNegativeAmount(r.received));
   const totalToCollectCents = Math.round(totalToCollect * 100);
   const splitAssignedCents = (splitRows ?? []).reduce((sum, row) => sum + splitRowBaseCents(row), 0);
   const splitRemainingCents = totalCents - splitAssignedCents;
@@ -585,7 +589,9 @@ export function CheckoutForm({
             payments,
             tipAmount: tipValue,
             orderType,
-            tableNumber: orderType === "CONSUMO_LOCAL" ? tableNumber.trim() || undefined : undefined,
+            // Mesa o "¿A nombre de quién?" (Para llevar / A domicilio): se
+            // guarda en todos los casos para el ticket, Caja y Ventas (H3).
+            tableNumber: tableNumber.trim() || undefined,
             domicilioOrigen: orderType === "DOMICILIO" ? domicilioOrigen : undefined,
             customerId: selectedCustomer?.id,
             discountCodeId,
@@ -667,8 +673,10 @@ export function CheckoutForm({
     (lines.length === 0 && !activeTabId) ||
     (discountMode === "CODIGO" && (!resolvedCode || isCodeAmountLoading || codeAmount === null)) ||
     (discountMode === "MANUAL" && (!authorizingPin || manualDiscountError !== null)) ||
+    cashReceivedNegative ||
     (isSplit
-      ? splitRows!.length === 0 ||
+      ? splitHasNegative ||
+        splitRows!.length === 0 ||
         splitRows!.some((r) => !(Number(r.amount) > 0)) ||
         splitRemainingCents !== 0 ||
         splitHasInsufficientCash
@@ -689,7 +697,9 @@ export function CheckoutForm({
   // Sin efectivo capturado también "faltan": el botón explica por qué
   // está deshabilitado en vez de invitar a cobrar.
   const missingCashCents =
-    !isSplit && method === "EFECTIVO" ? totalToCollectCents - (cashReceived === "" ? 0 : cashReceivedCents) : 0;
+    !isSplit && method === "EFECTIVO" && !cashReceivedNegative
+      ? totalToCollectCents - (cashReceived === "" ? 0 : cashReceivedCents)
+      : 0;
   // Faltantes de insumo: el botón mismo pide la confirmación (zona F/G).
   const hasUnconfirmedShortage = shortages.length > 0 && !allowShortage;
   const needsShortageConfirm = hasUnconfirmedShortage && canOverrideShortage;
@@ -1134,6 +1144,7 @@ export function CheckoutForm({
                       placeholder="Su parte"
                       value={row.amount}
                       onChange={(e) => updateSplitRow(row.id, { amount: e.target.value })}
+                      aria-invalid={isNegativeAmount(row.amount) || undefined}
                     />
                     <Button
                       type="button"
@@ -1195,6 +1206,9 @@ export function CheckoutForm({
                     </span>
                     <span className="font-semibold">{formatCurrency(splitRowTotalCents(row) / 100)}</span>
                   </p>
+                  {(isNegativeAmount(row.amount) || isNegativeAmount(row.received)) && (
+                    <FieldError className="mt-0">Los montos no pueden ser negativos.</FieldError>
+                  )}
                   {row.method === "EFECTIVO" && (
                     <div className="flex items-center gap-2">
                       <Input
@@ -1207,6 +1221,7 @@ export function CheckoutForm({
                         placeholder="Recibido"
                         value={row.received}
                         onChange={(e) => updateSplitRow(row.id, { received: e.target.value })}
+                        aria-invalid={isNegativeAmount(row.received) || undefined}
                       />
                       <span
                         className={cn(
@@ -1267,6 +1282,8 @@ export function CheckoutForm({
                 placeholder="0.00"
                 value={cashReceived}
                 onChange={(e) => setCashReceived(e.target.value)}
+                aria-invalid={cashReceivedNegative || undefined}
+                aria-describedby={cashReceivedNegative ? "cash-received-error" : undefined}
                 className="h-11"
               />
             </div>
@@ -1284,6 +1301,11 @@ export function CheckoutForm({
               Limpiar
             </Button>
           </div>
+          {cashReceivedNegative && (
+            <FieldError id="cash-received-error" className="mt-0">
+              El monto recibido no puede ser negativo.
+            </FieldError>
+          )}
           <div className="flex flex-wrap gap-1.5">
             {settings.cashQuickBills.map((bill) => (
               <button

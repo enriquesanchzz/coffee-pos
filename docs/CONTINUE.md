@@ -2956,6 +2956,87 @@ Correcciones a la auditoría externa de patadeperro.club/tienda (dic 2026).
   por IP.
 - Pruebas: `e2e/auditoria-tienda.spec.ts`.
 
+## Auditoría UX/QA del POS, dic 2026 — prioridad media (rama `fix/auditoria-dic2026-media`)
+
+- **H3** El "¿A nombre de quién?" de Para llevar / A domicilio se guarda al
+  cobrar directo (`checkout-form.tsx` y `createSale` ya no lo limitan a
+  Mesa; máx. 60). Ticket, Caja y Ventas ya lo mostraban.
+- **H4** `Branch.shiftWarnHours` (default 24, Configuración → Caja, 4–168):
+  el POS muestra un aviso con fecha, días y quién abrió la caja cuando el
+  turno rebasa ese tiempo (calculado en `app/pos/page.tsx`, en el
+  servidor). La cabecera de la cuenta dice "Caja: <quien abrió>" junto a
+  "Atiende". Migración `20261212110000_shift_warn_hours`.
+- **H5** "Recibido" y los montos del pago dividido no aceptan negativos:
+  error en línea, `aria-invalid` y el botón no dice "Faltan".
+- **H6** `components/ui/use-focus-trap.ts`: el diálogo "¿Quién atiende esta
+  venta?" deja inerte todo lo demás y Tab / Shift+Tab ciclan dentro. Las
+  pruebas que identifican con PIN deben esperar a que el diálogo se cierre.
+- Pruebas: `e2e/auditoria-dic2026.spec.ts` (H1–H5; H1 usa Soya, la leche
+  que existe en la base de prueba) y `e2e/a11y.spec.ts` (H6).
+
+## Auditoría UX/QA del POS, dic 2026 — prioridad baja (rama `fix/auditoria-dic2026-baja`, sobre la de prioridad media)
+
+- **H7** Búsqueda por relevancia (`searchRank` / `sortByRelevance` en
+  `lib/search.ts`): nombre exacto, empieza con, palabra que empieza con,
+  contiene, y al final lo que coincidió por categoría.
+- **H8** `notify(msg, variant, action, { placement: "catalogo" })`: los
+  "Deshacer" del POS salen sobre el catálogo, a la izquierda de la columna
+  de la cuenta (360/400/440 px). Máximo 3 avisos por lugar.
+- **H9** El PIN vacío dice "Escribe tu PIN" (login y PIN por venta); en
+  Empleados, "Sin cambios" en vez de puntos.
+- Pruebas: `e2e/auditoria-dic2026-baja.spec.ts`, `tests/unit/search.test.ts`.
+
+## Auditoría UX/QA del POS, dic 2026 — calidad y pruebas (rama `fix/auditoria-dic2026-calidad`, sobre la de prioridad baja)
+
+- `tsx` en devDependencies; `npm run test:unit` corre `tests/unit` (27
+  pruebas). El shim de `localStorage` vive en
+  `tests/unit/setup-local-storage.ts` y se importa primero: Node 26 trae su
+  propio `localStorage` y la asignación simple ya no lo reemplazaba.
+- CI (`.github/workflows/ci.yml`): tipos, `eslint .` y pruebas unitarias en
+  cada push a main y en cada PR. La e2e sigue siendo local (necesita
+  PostgreSQL y build).
+- `subtotal()` del carrito suma en centavos enteros. `MAX_LINE_QUANTITY`
+  (99, `lib/constants.ts`) en `addLine`/`incrementLine`, en el "+" del POS
+  y en el servidor (`createSale`/`addItemsToTab` y `updateTabItemQuantity`).
+- Corrida e2e del 25/11 "failed" sin pruebas: el default de
+  `E2E_DATABASE_URL` era `postgres:postgres@localhost:5432`, que en esta Mac
+  rechaza la contraseña (la base de prueba está en 5433), así que
+  `prepare-db` fallaba antes de la primera prueba. Ahora se toma el
+  `DATABASE_URL` del `.env` y la config se niega a correr si la base no
+  termina en `_test`. Esa corrida se hizo desde `~/coffee-pos` (producción):
+  no repetir.
+- `eslint .` limpio (además de `next lint`): `server.js` y `*.config.js`
+  pueden usar `require`; se ignora `next-env.d.ts`.
+
+## Auditoría UX/QA del POS, dic 2026 — mejoras de UX (rama `fix/auditoria-dic2026-ux`, sobre la de calidad)
+
+- **Temperatura en la línea y el ticket**: `lib/variant-label.ts`
+  `variantLabel(nombre, temperatura)` → "Chico · Caliente" (no se repite
+  si el nombre ya la trae). Se usa al agregar desde el diálogo y desde el
+  lector de código de barras, y en `lib/receipt.ts` (ticket y Ventas).
+- **Domicilio al pulsar Cobrar**: sin cliente o sin dirección no se abre
+  el cobro; `order-customer-store.ts` guarda `domicilioError` y
+  `customer-picker.tsx` lo muestra bajo el campo Cliente (`#domicilio-error`),
+  con foco en el campo que falta. El servidor sigue validando igual.
+- **Folio en "Venta registrada"**: `lib/folio.ts` `saleFolio()` (mismo folio
+  del ticket y Ventas), testid `folio-venta`.
+- **Menú lateral**: los que no son ADMINISTRADOR ya no veían Administración.
+  Un administrador que entró con PIN ve esos módulos agrupados y colapsados
+  en "Administración (N)" con candado; con password se ven abiertos y sin
+  candado. `AuthenticatedShell` ahora es async y lee `getSessionAuthLevel()`.
+- **Más vendidos**: `lib/catalog.ts` `getTopSellerProductIds()` (piezas de
+  ventas COMPLETADAS de los últimos 30 días, 8 productos); el POS lo cruza con
+  el catálogo, así que no aparece lo inactivo. Se oculta al buscar.
+- **Cafetería / Pet Shop en el POS**: `CatalogCategory.businessUnit`; el
+  selector solo aparece si hay productos de los dos negocios. El buscador
+  sigue buscando en todo el catálogo.
+- **Regreso de subcategorías**: el botón lleva el nombre de la categoría
+  padre ("← Café y Espresso", nombre accesible "Volver a …").
+- **Celular (< 640 px)**: `CategoryDrilldown` pone las categorías en una fila
+  con scroll horizontal arriba, en una línea cada una.
+- Pruebas: `e2e/auditoria-dic2026-ux.spec.ts`, `tests/unit/variant-label.test.ts`;
+  `e2e/fase3-datos.spec.ts` (QA-012) ahora espera el aviso al pulsar Cobrar.
+
 ## Convenciones a mantener
 
 - Toda mutación que toque inventario o dinero va en una transacción de

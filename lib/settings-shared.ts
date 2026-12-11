@@ -37,6 +37,8 @@ export type BusinessSettings = {
   paymentMethods: PaymentMethod[];
   cashQuickBills: number[];
   shiftChangeHour: number;
+  // El POS avisa si el turno de caja lleva más de estas horas abierto.
+  shiftWarnHours: number;
   defaultOpeningCash: number;
   cashDifferenceTolerance: number;
   loyaltyStampsPerReward: number;
@@ -126,6 +128,7 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   paymentMethods: ["EFECTIVO", "TARJETA", "TRANSFERENCIA"],
   cashQuickBills: [20, 50, 100, 200, 500, 1000],
   shiftChangeHour: 14,
+  shiftWarnHours: 24,
   defaultOpeningCash: 0,
   cashDifferenceTolerance: 0,
   loyaltyStampsPerReward: 5,

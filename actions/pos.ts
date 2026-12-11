@@ -14,7 +14,7 @@ import {
   type VariantTemperature,
 } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID } from "@/lib/constants";
+import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID, MAX_LINE_QUANTITY } from "@/lib/constants";
 import {
   getSessionEmployeeId,
   findEmployeeByPin,
@@ -680,6 +680,9 @@ async function resolveSaleItems(
     if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
       throw new Error("La cantidad de cada línea debe ser un número entero mayor a cero.");
     }
+    if (item.quantity > MAX_LINE_QUANTITY) {
+      throw new Error(`Máximo ${MAX_LINE_QUANTITY} piezas por línea.`);
+    }
 
     const variant = await tx.productVariant.findUniqueOrThrow({
       where: { id: item.productVariantId },
@@ -1169,7 +1172,8 @@ export const createSale = safeAction(async function createSale(input: CreateSale
         shiftId: input.shiftId,
         employeeId: input.employeeId,
         orderType: input.orderType,
-        tableNumber: input.orderType === "CONSUMO_LOCAL" ? input.tableNumber?.trim() || null : null,
+        // Mesa o nombre del pedido (Para llevar / A domicilio), máx. 60.
+        tableNumber: input.tableNumber?.trim().slice(0, 60) || null,
         domicilioOrigen: input.orderType === "DOMICILIO" ? input.domicilioOrigen ?? null : null,
         customerId: input.customerId || null,
         discountCodeId: input.discountCodeId || null,
@@ -1975,6 +1979,9 @@ export const updateTabItemQuantity = safeAction(async function updateTabItemQuan
   await assertPosIdentified();
   if (!Number.isInteger(input.quantity) || input.quantity <= 0) {
     throw new Error("La cantidad debe ser un número entero mayor a cero — para quitar el producto, usa \"Quitar\".");
+  }
+  if (input.quantity > MAX_LINE_QUANTITY) {
+    throw new Error(`Máximo ${MAX_LINE_QUANTITY} piezas por línea.`);
   }
 
   await requirePermission(input.employeeId, input.branchId, "VENTA_REALIZAR");

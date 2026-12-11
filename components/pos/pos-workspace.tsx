@@ -6,7 +6,7 @@ import type { CatalogCategory, CatalogProduct, ExtraIngredientOption } from "@/l
 import { useBarcodeScanner } from "./use-barcode-scanner";
 import { useToast } from "@/components/ui/toast";
 import Link from "next/link";
-import { ArrowLeftRight, ClipboardList, FileText, ShoppingBag } from "lucide-react";
+import { ArrowLeftRight, ClipboardList, FileText, ShoppingBag, TriangleAlert } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CatalogBrowser } from "./catalog-browser";
 import { CartPanel } from "./cart-panel";
@@ -17,6 +17,7 @@ import { SaleIdentifyDialog } from "./sale-identify-dialog";
 import { useBusinessSettings } from "@/components/layout/business-settings-context";
 import { useIsTabletUp } from "./use-is-tablet-up";
 import { useCartStore } from "./cart-store";
+import { variantLabel } from "@/lib/variant-label";
 import { getTabDetail as getTabDetailAction, listOpenTabs as listOpenTabsAction, type OpenTabDetail } from "@/actions/pos";
 import { CashMovementDialog } from "@/components/caja/cash-movement-dialog";
 import { withActionErrors } from "@/lib/action-result";
@@ -35,16 +36,22 @@ const loadOnlineOrderForPos = withActionErrors(loadOnlineOrderForPosAction);
 
 export function PosWorkspace({
   catalog,
+  topSellerIds = [],
   branchId,
   shiftId,
+  shiftInfo,
   employee,
   extraIngredientOptions,
   allergenSuggestions,
   locked = false,
 }: {
   catalog: CatalogCategory[];
+  // "Más vendidos" arriba del catálogo (lib/catalog.ts getTopSellerProductIds).
+  topSellerIds?: string[];
   branchId: string;
   shiftId: string;
+  // Quién abrió la caja y si el turno ya rebasó el aviso (app/pos/page.tsx).
+  shiftInfo: { cashierName: string; openedAtLabel: string; hoursOpen: number; overdue: boolean };
   employee: { id: string; name: string };
   extraIngredientOptions: ExtraIngredientOption[];
   allergenSuggestions: string[];
@@ -136,7 +143,7 @@ export function PosWorkspace({
     addLine({
       productVariantId: variant.id,
       productName: product.name,
-      variantName: variant.name,
+      variantName: variantLabel(variant.name, variant.temperature),
       imageUrl: product.imageUrl,
       unitBasePrice: variant.price,
       modifiers: [],
@@ -353,9 +360,29 @@ export function PosWorkspace({
             <div className="flex flex-wrap items-center justify-end gap-2">{posActions}</div>
           )}
         </div>
+        {shiftInfo.overdue && (
+          <div
+            role="status"
+            data-testid="aviso-turno-abierto"
+            className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950 sm:px-5 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
+          >
+            <TriangleAlert className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              La caja está abierta desde el {shiftInfo.openedAtLabel} (
+              {shiftInfo.hoursOpen >= 48
+                ? `${Math.floor(shiftInfo.hoursOpen / 24)} días`
+                : `${shiftInfo.hoursOpen} horas`}
+              ), la abrió <strong>{shiftInfo.cashierName}</strong>. Haz el corte y abre un turno nuevo.
+            </span>
+            <Link href="/caja" className="inline-flex min-h-11 items-center font-medium underline">
+              Ir a Caja
+            </Link>
+          </div>
+        )}
         <div className="flex-1 overflow-hidden">
           <CatalogBrowser
             catalog={catalog}
+            topSellerIds={topSellerIds}
             query={catalogQuery}
             onQueryChange={setCatalogQuery}
             onSelectProduct={(product) => {
@@ -423,6 +450,7 @@ export function PosWorkspace({
             shiftId={shiftId}
             employeeId={employee.id}
             employeeName={employee.name}
+            cashierName={shiftInfo.cashierName}
             allergensByVariant={allergensByVariant}
             allergenSuggestions={allergenSuggestions}
             activeTabSummary={activeTabSummary}
