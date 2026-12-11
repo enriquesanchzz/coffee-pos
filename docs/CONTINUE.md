@@ -2932,6 +2932,28 @@ app (ícono propio, sin barra del navegador, abre directo en el QR).
   Empleados, "Sin cambios" en vez de puntos.
 - Pruebas: `e2e/auditoria-dic2026-baja.spec.ts`, `tests/unit/search.test.ts`.
 
+## Auditoría UX/QA del POS, dic 2026 — calidad y pruebas (rama `fix/auditoria-dic2026-calidad`, sobre la de prioridad baja)
+
+- `tsx` en devDependencies; `npm run test:unit` corre `tests/unit` (27
+  pruebas). El shim de `localStorage` vive en
+  `tests/unit/setup-local-storage.ts` y se importa primero: Node 26 trae su
+  propio `localStorage` y la asignación simple ya no lo reemplazaba.
+- CI (`.github/workflows/ci.yml`): tipos, `eslint .` y pruebas unitarias en
+  cada push a main y en cada PR. La e2e sigue siendo local (necesita
+  PostgreSQL y build).
+- `subtotal()` del carrito suma en centavos enteros. `MAX_LINE_QUANTITY`
+  (99, `lib/constants.ts`) en `addLine`/`incrementLine`, en el "+" del POS
+  y en el servidor (`createSale`/`addItemsToTab` y `updateTabItemQuantity`).
+- Corrida e2e del 25/11 "failed" sin pruebas: el default de
+  `E2E_DATABASE_URL` era `postgres:postgres@localhost:5432`, que en esta Mac
+  rechaza la contraseña (la base de prueba está en 5433), así que
+  `prepare-db` fallaba antes de la primera prueba. Ahora se toma el
+  `DATABASE_URL` del `.env` y la config se niega a correr si la base no
+  termina en `_test`. Esa corrida se hizo desde `~/coffee-pos` (producción):
+  no repetir.
+- `eslint .` limpio (además de `next lint`): `server.js` y `*.config.js`
+  pueden usar `require`; se ignora `next-env.d.ts`.
+
 ## Convenciones a mantener
 
 - Toda mutación que toque inventario o dinero va en una transacción de

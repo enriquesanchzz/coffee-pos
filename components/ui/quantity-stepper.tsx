@@ -12,6 +12,7 @@ export function QuantityStepper({
   itemName,
   disabled,
   min = 1,
+  max,
   className,
 }: {
   value: number;
@@ -22,6 +23,8 @@ export function QuantityStepper({
   // Con value <= min, "−" se deshabilita; con min = 0, "−" en 1 sigue
   // activo (quitar el producto lo decide quien llama).
   min?: number;
+  // Con value >= max, "+" se deshabilita.
+  max?: number;
   className?: string;
 }) {
   const buttonClass =
@@ -44,7 +47,7 @@ export function QuantityStepper({
         type="button"
         className={buttonClass}
         onClick={onIncrement}
-        disabled={disabled}
+        disabled={disabled || (max !== undefined && value >= max)}
         aria-label={`Agregar uno de ${itemName}`}
       >
         <Plus className="h-4 w-4" aria-hidden="true" />

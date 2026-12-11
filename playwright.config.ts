@@ -1,4 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 // Suite e2e de regresión (ver e2e/README.md). Corre contra un build de
 // producción (`next start`) y una base PostgreSQL de prueba separada que
@@ -10,8 +12,34 @@ const PORT = Number(process.env.E2E_PORT ?? 3100);
 export const PUBLIC_PORT = PORT + 1;
 // Simulador de la API de WhatsApp de Meta (e2e/whatsapp.spec.ts).
 export const WHATSAPP_MOCK_PORT = PORT + 97;
-export const E2E_DATABASE_URL =
-  process.env.E2E_DATABASE_URL ?? "postgresql://postgres:postgres@localhost:5432/nomada_pos_test";
+// Base de prueba: E2E_DATABASE_URL o, si no está, el DATABASE_URL del .env
+// de esta carpeta. Antes el valor por defecto era localhost:5432 con
+// postgres/postgres, que en la Mac del café no existe (la base de prueba
+// está en 5433): `npm run test:e2e` fallaba al preparar la base, antes de
+// correr una sola prueba, y quedaba "failed" sin pruebas fallidas (25/11).
+// Por seguridad solo se acepta una base cuyo nombre termine en _test.
+function resolveE2EDatabaseUrl(): string {
+  let url = process.env.E2E_DATABASE_URL;
+  if (!url) {
+    try {
+      const line = readFileSync(join(__dirname, ".env"), "utf8")
+        .split("\n")
+        .find((l) => l.startsWith("DATABASE_URL="));
+      url = line?.slice("DATABASE_URL=".length).trim().replace(/^["']|["']$/g, "");
+    } catch {
+      // Sin .env: se reporta abajo.
+    }
+  }
+  const dbName = url ? new URL(url).pathname.replace(/^\//, "") : "";
+  if (!url || !dbName.endsWith("_test")) {
+    throw new Error(
+      `Las pruebas e2e necesitan una base de PRUEBA (nombre terminado en _test); se encontró "${dbName || "ninguna"}". ` +
+        "Define E2E_DATABASE_URL o usa un .env que apunte a la base de prueba. Nunca corras la suite contra producción."
+    );
+  }
+  return url;
+}
+export const E2E_DATABASE_URL = resolveE2EDatabaseUrl();
 
 export default defineConfig({
   testDir: "./e2e",
