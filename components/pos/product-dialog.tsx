@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { SegmentedControl, SegmentedButton } from "@/components/ui/segmented-control";
 import { FieldError } from "@/components/ui/field-error";
@@ -14,10 +14,12 @@ import {
   resolveProductVariant,
   type CatalogModifierOption,
   type CatalogProduct,
+  type CatalogVariant,
   type ExtraIngredientOption,
   type VariantTemperature,
 } from "@/lib/catalog";
 import type { CartExtraIngredient, CartModifier } from "./cart-store";
+import { carryModifierSelection, defaultModifierSelection, type ModifierSelection } from "./modifier-selection";
 import { Combobox } from "@/components/ui/combobox";
 
 const temperatureLabels: Record<VariantTemperature, string> = {
@@ -54,7 +56,10 @@ export function ProductDialog({
   const [sizeLabel, setSizeLabel] = useState<string | null>(null);
   const [temperature, setTemperature] = useState<VariantTemperature | null>(null);
   // Por groupId: set de modifierOptionId seleccionados.
-  const [selected, setSelected] = useState<Record<string, Set<string>>>({});
+  const [selected, setSelected] = useState<ModifierSelection>({});
+  // Variante a la que pertenecen los ids de `selected` (ver el efecto de
+  // cambio de variante más abajo).
+  const selectionVariantRef = useRef<CatalogVariant | null>(null);
   const [notes, setNotes] = useState("");
   const [extras, setExtras] = useState<CartExtraIngredient[]>([]);
   const [addingExtraId, setAddingExtraId] = useState("");
@@ -65,19 +70,9 @@ export function ProductDialog({
       const first = product.variants[0] ?? null;
       setSizeLabel(first?.sizeLabel ?? null);
       setTemperature(first?.temperature ?? null);
-      // "Leche entera" (la opción base auto-generada, ver "Módulo
-      // Productos") viene preseleccionada por default en el grupo "Tipo
-      // de leche" — el cliente pide sustituir solo cuando de verdad
-      // quiere otra leche. Se identifica por nombre de grupo (no solo
-      // por isSubstitution:false, que "Extras" también usa para todas
-      // sus opciones y esas NO deben preseleccionarse).
-      const initialSelected: Record<string, Set<string>> = {};
-      for (const group of first?.modifierGroups ?? []) {
-        if (group.name !== "Tipo de leche") continue;
-        const base = group.options.find((o) => !o.isSubstitution);
-        if (base) initialSelected[group.id] = new Set([base.id]);
-      }
-      setSelected(initialSelected);
+      // Leche base preseleccionada — ver defaultModifierSelection.
+      selectionVariantRef.current = first;
+      setSelected(defaultModifierSelection(first?.modifierGroups ?? []));
       setNotes("");
       setExtras([]);
       setAddingExtraId("");
@@ -108,6 +103,16 @@ export function ProductDialog({
     if (!product) return null;
     return resolveProductVariant(product, sizeLabel, temperature);
   }, [product, sizeLabel, temperature]);
+
+  // Al cambiar de tamaño o temperatura cambia la variante y, con ella, los
+  // ids de sus modificadores: la selección se pasa por nombre (H1).
+  useEffect(() => {
+    if (!open || !variant) return;
+    const prevVariant = selectionVariantRef.current;
+    selectionVariantRef.current = variant;
+    if (!prevVariant || prevVariant.id === variant.id) return;
+    setSelected((prev) => carryModifierSelection(prevVariant.modifierGroups, prev, variant.modifierGroups));
+  }, [open, variant]);
 
   const missingRequired = useMemo(() => {
     if (!variant) return [];

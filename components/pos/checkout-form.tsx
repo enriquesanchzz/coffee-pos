@@ -308,6 +308,25 @@ export function CheckoutForm({
   const [confirmHighTip, setConfirmHighTip] = useState(false);
 
   const [error, setError] = useState<string | null>(null);
+  // El formulario se oculta (no se desmonta) al volver con "Atrás", así
+  // que lo capturado sobrevive a propósito (fase4-ux: "regresar del cobro
+  // no pierde lo capturado"). Pero si la cuenta cambió mientras tanto,
+  // "Recibido" y el error ya son de otra cuenta: con $141 capturados para
+  // una venta de $26 el POS mostraba "Cambio a entregar $115.00"
+  // (auditoría 10/12/2026, H2). Se limpian solo en ese caso.
+  const accountSignature = [
+    orderType,
+    activeTabId ?? "",
+    onlineOrder?.id ?? "",
+    ...lines.map((l) => `${l.lineId}:${l.quantity}`),
+  ].join("|");
+  const capturedForAccountRef = useRef(accountSignature);
+  useEffect(() => {
+    if (capturedForAccountRef.current === accountSignature) return;
+    capturedForAccountRef.current = accountSignature;
+    setCashReceived("");
+    setError(null);
+  }, [accountSignature]);
   const [isPending, startTransition] = useTransition();
 
   const rawSubtotal = (verifiedSubtotal ?? subtotal()) + (activeTabBaseTotal ?? 0);
