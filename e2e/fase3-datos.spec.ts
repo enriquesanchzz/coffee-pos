@@ -117,10 +117,11 @@ test.describe("QA-012 domicilio", () => {
     await page.getByRole("button", { name: "A domicilio" }).click();
     await pickOption(page.locator("#customer"), customer.name, new RegExp(`^${customer.name}`));
     await addProduct(page, "Latte", ["Chico", "Caliente"]);
+    // Desde la auditoría dic 2026 se avisa al pulsar Cobrar, junto al
+    // campo Cliente, sin abrir el cobro.
     await page.getByRole("button", { name: "Cobrar" }).click();
-    await page.getByRole("button", { name: "Exacto" }).click();
-    await page.getByRole("button", { name: /^(Cobrar \$|Faltan \$|Calculando…|Cobrando…)/ }).click();
-    await expect(page.getByText("Captura el domicilio de entrega")).toBeVisible();
+    await expect(page.locator("#domicilio-error")).toContainText(/captura el domicilio de entrega/i);
+    await expect(page.getByRole("button", { name: "Exacto" })).toHaveCount(0);
   });
 });
 

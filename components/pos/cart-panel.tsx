@@ -135,6 +135,7 @@ export function CartPanel({
     setDomicilioAddress,
     domicilioOrigen,
     resetOrderCustomer,
+    setDomicilioError,
   } = useOrderCustomerStore();
   const isTabletUp = useIsTabletUp();
 
@@ -754,6 +755,17 @@ export function CartPanel({
             className={cn("h-12 flex-1", posAccentClass)}
             disabled={lines.length === 0 && !activeTabId}
             onClick={() => {
+              // A domicilio sin cliente o sin dirección: se avisa junto al
+              // campo Cliente ahora, no después de capturar el pago.
+              if (orderType === "DOMICILIO" && !activeTabId && (!selectedCustomer || !domicilioAddress.trim())) {
+                setDomicilioError(
+                  !selectedCustomer
+                    ? "Para cobrar a domicilio, busca o crea al cliente."
+                    : "Para cobrar a domicilio, captura el domicilio de entrega."
+                );
+                document.getElementById(!selectedCustomer ? "customer" : "domicilio-address")?.focus();
+                return;
+              }
               setLastReceipt(null);
               setTabConfirmation(null);
               setView("checkout");

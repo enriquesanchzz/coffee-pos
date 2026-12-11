@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { saleFolio } from "@/lib/folio";
 import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -88,7 +89,12 @@ export function ReceiptPanel({
             {title}
           </h2>
           {saleReceipt ? (
-            <p className="text-3xl font-bold tabular-nums">{formatCurrency(saleReceipt.total)}</p>
+            <>
+              <p className="text-3xl font-bold tabular-nums">{formatCurrency(saleReceipt.total)}</p>
+              <p className="text-sm text-primary-foreground/80" data-testid="folio-venta">
+                Folio <span className="font-mono font-semibold">{saleFolio(saleReceipt.saleId)}</span>
+              </p>
+            </>
           ) : tabConfirmation ? (
             <p className="truncate text-base font-semibold">{tabConfirmationLabel(tabConfirmation)}</p>
           ) : null}

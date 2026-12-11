@@ -111,9 +111,8 @@ export function parseSalesParams(params: SalesSearchParams): { filters: SalesFil
   return { filters: { from, to, status, method, employeeId, orderType, q, page }, query };
 }
 
-export function saleFolio(id: string) {
-  return id.slice(-8).toUpperCase();
-}
+import { saleFolio } from "./folio";
+export { saleFolio };
 
 export async function getSalesPage(f: SalesFilters): Promise<{
   rows: SalesListRow[];

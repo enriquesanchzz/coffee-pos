@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getCurrentEmployee, needsPosIdentification, resolveRoleName } from "@/lib/session";
-import { getCatalog, getOpenShift, getExtraIngredientOptions } from "@/lib/catalog";
+import { getCatalog, getOpenShift, getExtraIngredientOptions, getTopSellerProductIds } from "@/lib/catalog";
 import { getKnownAllergenTags } from "@/lib/customers";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { getBusinessSettings } from "@/lib/settings";
@@ -22,12 +22,13 @@ export default async function PosPage() {
   const locked = await needsPosIdentification();
   const isAdmin = resolveRoleName(employee, DEFAULT_BRANCH_ID) === "ADMINISTRADOR";
 
-  const [shift, catalog, extraIngredientOptions, allergenTags, settings] = await Promise.all([
+  const [shift, catalog, extraIngredientOptions, allergenTags, settings, topSellerIds] = await Promise.all([
     getOpenShift(DEFAULT_BRANCH_ID),
     getCatalog(DEFAULT_BRANCH_ID),
     getExtraIngredientOptions(),
     getKnownAllergenTags(),
     getBusinessSettings(),
+    getTopSellerProductIds(DEFAULT_BRANCH_ID),
   ]);
   // H4: quién abrió la caja y si el turno lleva demasiado abierto (se
   // calcula aquí, en el servidor, para no depender del reloj de la tablet).
@@ -47,6 +48,7 @@ export default async function PosPage() {
         <PosWorkspace
           locked={locked}
           catalog={catalog}
+          topSellerIds={topSellerIds}
           branchId={DEFAULT_BRANCH_ID}
           shiftId={shift.id}
           shiftInfo={shiftInfo!}

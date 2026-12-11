@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { saleFolio } from "@/lib/folio";
 import { redirect } from "next/navigation";
 import { getCurrentEmployee } from "@/lib/session";
 import { getSaleReceiptDetail } from "@/lib/receipt";
@@ -51,7 +52,7 @@ export default async function SaleTicketPage({ params }: { params: Promise<{ sal
           {settings.phone && <p>Tel. {settings.phone}</p>}
         </div>
         <TicketDivider />
-        <p>Folio: {sale.id.slice(-8).toUpperCase()}</p>
+        <p>Folio: {saleFolio(sale.id)}</p>
         <p>{formatDateTime(sale.createdAt)}</p>
         <p>Atendió: {sale.employeeName}</p>
         <p>
