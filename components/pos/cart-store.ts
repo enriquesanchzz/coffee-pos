@@ -3,6 +3,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import type { SaleOrderType, UnitOfMeasure } from "@prisma/client";
 import type { CreateSaleItemInput } from "@/actions/pos";
 import { randomId } from "@/lib/id";
+import { MAX_LINE_QUANTITY } from "@/lib/constants";
 
 export type CartModifier = {
   modifierOptionId: string;
@@ -155,7 +156,7 @@ export const useCartStore = create<CartState>()(
         return {
           lines: state.lines.map((line) =>
             line.lineId === existing.lineId
-              ? { ...line, quantity: line.quantity + quantity }
+              ? { ...line, quantity: Math.min(MAX_LINE_QUANTITY, line.quantity + quantity) }
               : line
           ),
         };
@@ -171,7 +172,7 @@ export const useCartStore = create<CartState>()(
         modifiers: input.modifiers,
         extraIngredients: input.extraIngredients,
         notes: input.notes,
-        quantity,
+        quantity: Math.min(MAX_LINE_QUANTITY, quantity),
       };
 
       return { lines: [...state.lines, newLine] };
@@ -181,7 +182,7 @@ export const useCartStore = create<CartState>()(
     set((state) => ({
       lines: state.lines.map((line) =>
         line.lineId === lineId
-          ? { ...line, quantity: line.quantity + 1 }
+          ? { ...line, quantity: Math.min(MAX_LINE_QUANTITY, line.quantity + 1) }
           : line
       ),
     })),
@@ -209,11 +210,10 @@ export const useCartStore = create<CartState>()(
 
   clear: () => set({ lines: [], onlineOrder: null }),
 
+  // En centavos enteros: sumar en punto flotante daba cosas como
+  // 52.88 * 3 = 158.64000000000001.
   subtotal: () =>
-    get().lines.reduce(
-      (sum, line) => sum + lineUnitPrice(line) * line.quantity,
-      0
-    ),
+    get().lines.reduce((cents, line) => cents + Math.round(lineUnitPrice(line) * line.quantity * 100), 0) / 100,
 
   ownerKey: null,
   claimCart: (ownerKey) => {

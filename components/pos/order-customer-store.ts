@@ -10,6 +10,10 @@ type OrderCustomerState = {
   selectedCustomer: CustomerOption | null;
   domicilioAddress: string;
   domicilioOrigen: DomicilioOrigen;
+  // Falta cliente o domicilio en "A domicilio": lo marca "Cobrar" antes de
+  // abrir el cobro y se muestra junto al campo Cliente (auditoría dic 2026).
+  domicilioError: string | null;
+  setDomicilioError: (error: string | null) => void;
   setSelectedCustomer: (customer: CustomerOption | null) => void;
   setDomicilioAddress: (address: string) => void;
   setDomicilioOrigen: (origen: DomicilioOrigen) => void;
@@ -20,8 +24,11 @@ export const useOrderCustomerStore = create<OrderCustomerState>()((set) => ({
   selectedCustomer: null,
   domicilioAddress: "",
   domicilioOrigen: "TELEFONO",
-  setSelectedCustomer: (selectedCustomer) => set({ selectedCustomer }),
-  setDomicilioAddress: (domicilioAddress) => set({ domicilioAddress }),
+  domicilioError: null,
+  setDomicilioError: (domicilioError) => set({ domicilioError }),
+  setSelectedCustomer: (selectedCustomer) => set({ selectedCustomer, domicilioError: null }),
+  setDomicilioAddress: (domicilioAddress) => set({ domicilioAddress, domicilioError: null }),
   setDomicilioOrigen: (domicilioOrigen) => set({ domicilioOrigen }),
-  resetOrderCustomer: () => set({ selectedCustomer: null, domicilioAddress: "", domicilioOrigen: "TELEFONO" }),
+  resetOrderCustomer: () =>
+    set({ selectedCustomer: null, domicilioAddress: "", domicilioOrigen: "TELEFONO", domicilioError: null }),
 }));

@@ -179,7 +179,7 @@ export function EmployeeForm({
               id="pin"
               value={pin}
               onChange={(e) => setPin(e.target.value)}
-              placeholder={isEdit && employee?.hasPin ? "••••" : "1234"}
+              placeholder={isEdit && employee?.hasPin ? "Sin cambios" : ""}
             />
           </div>
 
@@ -195,7 +195,7 @@ export function EmployeeForm({
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder={isEdit && employee?.hasPassword ? "••••••••" : ""}
+              placeholder={isEdit && employee?.hasPassword ? "Sin cambios" : ""}
             />
           </div>
         </CardContent>

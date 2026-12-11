@@ -1,3 +1,10 @@
 {
-  "extends": ["next/core-web-vitals", "next/typescript"]
+  "extends": ["next/core-web-vitals", "next/typescript"],
+  "ignorePatterns": ["next-env.d.ts"],
+  "overrides": [
+    {
+      "files": ["server.js", "*.config.js"],
+      "rules": { "@typescript-eslint/no-require-imports": "off" }
+    }
+  ]
 }

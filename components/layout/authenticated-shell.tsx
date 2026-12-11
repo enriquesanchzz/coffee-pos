@@ -2,13 +2,14 @@ import { Suspense } from "react";
 import { Sidebar } from "./sidebar";
 import { SessionBar } from "./session-bar";
 import { cn } from "@/lib/utils";
+import { getSessionAuthLevel } from "@/lib/session";
 
 // Reemplaza el `<div className="flex h-screen"><Sidebar />...` repetido
 // literal en las 8 páginas raíz — agrega la barra global de sesión abajo
 // (antes solo vivía dentro de PosWorkspace) sin que cada página tenga que
 // reservarle espacio a mano: al ser un hermano flex de la fila
 // Sidebar+contenido (no `position: fixed`), el layout ya le deja su lugar.
-export function AuthenticatedShell({
+export async function AuthenticatedShell({
   isAdmin,
   employeeName,
   children,
@@ -23,6 +24,9 @@ export function AuthenticatedShell({
   // (POS, Caja, Reportes) — A11Y-06.
   srTitle?: string;
 }) {
+  // Con PIN (sin password) los módulos de Administración llevan candado:
+  // el menú lateral los agrupa colapsados para no llenar la barra.
+  const passwordSession = (await getSessionAuthLevel()) === "password";
   return (
     <div className="flex h-screen flex-col">
       {/* A11Y-07: saltar el menú lateral con el teclado. */}
@@ -35,7 +39,7 @@ export function AuthenticatedShell({
       <div className="flex flex-1 overflow-hidden">
         {/* Sidebar y SessionBar leen ?view= (useSearchParams). */}
         <Suspense>
-          <Sidebar isAdmin={isAdmin} />
+          <Sidebar isAdmin={isAdmin} passwordSession={passwordSession} />
         </Suspense>
         <main id="contenido" tabIndex={-1} className={cn("min-w-0 flex-1 focus:outline-none", contentClassName ?? "overflow-y-auto")}>
           {srTitle && <h1 className="sr-only">{srTitle}</h1>}

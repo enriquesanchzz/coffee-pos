@@ -23,6 +23,8 @@ import { PawPrint } from "lucide-react";
 import { PetsEditor } from "@/components/clientes/pets-editor";
 import { isBirthdayOn } from "@/lib/birthday-dates";
 import { zonedDateKey } from "@/lib/time";
+import { FieldError } from "@/components/ui/field-error";
+import { useOrderCustomerStore } from "./order-customer-store";
 
 // Ver lib/action-result.ts: convierte {__actionError} de vuelta en Error.
 const createCustomer = withActionErrors(createCustomerAction);
@@ -102,6 +104,7 @@ export function CustomerPicker({
   const allCustomers =
     selectedCustomer && !results.some((c) => c.id === selectedCustomer.id) ? [selectedCustomer, ...results] : results;
   const notify = useToast();
+  const domicilioError = useOrderCustomerStore((st) => st.domicilioError);
   const [justCreatedCustomer, setJustCreatedCustomer] = useState<{
     id: string;
     loyaltyCardCode: string;
@@ -229,6 +232,11 @@ export function CustomerPicker({
         }}
         inputClassName={cn(compact && "h-11", orderType === "DOMICILIO" && !selectedCustomer && "border-destructive")}
       />
+      {orderType === "DOMICILIO" && domicilioError && (
+        <FieldError id="domicilio-error">
+          {domicilioError}
+        </FieldError>
+      )}
       </div>
       {selectedCustomer && (
         <div className={cn(compact ? "flex basis-full flex-wrap items-center gap-2" : "flex flex-col gap-1")}>

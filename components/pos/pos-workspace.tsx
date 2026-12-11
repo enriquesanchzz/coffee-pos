@@ -17,6 +17,7 @@ import { SaleIdentifyDialog } from "./sale-identify-dialog";
 import { useBusinessSettings } from "@/components/layout/business-settings-context";
 import { useIsTabletUp } from "./use-is-tablet-up";
 import { useCartStore } from "./cart-store";
+import { variantLabel } from "@/lib/variant-label";
 import { getTabDetail as getTabDetailAction, listOpenTabs as listOpenTabsAction, type OpenTabDetail } from "@/actions/pos";
 import { CashMovementDialog } from "@/components/caja/cash-movement-dialog";
 import { withActionErrors } from "@/lib/action-result";
@@ -35,6 +36,7 @@ const loadOnlineOrderForPos = withActionErrors(loadOnlineOrderForPosAction);
 
 export function PosWorkspace({
   catalog,
+  topSellerIds = [],
   branchId,
   shiftId,
   shiftInfo,
@@ -44,6 +46,8 @@ export function PosWorkspace({
   locked = false,
 }: {
   catalog: CatalogCategory[];
+  // "Más vendidos" arriba del catálogo (lib/catalog.ts getTopSellerProductIds).
+  topSellerIds?: string[];
   branchId: string;
   shiftId: string;
   // Quién abrió la caja y si el turno ya rebasó el aviso (app/pos/page.tsx).
@@ -139,7 +143,7 @@ export function PosWorkspace({
     addLine({
       productVariantId: variant.id,
       productName: product.name,
-      variantName: variant.name,
+      variantName: variantLabel(variant.name, variant.temperature),
       imageUrl: product.imageUrl,
       unitBasePrice: variant.price,
       modifiers: [],
@@ -378,6 +382,7 @@ export function PosWorkspace({
         <div className="flex-1 overflow-hidden">
           <CatalogBrowser
             catalog={catalog}
+            topSellerIds={topSellerIds}
             query={catalogQuery}
             onQueryChange={setCatalogQuery}
             onSelectProduct={(product) => {

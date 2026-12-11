@@ -1,4 +1,5 @@
 import type { PaymentMethod, SaleOrderType, SaleStatus, ShiftType } from "@prisma/client";
+import { variantLabel } from "./variant-label";
 import { prisma } from "./prisma";
 import { unitLabel } from "./utils";
 
@@ -66,7 +67,8 @@ export async function getSaleReceiptDetail(saleId: string): Promise<SaleReceiptD
     items: sale.items.map((item) => ({
       id: item.id,
       productName: item.productVariant?.product.name ?? "(producto eliminado)",
-      variantName: item.productVariant?.name ?? "",
+      // Con temperatura ("Grande · Caliente") para barra y para el cliente.
+      variantName: item.productVariant ? variantLabel(item.productVariant.name, item.productVariant.temperature) : "",
       comboName: item.combo?.name ?? null,
       quantity: item.quantity,
       unitPrice: item.unitPrice.toNumber(),

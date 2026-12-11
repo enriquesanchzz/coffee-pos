@@ -1,19 +1,16 @@
 // Pruebas unitarias del carrito del POS y utilidades (node:test + tsx).
 // localStorage en memoria para que zustand/persist funcione en Node.
-const mem = new Map<string, string>();
-(globalThis as any).localStorage = {
-  getItem: (k: string) => mem.get(k) ?? null,
-  setItem: (k: string, v: string) => void mem.set(k, v),
-  removeItem: (k: string) => void mem.delete(k),
-};
+import "./setup-local-storage";
 
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { useCartStore, lineUnitPrice, cartLineToSaleItemInput } from "@/components/pos/cart-store";
 import { formatCurrency, toWhatsAppNumber, isValidEmail, pluralize, unitStep } from "@/lib/utils";
 import { randomId } from "@/lib/id";
+import { MAX_LINE_QUANTITY } from "@/lib/constants";
 
-const latte = (over: Partial<any> = {}) => ({
+type LatteInput = Parameters<ReturnType<typeof useCartStore.getState>["addLine"]>[0];
+const latte = (over: Partial<LatteInput> = {}): LatteInput => ({
   productVariantId: "latte-chico",
   productName: "Latte",
   variantName: "Chico",
@@ -90,15 +87,12 @@ test("U08 clear suelta el pedido en línea", () => {
   assert.equal(s().lines.length, 0);
 });
 
-test("U09 subtotal con centavos acumula error de punto flotante", () => {
-  // 3 × Light (+0.36) sobre $43 → 130.08 esperado
+test("U09 subtotal exacto en centavos (antes acumulaba error de punto flotante)", () => {
+  // 3 × Light (+0.36) sobre $43 → 130.08, más 0.10 y 0.20 → 130.38
   s().addLine(latte({ modifiers: [{ modifierOptionId: "l", name: "Light", priceDelta: 0.36 }], quantity: 3 }));
   s().addLine(latte({ productVariantId: "x", unitBasePrice: 0.1, modifiers: [], quantity: 1 }));
   s().addLine(latte({ productVariantId: "y", unitBasePrice: 0.2, modifiers: [], quantity: 1 }));
-  const raw = s().subtotal();
-  // Documenta el hallazgo: no es exacto en centavos.
-  assert.notEqual(raw, 130.38, `subtotal crudo = ${raw}`);
-  assert.equal(Math.round(raw * 100) / 100, 130.38);
+  assert.equal(s().subtotal(), 130.38);
 });
 
 test("U10 lineUnitPrice suma base + modificadores + extras", () => {
@@ -115,11 +109,11 @@ test("U11 cartLineToSaleItemInput no manda notas vacías", () => {
   assert.deepEqual(input.modifierOptionIds, ["soya"]);
 });
 
-test("U12 incrementLine no tiene tope de cantidad (hallazgo)", () => {
+test("U12 incrementLine se detiene en MAX_LINE_QUANTITY (antes no tenía tope)", () => {
   s().addLine(latte());
   const id = s().lines[0].lineId;
   for (let i = 0; i < 999; i++) s().incrementLine(id);
-  assert.equal(s().lines[0].quantity, 1000);
+  assert.equal(s().lines[0].quantity, MAX_LINE_QUANTITY);
 });
 
 test("U13 formatCurrency MXN", () => {
@@ -155,4 +149,25 @@ test("U18 randomId produce UUID v4 único", () => {
   const ids = new Set(Array.from({ length: 1000 }, randomId));
   assert.equal(ids.size, 1000);
   for (const id of ids) assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+});
+
+test("U-C1 el subtotal se redondea a centavos (sin errores de punto flotante)", () => {
+  // 43 + 2.88 = 45.88; 45.88 * 3 = 137.64 exacto en centavos.
+  s().addLine(latte({ quantity: 3 }));
+  s().addLine(latte({ productVariantId: "x", unitBasePrice: 0.1, modifiers: [], quantity: 3 }));
+  assert.equal(s().subtotal(), 137.94);
+  assert.equal(Number.isInteger(Math.round(s().subtotal() * 100)), true);
+  assert.equal(String(s().subtotal()), "137.94");
+});
+
+test("U-C2 una línea no pasa de MAX_LINE_QUANTITY", () => {
+  s().addLine(latte({ quantity: MAX_LINE_QUANTITY - 1 }));
+  const id = s().lines[0].lineId;
+  s().incrementLine(id);
+  s().incrementLine(id);
+  assert.equal(s().lines[0].quantity, MAX_LINE_QUANTITY);
+  s().addLine(latte({ quantity: 5 }));
+  assert.equal(s().lines[0].quantity, MAX_LINE_QUANTITY);
+  s().addLine(latte({ productVariantId: "otro", quantity: 500 }));
+  assert.equal(s().lines[1].quantity, MAX_LINE_QUANTITY);
 });

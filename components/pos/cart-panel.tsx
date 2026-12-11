@@ -21,6 +21,7 @@ import { isShortageError } from "@/lib/stock";
 import { isAuthorizationRequiredError } from "@/lib/tab-corrections";
 import { Dialog } from "@/components/ui/dialog";
 import { QuantityStepper } from "@/components/ui/quantity-stepper";
+import { MAX_LINE_QUANTITY } from "@/lib/constants";
 import { findAllergyConflicts } from "@/lib/allergens";
 import { Alert } from "@/components/ui/alert";
 import { withActionErrors, NetworkError } from "@/lib/action-result";
@@ -134,6 +135,7 @@ export function CartPanel({
     setDomicilioAddress,
     domicilioOrigen,
     resetOrderCustomer,
+    setDomicilioError,
   } = useOrderCustomerStore();
   const isTabletUp = useIsTabletUp();
 
@@ -377,7 +379,7 @@ export function CartPanel({
               setRegisteredError(err instanceof Error ? err.message : "No se pudo deshacer.");
             }
           },
-        });
+        }, { placement: "catalogo" });
       }
       return true;
     } catch (err) {
@@ -599,6 +601,7 @@ export function CartPanel({
                       <QuantityStepper
                         value={item.quantity}
                         min={0}
+                        max={MAX_LINE_QUANTITY}
                         disabled={isPending}
                         itemName={`${item.productName} ${item.productVariantName}`}
                         onDecrement={() => handleAdjustRegistered(item.id, item.quantity - 1, item)}
@@ -690,10 +693,12 @@ export function CartPanel({
                   <button
                     onClick={() => {
                       removeLine(line.lineId);
-                      notify(`"${line.productName}" quitado.`, "info", {
-                        label: "Deshacer",
-                        onClick: () => restoreLine(line),
-                      });
+                      notify(
+                        `"${line.productName}" quitado.`,
+                        "info",
+                        { label: "Deshacer", onClick: () => restoreLine(line) },
+                        { placement: "catalogo" }
+                      );
                     }}
                     className="flex h-11 w-11 flex-shrink-0 items-center justify-center text-muted-foreground hover:text-destructive"
                     aria-label={`Quitar ${line.productName} ${line.variantName}`}
@@ -706,6 +711,7 @@ export function CartPanel({
                   <QuantityStepper
                     value={line.quantity}
                     min={0}
+                    max={MAX_LINE_QUANTITY}
                     itemName={`${line.productName} ${line.variantName}`}
                     onDecrement={() => decrementLine(line.lineId)}
                     onIncrement={() => incrementLine(line.lineId)}
@@ -749,6 +755,17 @@ export function CartPanel({
             className={cn("h-12 flex-1", posAccentClass)}
             disabled={lines.length === 0 && !activeTabId}
             onClick={() => {
+              // A domicilio sin cliente o sin dirección: se avisa junto al
+              // campo Cliente ahora, no después de capturar el pago.
+              if (orderType === "DOMICILIO" && !activeTabId && (!selectedCustomer || !domicilioAddress.trim())) {
+                setDomicilioError(
+                  !selectedCustomer
+                    ? "Para cobrar a domicilio, busca o crea al cliente."
+                    : "Para cobrar a domicilio, captura el domicilio de entrega."
+                );
+                document.getElementById(!selectedCustomer ? "customer" : "domicilio-address")?.focus();
+                return;
+              }
               setLastReceipt(null);
               setTabConfirmation(null);
               setView("checkout");

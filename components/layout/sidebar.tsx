@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { usePathname } from "next/navigation";
 import {
   ShoppingBag,
@@ -18,6 +19,7 @@ import {
   Tag,
   Percent,
   Lock,
+  ChevronDown,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -55,10 +57,51 @@ const ICONS: Record<NavIconName, LucideIcon> = {
 // del POS.
 const modules = NAV_MODULES.map((mod) => ({ ...mod, Icon: ICONS[mod.icon], enabled: true }));
 
-export function Sidebar({ isAdmin }: { isAdmin: boolean }) {
+export function Sidebar({ isAdmin, passwordSession = true }: { isAdmin: boolean; passwordSession?: boolean }) {
   const { businessName } = useBusinessSettings();
   const pathname = usePathname();
-  const visibleModules = modules.filter((mod) => !mod.adminOnly || isAdmin);
+  // Los que no son ADMINISTRADOR no ven Administración. Un administrador
+  // que entró con PIN sí, pero con candado (piden email y password): se
+  // agrupan colapsados bajo "Administración" para que la barra de la caja
+  // muestre solo lo que se usa al vender. Si ya está dentro de uno, el
+  // grupo arranca abierto.
+  const baseModules = modules.filter((mod) => !mod.adminOnly);
+  const adminModules = isAdmin ? modules.filter((mod) => mod.adminOnly) : [];
+  const collapsible = adminModules.length > 0 && !passwordSession;
+  const [adminOpen, setAdminOpen] = useState(() => adminModules.some((mod) => isInModule(pathname, mod)));
+  const showAdminItems = !collapsible || adminOpen;
+
+  function renderLink(mod: (typeof modules)[number]) {
+    const Icon = mod.Icon;
+    const isActive = isInModule(pathname, mod);
+    return (
+      <Link
+        key={mod.label}
+        href={mod.href}
+        aria-disabled={!mod.enabled}
+        aria-current={isActive ? "page" : undefined}
+        className={cn(
+          "flex items-center justify-between rounded-full px-3 py-2 text-sm font-medium transition-colors",
+          !mod.enabled && "pointer-events-none text-muted-foreground",
+          mod.enabled && isActive && "bg-primary text-primary-foreground",
+          mod.enabled && !isActive && "text-foreground hover:bg-muted"
+        )}
+      >
+        <span className="flex items-center gap-2">
+          <Icon className="h-4 w-4" />
+          {mod.label}
+        </span>
+        {mod.needsPassword && !passwordSession && (
+          <Lock className="h-3.5 w-3.5 opacity-60" aria-label="Pide email y password" />
+        )}
+        {!mod.enabled && (
+          <Badge variant="outline" className="text-[10px]">
+            pronto
+          </Badge>
+        )}
+      </Link>
+    );
+  }
 
   return (
     // Por debajo de xl (tablets/celulares) se oculta: ocupa 224px que el POS
@@ -71,44 +114,32 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }) {
       </div>
 
       <nav aria-label="Módulos" className="flex flex-1 flex-col gap-1">
-        {visibleModules.map((mod, index) => {
-          const Icon = mod.Icon;
-          const isActive = isInModule(pathname, mod);
-          const isFirstAdminItem = mod.adminOnly && !visibleModules[index - 1]?.adminOnly;
-          return (
-            <div key={mod.label}>
-              {isFirstAdminItem && (
-                <p className="mb-1 mt-3 px-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  Administración
-                </p>
-              )}
-              <Link
-                href={mod.href}
-                aria-disabled={!mod.enabled}
-                aria-current={isActive ? "page" : undefined}
-                className={cn(
-                  "flex items-center justify-between rounded-full px-3 py-2 text-sm font-medium transition-colors",
-                  !mod.enabled && "pointer-events-none text-muted-foreground",
-                  mod.enabled && isActive && "bg-primary text-primary-foreground",
-                  mod.enabled && !isActive && "text-foreground hover:bg-muted"
-                )}
-              >
-                <span className="flex items-center gap-2">
-                  <Icon className="h-4 w-4" />
-                  {mod.label}
-                </span>
-                {mod.needsPassword && (
-                  <Lock className="h-3.5 w-3.5 opacity-60" aria-label="Pide email y password" />
-                )}
-                {!mod.enabled && (
-                  <Badge variant="outline" className="text-[10px]">
-                    pronto
-                  </Badge>
-                )}
-              </Link>
-            </div>
-          );
-        })}
+        {baseModules.map(renderLink)}
+        {adminModules.length > 0 &&
+          (collapsible ? (
+            <button
+              type="button"
+              aria-expanded={adminOpen}
+              aria-controls="modulos-administracion"
+              onClick={() => setAdminOpen((open) => !open)}
+              className="mt-3 flex items-center justify-between rounded-full px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground hover:bg-muted"
+            >
+              <span className="flex items-center gap-1.5">
+                <Lock aria-hidden="true" className="h-3 w-3" />
+                Administración ({adminModules.length})
+              </span>
+              <ChevronDown aria-hidden="true" className={cn("h-3.5 w-3.5 transition-transform", adminOpen && "rotate-180")} />
+            </button>
+          ) : (
+            <p className="mb-1 mt-3 px-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              Administración
+            </p>
+          ))}
+        {adminModules.length > 0 && showAdminItems && (
+          <div id="modulos-administracion" className="flex flex-col gap-1">
+            {adminModules.map(renderLink)}
+          </div>
+        )}
       </nav>
     </aside>
   );
