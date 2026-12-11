@@ -83,7 +83,7 @@ export function SaleIdentifyDialog({ lockMinutes }: { lockMinutes: number }) {
               maxLength={40}
               autoComplete="off"
               autoFocus
-              placeholder="••••"
+              placeholder="Escribe tu PIN"
               value={pin}
               onChange={(e) => setPin(e.target.value)}
               aria-invalid={error ? true : undefined}

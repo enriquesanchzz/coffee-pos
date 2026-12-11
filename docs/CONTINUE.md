@@ -2920,6 +2920,18 @@ app (ícono propio, sin barra del navegador, abre directo en el QR).
 - Pruebas: `e2e/auditoria-dic2026.spec.ts` (H1–H5; H1 usa Soya, la leche
   que existe en la base de prueba) y `e2e/a11y.spec.ts` (H6).
 
+## Auditoría UX/QA del POS, dic 2026 — prioridad baja (rama `fix/auditoria-dic2026-baja`, sobre la de prioridad media)
+
+- **H7** Búsqueda por relevancia (`searchRank` / `sortByRelevance` en
+  `lib/search.ts`): nombre exacto, empieza con, palabra que empieza con,
+  contiene, y al final lo que coincidió por categoría.
+- **H8** `notify(msg, variant, action, { placement: "catalogo" })`: los
+  "Deshacer" del POS salen sobre el catálogo, a la izquierda de la columna
+  de la cuenta (360/400/440 px). Máximo 3 avisos por lugar.
+- **H9** El PIN vacío dice "Escribe tu PIN" (login y PIN por venta); en
+  Empleados, "Sin cambios" en vez de puntos.
+- Pruebas: `e2e/auditoria-dic2026-baja.spec.ts`, `tests/unit/search.test.ts`.
+
 ## Convenciones a mantener
 
 - Toda mutación que toque inventario o dinero va en una transacción de
