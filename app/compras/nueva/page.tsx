@@ -12,7 +12,9 @@ import { buttonVariants } from "@/components/ui/button";
 
 export const metadata: Metadata = { title: "Nueva orden de compra" };
 
-export default async function NuevaOrdenPage() {
+export default async function NuevaOrdenPage({ searchParams }: { searchParams: Promise<{ insumo?: string }> }) {
+  // "Pedir" desde stock bajo (S6) llega con el insumo ya elegido.
+  const { insumo } = await searchParams;
   const employee = await requireAdminPage("/compras/nueva");
   if (!(await hasPermission(employee.id, DEFAULT_BRANCH_ID, "ORDEN_COMPRA_CREAR"))) {
     redirect("/compras");
@@ -42,6 +44,7 @@ export default async function NuevaOrdenPage() {
             suppliers={suppliers}
             ingredients={ingredients}
             supplierCostsBySupplier={supplierCostsBySupplier}
+            initialIngredientId={typeof insumo === "string" ? insumo : undefined}
           />
         )}
       </ComprasLayout>

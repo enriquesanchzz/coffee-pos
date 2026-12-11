@@ -4,13 +4,16 @@ import { isValidEmail } from "./utils";
 // (QA-009). Lanzan Error con el mensaje para el usuario (ver safeAction).
 
 // Teléfono de México: 10 dígitos, aceptando espacios, guiones, paréntesis
-// y lada +52 opcional. Regresa los 10 dígitos normalizados.
+// y lada +52 (o +52 1) opcional. Regresa los 10 dígitos normalizados.
 export function normalizePhoneMx(phone: string | undefined | null, label = "El teléfono"): string | null {
   const raw = phone?.trim();
   if (!raw) return null;
   let digits = raw.replace(/[\s\-().]/g, "");
   if (digits.startsWith("+52")) digits = digits.slice(3);
-  else if (digits.length === 12 && digits.startsWith("52")) digits = digits.slice(2);
+  else if ((digits.length === 12 || digits.length === 13) && digits.startsWith("52")) digits = digits.slice(2);
+  // Celular con el "1" de antes de 2019 ("+52 1 33 …", como lo copia
+  // WhatsApp): se quita (S10).
+  if (digits.length === 11 && digits.startsWith("1")) digits = digits.slice(1);
   if (!/^\d{10}$/.test(digits)) {
     throw new Error(`${label} debe tener 10 dígitos (ej. 341 123 4567).`);
   }

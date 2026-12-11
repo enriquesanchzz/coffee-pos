@@ -41,7 +41,7 @@ export default async function VentasPage({ searchParams }: { searchParams: Promi
 
   const params = await searchParams;
   // `query` conserva los filtros al paginar, al volver del detalle y al exportar.
-  const { filters, query } = parseSalesParams(params);
+  const { filters, query, swapped } = parseSalesParams(params);
   const { status, method, orderType, q, page } = filters;
   const fromStr = query.get("from")!;
   const toStr = query.get("to")!;
@@ -71,6 +71,12 @@ export default async function VentasPage({ searchParams }: { searchParams: Promi
             Exportar CSV
           </a>
         </div>
+
+        {swapped && (
+          <p role="status" data-testid="fechas-intercambiadas" className="rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+            La fecha “Desde” era posterior a “Hasta” — se intercambiaron para mostrar el rango.
+          </p>
+        )}
 
         <Card>
           <CardContent className="pt-4">

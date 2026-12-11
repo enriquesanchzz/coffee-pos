@@ -4,14 +4,13 @@ import { requireAdminPage } from "@/lib/admin-page";
 import { getPurchaseOrders } from "@/lib/purchases";
 import { getInventoryOverview } from "@/lib/inventory";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
+import { LowStockCard } from "@/components/inventario/low-stock-card";
 import { ComprasLayout } from "@/components/compras/compras-layout";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { formatCurrency } from "@/lib/utils";
 import { purchaseOrderStatusLabels } from "@/components/compras/enum-labels";
 import { formatDate } from "@/lib/time";
-import { buttonVariants } from "@/components/ui/button";
 
 export const metadata: Metadata = { title: "Compras" };
 
@@ -27,33 +26,7 @@ export default async function ComprasPage() {
       <div className="mx-auto flex max-w-3xl flex-col gap-4 p-6">
         <PageHeader level={2} title="Órdenes de compra" action={{ href: "/compras/nueva", label: "+ Nueva orden" }} />
 
-        {lowStockItems.length > 0 && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Insumos con stock bajo</CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-2">
-              {lowStockItems.map((item) => (
-                <div key={item.id} className="flex items-center justify-between text-sm">
-                  <div className="flex items-center gap-2">
-                    <span>{item.name}</span>
-                    <Badge variant={item.isOut ? "destructive" : "warning"} className="text-[10px]">
-                      {item.isOut ? "sin stock" : "stock bajo"}
-                    </Badge>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="text-xs text-muted-foreground">
-                      {new Intl.NumberFormat("es-MX").format(item.quantity)} {item.baseUnit}
-                    </span>
-                    <Link href="/compras/nueva" className={buttonVariants({ variant: "outline", size: "sm", className: "h-9" })}>
-                      Pedir
-                    </Link>
-                  </div>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-        )}
+        <LowStockCard items={lowStockItems} />
 
         <Card>
           <CardHeader>
