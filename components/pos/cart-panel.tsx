@@ -377,7 +377,7 @@ export function CartPanel({
               setRegisteredError(err instanceof Error ? err.message : "No se pudo deshacer.");
             }
           },
-        });
+        }, { placement: "catalogo" });
       }
       return true;
     } catch (err) {
@@ -690,10 +690,12 @@ export function CartPanel({
                   <button
                     onClick={() => {
                       removeLine(line.lineId);
-                      notify(`"${line.productName}" quitado.`, "info", {
-                        label: "Deshacer",
-                        onClick: () => restoreLine(line),
-                      });
+                      notify(
+                        `"${line.productName}" quitado.`,
+                        "info",
+                        { label: "Deshacer", onClick: () => restoreLine(line) },
+                        { placement: "catalogo" }
+                      );
                     }}
                     className="flex h-11 w-11 flex-shrink-0 items-center justify-center text-muted-foreground hover:text-destructive"
                     aria-label={`Quitar ${line.productName} ${line.variantName}`}

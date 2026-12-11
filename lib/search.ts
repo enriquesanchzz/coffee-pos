@@ -15,3 +15,28 @@ export function matchesSearch(query: string, ...fields: (string | null | undefin
   const haystack = normalizeSearch(fields.filter(Boolean).join(" "));
   return words.every((word) => haystack.includes(word));
 }
+
+// Relevancia de un resultado (H7, auditoría dic 2026): con "espresso" el
+// producto Espresso salía noveno por orden alfabético. Menor = mejor:
+// 0 nombre exacto, 1 el nombre empieza con el texto, 2 alguna palabra del
+// nombre empieza con él, 3 el nombre lo contiene, 4 coincidió por otro
+// campo (categoría).
+export function searchRank(query: string, name: string): number {
+  const q = normalizeSearch(query).replace(/\s+/g, " ");
+  const n = normalizeSearch(name).replace(/\s+/g, " ");
+  if (!q) return 4;
+  if (n === q) return 0;
+  if (n.startsWith(q)) return 1;
+  const words = n.split(" ");
+  if (words.some((_, i) => words.slice(i).join(" ").startsWith(q))) return 2;
+  if (n.includes(q)) return 3;
+  return 4;
+}
+
+// Ordena por relevancia respetando el orden original dentro de cada nivel.
+export function sortByRelevance<T>(query: string, items: T[], nameOf: (item: T) => string): T[] {
+  return items
+    .map((item, index) => ({ item, index, rank: searchRank(query, nameOf(item)) }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map((x) => x.item);
+}
