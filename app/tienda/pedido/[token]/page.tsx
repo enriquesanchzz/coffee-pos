@@ -8,6 +8,7 @@ import { formatDateTime } from "@/lib/time";
 import { PublicShell } from "@/components/publico/public-shell";
 import { StoreNav } from "@/components/publico/store-nav";
 import { cn } from "@/lib/utils";
+import { displayAddress, mapsUrl } from "@/lib/store-text";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { publicSiteName } = await getBusinessSettings();
@@ -25,6 +26,7 @@ export default async function TiendaPedidoPage({ params }: { params: Promise<{ t
     { label: pickup ? "Recogido" : "Entregado", done: order.status === "ENTREGADO" },
   ];
   const contactPhone = settings.whatsappPhone ?? settings.phone;
+  const storeAddress = settings.publicFullAddress ?? settings.address;
   const storeWhatsApp = contactPhone ? toWhatsAppNumber(contactPhone) : null;
   const firstName = order.name.split(" ")[0];
 
@@ -85,11 +87,25 @@ export default async function TiendaPedidoPage({ params }: { params: Promise<{ t
           </li>
         </ul>
 
-        <p className="text-sm">
-          {pickup
-            ? `Recoges${settings.address ? ` en ${settings.address}` : " en tienda"} y pagas ahí. Te avisamos por WhatsApp cuando esté listo.`
-            : `Te lo llevamos a: ${order.address}. Pagas al recibir.`}
-        </p>
+        {pickup ? (
+          <div className="flex flex-col gap-1 text-sm">
+            <p>
+              Recoges en tienda
+              {storeAddress ? (
+                <>
+                  :{" "}
+                  <a href={mapsUrl(storeAddress)} target="_blank" rel="noopener noreferrer" className="underline">
+                    {displayAddress(storeAddress)}
+                  </a>
+                </>
+              ) : null}{" "}
+              y pagas ahí. Te avisamos por WhatsApp cuando esté listo.
+            </p>
+            {settings.publicHours && <p className="text-muted-foreground">Horario: {settings.publicHours}</p>}
+          </div>
+        ) : (
+          <p className="text-sm">Te lo llevamos a: {order.address}. Pagas al recibir.</p>
+        )}
         <p className="text-xs text-muted-foreground">Guarda esta página para ver cómo va tu pedido.</p>
 
         {storeWhatsApp && (

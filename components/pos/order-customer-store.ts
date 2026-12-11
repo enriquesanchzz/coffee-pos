@@ -8,13 +8,19 @@ import type { CustomerOption } from "@/lib/customers";
 // cart-store.ts): son datos personales y se eligen de nuevo al recargar.
 type OrderCustomerState = {
   selectedCustomer: CustomerOption | null;
+  // Auditoría de la tienda: con solo el teléfono cualquiera podría usar los
+  // cupones de otro. Elegido por el QR de su tarjeta (o recién creado) ya
+  // cuenta como identificado; buscado por nombre/teléfono, quien atiende
+  // confirma el nombre con el cliente antes de aplicar sus cupones.
+  customerVerified: boolean;
   domicilioAddress: string;
   domicilioOrigen: DomicilioOrigen;
   // Falta cliente o domicilio en "A domicilio": lo marca "Cobrar" antes de
   // abrir el cobro y se muestra junto al campo Cliente (auditoría dic 2026).
   domicilioError: string | null;
   setDomicilioError: (error: string | null) => void;
-  setSelectedCustomer: (customer: CustomerOption | null) => void;
+  setSelectedCustomer: (customer: CustomerOption | null, verified?: boolean) => void;
+  setCustomerVerified: (verified: boolean) => void;
   setDomicilioAddress: (address: string) => void;
   setDomicilioOrigen: (origen: DomicilioOrigen) => void;
   resetOrderCustomer: () => void;
@@ -22,13 +28,28 @@ type OrderCustomerState = {
 
 export const useOrderCustomerStore = create<OrderCustomerState>()((set) => ({
   selectedCustomer: null,
+  customerVerified: false,
   domicilioAddress: "",
   domicilioOrigen: "TELEFONO",
   domicilioError: null,
   setDomicilioError: (domicilioError) => set({ domicilioError }),
-  setSelectedCustomer: (selectedCustomer) => set({ selectedCustomer, domicilioError: null }),
+  // El mismo cliente con datos actualizados (mascotas) conserva la marca.
+  setSelectedCustomer: (selectedCustomer, verified) =>
+    set((state) => ({
+      selectedCustomer,
+      domicilioError: null,
+      customerVerified:
+        verified ?? (selectedCustomer !== null && state.selectedCustomer?.id === selectedCustomer.id && state.customerVerified),
+    })),
+  setCustomerVerified: (customerVerified) => set({ customerVerified }),
   setDomicilioAddress: (domicilioAddress) => set({ domicilioAddress, domicilioError: null }),
   setDomicilioOrigen: (domicilioOrigen) => set({ domicilioOrigen }),
   resetOrderCustomer: () =>
-    set({ selectedCustomer: null, domicilioAddress: "", domicilioOrigen: "TELEFONO", domicilioError: null }),
+    set({
+      selectedCustomer: null,
+      customerVerified: false,
+      domicilioAddress: "",
+      domicilioOrigen: "TELEFONO",
+      domicilioError: null,
+    }),
 }));

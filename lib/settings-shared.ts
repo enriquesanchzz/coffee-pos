@@ -80,6 +80,10 @@ export type BusinessSettings = {
   // en el registro y la tarjeta, y si el registro en línea está abierto.
   publicSiteName: string;
   publicLogoUrl: string | null;
+  // Contacto completo de las páginas públicas (aviso, términos, pie, recoger).
+  publicFullAddress: string | null;
+  publicEmail: string | null;
+  publicHours: string | null;
   webSignupEnabled: boolean;
   // Tienda en línea (lib/online-store.ts).
   onlineStoreEnabled: boolean;
@@ -159,6 +163,9 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   wifiPassword: null,
   publicSiteName: DEFAULT_PUBLIC_SITE_NAME,
   publicLogoUrl: null,
+  publicFullAddress: null,
+  publicEmail: null,
+  publicHours: null,
   webSignupEnabled: true,
   onlineStoreEnabled: false,
   storePickupEnabled: true,

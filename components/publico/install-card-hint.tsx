@@ -13,6 +13,9 @@ type InstallPrompt = Event & { prompt: () => Promise<void>; userChoice: Promise<
 type Platform = "ios" | "android" | null;
 
 const DISMISS_KEY = "tarjeta-pantalla-inicio-oculto";
+// La tienda usa este código para que "Mi tarjeta" abra la tarjeta del
+// cliente en este celular (components/publico/store-nav.tsx).
+export const CARD_CODE_KEY = "pata-de-perro-tarjeta";
 
 function detectPlatform(): Platform {
   const ua = navigator.userAgent;
@@ -28,11 +31,17 @@ function isStandalone() {
   );
 }
 
-export function InstallCardHint({ highlight = false }: { highlight?: boolean }) {
+export function InstallCardHint({ code, highlight = false }: { code: string; highlight?: boolean }) {
   const [platform, setPlatform] = useState<Platform>(null);
   const [prompt, setPrompt] = useState<InstallPrompt | null>(null);
   const [hidden, setHidden] = useState(true);
   const [installed, setInstalled] = useState(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CARD_CODE_KEY, code);
+    } catch {}
+  }, [code]);
 
   useEffect(() => {
     if ("serviceWorker" in navigator) {
@@ -131,5 +140,33 @@ export function InstallCardHint({ highlight = false }: { highlight?: boolean }) 
         </>
       )}
     </div>
+  );
+}
+
+// En /registro: quien ya tiene tarjeta no tiene cómo volver a verla (no
+// hay búsqueda por teléfono, a propósito: cualquiera podría ver la tarjeta
+// de otro). Si en este celular ya se abrió, se ofrece el link directo.
+export function ExistingCardNotice() {
+  const [code, setCode] = useState<string | null>(null);
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(CARD_CODE_KEY);
+      if (saved && /^[A-Za-z0-9_-]{1,40}$/.test(saved)) setCode(saved);
+    } catch {}
+  }, []);
+
+  return (
+    <p className="mb-4 rounded-xl bg-muted p-3 text-sm" data-testid="tarjeta-existente">
+      {code ? (
+        <>
+          Ya tienes una tarjeta en este celular.{" "}
+          <a href={`/lealtad/${code}`} className="font-medium underline">
+            Ver mi tarjeta
+          </a>
+        </>
+      ) : (
+        <>¿Ya tienes tarjeta? Ábrela con el link que te mandamos por WhatsApp, o pídela en caja y te la reenviamos.</>
+      )}
+    </p>
   );
 }

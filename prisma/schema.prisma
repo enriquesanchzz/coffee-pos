@@ -356,6 +356,11 @@ model Branch {
   // línea"): marca que ven los clientes y si el registro está abierto.
   publicSiteName             String?
   publicLogoUrl              String?
+  // Datos de contacto completos para el aviso de privacidad, los términos,
+  // el pie de la tienda y "recoger en tienda" (auditoría de la tienda).
+  publicFullAddress          String? // calle, número, colonia, CP, municipio y estado
+  publicEmail                String? // correo de contacto y de derechos ARCO
+  publicHours                String? // ej. "Lun a sáb 9:00–20:00 · Dom 10:00–15:00"
   webSignupEnabled           Boolean         @default(true)
   // Tienda en línea (patadeperro.club/tienda, ver lib/online-store.ts).
   // Cerrada por defecto: se abre en Administración → Sitio web.

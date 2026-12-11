@@ -2902,6 +2902,60 @@ app (ícono propio, sin barra del navegador, abre directo en el QR).
   `lealtad/[A-Za-z0-9_-]+/manifest\.webmanifest|lealtad/icono/(180|192|512)|lealtad/sw\.js`.
 - Pruebas: `e2e/tarjeta-pantalla-inicio.spec.ts`.
 
+## Auditoría de la tienda (rama `auditoria-tienda`)
+
+Correcciones a la auditoría externa de patadeperro.club/tienda (dic 2026).
+
+- **Cantidades**: el servidor ya rechazaba cantidades ≤0, no enteras, >50 o
+  mayores a las existencias (`placeOnlineOrder`). Ahora el carrito del
+  navegador también se limpia al cargar (`sanitizeCartLines` en
+  `components/publico/store-cart.ts`): suma repetidas, descarta negativas y
+  basura, tope 50 y 30 productos.
+- **Headers** (`next.config.js`): HSTS, CSP mínima (frame-ancestors,
+  base-uri, object-src, form-action; no limita scripts), X-Frame-Options,
+  nosniff, Referrer-Policy, Permissions-Policy (`camera=(self)`), sin
+  `X-Powered-By`.
+- **Metadatos públicos**: desde internet el layout ya no dice "Punto de
+  venta para …"; cada ficha tiene descripción propia, canónica, Open Graph y
+  JSON-LD `Product` (precio, existencias). La descripción de la tienda sale
+  de las categorías reales. `lib/public-site.ts` arma URLs absolutas con
+  `NEXT_PUBLIC_SITE_URL`.
+- **SEO**: `app/sitemap.ts` (tienda, productos, registro, términos, aviso;
+  nunca tarjetas ni pedidos), `app/robots.ts` (bloquea `/lealtad/`,
+  `/tienda/pedido/`, carrito y APIs), `app/favicon.ico` (huella/logo en
+  PNG), tarjetas con `noindex`, texto alternativo en el catálogo.
+- **Textos** (`lib/store-text.ts`): "Última pieza", descripciones pegadas sin
+  saltos se separan en párrafos con encabezado (`descriptionBlocks`),
+  domicilio en mayúsculas a tipo título, link a Google Maps.
+- **Datos de contacto** (Administración → Sitio web, migración
+  `20261212100000_public_contact`): `publicFullAddress`, `publicEmail`,
+  `publicHours`. Se usan en el aviso, los términos, el pie (con WhatsApp,
+  teléfono, correo, mapa) y "recoger en tienda". Pasan por
+  `publicSettings` (no son secretos).
+- **Aviso de privacidad**: cubre pedidos en línea (dirección, notas), datos
+  en el navegador, procedimiento ARCO (correo, identificación, plazos) y
+  fecha (`PRIVACY_UPDATED` en `lib/legal.ts`).
+- **Términos** `app/terminos`: cambios 7 días con ticket/folio, ropa de
+  segunda mano sin cambios, defecto de fábrica con reembolso, Profeco.
+  `TERMS_UPDATED` en `lib/legal.ts`.
+- **"Mi tarjeta"**: la tarjeta guarda su código en el navegador
+  (`CARD_CODE_KEY`); la tienda y `/registro` llevan a ella. No hay búsqueda
+  por teléfono a propósito (cualquiera vería la tarjeta de otro).
+- **Caja**: `customerVerified` en `order-customer-store.ts`. Elegido con el
+  QR de la tarjeta (el código escrito en el buscador), recién creado o con
+  registro web confirmado = identificado; buscado por nombre/teléfono, hay
+  que tocar "Sí, es …" antes de que aparezcan sus cupones en el cobro. Los
+  descuentos permanentes de nivel no cambian.
+- **404 pública**: lleva a la tienda, no al POS.
+- **Puerta pública**: `server.js` agrega `/terminos`, `/sitemap.xml`,
+  `/robots.txt`; **hay que agregarlos al ingress del túnel**:
+  `terminos/?|sitemap\.xml|robots\.txt`.
+- Pendiente: Cloudflare Turnstile (el usuario lo dejó para después; hoy hay
+  límite por IP y campo trampa). El mensaje de "ese teléfono ya tiene
+  tarjeta" en el registro se conserva (ayuda al cliente) y está limitado
+  por IP.
+- Pruebas: `e2e/auditoria-tienda.spec.ts`.
+
 ## Auditoría UX/QA del POS, dic 2026 — prioridad media (rama `fix/auditoria-dic2026-media`)
 
 - **H3** El "¿A nombre de quién?" de Para llevar / A domicilio se guarda al

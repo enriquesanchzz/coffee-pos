@@ -591,18 +591,32 @@ export const resetSettingsSection = safeAction(async function resetSettingsSecti
 export const updatePublicSiteSettings = safeAction(async function updatePublicSiteSettings(input: {
   publicSiteName: string;
   publicLogoUrl: string;
+  publicFullAddress: string;
+  publicEmail: string;
+  publicHours: string;
   webSignupEnabled: boolean;
 }) {
   await requireConfigActor();
   const publicSiteName = input.publicSiteName.trim();
   if (!publicSiteName) throw new Error("El nombre del sitio es obligatorio.");
   if (publicSiteName.length > 60) throw new Error("El nombre del sitio puede tener hasta 60 caracteres.");
+  const publicFullAddress = input.publicFullAddress.trim().replace(/\s+/g, " ");
+  if (publicFullAddress.length > 200) throw new Error("El domicilio completo puede tener hasta 200 caracteres.");
+  const publicEmail = input.publicEmail.trim().toLowerCase();
+  if (publicEmail && (publicEmail.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(publicEmail))) {
+    throw new Error("Revisa el correo de contacto.");
+  }
+  const publicHours = input.publicHours.trim();
+  if (publicHours.length > 200) throw new Error("El horario puede tener hasta 200 caracteres.");
 
   await prisma.branch.update({
     where: { id: DEFAULT_BRANCH_ID },
     data: {
       publicSiteName,
       publicLogoUrl: normalizeImageUrl(input.publicLogoUrl),
+      publicFullAddress: publicFullAddress || null,
+      publicEmail: publicEmail || null,
+      publicHours: publicHours || null,
       webSignupEnabled: input.webSignupEnabled,
     },
   });

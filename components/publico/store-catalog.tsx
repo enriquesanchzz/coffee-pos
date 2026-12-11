@@ -57,7 +57,7 @@ export function StoreCatalog({ products }: { products: StoreProduct[] }) {
                   <div className="relative aspect-square bg-muted">
                     {p.imageUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={p.imageUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
+                      <img src={p.imageUrl} alt={p.name} className="h-full w-full object-cover" loading="lazy" />
                     ) : (
                       <PawPrint className="absolute left-1/2 top-1/2 h-10 w-10 -translate-x-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                     )}

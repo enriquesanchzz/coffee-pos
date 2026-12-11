@@ -108,7 +108,7 @@ test("el cliente pide con envío y ve su pedido", async ({ page }) => {
 
   // El carrito se vació y las 2 piezas quedaron apartadas.
   await page.goto(`${PUBLIC}/tienda/producto/${productId}`);
-  await expect(page.getByText("Quedan 1")).toBeVisible();
+  await expect(page.getByText("Última pieza")).toBeVisible();
 });
 
 test("no deja pedir más de lo disponible", async ({ request }) => {
@@ -178,7 +178,7 @@ test("cancelar un pedido libera las piezas y el cliente ve el motivo", async ({ 
   await expect(page.getByText("Pedido cancelado")).toBeVisible();
   await expect(page.getByText(/No pasó a recogerlo/)).toBeVisible();
   await page.goto(`${PUBLIC}/tienda/producto/${productId}`);
-  await expect(page.getByText("Quedan 1")).toBeVisible();
+  await expect(page.getByText("Última pieza")).toBeVisible();
 });
 
 test("la tienda no manda ajustes privados", async ({ request }) => {

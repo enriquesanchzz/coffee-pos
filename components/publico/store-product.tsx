@@ -7,6 +7,7 @@ import type { StoreProduct } from "@/lib/online-store";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { cn, formatCurrency } from "@/lib/utils";
+import { descriptionBlocks, stockLabel } from "@/lib/store-text";
 import { useStoreCart } from "./store-cart";
 
 export function StoreProductView({ product }: { product: StoreProduct }) {
@@ -65,7 +66,16 @@ export function StoreProductView({ product }: { product: StoreProduct }) {
           <h1 className="text-2xl font-semibold">{product.name}</h1>
           <p className="mt-1 text-2xl font-semibold tabular-nums">{formatCurrency(variant.price)}</p>
         </div>
-        {product.description && <p className="whitespace-pre-line text-sm leading-relaxed">{product.description}</p>}
+        {product.description && (
+          <div className="flex flex-col gap-2 text-sm leading-relaxed">
+            {descriptionBlocks(product.description).map((b, i) => (
+              <p key={i}>
+                {b.heading && <strong className="font-semibold">{b.heading}: </strong>}
+                {b.body}
+              </p>
+            ))}
+          </div>
+        )}
 
         {product.variants.length > 1 && (
           <SegmentedControl
@@ -88,7 +98,7 @@ export function StoreProductView({ product }: { product: StoreProduct }) {
         ) : (
           <>
             <p className="text-sm text-muted-foreground">
-              {variant.available <= 5 ? `Quedan ${variant.available}` : "Disponible"}
+              {variant.available <= 5 ? stockLabel(variant.available) : "Disponible"}
               {inCart > 0 ? ` · ${inCart} en tu carrito` : ""}
             </p>
             <div className="flex items-center gap-3">

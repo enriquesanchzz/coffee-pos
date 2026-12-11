@@ -18,6 +18,9 @@ export function PublicSiteForm({ initial, siteUrl }: { initial: BusinessSettings
   const [name, setName] = useSyncedState(initial.publicSiteName);
   const [logoUrl, setLogoUrl] = useSyncedState(initial.publicLogoUrl ?? "");
   const [signupEnabled, setSignupEnabled] = useSyncedState(initial.webSignupEnabled);
+  const [fullAddress, setFullAddress] = useSyncedState(initial.publicFullAddress ?? "");
+  const [email, setEmail] = useSyncedState(initial.publicEmail ?? "");
+  const [hours, setHours] = useSyncedState(initial.publicHours ?? "");
 
   return (
     <SettingsCard
@@ -38,7 +41,16 @@ export function PublicSiteForm({ initial, siteUrl }: { initial: BusinessSettings
           .
         </>
       }
-      onSave={() => updatePublicSiteSettings({ publicSiteName: name, publicLogoUrl: logoUrl, webSignupEnabled: signupEnabled })}
+      onSave={() =>
+        updatePublicSiteSettings({
+          publicSiteName: name,
+          publicLogoUrl: logoUrl,
+          publicFullAddress: fullAddress,
+          publicEmail: email,
+          publicHours: hours,
+          webSignupEnabled: signupEnabled,
+        })
+      }
     >
       <div className="flex flex-col gap-1">
         <Label htmlFor="public-site-name">Nombre</Label>
@@ -58,6 +70,47 @@ export function PublicSiteForm({ initial, siteUrl }: { initial: BusinessSettings
         fit="contain"
         hint="Sale arriba del registro y de la tarjeta. Mejor con fondo transparente."
       />
+      <div className="flex flex-col gap-1">
+        <Label htmlFor="public-full-address">Domicilio completo</Label>
+        <Input
+          id="public-full-address"
+          maxLength={200}
+          autoComplete="off"
+          placeholder="Calle y número, colonia, CP, municipio y estado"
+          value={fullAddress}
+          onChange={(e) => setFullAddress(e.target.value)}
+        />
+        <p className="text-xs text-muted-foreground">
+          Sale en el aviso de privacidad, los términos, el pie de la tienda y en &quot;recoger en tienda&quot; (con
+          link al mapa).
+        </p>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="public-email">Correo de contacto</Label>
+          <Input
+            id="public-email"
+            type="email"
+            maxLength={120}
+            autoComplete="off"
+            placeholder="hola@patadeperro.club"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+          <p className="text-xs text-muted-foreground">Para derechos ARCO y aclaraciones.</p>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="public-hours">Horario</Label>
+          <Input
+            id="public-hours"
+            maxLength={200}
+            autoComplete="off"
+            placeholder="Lun a sáb 9:00–20:00"
+            value={hours}
+            onChange={(e) => setHours(e.target.value)}
+          />
+        </div>
+      </div>
       <label className="flex items-start gap-2 text-sm">
         <input
           type="checkbox"
