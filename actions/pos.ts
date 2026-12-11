@@ -14,7 +14,7 @@ import {
   type VariantTemperature,
 } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID } from "@/lib/constants";
+import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID, MAX_LINE_QUANTITY } from "@/lib/constants";
 import {
   getSessionEmployeeId,
   findEmployeeByPin,
@@ -679,6 +679,9 @@ async function resolveSaleItems(
   for (const item of items) {
     if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
       throw new Error("La cantidad de cada línea debe ser un número entero mayor a cero.");
+    }
+    if (item.quantity > MAX_LINE_QUANTITY) {
+      throw new Error(`Máximo ${MAX_LINE_QUANTITY} piezas por línea.`);
     }
 
     const variant = await tx.productVariant.findUniqueOrThrow({
@@ -1976,6 +1979,9 @@ export const updateTabItemQuantity = safeAction(async function updateTabItemQuan
   await assertPosIdentified();
   if (!Number.isInteger(input.quantity) || input.quantity <= 0) {
     throw new Error("La cantidad debe ser un número entero mayor a cero — para quitar el producto, usa \"Quitar\".");
+  }
+  if (input.quantity > MAX_LINE_QUANTITY) {
+    throw new Error(`Máximo ${MAX_LINE_QUANTITY} piezas por línea.`);
   }
 
   await requirePermission(input.employeeId, input.branchId, "VENTA_REALIZAR");

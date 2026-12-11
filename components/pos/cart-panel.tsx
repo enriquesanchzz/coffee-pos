@@ -21,6 +21,7 @@ import { isShortageError } from "@/lib/stock";
 import { isAuthorizationRequiredError } from "@/lib/tab-corrections";
 import { Dialog } from "@/components/ui/dialog";
 import { QuantityStepper } from "@/components/ui/quantity-stepper";
+import { MAX_LINE_QUANTITY } from "@/lib/constants";
 import { findAllergyConflicts } from "@/lib/allergens";
 import { Alert } from "@/components/ui/alert";
 import { withActionErrors, NetworkError } from "@/lib/action-result";
@@ -599,6 +600,7 @@ export function CartPanel({
                       <QuantityStepper
                         value={item.quantity}
                         min={0}
+                        max={MAX_LINE_QUANTITY}
                         disabled={isPending}
                         itemName={`${item.productName} ${item.productVariantName}`}
                         onDecrement={() => handleAdjustRegistered(item.id, item.quantity - 1, item)}
@@ -708,6 +710,7 @@ export function CartPanel({
                   <QuantityStepper
                     value={line.quantity}
                     min={0}
+                    max={MAX_LINE_QUANTITY}
                     itemName={`${line.productName} ${line.variantName}`}
                     onDecrement={() => decrementLine(line.lineId)}
                     onIncrement={() => incrementLine(line.lineId)}

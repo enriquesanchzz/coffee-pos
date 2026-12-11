@@ -1,0 +1,29 @@
+# Revisión automática de cada push y pull request: tipos, ESLint y pruebas
+# unitarias (tests/unit, node:test + tsx). La suite e2e (Playwright) no
+# corre aquí: necesita PostgreSQL y un build; se corre en la Mac con
+# `npm run test:e2e` (ver e2e/README.md).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      - name: Tipos
+        run: npm run typecheck
+      - name: ESLint
+        run: npx eslint . --quiet
+      - name: Pruebas unitarias
+        run: npm run test:unit
