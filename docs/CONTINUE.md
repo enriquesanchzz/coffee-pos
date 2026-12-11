@@ -3051,6 +3051,30 @@ Correcciones a la auditoría externa de patadeperro.club/tienda (dic 2026).
   - Sin costo registrado: grupo aparte con aviso; no entra al costo, al margen
     ni al margen %.
   - Prueba: `e2e/auditoria-sistema-alta.spec.ts`.
+## Auditoría del sistema 10/12/2026 — prioridad media (rama `fix/auditoria-sistema-media`)
+
+- **S2 Formularios** (Clientes → Nuevo/editar, carrito de la tienda,
+  registro): `lib/form-check.ts` revisa todos los campos a la vez con las
+  mismas reglas del servidor; cada error va bajo su campo
+  (`aria-invalid` + `aria-describedby` → `<id>-error`), el foco va al primero
+  y arriba del botón sale "Revisa los N campos marcados." (role=alert).
+  `FieldError live={false}` evita que cada error se anuncie por separado.
+  `Input` marca el borde en rojo con `aria-invalid`.
+- **S3 404 de clientes**: `components/publico/public-not-found.tsx` en
+  `app/tienda/not-found.tsx`, `app/registro/not-found.tsx` y
+  `app/lealtad/[code]/not-found.tsx`; los catch-all `app/tienda/[...rest]` y
+  `app/registro/[...rest]` hacen que una ruta inexistente use esa 404 (la
+  general sigue mandando al POS desde la red del café).
+- **S4 Resumen de Administración**: "desde el 9 dic., 08:15" si el turno no es
+  de hoy (`lib/time.ts` `shiftOpenedSince`), quién lo abrió y aviso si pasa de
+  `shiftWarnHours` (Caja y turnos, 24 por defecto).
+- **S5 Datos QA**: `npm run qa:archivar` lista (sin cambiar nada) códigos
+  `QA-…`, promociones `QA …`, órdenes de compra de ≤ $0.05 sin nada recibido y
+  ventas con mesa `QA-…`/`QAT-…`. Con `-- --aplicar` pide escribir ARCHIVAR y,
+  en una transacción: borra los códigos sin uso (desactiva los usados), borra
+  promociones y órdenes, y cancela las ventas con motivo (sin regresar
+  inventario). Lógica en `lib/qa-data.ts`. Respaldar antes.
+- Pruebas: `e2e/auditoria-sistema-media.spec.ts`.
 
 ## Convenciones a mantener
 

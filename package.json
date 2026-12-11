@@ -16,7 +16,8 @@
     "prisma:seed-lapso": "dotenv -e .env -- ts-node prisma/seed-lapso.ts",
     "loyalty:convert": "dotenv -e .env -- ts-node -T -O '{\"module\":\"commonjs\",\"moduleResolution\":\"node\"}' prisma/convert-loyalty-points.ts",
     "test:e2e": "playwright test",
-    "test:unit": "tsx --test tests/unit/*.test.ts"
+    "test:unit": "tsx --test tests/unit/*.test.ts",
+    "qa:archivar": "dotenv -e .env -- tsx scripts/archivar-datos-qa.ts"
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"

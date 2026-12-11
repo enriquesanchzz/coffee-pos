@@ -12,7 +12,7 @@ import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { formatCurrency } from "@/lib/utils";
-import { formatTime, zonedDateKey, zonedEndOfDay, zonedStartOfDay } from "@/lib/time";
+import { hoursSince, shiftOpenedSince, zonedDateKey, zonedEndOfDay, zonedStartOfDay } from "@/lib/time";
 import { buttonVariants } from "@/components/ui/button";
 import { StatCard } from "@/components/ui/stat-card";
 import { ConfiguracionLayout } from "@/components/configuracion/configuracion-layout";
@@ -43,12 +43,16 @@ export default async function AdministracionPage() {
   const startOfDay = zonedStartOfDay(todayKey);
   const endOfDay = zonedEndOfDay(todayKey);
 
-  const [todayStats, shift, inventory, reminders] = await Promise.all([
+  const [todayStats, shift, inventory, settings] = await Promise.all([
     getStatsReport(startOfDay, endOfDay),
     getOpenShift(DEFAULT_BRANCH_ID),
     getInventoryOverview(),
-    getBusinessSettings().then((settings) => getDueReminders(settings)),
+    getBusinessSettings(),
   ]);
+  const reminders = await getDueReminders(settings);
+  // S4: un turno olvidado de ayer no debe verse como de hoy.
+  const shiftHours = shift ? hoursSince(shift.openedAt) : 0;
+  const shiftOverdue = shift !== null && shiftHours >= settings.shiftWarnHours;
 
   const lowStockItems = inventory.filter((item) => item.isLow);
 
@@ -85,7 +89,24 @@ export default async function AdministracionPage() {
                 "Cerrado"
               )
             }
-            hint={shift ? `desde las ${formatTime(shift.openedAt, { hour: "2-digit", minute: "2-digit" })}` : "No hay turno abierto."}
+            hint={
+              shift ? (
+                <span data-testid="turno-desde">
+                  {shiftOpenedSince(shift.openedAt)} · {shift.cashier.name}
+                  {shiftOverdue && (
+                    // Sobre el color de acento: chip claro para que el rojo se lea.
+                    <span
+                      className="mt-1.5 inline-block rounded bg-background px-1.5 py-0.5 font-semibold text-destructive"
+                      data-testid="turno-largo"
+                    >
+                      Lleva {shiftHours >= 48 ? `${Math.floor(shiftHours / 24)} días` : `${shiftHours} horas`} abierto: haz el corte en Caja.
+                    </span>
+                  )}
+                </span>
+              ) : (
+                "No hay turno abierto."
+              )
+            }
           />
           <StatCard
             label="Stock bajo"

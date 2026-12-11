@@ -6,6 +6,17 @@ import { useRouter } from "next/navigation";
 import { Minus, PawPrint, Plus, Trash2 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { FieldError } from "@/components/ui/field-error";
+import {
+  collectErrors,
+  errorSummary,
+  focusFirstError,
+  invalidProps,
+  phoneProblem,
+  requiredProblem,
+  withoutError,
+  type FieldErrors,
+} from "@/lib/form-check";
 import { Label } from "@/components/ui/label";
 import { Alert } from "@/components/ui/alert";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -55,6 +66,7 @@ export function StoreCheckout({ config }: { config: StoreCheckoutConfig }) {
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [website, setWebsite] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [sending, setSending] = useState(false);
   const errorRef = useRef<HTMLDivElement>(null);
 
@@ -124,6 +136,18 @@ export function StoreCheckout({ config }: { config: StoreCheckoutConfig }) {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    // S2: todos los campos a la vez (mismas reglas que lib/online-store.ts).
+    const errors = collectErrors({
+      "order-name": requiredProblem(name, "Tu nombre es obligatorio."),
+      "order-phone": phoneProblem(phone, { required: true, label: "Tu teléfono", requiredMessage: "Tu teléfono es obligatorio." }),
+      "order-address": fulfillment === "ENVIO" ? requiredProblem(address, "La dirección de entrega es obligatoria.") : null,
+    });
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      setError(errorSummary(errors));
+      focusFirstError(errors, ["order-name", "order-phone", "order-address"]);
+      return;
+    }
     setSending(true);
     try {
       const res = await fetch("/api/tienda/pedido", {
@@ -268,7 +292,19 @@ export function StoreCheckout({ config }: { config: StoreCheckoutConfig }) {
 
         <div className="flex flex-col gap-1">
           <Label htmlFor="order-name">Tu nombre</Label>
-          <Input id="order-name" autoComplete="name" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} className="h-12 text-base" />
+          <Input
+            id="order-name"
+            autoComplete="name"
+            maxLength={80}
+            value={name}
+            {...invalidProps("order-name", fieldErrors)}
+            onChange={(e) => {
+              setName(e.target.value);
+              setFieldErrors((f) => withoutError(f, "order-name"));
+            }}
+            className="h-12 text-base"
+          />
+          <FieldError id="order-name-error" live={false}>{fieldErrors["order-name"]}</FieldError>
         </div>
         <div className="flex flex-col gap-1">
           <Label htmlFor="order-phone">Teléfono (WhatsApp)</Label>
@@ -280,9 +316,14 @@ export function StoreCheckout({ config }: { config: StoreCheckoutConfig }) {
             placeholder="10 dígitos"
             maxLength={20}
             value={phone}
-            onChange={(e) => setPhone(e.target.value)}
+            {...invalidProps("order-phone", fieldErrors)}
+            onChange={(e) => {
+              setPhone(e.target.value);
+              setFieldErrors((f) => withoutError(f, "order-phone"));
+            }}
             className="h-12 text-base"
           />
+          <FieldError id="order-phone-error" live={false}>{fieldErrors["order-phone"]}</FieldError>
         </div>
         {fulfillment === "ENVIO" && (
           <div className="flex flex-col gap-1">
@@ -294,9 +335,14 @@ export function StoreCheckout({ config }: { config: StoreCheckoutConfig }) {
               maxLength={300}
               placeholder="Calle, número, colonia y referencias"
               value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              className="rounded-md border border-input bg-background px-3 py-2 text-base"
+              {...invalidProps("order-address", fieldErrors)}
+              onChange={(e) => {
+                setAddress(e.target.value);
+                setFieldErrors((f) => withoutError(f, "order-address"));
+              }}
+              className="rounded-md border border-input bg-background px-3 py-2 text-base aria-[invalid=true]:border-destructive"
             />
+            <FieldError id="order-address-error" live={false}>{fieldErrors["order-address"]}</FieldError>
           </div>
         )}
         <div className="flex flex-col gap-1">
