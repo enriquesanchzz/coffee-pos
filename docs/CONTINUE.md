@@ -2876,6 +2876,32 @@ negocio, token permanente de usuario del sistema, App Secret, plantillas
 aprobadas y suscribir el webhook (campo `messages`). Actualizar el aviso de
 privacidad para mencionar a Meta/WhatsApp como encargado.
 
+## Tarjeta en la pantalla de inicio (rama `tarjeta-pantalla-inicio`)
+
+La alternativa gratis a Apple/Google Wallet: la tarjeta `/lealtad/[code]` se
+puede "Agregar a pantalla de inicio" en iPhone y Android y queda como una
+app (ícono propio, sin barra del navegador, abre directo en el QR).
+
+- **Manifiesto por tarjeta** `app/lealtad/[code]/manifest.webmanifest`:
+  `start_url`/`scope`/`id` = `/lealtad/<código>`, nombre del sitio público y
+  color de la marca (Apariencia). Nada de Configuración ni del cliente.
+  404 si la tarjeta no existe.
+- **Ícono** `app/lealtad/icono/[size]` (180/192/512, PNG, `lib/card-app.ts`):
+  el logo del sitio público si está subido a `/media/`, si no una huella sobre
+  el color de la marca. No descarga logos externos (https://).
+- **Service worker** `app/lealtad/sw.js` (scope `/lealtad/`): red primero y,
+  sin señal, la última copia de la tarjeta (más su CSS e imágenes de
+  `/media/`), para mostrar el QR en caja sin datos.
+- **Aviso** `components/publico/install-card-hint.tsx`: en iPhone explica
+  Compartir → Agregar a pantalla de inicio; en Android usa el botón de
+  instalar de Chrome (`beforeinstallprompt`) o las instrucciones del menú ⋮.
+  No sale en computadora ni si ya se abrió desde el ícono; "Ahora no" lo
+  oculta (vuelve a salir con `?nuevo=1`).
+- **Puerta pública**: las tres rutas están en `server.js` y **hay que
+  agregarlas al ingress del túnel**:
+  `lealtad/[A-Za-z0-9_-]+/manifest\.webmanifest|lealtad/icono/(180|192|512)|lealtad/sw\.js`.
+- Pruebas: `e2e/tarjeta-pantalla-inicio.spec.ts`.
+
 ## Convenciones a mantener
 
 - Toda mutación que toque inventario o dinero va en una transacción de

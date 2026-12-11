@@ -1,13 +1,26 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import QRCode from "qrcode";
 import { getPublicLoyaltyCard } from "@/lib/loyalty";
 import { orNotFound } from "@/lib/not-found";
 import { getBusinessSettings } from "@/lib/settings";
+import { getThemeSettings } from "@/lib/theme";
 import { PublicShell } from "@/components/publico/public-shell";
+import { InstallCardHint } from "@/components/publico/install-card-hint";
 
-export async function generateMetadata(): Promise<Metadata> {
-  const { publicSiteName } = await getBusinessSettings();
-  return { title: { absolute: `Tarjeta de lealtad · ${publicSiteName}` } };
+// Manifiesto + ícono para "Agregar a pantalla de inicio" (lib/card-app.ts).
+export async function generateMetadata({ params }: { params: Promise<{ code: string }> }): Promise<Metadata> {
+  const [{ code }, { publicSiteName }] = await Promise.all([params, getBusinessSettings()]);
+  return {
+    title: { absolute: `Tarjeta de lealtad · ${publicSiteName}` },
+    manifest: `/lealtad/${encodeURIComponent(code)}/manifest.webmanifest`,
+    appleWebApp: { capable: true, title: publicSiteName, statusBarStyle: "default" },
+    icons: { apple: "/lealtad/icono/180" },
+  };
+}
+
+export async function generateViewport(): Promise<Viewport> {
+  const { color } = await getThemeSettings();
+  return { themeColor: color };
 }
 
 // Página pública (sin sesión — la única de la app) de la tarjeta de
@@ -39,10 +52,11 @@ export default async function TarjetaLealtadPage({
         <div className="mb-4 rounded-xl border border-primary/30 bg-primary/10 p-4 text-sm">
           <p className="font-semibold">¡Listo, ya tienes tu tarjeta!</p>
           <p className="text-muted-foreground">
-            Guarda esta página en tus favoritos o tómale captura: en caja te buscamos por tu teléfono o con este QR.
+            En caja te buscamos por tu teléfono o con este QR.
           </p>
         </div>
       )}
+      <InstallCardHint highlight={justRegistered} />
       <div className="w-full rounded-2xl border border-border bg-background p-6 shadow-sm">
         <h1 className="mt-1 text-center text-xl font-semibold">Hola, {firstName}</h1>
         <p className="text-center text-sm text-muted-foreground">Esta es tu tarjeta de lealtad</p>

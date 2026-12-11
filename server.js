@@ -29,6 +29,10 @@ const PUBLIC_GATE_HEADER = "x-puerta-publica";
 // registro en línea y aviso de privacidad, con sus imágenes y archivos.
 const PUBLIC_PATHS = [
   /^\/lealtad\/[A-Za-z0-9_-]+\/?$/,
+  // Tarjeta en la pantalla de inicio: manifiesto, ícono y service worker.
+  /^\/lealtad\/[A-Za-z0-9_-]+\/manifest\.webmanifest$/,
+  /^\/lealtad\/icono\/(180|192|512)$/,
+  /^\/lealtad\/sw\.js$/,
   /^\/registro\/?$/,
   /^\/privacidad\/?$/,
   /^\/tienda\/?$/,
