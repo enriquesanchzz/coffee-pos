@@ -3037,6 +3037,21 @@ Correcciones a la auditoría externa de patadeperro.club/tienda (dic 2026).
 - Pruebas: `e2e/auditoria-dic2026-ux.spec.ts`, `tests/unit/variant-label.test.ts`;
   `e2e/fase3-datos.spec.ts` (QA-012) ahora espera el aviso al pulsar Cobrar.
 
+## Auditoría del sistema 10/12/2026 — prioridad alta (rama `fix/auditoria-sistema-alta`)
+
+- **S1 Reportes → Utilidad**: el cálculo vive en `lib/profit.ts`
+  `buildProfitReport` (puro, con pruebas en `tests/unit/profit.test.ts`);
+  `lib/reports.ts` `getProfitReport` solo junta los datos.
+  - Ingresos SIN IVA: cada línea recibe su parte de `total − taxAmount` de la
+    venta en proporción a su importe (reparte también el descuento). Con
+    `taxMode` NINGUNO no hay IVA guardado y el ingreso es el total.
+  - Costo: receta (insumos con proveedor seleccionado) o, en reventa de Pet
+    Shop, el costo del proveedor de su artículo de inventario (antes contaba
+    $0). Una receta que da $0 cuenta como sin costo.
+  - Sin costo registrado: grupo aparte con aviso; no entra al costo, al margen
+    ni al margen %.
+  - Prueba: `e2e/auditoria-sistema-alta.spec.ts`.
+
 ## Convenciones a mantener
 
 - Toda mutación que toque inventario o dinero va en una transacción de
