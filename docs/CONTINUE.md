@@ -2954,6 +2954,35 @@ app (ícono propio, sin barra del navegador, abre directo en el QR).
 - `eslint .` limpio (además de `next lint`): `server.js` y `*.config.js`
   pueden usar `require`; se ignora `next-env.d.ts`.
 
+## Auditoría UX/QA del POS, dic 2026 — mejoras de UX (rama `fix/auditoria-dic2026-ux`, sobre la de calidad)
+
+- **Temperatura en la línea y el ticket**: `lib/variant-label.ts`
+  `variantLabel(nombre, temperatura)` → "Chico · Caliente" (no se repite
+  si el nombre ya la trae). Se usa al agregar desde el diálogo y desde el
+  lector de código de barras, y en `lib/receipt.ts` (ticket y Ventas).
+- **Domicilio al pulsar Cobrar**: sin cliente o sin dirección no se abre
+  el cobro; `order-customer-store.ts` guarda `domicilioError` y
+  `customer-picker.tsx` lo muestra bajo el campo Cliente (`#domicilio-error`),
+  con foco en el campo que falta. El servidor sigue validando igual.
+- **Folio en "Venta registrada"**: `lib/folio.ts` `saleFolio()` (mismo folio
+  del ticket y Ventas), testid `folio-venta`.
+- **Menú lateral**: los que no son ADMINISTRADOR ya no veían Administración.
+  Un administrador que entró con PIN ve esos módulos agrupados y colapsados
+  en "Administración (N)" con candado; con password se ven abiertos y sin
+  candado. `AuthenticatedShell` ahora es async y lee `getSessionAuthLevel()`.
+- **Más vendidos**: `lib/catalog.ts` `getTopSellerProductIds()` (piezas de
+  ventas COMPLETADAS de los últimos 30 días, 8 productos); el POS lo cruza con
+  el catálogo, así que no aparece lo inactivo. Se oculta al buscar.
+- **Cafetería / Pet Shop en el POS**: `CatalogCategory.businessUnit`; el
+  selector solo aparece si hay productos de los dos negocios. El buscador
+  sigue buscando en todo el catálogo.
+- **Regreso de subcategorías**: el botón lleva el nombre de la categoría
+  padre ("← Café y Espresso", nombre accesible "Volver a …").
+- **Celular (< 640 px)**: `CategoryDrilldown` pone las categorías en una fila
+  con scroll horizontal arriba, en una línea cada una.
+- Pruebas: `e2e/auditoria-dic2026-ux.spec.ts`, `tests/unit/variant-label.test.ts`;
+  `e2e/fase3-datos.spec.ts` (QA-012) ahora espera el aviso al pulsar Cobrar.
+
 ## Convenciones a mantener
 
 - Toda mutación que toque inventario o dinero va en una transacción de

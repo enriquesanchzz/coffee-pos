@@ -81,6 +81,7 @@ export function CategoryDrilldown({
   renderSearchResults,
   onEditCategory,
   navHeader,
+  topRow,
 }: {
   categories: DrilldownCategory[];
   query: string;
@@ -93,6 +94,8 @@ export function CategoryDrilldown({
   onEditCategory?: (category: DrilldownCategory) => void;
   /** Nivel previo a las categorías en la misma columna (Productos: Cafetería / Pet Shop). */
   navHeader?: React.ReactNode;
+  /** Fila sobre las categorías/productos, oculta al buscar (POS: "Más vendidos"). */
+  topRow?: React.ReactNode;
 }) {
   const topEntries = useMemo(() => buildTopEntries(categories), [categories]);
 
@@ -113,22 +116,33 @@ export function CategoryDrilldown({
   const trimmedQuery = query.trim();
 
   return (
-    <div className="flex h-full">
-      <nav className="flex w-36 flex-shrink-0 flex-col gap-1 overflow-y-auto p-2 sm:w-48 sm:p-3">
-        {navHeader && <div className="mb-2 flex flex-col gap-1 border-b border-border pb-2">{navHeader}</div>}
+    // Debajo de sm (celular, ~500 px) las categorías pasan a una fila con
+    // scroll horizontal arriba: en una columna de 144 px nombres como
+    // "Accesorios para perro" ocupaban 2–3 líneas.
+    <div className="flex h-full flex-col sm:flex-row">
+      <nav
+        aria-label="Categorías"
+        data-testid="categorias-nav"
+        className="flex flex-shrink-0 gap-1 overflow-x-auto border-b border-border p-2 sm:w-48 sm:flex-col sm:overflow-y-auto sm:overflow-x-visible sm:border-b-0 sm:p-3"
+      >
+        {navHeader && (
+          <div className="flex flex-shrink-0 gap-1 border-r border-border pr-2 sm:mb-2 sm:flex-col sm:border-b sm:border-r-0 sm:pb-2 sm:pr-0">
+            {navHeader}
+          </div>
+        )}
         {topEntries.map((entry) => {
           const id = entry.kind === "standalone" ? entry.category.id : entry.id;
           const name = entry.kind === "standalone" ? entry.category.name : entry.name;
           const icon = entry.kind === "standalone" ? entry.category.icon : entry.icon;
           const isActive = id === activeTopId && !trimmedQuery;
           return (
-            <div key={id} className="group flex items-center gap-1">
+            <div key={id} className="group flex flex-shrink-0 items-center gap-1">
               <button
                 type="button"
                 aria-pressed={isActive}
                 onClick={() => selectTop(id)}
                 className={cn(
-                  "flex min-h-11 flex-1 items-center gap-2 rounded-full px-3 py-2 text-left text-sm font-medium transition-colors",
+                  "flex min-h-11 flex-1 items-center gap-2 whitespace-nowrap rounded-full px-3 py-2 text-left text-sm font-medium transition-colors sm:whitespace-normal",
                   isActive ? "bg-primary text-primary-foreground" : "text-foreground hover:bg-muted"
                 )}
               >
@@ -168,6 +182,8 @@ export function CategoryDrilldown({
           />
         </div>
 
+        {topRow && !trimmedQuery && <div className="flex-shrink-0">{topRow}</div>}
+
         <div className="flex-1 overflow-y-auto">
           {trimmedQuery ? (
             renderSearchResults(trimmedQuery)
@@ -200,14 +216,23 @@ export function CategoryDrilldown({
           ) : (
             <div className="flex h-full flex-col gap-3">
               {activeTop.kind === "parent" && (
-                <button
-                  type="button"
-                  onClick={() => setActiveSubId(null)}
-                  className={buttonVariants({ variant: "outline", className: "w-fit" })}
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                  Subcategorías
-                </button>
+                // Regresa a las subcategorías de la categoría padre: lleva su
+                // nombre ("← Café y Espresso"), no un genérico "Subcategorías".
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveSubId(null)}
+                    aria-label={`Volver a ${activeTop.name}`}
+                    data-testid="volver-subcategorias"
+                    className={buttonVariants({ variant: "outline", className: "w-fit" })}
+                  >
+                    <ChevronLeft aria-hidden="true" className="h-4 w-4" />
+                    {activeTop.name}
+                  </button>
+                  <span className="text-sm font-semibold">
+                    {activeTop.children.find((c) => c.id === activeSubId)?.name}
+                  </span>
+                </div>
               )}
               <div className="flex-1 overflow-y-auto">
                 {renderLeaf(activeTop.kind === "parent" ? activeSubId! : activeTop.category.id)}

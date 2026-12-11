@@ -21,6 +21,7 @@ import {
 import type { CartExtraIngredient, CartModifier } from "./cart-store";
 import { carryModifierSelection, defaultModifierSelection, type ModifierSelection } from "./modifier-selection";
 import { Combobox } from "@/components/ui/combobox";
+import { variantLabel } from "@/lib/variant-label";
 
 const temperatureLabels: Record<VariantTemperature, string> = {
   CALIENTE: "Caliente",
@@ -201,7 +202,7 @@ export function ProductDialog({
     onAdd({
       productVariantId: variant.id,
       productName: product!.name,
-      variantName: variant.name,
+      variantName: variantLabel(variant.name, variant.temperature),
       imageUrl: product!.imageUrl,
       unitBasePrice: variant.price,
       modifiers: selectedOptions.map((o) => ({
