@@ -9,6 +9,19 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert } from "@/components/ui/alert";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { FieldError } from "@/components/ui/field-error";
+import {
+  collectErrors,
+  errorSummary,
+  focusFirstError,
+  invalidProps,
+  pastDateProblem,
+  phoneProblem,
+  requiredProblem,
+  todayKey,
+  withoutError,
+  type FieldErrors,
+} from "@/lib/form-check";
 
 // Registro en línea (patadeperro.club/registro). Manda a POST /api/registro
 // (lib/public-signup.ts valida todo de nuevo) y, si sale bien, abre la
@@ -34,12 +47,33 @@ export function SignupForm({ welcomePercent }: { welcomePercent: number }) {
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [website, setWebsite] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [sending, setSending] = useState(false);
   const nextKey = useRef(1);
   const errorRef = useRef<HTMLDivElement>(null);
 
   function updatePet(key: number, patch: Partial<PetDraft>) {
     setPets((prev) => prev.map((p) => (p.key === key ? { ...p, ...patch } : p)));
+    if (patch.name !== undefined) clearError(`pet-name-${key}`);
+    if (patch.birthDate !== undefined) clearError(`pet-birth-${key}`);
+  }
+
+  function clearError(id: string) {
+    setFieldErrors((f) => withoutError(f, id));
+  }
+
+  // S2: todos los campos a la vez (mismas reglas que lib/public-signup.ts).
+  function checkFields(): FieldErrors {
+    const checks: Record<string, string | null> = {
+      "signup-name": requiredProblem(name, "Escribe tu nombre.", 2),
+      "signup-phone": phoneProblem(phone, { required: true, label: "Tu teléfono", requiredMessage: "Tu teléfono es obligatorio." }),
+      "signup-birthdate": pastDateProblem(birthDate, "La fecha de tu cumpleaños"),
+    };
+    pets.forEach((pet, i) => {
+      checks[`pet-name-${pet.key}`] = requiredProblem(pet.name, `El nombre de la mascota ${i + 1} es obligatorio.`);
+      checks[`pet-birth-${pet.key}`] = pastDateProblem(pet.birthDate, `El cumpleaños de la mascota ${i + 1}`);
+    });
+    return collectErrors(checks);
   }
 
   function addPet() {
@@ -49,6 +83,18 @@ export function SignupForm({ welcomePercent }: { welcomePercent: number }) {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    const errors = checkFields();
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      setError(errorSummary(errors));
+      focusFirstError(errors, [
+        "signup-name",
+        "signup-phone",
+        "signup-birthdate",
+        ...pets.flatMap((p) => [`pet-name-${p.key}`, `pet-birth-${p.key}`]),
+      ]);
+      return;
+    }
     setSending(true);
     try {
       const res = await fetch("/api/registro", {
@@ -95,9 +141,14 @@ export function SignupForm({ welcomePercent }: { welcomePercent: number }) {
           maxLength={80}
           required
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          {...invalidProps("signup-name", fieldErrors)}
+          onChange={(e) => {
+            setName(e.target.value);
+            clearError("signup-name");
+          }}
           className="h-12 text-base"
         />
+        <FieldError id="signup-name-error" live={false}>{fieldErrors["signup-name"]}</FieldError>
       </div>
       <div className="flex flex-col gap-1">
         <Label htmlFor="signup-phone">Teléfono (WhatsApp)</Label>
@@ -110,10 +161,15 @@ export function SignupForm({ welcomePercent }: { welcomePercent: number }) {
           maxLength={20}
           required
           value={phone}
-          onChange={(e) => setPhone(e.target.value)}
+          {...invalidProps("signup-phone", fieldErrors, "signup-phone-hint")}
+          onChange={(e) => {
+            setPhone(e.target.value);
+            clearError("signup-phone");
+          }}
           className="h-12 text-base"
         />
-        <p className="text-xs text-muted-foreground">Con él te encontramos en caja.</p>
+        <FieldError id="signup-phone-error" live={false}>{fieldErrors["signup-phone"]}</FieldError>
+        <p id="signup-phone-hint" className="text-xs text-muted-foreground">Con él te encontramos en caja.</p>
       </div>
       <div className="flex flex-col gap-1">
         <Label htmlFor="signup-birthdate">Tu cumpleaños (opcional)</Label>
@@ -121,10 +177,16 @@ export function SignupForm({ welcomePercent }: { welcomePercent: number }) {
           id="signup-birthdate"
           type="date"
           autoComplete="bday"
+          max={todayKey()}
           value={birthDate}
-          onChange={(e) => setBirthDate(e.target.value)}
+          {...invalidProps("signup-birthdate", fieldErrors)}
+          onChange={(e) => {
+            setBirthDate(e.target.value);
+            clearError("signup-birthdate");
+          }}
           className="h-12 text-base"
         />
+        <FieldError id="signup-birthdate-error" live={false}>{fieldErrors["signup-birthdate"]}</FieldError>
       </div>
 
       <fieldset className="flex flex-col gap-3">
@@ -148,9 +210,11 @@ export function SignupForm({ welcomePercent }: { welcomePercent: number }) {
                 id={`pet-name-${pet.key}`}
                 maxLength={60}
                 value={pet.name}
+                {...invalidProps(`pet-name-${pet.key}`, fieldErrors)}
                 onChange={(e) => updatePet(pet.key, { name: e.target.value })}
                 className="h-12 text-base"
               />
+              <FieldError id={`pet-name-${pet.key}-error`} live={false}>{fieldErrors[`pet-name-${pet.key}`]}</FieldError>
             </div>
             <SegmentedControl
               label={`Especie de la mascota ${i + 1}`}
@@ -163,10 +227,13 @@ export function SignupForm({ welcomePercent }: { welcomePercent: number }) {
               <Input
                 id={`pet-birth-${pet.key}`}
                 type="date"
+                max={todayKey()}
                 value={pet.birthDate}
+                {...invalidProps(`pet-birth-${pet.key}`, fieldErrors)}
                 onChange={(e) => updatePet(pet.key, { birthDate: e.target.value })}
                 className="h-12 text-base"
               />
+              <FieldError id={`pet-birth-${pet.key}-error`} live={false}>{fieldErrors[`pet-birth-${pet.key}`]}</FieldError>
             </div>
             <div className="flex flex-col gap-1">
               <Label htmlFor={`pet-allergies-${pet.key}`}>Alergias (opcional)</Label>
