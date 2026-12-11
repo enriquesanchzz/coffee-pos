@@ -4,6 +4,7 @@ import { netByUnit, BUSINESS_UNITS } from "./business-unit";
 import { prisma } from "./prisma";
 import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID } from "./constants";
 import { calculateRecipeVersionCost } from "./recipe-cost";
+import { buildProfitReport, type ProfitReport, type ProfitSaleInput } from "./profit";
 import { addDaysToKey, zonedClock, zonedDateKey, zonedEndOfDay, zonedStartOfDay } from "./time";
 
 // Resuelve el rango de fechas de ?from=&to= en la URL, con default de los
@@ -44,26 +45,7 @@ export function resolveDateRange(fromParam?: string, toParam?: string) {
 // docs/CONTINUE.md.
 // -----------------------------------------------------------------------
 
-export type ProfitReportLine = {
-  productVariantId: string;
-  productName: string;
-  variantName: string;
-  quantitySold: number;
-  revenue: number;
-  cogs: number;
-  margin: number;
-  marginPct: number;
-};
-
-export type ProfitReport = {
-  revenue: number;
-  // IVA contenido en los ingresos (ventas cobradas con desglose activo).
-  taxTotal: number;
-  cogs: number;
-  margin: number;
-  marginPct: number;
-  lines: ProfitReportLine[];
-};
+export type { ProfitReport, ProfitReportLine, UncostedLine } from "./profit";
 
 export async function getProfitReport(from: Date, to: Date): Promise<ProfitReport> {
   const sales = await prisma.sale.findMany({
@@ -72,93 +54,73 @@ export async function getProfitReport(from: Date, to: Date): Promise<ProfitRepor
       items: {
         include: {
           productVariant: { include: { product: true } },
+          combo: { select: { name: true } },
           modifiers: { include: { modifierOption: true } },
         },
       },
     },
   });
 
-  let totalRevenue = new Prisma.Decimal(0);
-  let totalTax = new Prisma.Decimal(0);
-  let totalCogs = new Prisma.Decimal(0);
-  const costCache = new Map<string, Prisma.Decimal>();
-  const byVariant = new Map<
-    string,
-    { productName: string; variantName: string; quantitySold: number; revenue: Prisma.Decimal; cogs: Prisma.Decimal }
-  >();
-
-  for (const sale of sales) {
-    totalRevenue = totalRevenue.add(sale.total);
-    totalTax = totalTax.add(sale.taxAmount);
-
-    for (const item of sale.items) {
-      let itemCogs = new Prisma.Decimal(0);
-
-      if (item.recipeVersionId) {
-        let unitCost = costCache.get(item.recipeVersionId);
-        if (!unitCost) {
-          unitCost = await calculateRecipeVersionCost(prisma, item.recipeVersionId);
-          costCache.set(item.recipeVersionId, unitCost);
-        }
-        itemCogs = itemCogs.add(unitCost.mul(item.quantity));
-      }
-
-      for (const modifier of item.modifiers) {
-        const option = modifier.modifierOption;
-        if (option.ingredientId && option.quantityDelta) {
-          const supplierCost = await prisma.ingredientSupplier.findFirst({
-            where: { ingredientId: option.ingredientId, isSelected: true },
-          });
-          if (supplierCost) {
-            itemCogs = itemCogs.add(option.quantityDelta.mul(supplierCost.cost).mul(item.quantity));
-          }
-        }
-      }
-
-      totalCogs = totalCogs.add(itemCogs);
-
-      if (item.productVariantId && item.productVariant) {
-        const existing = byVariant.get(item.productVariantId) ?? {
-          productName: item.productVariant.product.name,
-          variantName: item.productVariant.name,
-          quantitySold: 0,
-          revenue: new Prisma.Decimal(0),
-          cogs: new Prisma.Decimal(0),
-        };
-        existing.quantitySold += item.quantity;
-        existing.revenue = existing.revenue.add(item.lineTotal);
-        existing.cogs = existing.cogs.add(itemCogs);
-        byVariant.set(item.productVariantId, existing);
-      }
+  // Costo por pieza: receta (insumos cotizados) o, en reventa de Pet Shop,
+  // el costo del proveedor de su artículo de inventario. null = sin costo.
+  const recipeCostCache = new Map<string, Prisma.Decimal>();
+  const supplierCostCache = new Map<string, Prisma.Decimal | null>();
+  async function supplierCost(ingredientId: string) {
+    if (!supplierCostCache.has(ingredientId)) {
+      const row = await prisma.ingredientSupplier.findFirst({ where: { ingredientId, isSelected: true } });
+      supplierCostCache.set(ingredientId, row?.cost ?? null);
     }
+    return supplierCostCache.get(ingredientId) ?? null;
   }
 
-  const lines: ProfitReportLine[] = Array.from(byVariant.entries())
-    .map(([productVariantId, v]) => {
-      const margin = v.revenue.sub(v.cogs);
-      return {
-        productVariantId,
-        productName: v.productName,
-        variantName: v.variantName,
-        quantitySold: v.quantitySold,
-        revenue: v.revenue.toNumber(),
-        cogs: v.cogs.toNumber(),
-        margin: margin.toNumber(),
-        marginPct: v.revenue.isZero() ? 0 : margin.div(v.revenue).mul(100).toNumber(),
-      };
-    })
-    .sort((a, b) => b.margin - a.margin);
+  const inputs: ProfitSaleInput[] = [];
+  for (const sale of sales) {
+    const items: ProfitSaleInput["items"] = [];
+    for (const item of sale.items) {
+      let unitCost: Prisma.Decimal | null = null;
+      if (item.recipeVersionId) {
+        let recipeCost = recipeCostCache.get(item.recipeVersionId);
+        if (!recipeCost) {
+          recipeCost = await calculateRecipeVersionCost(prisma, item.recipeVersionId);
+          recipeCostCache.set(item.recipeVersionId, recipeCost);
+        }
+        // Una receta cuyos insumos no tienen costo cotizado da $0: sin costo.
+        if (recipeCost.greaterThan(0)) unitCost = recipeCost;
+      } else if (item.productVariant?.stockItemId) {
+        unitCost = await supplierCost(item.productVariant.stockItemId);
+      }
 
-  const totalMargin = totalRevenue.sub(totalCogs);
+      let cost: number | null = null;
+      if (unitCost) {
+        let lineCost = unitCost.mul(item.quantity);
+        for (const modifier of item.modifiers) {
+          const option = modifier.modifierOption;
+          if (option.ingredientId && option.quantityDelta) {
+            const optionCost = await supplierCost(option.ingredientId);
+            if (optionCost) lineCost = lineCost.add(option.quantityDelta.mul(optionCost).mul(item.quantity));
+          }
+        }
+        cost = lineCost.toNumber();
+      }
 
-  return {
-    revenue: totalRevenue.toNumber(),
-    taxTotal: totalTax.toNumber(),
-    cogs: totalCogs.toNumber(),
-    margin: totalMargin.toNumber(),
-    marginPct: totalRevenue.isZero() ? 0 : totalMargin.div(totalRevenue).mul(100).toNumber(),
-    lines,
-  };
+      items.push({
+        key: item.productVariantId ?? `combo:${item.comboId ?? item.id}`,
+        productName: item.productVariant?.product.name ?? item.combo?.name ?? "Combo",
+        variantName: item.productVariant?.name ?? "",
+        quantity: item.quantity,
+        lineTotal: item.lineTotal.toNumber(),
+        cost,
+      });
+    }
+    inputs.push({
+      subtotal: sale.subtotal.toNumber(),
+      total: sale.total.toNumber(),
+      taxAmount: sale.taxAmount.toNumber(),
+      items,
+    });
+  }
+
+  return buildProfitReport(inputs);
 }
 
 // -----------------------------------------------------------------------
