@@ -2815,6 +2815,67 @@ recoger/entregar** (sin pasarela), corre en la Mac.
   El alta tiene "← Productos" y "Cancelar".
 - Pruebas: `e2e/tienda.spec.ts`, `e2e/fotos-producto.spec.ts`, `e2e/borrar-producto.spec.ts`.
 
+## WhatsApp automático — Cloud API de Meta (rama `whatsapp-api`)
+
+Los avisos que antes eran solo links `wa.me` ahora salen solos cuando la
+API de WhatsApp de Meta está conectada en **Configuración → WhatsApp**.
+Sin conexión todo sigue como antes (links manuales).
+
+- **Modelo**: `WhatsAppConfig` (una fila por sucursal: interruptor, Phone
+  Number ID, WABA ID, token, App Secret, verify token, qué avisos, hora
+  diaria) y `WhatsAppMessage` (bandeja: tipo, `dedupeKey` único, plantilla,
+  variables, texto, estado PENDIENTE/ENVIADO/ENTREGADO/LEIDO/FALLIDO,
+  `waMessageId`, error, reintentos). `Branch.whatsappPhone` = número al que
+  escriben los clientes ("Escríbenos" de la tienda). Migración
+  `20261211100000_whatsapp_api`.
+- **Credenciales**: nunca entran a `BusinessSettings` (que va al
+  navegador); la pantalla solo recibe "guardado, termina en …1234". Los
+  ajustes públicos del layout solo llevan `whatsappAutoCards/Orders`
+  (booleanos) y `whatsappPhone`. Prueba e2e revisa que el token no aparezca
+  en el HTML.
+- **Envío** (`lib/whatsapp.ts`): `queueWhatsApp` registra y manda con
+  plantilla (`POST graph.facebook.com/v23.0/{phoneNumberId}/messages`).
+  Errores pasajeros (429, 5xx, red, 131000/131016/131048/131056/130429)
+  quedan PENDIENTE y se reintentan a 1/5/15/60 min; los definitivos
+  (131026 sin WhatsApp, 132001 plantilla no aprobada, 190 token) quedan
+  FALLIDO con el motivo en español y botón "Mandar a mano".
+  `WHATSAPP_API_BASE` cambia el host (las pruebas usan un simulador).
+- **Qué sale** (`lib/whatsapp-notify.ts`):
+  - Pedidos en línea: recibido (con `after()` en `/api/tienda/pedido`),
+    listo/en camino y cancelado (en las acciones de `/pedidos`). La tarjeta
+    del pedido muestra el estado; si ya salió, el botón manual pasa a
+    "Escribirle por WhatsApp".
+  - Tarjeta: bienvenida con cupón al crear un cliente que **aceptó
+    WhatsApp** (casilla nueva en Clientes y en el alta rápida del POS) y al
+    confirmar en caja un registro web con permiso. "Enviar tarjeta por
+    WhatsApp" (`components/clientes/send-card-whatsapp.tsx`) la manda
+    directo con la API, o abre el link si no está conectada o falla.
+  - Diario (`runDailyWhatsApp`, desde la hora configurada hasta las 20 h,
+    una vez al día — `lastDailyRunKey`): recordatorios de recompra y "te
+    extrañamos" (los registra como `CustomerReminder` ENVIADO) y
+    felicitaciones con cupón de cumpleaños. **Solo a clientes con
+    `whatsappOptInAt`** (marketing). Tope 150 por corrida. Botón "Revisar
+    recordatorios y cumpleaños ahora" en Configuración.
+- **Tarea de fondo**: `lib/whatsapp-scheduler.ts` cada minuto (reintentos +
+  envío diario), desde `instrumentation.ts`. `WHATSAPP_SCHEDULER=off` la
+  apaga (las pruebas lo hacen).
+- **Webhook** `app/api/whatsapp/webhook`: GET verifica con el verify token;
+  POST exige firma `X-Hub-Signature-256` con el App Secret y actualiza
+  entregado/leído/falló (solo avanza). Está en la puerta pública
+  (`server.js`) y **hay que agregar `api/whatsapp/webhook` al ingress del
+  túnel** (`~/.cloudflared/config.yml`).
+- **Plantillas** (`lib/whatsapp-templates.ts`): nombres, categoría, texto y
+  ejemplos para darlas de alta en Meta, idioma es_MX; la pantalla de
+  Configuración las muestra para copiarlas. La prueba de conexión usa
+  `hello_world` (en_US), que Meta crea en toda cuenta.
+- Pruebas: `e2e/whatsapp.spec.ts` (simulador de la API en `PORT+97`).
+
+Pendiente del lado del negocio: portafolio de Meta Business, número
+358 102 1003 en la Cloud API (coexistencia con la app), verificación del
+negocio, token permanente de usuario del sistema, App Secret, plantillas
+aprobadas y suscribir el webhook (campo `messages`). Actualizar el aviso de
+privacidad para mencionar a Meta/WhatsApp como encargado.
+
 ## Convenciones a mantener
 
 - Toda mutación que toque inventario o dinero va en una transacción de

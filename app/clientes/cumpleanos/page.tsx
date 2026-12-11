@@ -10,6 +10,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
 import { formatDate } from "@/lib/time";
 import { toWhatsAppNumber } from "@/lib/utils";
+import { prisma } from "@/lib/prisma";
+import { getWhatsAppConfig, isWhatsAppReady } from "@/lib/whatsapp";
+import { WHATSAPP_STATUS_LABELS } from "@/lib/whatsapp-templates";
 
 export const metadata: Metadata = { title: "Cumpleaños" };
 
@@ -57,7 +60,17 @@ const STATUS_STYLES = {
 export default async function CumpleanosPage() {
   const employee = await requireAdminPage("/clientes/cumpleanos");
 
-  const [birthdays, settings] = await Promise.all([getUpcomingBirthdays(30), getBusinessSettings()]);
+  const [birthdays, settings, whatsapp] = await Promise.all([getUpcomingBirthdays(30), getBusinessSettings(), getWhatsAppConfig()]);
+  const autoBirthdays = isWhatsAppReady(whatsapp) && whatsapp.sendBirthdays;
+  // Felicitaciones que ya salieron solas (lib/whatsapp-notify.ts).
+  const sentByKey = new Map(
+    (
+      await prisma.whatsAppMessage.findMany({
+        where: { dedupeKey: { in: birthdays.map((b) => `cumple:${b.key}`) } },
+        select: { dedupeKey: true, status: true },
+      })
+    ).map((m) => [m.dedupeKey.slice("cumple:".length), m.status])
+  );
   const couponsOn = settings.birthdayCustomerPercent > 0 || settings.birthdayPetPercent > 0;
 
   return (
@@ -82,6 +95,13 @@ export default async function CumpleanosPage() {
           )}
         </p>
 
+        {autoBirthdays && (
+          <p className="rounded-md border border-border bg-muted px-3 py-2 text-sm">
+            WhatsApp automático encendido: la felicitación con su cupón sale sola el día que se entrega, a quienes aceptaron
+            recibir WhatsApp.
+          </p>
+        )}
+
         <Card>
           <CardHeader>
             <CardTitle>
@@ -96,6 +116,7 @@ export default async function CumpleanosPage() {
             )}
             {birthdays.map((b) => {
               const href = whatsAppHref(b, settings.businessName);
+              const autoStatus = sentByKey.get(b.key);
               return (
                 <div key={b.key} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
                   <div className="min-w-0">
@@ -129,7 +150,9 @@ export default async function CumpleanosPage() {
                       </p>
                     )}
                   </div>
-                  {href ? (
+                  {autoStatus && autoStatus !== "FALLIDO" ? (
+                    <span className="text-xs text-success">WhatsApp {WHATSAPP_STATUS_LABELS[autoStatus]}</span>
+                  ) : href ? (
                     <a
                       href={href}
                       target="_blank"

@@ -16,8 +16,12 @@ const TAX_MODES: TaxMode[] = ["NINGUNO", "INCLUIDO"];
 // Ajustes de la sucursal con los defaults aplicados — lo único que debe
 // leer el resto del código (no las columnas de Branch directo).
 export async function getBusinessSettings(): Promise<BusinessSettings> {
-  const branch = await prisma.branch.findUnique({ where: { id: DEFAULT_BRANCH_ID } });
+  const [branch, whatsapp] = await Promise.all([
+    prisma.branch.findUnique({ where: { id: DEFAULT_BRANCH_ID } }),
+    prisma.whatsAppConfig.findUnique({ where: { branchId: DEFAULT_BRANCH_ID } }),
+  ]);
   if (!branch) return DEFAULT_SETTINGS;
+  const whatsappReady = !!whatsapp?.enabled && !!whatsapp.phoneNumberId?.trim() && !!whatsapp.accessToken?.trim();
   const d = DEFAULT_SETTINGS;
   const envTimeZone = process.env.NEXT_PUBLIC_APP_TIME_ZONE || d.timeZone;
   return {
@@ -73,6 +77,9 @@ export async function getBusinessSettings(): Promise<BusinessSettings> {
     storeDeliveryFee: branch.storeDeliveryFee.toNumber(),
     storeFreeDeliveryFrom: branch.storeFreeDeliveryFrom?.toNumber() ?? null,
     storeDeliveryArea: branch.storeDeliveryArea?.trim() || null,
+    whatsappPhone: branch.whatsappPhone?.trim() || null,
+    whatsappAutoCards: whatsappReady && !!whatsapp?.sendWelcome,
+    whatsappAutoOrders: whatsappReady && !!whatsapp?.sendOrders,
   };
 }
 

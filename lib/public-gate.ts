@@ -33,5 +33,6 @@ export function publicSettings(settings: BusinessSettings): BusinessSettings {
     storeFreeDeliveryFrom: settings.storeFreeDeliveryFrom,
     storeDeliveryArea: settings.storeDeliveryArea,
     paymentMethods: settings.paymentMethods,
+    whatsappPhone: settings.whatsappPhone,
   };
 }

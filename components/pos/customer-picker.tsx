@@ -1,6 +1,5 @@
 "use client";
 
-import { useBusinessSettings } from "@/components/layout/business-settings-context";
 import { Alert } from "@/components/ui/alert";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -8,7 +7,8 @@ import type { SaleOrderType, DomicilioOrigen } from "@prisma/client";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { cn, buildWhatsAppLoyaltyLink, publicOrigin } from "@/lib/utils";
+import { cn } from "@/lib/utils";
+import { SendCardWhatsApp, type CardSendResult } from "@/components/clientes/send-card-whatsapp";
 import {
   confirmWebCustomer as confirmWebCustomerAction,
   createCustomer as createCustomerAction,
@@ -106,11 +106,13 @@ export function CustomerPicker({
     id: string;
     loyaltyCardCode: string;
     welcomeCouponCode: string | null;
+    whatsapp: CardSendResult;
   } | null>(null);
 
   const [showNewCustomerForm, setShowNewCustomerForm] = useState(false);
   const [newCustomerName, setNewCustomerName] = useState("");
   const [newCustomerPhone, setNewCustomerPhone] = useState("");
+  const [newCustomerOptIn, setNewCustomerOptIn] = useState(false);
   const [newCustomerError, setNewCustomerError] = useState<string | null>(null);
   const [isCreatingCustomer, startCreatingCustomer] = useTransition();
 
@@ -131,6 +133,7 @@ export function CustomerPicker({
   function handleOpenNewCustomerForm() {
     setNewCustomerName(customerQuery.trim());
     setNewCustomerPhone("");
+    setNewCustomerOptIn(false);
     setNewCustomerError(null);
     setShowNewCustomerForm(true);
   }
@@ -155,6 +158,7 @@ export function CustomerPicker({
           employeeId,
           name,
           phone: newCustomerPhone.trim() || undefined,
+          whatsappOptIn: newCustomerOptIn && !!newCustomerPhone.trim(),
         });
         const option: CustomerOption = {
           id: created.id,
@@ -173,6 +177,7 @@ export function CustomerPicker({
           id: created.id,
           loyaltyCardCode: created.loyaltyCardCode,
           welcomeCouponCode: created.welcomeCouponCode,
+          whatsapp: created.whatsapp,
         });
       } catch (err) {
         setNewCustomerError(err instanceof Error ? err.message : "No se pudo crear el cliente.");
@@ -270,19 +275,22 @@ export function CustomerPicker({
       )}
 
       {justCreatedCustomer && justCreatedCustomer.id === selectedCustomer?.id ? (
-        <WhatsAppLoyaltyLink
+        <SendCardWhatsApp
           className={cn(compact && "basis-full w-fit")}
+          customerId={justCreatedCustomer.id}
           phone={selectedCustomer?.phone ?? ""}
           loyaltyCardCode={justCreatedCustomer.loyaltyCardCode}
           welcomeCouponCode={justCreatedCustomer.welcomeCouponCode}
+          initialResult={justCreatedCustomer.whatsapp}
         />
       ) : (
         // Cualquier cliente elegido: reenviarle su tarjeta (p. ej. quien
         // intentó registrarse en línea con un teléfono que ya estaba).
         selectedCustomer?.loyaltyCode &&
         selectedCustomer.phone && (
-          <WhatsAppLoyaltyLink
+          <SendCardWhatsApp
             className={cn(compact && "basis-full w-fit")}
+            customerId={selectedCustomer.id}
             phone={selectedCustomer.phone}
             loyaltyCardCode={selectedCustomer.loyaltyCode}
             welcomeCouponCode={null}
@@ -306,6 +314,17 @@ export function CustomerPicker({
             onChange={(e) => setNewCustomerPhone(e.target.value)}
             placeholder={orderType === "DOMICILIO" ? "Teléfono (obligatorio)" : "Teléfono (opcional)"}
           />
+          {newCustomerPhone.trim() && (
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={newCustomerOptIn}
+                onChange={(e) => setNewCustomerOptIn(e.target.checked)}
+              />
+              <span>Acepta recibir WhatsApp (su tarjeta, avisos y promociones)</span>
+            </label>
+          )}
           {newCustomerError && <Alert variant="error">{newCustomerError}</Alert>}
           <div className="flex gap-2">
             <Button type="button" size="sm" onClick={handleCreateCustomer} disabled={isCreatingCustomer}>
@@ -454,40 +473,3 @@ function SelectedCustomerPets({
   );
 }
 
-// Link de "Enviar tarjeta por WhatsApp" para el cliente recién creado
-// inline, sin interrumpir el cobro en curso — ver buildWhatsAppLoyaltyLink.
-function WhatsAppLoyaltyLink({
-  phone,
-  loyaltyCardCode,
-  welcomeCouponCode,
-  className,
-}: {
-  className?: string;
-  phone: string;
-  loyaltyCardCode: string;
-  welcomeCouponCode: string | null;
-}) {
-  const { publicSiteName, welcomeCouponPercent } = useBusinessSettings();
-  const [href, setHref] = useState<string | null>(null);
-
-  useEffect(() => {
-    setHref(
-      buildWhatsAppLoyaltyLink({
-        phone,
-        origin: publicOrigin(),
-        loyaltyCardCode,
-        welcomeCouponCode,
-        businessName: publicSiteName,
-        welcomeCouponPercent,
-      })
-    );
-  }, [phone, loyaltyCardCode, welcomeCouponCode, publicSiteName, welcomeCouponPercent]);
-
-  if (!href) return null;
-
-  return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline", size: "sm", className: cn("h-9", className) })}>
-      Enviar tarjeta por WhatsApp
-    </a>
-  );
-}

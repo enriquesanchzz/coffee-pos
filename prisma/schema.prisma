@@ -215,7 +215,8 @@ model OnlineOrder {
   createdAt    DateTime               @default(now())
   updatedAt    DateTime               @updatedAt
 
-  items OnlineOrderItem[]
+  items            OnlineOrderItem[]
+  whatsappMessages WhatsAppMessage[]
 
   @@index([status, createdAt])
   @@map("online_orders")
@@ -355,17 +356,20 @@ model Branch {
   // línea"): marca que ven los clientes y si el registro está abierto.
   publicSiteName             String?
   publicLogoUrl              String?
-  webSignupEnabled           Boolean  @default(true)
+  webSignupEnabled           Boolean         @default(true)
   // Tienda en línea (patadeperro.club/tienda, ver lib/online-store.ts).
   // Cerrada por defecto: se abre en Administración → Sitio web.
-  onlineStoreEnabled         Boolean  @default(false)
-  storePickupEnabled         Boolean  @default(true)
-  storeDeliveryEnabled       Boolean  @default(true)
-  storeDeliveryFee           Decimal  @default(0) @db.Decimal(10, 2)
+  onlineStoreEnabled         Boolean         @default(false)
+  storePickupEnabled         Boolean         @default(true)
+  storeDeliveryEnabled       Boolean         @default(true)
+  storeDeliveryFee           Decimal         @default(0) @db.Decimal(10, 2)
   // Envío gratis desde este subtotal; null = nunca gratis.
-  storeFreeDeliveryFrom      Decimal? @db.Decimal(10, 2)
+  storeFreeDeliveryFrom      Decimal?        @db.Decimal(10, 2)
   // Texto libre: colonias o zona que cubre el envío local.
   storeDeliveryArea          String?
+  // WhatsApp de la tienda para que los clientes escriban (botón
+  // "Escríbenos" de la tienda en línea). null = el teléfono del negocio.
+  whatsappPhone              String?
   // Cobro
   tipPercents                Int[]           @default([10, 15, 20])
   highTipThresholdPercent    Int             @default(50) // % del total arriba del cual se confirma la propina
@@ -534,7 +538,7 @@ model Ingredient {
   reorderPoints      ReorderPoint[]
   // Si es el artículo de inventario de una variante de Pet Shop (no un
   // insumo de recetas): no aparece en los selectores de recetas ni extras.
-  retailVariant      ProductVariant?    @relation("VariantStockItem")
+  retailVariant      ProductVariant?                @relation("VariantStockItem")
 
   @@map("ingredients")
 }
@@ -684,13 +688,13 @@ model ProductCategory {
 }
 
 model Product {
-  id              String          @id @default(cuid())
-  name            String // ej. "Latte", "Capuccino", "Cold Brew"
-  imageUrl        String? // URL externa — no hay storage de archivos configurado
-  categoryId      String
-  category        ProductCategory @relation(fields: [categoryId], references: [id])
-  type            ProductType     @default(RECETA)
-  isActive        Boolean         @default(true)
+  id                String          @id @default(cuid())
+  name              String // ej. "Latte", "Capuccino", "Cold Brew"
+  imageUrl          String? // URL externa — no hay storage de archivos configurado
+  categoryId        String
+  category          ProductCategory @relation(fields: [categoryId], references: [id])
+  type              ProductType     @default(RECETA)
+  isActive          Boolean         @default(true)
   // true  -> perecedero: al cancelar una venta ya cobrada, el inventario NO
   //          se reintegra, se registra como pérdida (ej. bebidas, postres,
   //          café en grano). Requiere autorización de gerente + justificación.
@@ -698,27 +702,27 @@ model Product {
   //          automáticamente (ej. merch, tazas). No requiere autorización.
   // Es un flag explícito y no se infiere de `type` porque hay productos de
   // REVENTA_DIRECTA que también son perecederos (café en grano, postres).
-  isPerishable    Boolean         @default(true)
+  isPerishable      Boolean         @default(true)
   // Lo que contiene, para las alertas de alergias de mascotas en el POS
   // (lib/allergens.ts), ej. ["pollo", "lácteos"].
-  allergenTags    String[]        @default([])
+  allergenTags      String[]        @default([])
   // Recordatorio de Pet Shop (lib/reminders.ts): null = el de
   // Configuración → Recordatorios; reminderDays 0 = nunca para este producto.
-  reminderDays    Int?
-  reminderMessage String?
+  reminderDays      Int?
+  reminderMessage   String?
   // Pet Shop comestible (snacks, premios): cada entrada de mercancía pide
   // fecha de caducidad (lib/pet-stock.ts). Se refleja en
   // Ingredient.tracksExpiration de los artículos de inventario de sus
   // variantes.
-  tracksExpiration Boolean        @default(false)
+  tracksExpiration  Boolean         @default(false)
   // Tienda en línea (solo Pet Shop de reventa): si se muestra y su texto.
-  showOnline        Boolean       @default(true)
+  showOnline        Boolean         @default(true)
   onlineDescription String?
   // Fotos adicionales (galería de la tienda en línea); la principal sigue
   // en imageUrl (POS, tarjetas de producto).
-  imageUrls         String[]      @default([])
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
+  imageUrls         String[]        @default([])
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
 
   variants       ProductVariant[]
   branchProducts BranchProduct[]
@@ -1462,41 +1466,42 @@ model CustomerReminder {
 }
 
 model Customer {
-  id             String          @id @default(cuid())
-  name           String
-  birthDate      DateTime?
+  id                String          @id @default(cuid())
+  name              String
+  birthDate         DateTime?
   // Cuándo se capturó o cambió birthDate: un cupón de cumpleaños solo se
   // entrega si la fecha ya estaba registrada antes de ese cumpleaños (que
   // no se pueda capturar "hoy" para sacar un cupón, lib/birthdays.ts).
   // null = registrada antes de que existiera este campo.
-  birthDateSetAt DateTime?
+  birthDateSetAt    DateTime?
   // Opcional a propósito — los clientes ya registrados no lo tienen, y no
   // se pide de vuelta a fuerza. Solo para las estadísticas de
   // Administración → Clientes (ver lib/customers.ts getCustomerStats).
-  gender         CustomerGender?
-  email          String?         @unique
-  phone          String?         @unique
-  address        String? // para pedidos "A domicilio"
-  createdAt      DateTime        @default(now())
-  source         CustomerSource  @default(CAJA)
+  gender            CustomerGender?
+  email             String?         @unique
+  phone             String?         @unique
+  address           String? // para pedidos "A domicilio"
+  createdAt         DateTime        @default(now())
+  source            CustomerSource  @default(CAJA)
   // Registro en línea: cuándo se confirmó en caja (activa su cupón de
   // bienvenida). null en WEB = falta confirmar; en CAJA no se usa.
-  webConfirmedAt DateTime?
+  webConfirmedAt    DateTime?
   // Consentimiento para recibir mensajes por WhatsApp (lo pide Meta para
   // la API de WhatsApp Business) y aceptación del aviso de privacidad.
   whatsappOptInAt   DateTime?
   privacyAcceptedAt DateTime?
 
-  loyaltyCard     LoyaltyCard?
-  sales           Sale[]
-  discountCodes   DiscountCode[]
-  loyaltyBalances LoyaltyBalance[]
-  loyaltyEntries  LoyaltyPointsEntry[]
-  tierGrants      LoyaltyTierGrant[]
-  pets            Pet[]
-  birthdayGrants  BirthdayGrant[]
-  reminders       CustomerReminder[]
-  onlineOrders    OnlineOrder[]
+  loyaltyCard      LoyaltyCard?
+  sales            Sale[]
+  discountCodes    DiscountCode[]
+  loyaltyBalances  LoyaltyBalance[]
+  loyaltyEntries   LoyaltyPointsEntry[]
+  tierGrants       LoyaltyTierGrant[]
+  pets             Pet[]
+  birthdayGrants   BirthdayGrant[]
+  reminders        CustomerReminder[]
+  onlineOrders     OnlineOrder[]
+  whatsappMessages WhatsAppMessage[]
 
   @@map("customers")
 }
@@ -1814,4 +1819,84 @@ model ManualDiscount {
   createdAt      DateTime             @default(now())
 
   @@map("manual_discounts")
+}
+
+// ── WhatsApp Business (Cloud API de Meta) ─────────────────────────────
+// Ver lib/whatsapp.ts. Una fila por sucursal; las credenciales viven aquí
+// y NUNCA se mandan al navegador (no forman parte de BusinessSettings).
+model WhatsAppConfig {
+  branchId          String   @id
+  // Interruptor general: con false todo sigue como antes (links wa.me).
+  enabled           Boolean  @default(false)
+  phoneNumberId     String?
+  businessAccountId String?
+  accessToken       String?
+  // Para verificar la firma (X-Hub-Signature-256) del webhook de Meta.
+  appSecret         String?
+  // El que se pega en Meta al suscribir el webhook.
+  verifyToken       String
+  language          String   @default("es_MX")
+  sendOrders        Boolean  @default(true)
+  sendWelcome       Boolean  @default(true)
+  sendReminders     Boolean  @default(false)
+  sendBirthdays     Boolean  @default(false)
+  // Hora local a partir de la cual salen recordatorios y cumpleaños.
+  dailyHour         Int      @default(11)
+  // "YYYY-MM-DD" del último envío diario (para no repetirlo).
+  lastDailyRunKey   String?
+  updatedAt         DateTime @updatedAt
+
+  @@map("whatsapp_config")
+}
+
+enum WhatsAppMessageKind {
+  PEDIDO_RECIBIDO
+  PEDIDO_LISTO
+  PEDIDO_EN_CAMINO
+  PEDIDO_CANCELADO
+  TARJETA
+  BIENVENIDA
+  RECORDATORIO_PET
+  RECORDATORIO_CAFE
+  CUMPLEANOS_CLIENTE
+  CUMPLEANOS_MASCOTA
+  PRUEBA
+}
+
+enum WhatsAppMessageStatus {
+  PENDIENTE
+  ENVIADO
+  ENTREGADO
+  LEIDO
+  FALLIDO
+}
+
+// Bandeja de salida y registro de cada mensaje automático.
+model WhatsAppMessage {
+  id            String                @id @default(cuid())
+  kind          WhatsAppMessageKind
+  // Evita mandar dos veces el mismo aviso (p. ej. "pedido:<id>:LISTO").
+  dedupeKey     String                @unique
+  phone         String // formato internacional sin "+", p. ej. 523411234567
+  customerId    String?
+  customer      Customer?             @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  onlineOrderId String?
+  onlineOrder   OnlineOrder?          @relation(fields: [onlineOrderId], references: [id], onDelete: SetNull)
+  template      String
+  params        String[]
+  // El texto como lo lee el cliente (para la bandeja y el envío a mano).
+  preview       String
+  status        WhatsAppMessageStatus @default(PENDIENTE)
+  waMessageId   String?               @unique
+  error         String?
+  attempts      Int                   @default(0)
+  nextAttemptAt DateTime?
+  sentAt        DateTime?
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  @@index([status, nextAttemptAt])
+  @@index([onlineOrderId])
+  @@index([customerId])
+  @@map("whatsapp_messages")
 }

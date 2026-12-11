@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { requireAdminPage } from "@/lib/admin-page";
 import { getBusinessSettings } from "@/lib/settings";
 import { getDueReminders } from "@/lib/reminders";
+import { getWhatsAppConfig, isWhatsAppReady } from "@/lib/whatsapp";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { PageHeader } from "@/components/layout/page-header";
 import { ClientesLayout } from "@/components/clientes/clientes-layout";
@@ -16,7 +17,8 @@ export default async function RecordatoriosPage() {
   const employee = await requireAdminPage("/clientes/recordatorios");
 
   const settings = await getBusinessSettings();
-  const reminders = await getDueReminders(settings);
+  const [reminders, whatsapp] = await Promise.all([getDueReminders(settings), getWhatsAppConfig()]);
+  const autoReminders = isWhatsAppReady(whatsapp) && whatsapp.sendReminders;
   const cafe = reminders.filter((r) => r.kind === "CAFE_TE_EXTRANAMOS");
   const petShop = reminders.filter((r) => r.kind === "PET_SHOP_RESURTIDO");
 
@@ -33,6 +35,12 @@ export default async function RecordatoriosPage() {
           </a>
           .
         </p>
+        {autoReminders && (
+          <p className="rounded-md border border-border bg-muted px-3 py-2 text-sm">
+            WhatsApp automático encendido: cada día a partir de las {whatsapp.dailyHour}:00 se mandan solos a los clientes que
+            aceptaron recibir WhatsApp. Aquí quedan los demás, para mandarlos a mano.
+          </p>
+        )}
 
         <Card>
           <CardHeader>

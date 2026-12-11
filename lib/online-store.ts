@@ -1,4 +1,5 @@
 import "server-only";
+import type { WhatsAppMessageView } from "./whatsapp-templates";
 import { headers } from "next/headers";
 import { Prisma, type OnlineOrderFulfillment } from "@prisma/client";
 import { prisma } from "./prisma";
@@ -232,7 +233,7 @@ function randomFolio() {
   return `PDP-${Math.floor(1000 + Math.random() * 9000)}${Math.floor(Math.random() * 10)}`;
 }
 
-export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ publicToken: string; folio: string }> {
+export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: string; publicToken: string; folio: string }> {
   const branch = await prisma.branch.findUnique({ where: { id: DEFAULT_BRANCH_ID } });
   if (!branch?.onlineStoreEnabled) throw new OrderError("La tienda en línea no está recibiendo pedidos por ahora.");
   if (typeof input.website === "string" && input.website.trim()) {
@@ -348,7 +349,7 @@ export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ public
               },
             },
           });
-          return { publicToken: order.publicToken, folio: order.folio };
+          return { id: order.id, publicToken: order.publicToken, folio: order.folio };
         },
         // Dos pedidos a la vez por la última pieza: uno de los dos se reintenta.
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
@@ -366,6 +367,10 @@ export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ public
 export const ORDER_INCLUDE = {
   items: { orderBy: { productName: "asc" } },
   sale: { select: { id: true, total: true, createdAt: true } },
+  whatsappMessages: {
+    orderBy: { createdAt: "asc" },
+    select: { id: true, kind: true, status: true, error: true, createdAt: true },
+  },
 } satisfies Prisma.OnlineOrderInclude;
 
 export type OnlineOrderView = {
@@ -388,6 +393,8 @@ export type OnlineOrderView = {
   customerId: string | null;
   saleId: string | null;
   items: { id: string; productVariantId: string; productName: string; variantName: string; unitPrice: number; quantity: number }[];
+  // Avisos automáticos de WhatsApp de este pedido (lib/whatsapp.ts).
+  whatsapp: WhatsAppMessageView[];
 };
 
 export function toOrderView(order: Prisma.OnlineOrderGetPayload<{ include: typeof ORDER_INCLUDE }>): OnlineOrderView {
@@ -419,6 +426,13 @@ export function toOrderView(order: Prisma.OnlineOrderGetPayload<{ include: typeo
       variantName: i.variantName,
       unitPrice: i.unitPrice.toNumber(),
       quantity: i.quantity,
+    })),
+    whatsapp: order.whatsappMessages.map((m) => ({
+      id: m.id,
+      kind: m.kind,
+      status: m.status,
+      error: m.error,
+      createdAt: m.createdAt.toISOString(),
     })),
   };
 }
