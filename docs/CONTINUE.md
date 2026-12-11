@@ -3037,6 +3037,13 @@ Correcciones a la auditoría externa de patadeperro.club/tienda (dic 2026).
 - Pruebas: `e2e/auditoria-dic2026-ux.spec.ts`, `tests/unit/variant-label.test.ts`;
   `e2e/fase3-datos.spec.ts` (QA-012) ahora espera el aviso al pulsar Cobrar.
 
+## Auditoría del sistema 10/12/2026 — pruebas (rama `fix/auditoria-sistema-pruebas`)
+
+- `tests/unit/lib.test.ts`: 19 pruebas de funciones puras de `lib/` (tiempo
+  en la zona de la sucursal, cumpleaños, búsqueda, códigos de barras,
+  validaciones, unidades, alergias y caducidad). Corren con
+  `npm run test:unit` y en CI (`.github/workflows/ci.yml`).
+
 ## Convenciones a mantener
 
 - Toda mutación que toque inventario o dinero va en una transacción de
