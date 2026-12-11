@@ -15,6 +15,7 @@ export async function generateMetadata({ params }: { params: Promise<{ code: str
     manifest: `/lealtad/${encodeURIComponent(code)}/manifest.webmanifest`,
     appleWebApp: { capable: true, title: publicSiteName, statusBarStyle: "default" },
     icons: { apple: "/lealtad/icono/180" },
+    robots: { index: false, follow: false },
   };
 }
 
@@ -56,7 +57,7 @@ export default async function TarjetaLealtadPage({
           </p>
         </div>
       )}
-      <InstallCardHint highlight={justRegistered} />
+      <InstallCardHint code={card.code} highlight={justRegistered} />
       <div className="w-full rounded-2xl border border-border bg-background p-6 shadow-sm">
         <h1 className="mt-1 text-center text-xl font-semibold">Hola, {firstName}</h1>
         <p className="text-center text-sm text-muted-foreground">Esta es tu tarjeta de lealtad</p>

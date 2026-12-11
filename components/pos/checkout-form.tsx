@@ -31,6 +31,7 @@ import {
 import { updateCustomer as updateCustomerAction } from "@/actions/customers";
 import type { CustomerOption } from "@/lib/customers";
 import { useCartStore, cartLineToSaleItemInput } from "./cart-store";
+import { useOrderCustomerStore } from "./order-customer-store";
 import { withActionErrors, NetworkError } from "@/lib/action-result";
 import { randomId } from "@/lib/id";
 
@@ -275,6 +276,8 @@ export function CheckoutForm({
   // Cupones personales del cliente seleccionado (bienvenida, recompensas
   // de nivel): se ofrecen para aplicarlos con un toque.
   const [customerCoupons, setCustomerCoupons] = useState<FoundDiscountCode[]>([]);
+  const customerVerified = useOrderCustomerStore((s) => s.customerVerified);
+  const setCustomerVerified = useOrderCustomerStore((s) => s.setCustomerVerified);
   useEffect(() => {
     setCustomerCoupons([]);
     if (!selectedCustomer) return;
@@ -855,6 +858,14 @@ export function CheckoutForm({
       {customerCoupons.length > 0 && (
         <div className="flex flex-col gap-2 rounded-md border border-primary/40 bg-primary/5 p-3">
           <p className="text-sm font-medium">Cupones de {selectedCustomer?.name}</p>
+          {!customerVerified ? (
+            <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              Confirma que es {selectedCustomer?.name} (pregúntale su nombre o escanea su tarjeta) para usar sus cupones.
+              <Button type="button" variant="outline" size="sm" className="h-11" onClick={() => setCustomerVerified(true)}>
+                Sí, es {selectedCustomer?.name.trim().split(/\s+/)[0]}
+              </Button>
+            </p>
+          ) : (
           <div className="flex flex-wrap gap-2">
             {customerCoupons.map((coupon) => {
               const isApplied = discountMode === "CODIGO" && resolvedCode?.id === coupon.id;
@@ -871,6 +882,7 @@ export function CheckoutForm({
               );
             })}
           </div>
+          )}
         </div>
       )}
 

@@ -3,16 +3,33 @@ import { redirect } from "next/navigation";
 import { getBusinessSettings } from "@/lib/settings";
 import { getStoreProduct } from "@/lib/online-store";
 import { orNotFound } from "@/lib/not-found";
+import { absoluteUrl, publicSiteOrigin } from "@/lib/public-site";
+import { metaDescription } from "@/lib/store-text";
+import { formatCurrency } from "@/lib/utils";
 import { PublicShell } from "@/components/publico/public-shell";
 import { StoreNav } from "@/components/publico/store-nav";
 import { StoreProductView } from "@/components/publico/store-product";
 
+// Descripción, canónica y Open Graph de cada producto (antes heredaba
+// "Punto de venta para …" del POS, y así salía en Google y en WhatsApp).
 export async function generateMetadata({ params }: { params: Promise<{ productId: string }> }): Promise<Metadata> {
-  const [{ publicSiteName }, product] = await Promise.all([
-    getBusinessSettings(),
-    getStoreProduct((await params).productId),
-  ]);
-  return { title: { absolute: product ? `${product.name} · ${publicSiteName}` : publicSiteName } };
+  const { productId } = await params;
+  const [{ publicSiteName }, product] = await Promise.all([getBusinessSettings(), getStoreProduct(productId)]);
+  if (!product) return { title: { absolute: publicSiteName } };
+  const title = `${product.name} · ${publicSiteName}`;
+  const minPrice = Math.min(...product.variants.map((v) => v.price));
+  const description = metaDescription(
+    product.description,
+    `${product.name} en ${publicSiteName}: ${formatCurrency(minPrice)}. Pide en línea y recoge en tienda o te lo llevamos.`
+  );
+  const url = absoluteUrl(`/tienda/producto/${product.id}`);
+  const image = absoluteUrl(product.imageUrl);
+  return {
+    title: { absolute: title },
+    description,
+    alternates: url ? { canonical: url } : undefined,
+    openGraph: { type: "website", siteName: publicSiteName, title, description, url, images: image ? [{ url: image }] : undefined },
+  };
 }
 
 export default async function TiendaProductoPage({ params }: { params: Promise<{ productId: string }> }) {
@@ -20,8 +37,34 @@ export default async function TiendaProductoPage({ params }: { params: Promise<{
   if (!settings.onlineStoreEnabled) redirect("/registro");
   const product = await orNotFound(getStoreProduct((await params).productId));
 
+  // Datos estructurados para Google (precio y existencias por opción).
+  const origin = publicSiteOrigin();
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: product.name,
+    description: product.description ?? undefined,
+    image: product.images.map((u) => absoluteUrl(u)).filter(Boolean),
+    category: product.category,
+    url: absoluteUrl(`/tienda/producto/${product.id}`),
+    offers: product.variants.map((v) => ({
+      "@type": "Offer",
+      name: v.name,
+      price: v.price.toFixed(2),
+      priceCurrency: "MXN",
+      availability: v.available > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+      url: origin ? `${origin}/tienda/producto/${product.id}` : undefined,
+      seller: { "@type": "Organization", name: settings.publicSiteName },
+    })),
+  };
+
   return (
     <PublicShell settings={settings} wide nav={<StoreNav signupEnabled={settings.webSignupEnabled} />}>
+      <script
+        type="application/ld+json"
+        // "<" escapado: el texto del producto no puede cerrar la etiqueta.
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
+      />
       <StoreProductView product={product} />
     </PublicShell>
   );

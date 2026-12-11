@@ -344,6 +344,8 @@ test.describe.serial("Mascotas en el perfil y en caja", () => {
 
     await loginPin(page, PIN.ana);
     await pickOption(page.locator("#customer"), customerName, new RegExp(`^${customerName}`));
+    // Buscado por nombre: quien atiende confirma que es el cliente.
+    await page.getByTestId("confirmar-cliente").getByRole("button").click();
     await expect(page.getByText("🎂 ¡Hoy cumple Rocky!")).toBeVisible();
     await addProduct(page, "Latte", ["Chico", "Caliente"]);
     await page.getByRole("button", { name: "Cobrar" }).click();

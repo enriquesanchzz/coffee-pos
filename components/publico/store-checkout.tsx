@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Alert } from "@/components/ui/alert";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { formatCurrency } from "@/lib/utils";
+import { displayAddress, mapsUrl, onlyLeftLabel } from "@/lib/store-text";
 import { useStoreCart } from "./store-cart";
 
 type VariantInfo = {
@@ -29,6 +30,7 @@ export type StoreCheckoutConfig = {
   freeDeliveryFrom: number | null;
   deliveryArea: string | null;
   storeAddress: string | null;
+  storeHours: string | null;
 };
 
 // Carrito + datos del pedido. Precios y existencias se consultan al abrir
@@ -219,7 +221,7 @@ export function StoreCheckout({ config }: { config: StoreCheckoutConfig }) {
                   </div>
                   {over && (
                     <p className="text-xs font-medium text-destructive">
-                      {variant.available === 0 ? "Se agotó: quítalo para continuar." : `Solo quedan ${variant.available}.`}
+                      {variant.available === 0 ? "Se agotó: quítalo para continuar." : onlyLeftLabel(variant.available)}
                     </p>
                   )}
                 </div>
@@ -242,13 +244,27 @@ export function StoreCheckout({ config }: { config: StoreCheckoutConfig }) {
             onChange={setFulfillment}
           />
         )}
-        <p className="text-xs text-muted-foreground">
-          {fulfillment === "RECOGER"
-            ? `Recoges${config.storeAddress ? ` en ${config.storeAddress}` : " en tienda"}. Te avisamos por WhatsApp cuando esté listo.`
-            : config.deliveryArea
-              ? `Entregamos en: ${config.deliveryArea}.`
-              : "Te lo llevamos a domicilio."}
-        </p>
+        {fulfillment === "RECOGER" ? (
+          <div className="flex flex-col gap-1 text-xs text-muted-foreground">
+            <p>
+              Recoges en tienda
+              {config.storeAddress ? (
+                <>
+                  :{" "}
+                  <a href={mapsUrl(config.storeAddress)} target="_blank" rel="noopener noreferrer" className="underline">
+                    {displayAddress(config.storeAddress)}
+                  </a>
+                </>
+              ) : null}
+              . Te avisamos por WhatsApp cuando esté listo.
+            </p>
+            {config.storeHours && <p>Horario: {config.storeHours}</p>}
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            {config.deliveryArea ? `Entregamos en: ${config.deliveryArea}.` : "Te lo llevamos a domicilio."}
+          </p>
+        )}
 
         <div className="flex flex-col gap-1">
           <Label htmlFor="order-name">Tu nombre</Label>
@@ -327,6 +343,10 @@ export function StoreCheckout({ config }: { config: StoreCheckoutConfig }) {
             Leí y acepto el{" "}
             <Link href="/privacidad" target="_blank" className="underline">
               aviso de privacidad
+            </Link>{" "}
+            y los{" "}
+            <Link href="/terminos" target="_blank" className="underline">
+              términos y cambios
             </Link>
             .
           </span>

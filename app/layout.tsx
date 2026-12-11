@@ -7,11 +7,23 @@ import { TimeZoneSync } from "@/components/layout/time-zone-sync";
 import { BusinessSettingsProvider } from "@/components/layout/business-settings-context";
 import { ToastProvider } from "@/components/ui/toast";
 import { isPublicRequest, publicSettings } from "@/lib/public-gate";
+import { publicSiteOrigin } from "@/lib/public-site";
 import "./globals.css";
 
-// Nombre del negocio desde Configuración → Negocio (antes fijo).
+// Nombre del negocio desde Configuración → Negocio (antes fijo). Desde
+// internet (tienda, tarjeta, registro) nada del POS: la descripción y el
+// ícono son los del sitio público; cada página puede poner los suyos.
 export async function generateMetadata(): Promise<Metadata> {
-  const { businessName } = await getBusinessSettings();
+  const [{ businessName, publicSiteName }, fromInternet] = await Promise.all([getBusinessSettings(), isPublicRequest()]);
+  if (fromInternet) {
+    const origin = publicSiteOrigin();
+    return {
+      title: { default: publicSiteName, template: `%s · ${publicSiteName}` },
+      description: `${publicSiteName}: tienda en línea y tarjeta de lealtad.`,
+      metadataBase: origin ? new URL(origin) : undefined,
+      icons: { icon: [{ url: "/lealtad/icono/192", type: "image/png" }], apple: "/lealtad/icono/180" },
+    };
+  }
   return {
     title: { default: `${businessName} POS`, template: `%s · ${businessName}` },
     description: `Punto de venta para ${businessName}`,

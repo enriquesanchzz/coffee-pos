@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getBusinessSettings } from "@/lib/settings";
 import { PublicShell } from "@/components/publico/public-shell";
+import { ExistingCardNotice } from "@/components/publico/install-card-hint";
 import { SignupForm } from "@/components/publico/signup-form";
 
 // Registro en línea: página pública (patadeperro.club/registro, sin
@@ -20,6 +21,9 @@ export default async function RegistroPage() {
     <PublicShell settings={settings}>
       <div className="rounded-2xl border border-border bg-background p-6 shadow-sm">
         <h1 className="text-xl font-semibold">Crea tu tarjeta de lealtad</h1>
+        <div className="mt-3">
+          <ExistingCardNotice />
+        </div>
         {settings.webSignupEnabled ? (
           <>
             <p className="mb-6 mt-1 text-sm text-muted-foreground">

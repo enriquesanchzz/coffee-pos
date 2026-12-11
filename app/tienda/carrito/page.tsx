@@ -23,7 +23,8 @@ export default async function TiendaCarritoPage() {
           deliveryFee: settings.storeDeliveryFee,
           freeDeliveryFrom: settings.storeFreeDeliveryFrom,
           deliveryArea: settings.storeDeliveryArea,
-          storeAddress: settings.address,
+          storeAddress: settings.publicFullAddress ?? settings.address,
+          storeHours: settings.publicHours,
         }}
       />
     </PublicShell>

@@ -23,6 +23,7 @@ import { PawPrint } from "lucide-react";
 import { PetsEditor } from "@/components/clientes/pets-editor";
 import { isBirthdayOn } from "@/lib/birthday-dates";
 import { zonedDateKey } from "@/lib/time";
+import { useOrderCustomerStore } from "./order-customer-store";
 
 // Ver lib/action-result.ts: convierte {__actionError} de vuelta en Error.
 const createCustomer = withActionErrors(createCustomerAction);
@@ -53,7 +54,7 @@ export function CustomerPicker({
   employeeId: string;
   orderType: SaleOrderType;
   selectedCustomer: CustomerOption | null;
-  onSelectCustomer: (customer: CustomerOption | null) => void;
+  onSelectCustomer: (customer: CustomerOption | null, verified?: boolean) => void;
   domicilioAddress: string;
   onDomicilioAddressChange: (value: string) => void;
   domicilioOrigen: DomicilioOrigen;
@@ -102,6 +103,8 @@ export function CustomerPicker({
   const allCustomers =
     selectedCustomer && !results.some((c) => c.id === selectedCustomer.id) ? [selectedCustomer, ...results] : results;
   const notify = useToast();
+  const customerVerified = useOrderCustomerStore((s) => s.customerVerified);
+  const setCustomerVerified = useOrderCustomerStore((s) => s.setCustomerVerified);
   const [justCreatedCustomer, setJustCreatedCustomer] = useState<{
     id: string;
     loyaltyCardCode: string;
@@ -117,8 +120,11 @@ export function CustomerPicker({
   const [isCreatingCustomer, startCreatingCustomer] = useTransition();
 
 
-  function handleSelect(customer: CustomerOption) {
-    onSelectCustomer(customer);
+  function handleSelect(customer: CustomerOption, verified = false) {
+    // Escanear el QR de la tarjeta escribe su código en el buscador.
+    const byCard =
+      !!customer.loyaltyCode && customerQuery.trim().toLowerCase() === customer.loyaltyCode.toLowerCase();
+    onSelectCustomer(customer, verified || byCard);
     onDomicilioAddressChange(customer.address ?? "");
     setShowNewCustomerForm(false);
   }
@@ -171,7 +177,7 @@ export function CustomerPicker({
           gender: null,
           pets: [],
         };
-        handleSelect(option);
+        handleSelect(option, true);
         notify(`Cliente "${name}" creado y seleccionado.`);
         setJustCreatedCustomer({
           id: created.id,
@@ -242,6 +248,18 @@ export function CustomerPicker({
               Quitar
             </button>
           </p>
+          {!customerVerified && (
+            <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" data-testid="confirmar-cliente">
+              Pregúntale su nombre antes de usar sus cupones.
+              <button
+                type="button"
+                onClick={() => setCustomerVerified(true)}
+                className={buttonVariants({ variant: "outline", size: "sm", className: "h-11" })}
+              >
+                Sí, es {selectedCustomer.name.trim().split(/\s+/)[0]}
+              </button>
+            </p>
+          )}
           <SelectedCustomerPets
             customer={selectedCustomer}
             todayKey={todayKey}
@@ -252,7 +270,7 @@ export function CustomerPicker({
               employeeId={employeeId}
               customer={selectedCustomer}
               onConfirmed={(updated) => {
-                onSelectCustomer(updated);
+                onSelectCustomer(updated, true);
                 setResults((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
               }}
             />

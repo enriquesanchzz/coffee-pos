@@ -120,6 +120,8 @@ test.describe.serial("Lealtad por puntos", () => {
   test("el cupón de Cafetería no aplica a Pet Shop y sí a las bebidas", async ({ page }) => {
     await loginPin(page, PIN.ana);
     await pickOption(page.locator("#customer"), customerName, new RegExp(`^${customerName}`));
+    // Buscado por nombre: quien atiende confirma que es el cliente.
+    await page.getByTestId("confirmar-cliente").getByRole("button").click();
     await addProduct(page, PET_PRODUCT);
     await page.getByRole("button", { name: "Cobrar" }).click();
     await page.getByRole("button", { name: /^Cupón o descuento/ }).click();
