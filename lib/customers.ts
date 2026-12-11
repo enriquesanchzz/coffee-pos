@@ -124,6 +124,8 @@ export type CustomerDetail = {
   // WhatsApp) y el estado del cupón de bienvenida (QA-020).
   loyaltyCode: string | null;
   welcomeCoupon: { code: string; used: boolean } | null;
+  // Aceptó recibir WhatsApp (Customer.whatsappOptInAt).
+  whatsappOptIn: boolean;
   sales: CustomerSaleHistoryItem[];
   topProducts: CustomerTopProduct[];
 };
@@ -196,6 +198,7 @@ export async function getCustomerDetail(id: string): Promise<CustomerDetail> {
       reason: e.reason,
     })),
     loyaltyCode: customer.loyaltyCard?.code ?? null,
+    whatsappOptIn: customer.whatsappOptInAt !== null,
     welcomeCoupon: (() => {
       const welcome = customer.discountCodes.find((c) => c.code.startsWith("BIENVENIDA-"));
       return welcome ? { code: welcome.code, used: welcome.usedAt !== null } : null;

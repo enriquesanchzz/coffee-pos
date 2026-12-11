@@ -1,6 +1,7 @@
 "use client";
 
 import { useBusinessSettings } from "@/components/layout/business-settings-context";
+import { SendCardWhatsApp, type CardSendResult } from "./send-card-whatsapp";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { CustomerGender } from "@prisma/client";
@@ -11,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { createCustomer as createCustomerAction, updateCustomer as updateCustomerAction } from "@/actions/customers";
-import { buildWhatsAppLoyaltyLink, cn, publicOrigin } from "@/lib/utils";
+import { toWhatsAppNumber } from "@/lib/utils";
 import { withActionErrors } from "@/lib/action-result";
 import { useToast } from "@/components/ui/toast";
 
@@ -33,7 +34,7 @@ export function CustomerForm({
   employeeId: string;
   customer?: CustomerDetail;
 }) {
-  const { publicSiteName, welcomeCouponPercent } = useBusinessSettings();
+  const { welcomeCouponPercent } = useBusinessSettings();
   const router = useRouter();
   const isEdit = Boolean(customer);
   const [name, setName] = useState(customer?.name ?? "");
@@ -42,6 +43,7 @@ export function CustomerForm({
   const [address, setAddress] = useState(customer?.address ?? "");
   const [birthDate, setBirthDate] = useState(customer?.birthDate?.slice(0, 10) ?? "");
   const [gender, setGender] = useState<CustomerGender | "">((customer?.gender as CustomerGender) ?? "");
+  const [whatsappOptIn, setWhatsappOptIn] = useState(customer?.whatsappOptIn ?? false);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const notify = useToast();
@@ -51,6 +53,7 @@ export function CustomerForm({
     id: string;
     loyaltyCardCode: string;
     welcomeCouponCode: string | null;
+    whatsapp: CardSendResult;
   } | null>(null);
 
   function handleSubmit() {
@@ -68,6 +71,7 @@ export function CustomerForm({
             // "" borra la fecha/género (updateCustomer es parcial).
             birthDate,
             gender: gender || null,
+            whatsappOptIn,
           });
           router.refresh();
           notify("Cliente actualizado.");
@@ -80,6 +84,7 @@ export function CustomerForm({
             address: address || undefined,
             birthDate: birthDate || undefined,
             gender: gender || undefined,
+            whatsappOptIn: whatsappOptIn && !!phone.trim(),
           });
           setCreated(result);
         }
@@ -90,14 +95,7 @@ export function CustomerForm({
   }
 
   if (created) {
-    const whatsappLink = buildWhatsAppLoyaltyLink({
-      phone,
-      origin: publicOrigin(),
-      loyaltyCardCode: created.loyaltyCardCode,
-      welcomeCouponCode: created.welcomeCouponCode,
-      businessName: publicSiteName,
-      welcomeCouponPercent,
-    });
+    const hasWhatsApp = !!toWhatsAppNumber(phone);
 
     return (
       <Card>
@@ -116,17 +114,15 @@ export function CustomerForm({
               "."
             )}
           </p>
-          {whatsappLink ? (
-            <a
-              href={whatsappLink}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={cn(
-                "inline-flex h-10 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-              )}
-            >
-              Enviar tarjeta por WhatsApp
-            </a>
+          {hasWhatsApp ? (
+            <SendCardWhatsApp
+              customerId={created.id}
+              phone={phone}
+              loyaltyCardCode={created.loyaltyCardCode}
+              welcomeCouponCode={created.welcomeCouponCode}
+              initialResult={created.whatsapp}
+              size="default"
+            />
           ) : (
             <p className="text-xs text-muted-foreground">
               No se capturó un teléfono válido — no se puede armar el link de WhatsApp.
@@ -154,6 +150,15 @@ export function CustomerForm({
           <Label htmlFor="phone">Teléfono</Label>
           <Input id="phone" type="tel" inputMode="tel" placeholder="10 dígitos" value={phone} onChange={(e) => setPhone(e.target.value)} />
         </div>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-0.5" checked={whatsappOptIn} onChange={(e) => setWhatsappOptIn(e.target.checked)} />
+          <span>
+            <span className="font-medium">Acepta recibir WhatsApp</span>
+            <span className="block text-muted-foreground">
+              Su tarjeta, avisos de pedidos, recordatorios y felicitaciones. Pregúntale antes de marcarlo.
+            </span>
+          </span>
+        </label>
         <div className="flex flex-col gap-1">
           <Label htmlFor="email">Email</Label>
           <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />

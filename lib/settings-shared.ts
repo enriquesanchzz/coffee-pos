@@ -86,6 +86,13 @@ export type BusinessSettings = {
   storeDeliveryFee: number;
   storeFreeDeliveryFrom: number | null;
   storeDeliveryArea: string | null;
+  // WhatsApp (Configuración → WhatsApp). whatsappPhone: el número al que
+  // escriben los clientes (null = el teléfono del negocio). whatsappAuto*:
+  // si la API de Meta está conectada y ese aviso sale solo; las
+  // credenciales nunca llegan aquí (lib/whatsapp.ts).
+  whatsappPhone: string | null;
+  whatsappAutoCards: boolean;
+  whatsappAutoOrders: boolean;
 };
 
 export const DEFAULT_PUBLIC_SITE_NAME = "Pata de Perro";
@@ -156,6 +163,9 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   storeDeliveryFee: 0,
   storeFreeDeliveryFrom: null,
   storeDeliveryArea: null,
+  whatsappPhone: null,
+  whatsappAutoCards: false,
+  whatsappAutoOrders: false,
 };
 
 // IVA contenido en un total con impuesto incluido: total − total ÷ (1 + tasa).

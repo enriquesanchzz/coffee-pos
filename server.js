@@ -35,17 +35,20 @@ const PUBLIC_PATHS = [
   /^\/tienda\/carrito\/?$/,
   /^\/tienda\/(producto|pedido)\/[A-Za-z0-9_-]+\/?$/,
   /^\/api\/tienda\/carrito$/,
+  // Webhook de WhatsApp (verificación de Meta).
+  /^\/api\/whatsapp\/webhook$/,
   /^\/media\/[A-Za-z0-9_-]+\.webp$/,
   /^\/_next\/static\//,
   /^\/icon\.svg$/,
   /^\/favicon\.ico$/,
 ];
 
-// Únicos POST desde internet: el registro y el pedido de la tienda (rutas,
+// Únicos POST desde internet: el registro, el pedido de la tienda y los
+// avisos de WhatsApp (firmados por Meta, app/api/whatsapp/webhook) (rutas,
 // no Server Actions). Las Server Actions se eligen por el header Next-Action,
 // no por la ruta, así que cualquier petición que lo traiga se rechaza: si
 // no, un POST a una ruta pública podría ejecutar acciones internas.
-const PUBLIC_POST_PATHS = [/^\/api\/registro$/, /^\/api\/tienda\/pedido$/];
+const PUBLIC_POST_PATHS = [/^\/api\/registro$/, /^\/api\/tienda\/pedido$/, /^\/api\/whatsapp\/webhook$/];
 
 function isPublicRequest(req) {
   if (req.headers["next-action"]) return false;

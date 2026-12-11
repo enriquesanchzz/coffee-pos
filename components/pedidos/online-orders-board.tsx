@@ -16,6 +16,7 @@ import { useToast } from "@/components/ui/toast";
 import { withActionErrors } from "@/lib/action-result";
 import { formatCurrency, publicOrigin, toWhatsAppNumber } from "@/lib/utils";
 import { formatDateTime } from "@/lib/time";
+import { WHATSAPP_STATUS_LABELS, WHATSAPP_TEMPLATES } from "@/lib/whatsapp-templates";
 import {
   cancelOnlineOrder as cancelOnlineOrderAction,
   markOnlineOrderReady as markOnlineOrderReadyAction,
@@ -98,6 +99,11 @@ function OrderCard({
   const [reason, setReason] = useState("");
   const [whatsAppHref, setWhatsAppHref] = useState<string | null>(null);
   const open = order.status === "NUEVO" || order.status === "LISTO";
+  // Aviso automático de la etapa actual (lib/whatsapp-notify.ts): si ya
+  // salió, el botón manual pasa a segundo plano.
+  const stageKinds = order.status === "LISTO" ? ["PEDIDO_LISTO", "PEDIDO_EN_CAMINO"] : ["PEDIDO_RECIBIDO"];
+  const autoForStage = order.whatsapp.filter((m) => stageKinds.includes(m.kind)).at(-1);
+  const autoSent = !!autoForStage && autoForStage.status !== "FALLIDO";
 
   useEffect(() => {
     const digits = toWhatsAppNumber(order.phone);
@@ -162,6 +168,18 @@ function OrderCard({
           )}
         </ul>
 
+        {order.whatsapp.length > 0 && (
+          <ul className="flex flex-col gap-0.5 text-xs" aria-label="WhatsApp automáticos">
+            {order.whatsapp.map((m) => (
+              <li key={m.id} className={m.status === "FALLIDO" ? "text-destructive" : "text-muted-foreground"}>
+                <MessageCircle className="mr-1 inline h-3 w-3" aria-hidden="true" />
+                WhatsApp “{m.kind === "PRUEBA" ? "Prueba" : WHATSAPP_TEMPLATES[m.kind].label}”: {WHATSAPP_STATUS_LABELS[m.status]}
+                {m.status === "FALLIDO" && m.error ? ` — ${m.error}` : ""}
+              </li>
+            ))}
+          </ul>
+        )}
+
         {error && <Alert variant="error">{error}</Alert>}
 
         {open && (
@@ -181,10 +199,10 @@ function OrderCard({
                 href={whatsAppHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={buttonVariants({ variant: "outline", className: "h-11" })}
+                className={buttonVariants({ variant: autoSent ? "ghost" : "outline", className: "h-11" })}
               >
                 <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                {order.status === "LISTO" ? "Avisar que está listo" : "Avisar que lo recibimos"}
+                {autoSent ? "Escribirle por WhatsApp" : order.status === "LISTO" ? "Avisar que está listo" : "Avisar que lo recibimos"}
               </a>
             )}
             <Link href={`/pos?pedido=${order.id}`} className={buttonVariants({ variant: "outline", className: "h-11" })}>

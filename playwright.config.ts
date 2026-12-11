@@ -8,6 +8,8 @@ import { defineConfig, devices } from "@playwright/test";
 const PORT = Number(process.env.E2E_PORT ?? 3100);
 // Puerta pública de server.js (la que usa el túnel de Cloudflare).
 export const PUBLIC_PORT = PORT + 1;
+// Simulador de la API de WhatsApp de Meta (e2e/whatsapp.spec.ts).
+export const WHATSAPP_MOCK_PORT = PORT + 97;
 export const E2E_DATABASE_URL =
   process.env.E2E_DATABASE_URL ?? "postgresql://postgres:postgres@localhost:5432/nomada_pos_test";
 
@@ -36,6 +38,12 @@ export default defineConfig({
     url: `http://localhost:${PORT}`,
     reuseExistingServer: false,
     timeout: 240_000,
-    env: { DATABASE_URL: E2E_DATABASE_URL, PUBLIC_PORT: String(PUBLIC_PORT) },
+    env: {
+      DATABASE_URL: E2E_DATABASE_URL,
+      PUBLIC_PORT: String(PUBLIC_PORT),
+      WHATSAPP_API_BASE: `http://127.0.0.1:${WHATSAPP_MOCK_PORT}`,
+      // Las pruebas disparan el envío diario a mano.
+      WHATSAPP_SCHEDULER: "off",
+    },
   },
 });

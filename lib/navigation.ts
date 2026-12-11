@@ -77,6 +77,7 @@ export const ADMINISTRACION_SECTIONS: NavChild[] = [
   { href: "/configuracion/apariencia", label: "Apariencia" },
   { href: "/configuracion/ticket", label: "Ticket" },
   { href: "/configuracion/sitio-web", label: "Sitio web" },
+  { href: "/configuracion/whatsapp", label: "WhatsApp" },
 ];
 
 export const NAV_MODULES: NavModule[] = [

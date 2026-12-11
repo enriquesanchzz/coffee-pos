@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
+import { notifyOrderWhatsApp } from "@/lib/whatsapp-notify";
 import { OrderError, placeOnlineOrder, type PlaceOrderInput } from "@/lib/online-store";
 import { syncAppTimeZone } from "@/lib/settings";
 
@@ -21,8 +22,11 @@ export async function POST(request: Request) {
   }
   try {
     await syncAppTimeZone();
-    const order = await placeOnlineOrder(input);
-    return NextResponse.json({ ok: true, ...order });
+    const { id, publicToken, folio } = await placeOnlineOrder(input);
+    // El WhatsApp de "recibimos tu pedido" sale después de responder, para
+    // que el cliente no espere a Meta.
+    after(() => notifyOrderWhatsApp(id, "RECIBIDO").catch((err) => console.error("[whatsapp] pedido recibido", err)));
+    return NextResponse.json({ ok: true, publicToken, folio });
   } catch (err) {
     if (err instanceof OrderError) {
       return NextResponse.json({ ok: false, error: err.message }, { status: 400 });

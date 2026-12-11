@@ -105,6 +105,7 @@ export default async function DetalleClientePage({
               )}
               {customer.loyaltyCode && (
                 <LoyaltyActions
+                  customerId={customer.id}
                   phone={customer.phone}
                   loyaltyCode={customer.loyaltyCode}
                   welcomeCouponCode={customer.welcomeCoupon && !customer.welcomeCoupon.used ? customer.welcomeCoupon.code : null}

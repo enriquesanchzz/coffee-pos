@@ -7,6 +7,7 @@ import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { assertSessionEmployee } from "@/lib/session";
 import { requirePermission } from "@/lib/permissions";
 import { CUSTOMER_OPTION_INCLUDE, toCustomerOption, type CustomerOption } from "@/lib/customers";
+import { notifyOrderWhatsApp } from "@/lib/whatsapp-notify";
 import { countOrders, DELIVERY_VARIANT_ID, ORDER_INCLUDE, OPEN_ORDER_STATUSES, toOrderView, type OnlineOrderView } from "@/lib/online-store";
 
 // Pedidos de la tienda en línea, del lado de caja (cualquiera que venda:
@@ -20,6 +21,16 @@ async function requireSeller(employeeId: string) {
 function revalidateOrders() {
   revalidatePath("/pedidos");
   revalidatePath("/pos");
+}
+
+// El WhatsApp automático nunca hace fallar la acción: si no sale, la
+// tarjeta del pedido lo muestra y ofrece mandarlo a mano.
+async function notifyQuietly(orderId: string, stage: "LISTO" | "CANCELADO") {
+  try {
+    await notifyOrderWhatsApp(orderId, stage);
+  } catch (err) {
+    console.error(`[whatsapp] pedido ${stage}`, err);
+  }
 }
 
 // Aviso en el POS (se consulta cada 30 s).
@@ -38,6 +49,7 @@ export const markOnlineOrderReady = safeAction(async function markOnlineOrderRea
     data: { status: "LISTO", readyAt: new Date() },
   });
   if (count === 0) throw new Error("Ese pedido ya no está como nuevo; recarga la lista.");
+  await notifyQuietly(input.orderId, "LISTO");
   revalidateOrders();
   return toOrderView(await prisma.onlineOrder.findUniqueOrThrow({ where: { id: input.orderId }, include: ORDER_INCLUDE }));
 });
@@ -56,6 +68,7 @@ export const cancelOnlineOrder = safeAction(async function cancelOnlineOrder(inp
     data: { status: "CANCELADO", cancelReason: reason, closedAt: new Date() },
   });
   if (count === 0) throw new Error("Ese pedido ya se cobró o se canceló; recarga la lista.");
+  await notifyQuietly(input.orderId, "CANCELADO");
   revalidateOrders();
   return toOrderView(await prisma.onlineOrder.findUniqueOrThrow({ where: { id: input.orderId }, include: ORDER_INCLUDE }));
 });

@@ -10,6 +10,19 @@ import { requirePermission } from "@/lib/permissions";
 import { normalizeEmail, normalizePhoneMx } from "@/lib/validation";
 import { searchCustomerOptions, CUSTOMER_OPTION_INCLUDE, toCustomerOption, type CustomerOption } from "@/lib/customers";
 import { generateWelcomeCouponCode, WELCOME_COUPON_PREFIX } from "@/lib/welcome-coupon";
+import { sendLoyaltyCardWhatsApp } from "@/lib/whatsapp-notify";
+import type { QueuedWhatsApp } from "@/lib/whatsapp";
+
+// Tarjeta de bienvenida por WhatsApp (si la API está conectada). Nunca hace
+// fallar el alta: null = no salió sola y la pantalla ofrece el link manual.
+async function sendWelcomeQuietly(customerId: string): Promise<QueuedWhatsApp | null> {
+  try {
+    return await sendLoyaltyCardWhatsApp(customerId, { welcome: true });
+  } catch (err) {
+    console.error("[whatsapp] bienvenida", err);
+    return null;
+  }
+}
 
 // Validaciones comunes de alta/edición — el teléfono es @unique en la base;
 // sin este chequeo el duplicado solo llegaba como error genérico de Prisma.
@@ -48,6 +61,9 @@ export type CreateCustomerInput = {
   address?: string; // para pedidos "A domicilio"
   birthDate?: string; // ISO date, opcional
   gender?: CustomerGender; // opcional — solo para estadísticas, ver lib/customers.ts
+  // Aceptó recibir mensajes por WhatsApp (lo pide Meta). Con la API
+  // conectada, su tarjeta y cupón le llegan solos.
+  whatsappOptIn?: boolean;
 };
 
 
@@ -72,6 +88,7 @@ export const createCustomer = safeAction(async function createCustomer(input: Cr
         // Ver Customer.birthDateSetAt (cupones de cumpleaños).
         birthDateSetAt: new Date(),
         gender: input.gender ?? null,
+        whatsappOptInAt: input.whatsappOptIn ? new Date() : null,
       },
     });
 
@@ -112,10 +129,13 @@ export const createCustomer = safeAction(async function createCustomer(input: Cr
 
   revalidatePath("/clientes");
 
+  const whatsapp = input.whatsappOptIn && customer.phone ? await sendWelcomeQuietly(customer.id) : null;
+
   return {
     id: customer.id,
     loyaltyCardCode: loyaltyCard.code!,
     welcomeCouponCode: welcomeCoupon?.code ?? null,
+    whatsapp: whatsapp ? { status: whatsapp.status, error: whatsapp.error } : null,
   };
 });
 
@@ -132,6 +152,8 @@ export type UpdateCustomerInput = {
   address?: string;
   birthDate?: string;
   gender?: CustomerGender | null;
+  // undefined = sin cambio.
+  whatsappOptIn?: boolean;
 };
 
 function optionalText(value: string | undefined) {
@@ -162,9 +184,17 @@ export const updateCustomer = safeAction(async function updateCustomer(input: Up
     }
   }
 
+  let whatsappOptInAt: Date | null | undefined;
+  if (input.whatsappOptIn !== undefined) {
+    const current = await prisma.customer.findUnique({ where: { id: input.customerId }, select: { whatsappOptInAt: true } });
+    // Se conserva la fecha original del consentimiento.
+    whatsappOptInAt = input.whatsappOptIn ? (current?.whatsappOptInAt ?? new Date()) : null;
+  }
+
   await prisma.customer.update({
     where: { id: input.customerId },
     data: {
+      whatsappOptInAt,
       name,
       phone: input.phone === undefined ? undefined : normalizePhoneMx(input.phone),
       email: input.email === undefined ? undefined : normalizeEmail(input.email),
@@ -227,5 +257,7 @@ export const confirmWebCustomer = safeAction(async function confirmWebCustomer(i
 
   revalidatePath("/clientes");
   revalidatePath(`/clientes/${customer.id}`);
+  // Registro web con permiso de WhatsApp: su tarjeta y cupón ya activo.
+  if (customer.whatsappOptInAt && customer.phone) await sendWelcomeQuietly(customer.id);
   return toCustomerOption(customer);
 });

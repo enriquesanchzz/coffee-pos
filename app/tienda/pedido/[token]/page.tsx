@@ -24,7 +24,8 @@ export default async function TiendaPedidoPage({ params }: { params: Promise<{ t
     { label: pickup ? "Listo para recoger" : "Listo para enviar", done: order.status === "LISTO" || order.status === "ENTREGADO" },
     { label: pickup ? "Recogido" : "Entregado", done: order.status === "ENTREGADO" },
   ];
-  const storeWhatsApp = settings.phone ? toWhatsAppNumber(settings.phone) : null;
+  const contactPhone = settings.whatsappPhone ?? settings.phone;
+  const storeWhatsApp = contactPhone ? toWhatsAppNumber(contactPhone) : null;
   const firstName = order.name.split(" ")[0];
 
   return (
