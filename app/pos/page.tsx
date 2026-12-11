@@ -4,6 +4,8 @@ import { getCurrentEmployee, needsPosIdentification, resolveRoleName } from "@/l
 import { getCatalog, getOpenShift, getExtraIngredientOptions } from "@/lib/catalog";
 import { getKnownAllergenTags } from "@/lib/customers";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
+import { getBusinessSettings } from "@/lib/settings";
+import { formatDateTime } from "@/lib/time";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { PosWorkspace } from "@/components/pos/pos-workspace";
 import { ShiftOpenForm } from "@/components/pos/shift-open-form";
@@ -20,12 +22,24 @@ export default async function PosPage() {
   const locked = await needsPosIdentification();
   const isAdmin = resolveRoleName(employee, DEFAULT_BRANCH_ID) === "ADMINISTRADOR";
 
-  const [shift, catalog, extraIngredientOptions, allergenTags] = await Promise.all([
+  const [shift, catalog, extraIngredientOptions, allergenTags, settings] = await Promise.all([
     getOpenShift(DEFAULT_BRANCH_ID),
     getCatalog(DEFAULT_BRANCH_ID),
     getExtraIngredientOptions(),
     getKnownAllergenTags(),
+    getBusinessSettings(),
   ]);
+  // H4: quién abrió la caja y si el turno lleva demasiado abierto (se
+  // calcula aquí, en el servidor, para no depender del reloj de la tablet).
+  const hoursOpen = shift ? Math.floor((Date.now() - shift.openedAt.getTime()) / 3_600_000) : 0;
+  const shiftInfo = shift
+    ? {
+        cashierName: shift.cashier.name,
+        openedAtLabel: formatDateTime(shift.openedAt),
+        hoursOpen,
+        overdue: hoursOpen >= settings.shiftWarnHours,
+      }
+    : null;
 
   return (
     <AuthenticatedShell isAdmin={isAdmin} employeeName={employee.name} contentClassName="overflow-hidden" srTitle="Punto de Venta">
@@ -35,6 +49,7 @@ export default async function PosPage() {
           catalog={catalog}
           branchId={DEFAULT_BRANCH_ID}
           shiftId={shift.id}
+          shiftInfo={shiftInfo!}
           employee={{ id: employee.id, name: employee.name }}
           extraIngredientOptions={extraIngredientOptions}
           allergenSuggestions={allergenTags}

@@ -287,5 +287,6 @@ export async function getOpenShift(branchId: string = DEFAULT_BRANCH_ID) {
   return prisma.shift.findFirst({
     where: { branchId, status: "ABIERTO" },
     orderBy: { openedAt: "desc" },
+    include: { cashier: { select: { name: true } } },
   });
 }

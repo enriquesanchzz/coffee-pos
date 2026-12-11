@@ -207,6 +207,7 @@ export const updatePaymentSettings = safeAction(async function updatePaymentSett
 
 export const updateShiftSettings = safeAction(async function updateShiftSettings(input: {
   shiftChangeHour: number;
+  shiftWarnHours?: number;
   defaultOpeningCash: number;
   cashDifferenceTolerance: number;
 }) {
@@ -215,6 +216,9 @@ export const updateShiftSettings = safeAction(async function updateShiftSettings
     where: { id: DEFAULT_BRANCH_ID },
     data: {
       shiftChangeHour: wholeNumber(input.shiftChangeHour, "La hora de cambio de turno", 1, 23),
+      ...(input.shiftWarnHours === undefined
+        ? {}
+        : { shiftWarnHours: wholeNumber(input.shiftWarnHours, "Las horas para avisar del turno abierto", 4, 168) }),
       defaultOpeningCash: money(input.defaultOpeningCash, "El fondo de caja sugerido", 100_000),
       cashDifferenceTolerance: money(input.cashDifferenceTolerance, "La tolerancia del corte", 1_000),
     },
@@ -540,6 +544,7 @@ export const resetSettingsSection = safeAction(async function resetSettingsSecti
     },
     caja: {
       shiftChangeHour: d.shiftChangeHour,
+      shiftWarnHours: d.shiftWarnHours,
       defaultOpeningCash: d.defaultOpeningCash,
       cashDifferenceTolerance: d.cashDifferenceTolerance,
     },

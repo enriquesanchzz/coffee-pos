@@ -30,6 +30,8 @@ test.describe.serial("PIN por venta", () => {
     await page.fill("#pin", PIN.luis);
     await page.click("button[type=submit]");
     await page.waitForURL("**/pos");
+    // Hasta que el diálogo se cierra, el POS de atrás está inerte (H6).
+    await expect(lock).toBeHidden();
     await addProduct(page, "Latte", ["Chico", "Caliente"]);
     await payExactCash(page);
     const second = await db.sale.findFirstOrThrow({ orderBy: { createdAt: "desc" } });

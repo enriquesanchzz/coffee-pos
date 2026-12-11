@@ -2902,6 +2902,24 @@ app (ícono propio, sin barra del navegador, abre directo en el QR).
   `lealtad/[A-Za-z0-9_-]+/manifest\.webmanifest|lealtad/icono/(180|192|512)|lealtad/sw\.js`.
 - Pruebas: `e2e/tarjeta-pantalla-inicio.spec.ts`.
 
+## Auditoría UX/QA del POS, dic 2026 — prioridad media (rama `fix/auditoria-dic2026-media`)
+
+- **H3** El "¿A nombre de quién?" de Para llevar / A domicilio se guarda al
+  cobrar directo (`checkout-form.tsx` y `createSale` ya no lo limitan a
+  Mesa; máx. 60). Ticket, Caja y Ventas ya lo mostraban.
+- **H4** `Branch.shiftWarnHours` (default 24, Configuración → Caja, 4–168):
+  el POS muestra un aviso con fecha, días y quién abrió la caja cuando el
+  turno rebasa ese tiempo (calculado en `app/pos/page.tsx`, en el
+  servidor). La cabecera de la cuenta dice "Caja: <quien abrió>" junto a
+  "Atiende". Migración `20261212110000_shift_warn_hours`.
+- **H5** "Recibido" y los montos del pago dividido no aceptan negativos:
+  error en línea, `aria-invalid` y el botón no dice "Faltan".
+- **H6** `components/ui/use-focus-trap.ts`: el diálogo "¿Quién atiende esta
+  venta?" deja inerte todo lo demás y Tab / Shift+Tab ciclan dentro. Las
+  pruebas que identifican con PIN deben esperar a que el diálogo se cierre.
+- Pruebas: `e2e/auditoria-dic2026.spec.ts` (H1–H5; H1 usa Soya, la leche
+  que existe en la base de prueba) y `e2e/a11y.spec.ts` (H6).
+
 ## Convenciones a mantener
 
 - Toda mutación que toque inventario o dinero va en una transacción de

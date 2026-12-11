@@ -1169,7 +1169,8 @@ export const createSale = safeAction(async function createSale(input: CreateSale
         shiftId: input.shiftId,
         employeeId: input.employeeId,
         orderType: input.orderType,
-        tableNumber: input.orderType === "CONSUMO_LOCAL" ? input.tableNumber?.trim() || null : null,
+        // Mesa o nombre del pedido (Para llevar / A domicilio), máx. 60.
+        tableNumber: input.tableNumber?.trim().slice(0, 60) || null,
         domicilioOrigen: input.orderType === "DOMICILIO" ? input.domicilioOrigen ?? null : null,
         customerId: input.customerId || null,
         discountCodeId: input.discountCodeId || null,

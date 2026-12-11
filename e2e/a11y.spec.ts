@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { db, loginAdmin, loginPin, PIN, expectSaleRegistered } from "./helpers";
+import { addProduct, db, loginAdmin, loginPin, payExactCash, PIN, expectSaleRegistered } from "./helpers";
 
 // Barrido axe de todas las rutas (A11Y): no se aceptan violaciones
 // críticas ni serias.
@@ -134,3 +134,35 @@ test("venta completa solo con teclado", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expectSaleRegistered(page);
 });
+
+// H6 (auditoría dic 2026): con "¿Quién atiende esta venta?" abierto, Tab y
+// Shift+Tab no salen del diálogo y el POS de atrás queda inerte.
+test.describe.serial("diálogo de PIN por venta", () => {
+  test.beforeAll(async () => {
+    await db.branch.updateMany({ data: { requirePinPerSale: true } });
+  });
+  test.afterAll(async () => {
+    await db.branch.updateMany({ data: { requirePinPerSale: false } });
+  });
+
+  test("Tab y Shift+Tab ciclan dentro del diálogo", async ({ page }) => {
+    await loginPin(page, PIN.ana);
+    // Después de cobrar, el POS pide quién atiende la siguiente venta.
+    await addProduct(page, "Latte", ["Chico", "Caliente"]);
+    await payExactCash(page);
+    const dialog = page.getByRole("dialog", { name: "¿Quién atiende esta venta?" });
+    await expect(dialog).toBeVisible();
+    const inside = () => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'));
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press("Tab");
+      expect(await inside()).toBe(true);
+    }
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press("Shift+Tab");
+      expect(await inside()).toBe(true);
+    }
+    // El botón "A domicilio" de atrás no recibe foco ni clics.
+    expect(await page.getByRole("button", { name: "A domicilio" }).evaluate((el) => !!el.closest("[inert]"))).toBe(true);
+  });
+});
+

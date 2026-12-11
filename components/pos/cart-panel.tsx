@@ -43,6 +43,7 @@ export function CartPanel({
   shiftId,
   employeeId,
   employeeName,
+  cashierName,
   allergensByVariant,
   allergenSuggestions,
   activeTabSummary,
@@ -56,6 +57,8 @@ export function CartPanel({
   // Quién atiende (la venta queda a su nombre); con PIN por venta cambia al
   // identificarse en el popup.
   employeeName: string;
+  // Quien abrió la caja (puede no ser quien atiende).
+  cashierName: string;
   allergensByVariant: Record<string, string[]>;
   allergenSuggestions: string[];
   // Resumen de la cuenta que se está retomando (null = carrito normal).
@@ -464,7 +467,12 @@ export function CartPanel({
           columna a los productos; en celular, aquí. */}
       <div className="flex flex-col gap-3 border-b border-border px-4 py-3">
         <div className="flex items-center justify-between gap-2">
-          <p className="font-semibold">Cuenta actual</p>
+          <div className="min-w-0">
+            <p className="font-semibold">Cuenta actual</p>
+            <p className="truncate text-xs text-muted-foreground" data-testid="caja-abierta-por">
+              Caja: {cashierName}
+            </p>
+          </div>
           <span
             className="inline-flex h-9 min-w-0 items-center gap-1.5 rounded-full bg-primary px-3 text-sm text-primary-foreground"
             aria-label={`Atiende: ${employeeName}`}
