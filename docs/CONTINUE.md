@@ -2719,6 +2719,32 @@ Homebrew) corre como servicio y manda `patadeperro.club` → `http://127.0.0.1:3
 El dominio se compró en Squarespace; sus DNS se manejan en Cloudflare
 conservando los registros del correo de Google (MX, SPF, DKIM).
 
+### Túnel: rutas nuevas y fallas (2026-12-12)
+
+- **Toda ruta pública nueva va en dos lugares**: `PUBLIC_PATHS` /
+  `PUBLIC_POST_PATHS` de `server.js` **y** la regex `path:` del ingress en
+  `~/.cloudflared/config.yml` (las dos entradas: `patadeperro.club` y
+  `www.patadeperro.club`). Si solo se cambia `server.js`, `curl
+  127.0.0.1:3001/<ruta>` da 200 pero desde internet da 404. Pasó con las
+  cuentas de cliente (PR #96): el link de contraseña "no abría nada".
+- Para cambiar el ingress: respaldar (`cp config.yml
+  config.yml.bak-AAAA-MM-DD`), editar, validar con `cloudflared tunnel
+  --config ~/.cloudflared/config.yml ingress validate` (y `ingress rule
+  https://patadeperro.club/<ruta>` para ver qué regla toca; `/pos` debe caer
+  en la última, 404) y reiniciar el servicio: `launchctl kickstart -k
+  gui/$(id -u)/com.patadeperro.cloudflared`.
+- Después de desplegar rutas públicas, probar **por el dominio**: `curl -s -o
+  /dev/null -w "%{http_code}\n" https://patadeperro.club/<ruta>`.
+- **Error 530 en todo el dominio** = el túnel no conecta con Cloudflare (la
+  app puede estar bien). Ver `~/.cloudflared/tunnel.log`. El 2026-12-12 se
+  quedó reintentando por IPv6 (`sendmsg: no route to host`): la red del café
+  no tiene salida IPv6. Se fijó `edge-ip-version: "4"` en el config.
+- Rutas del ingress hoy: las de la tienda, registro, tarjeta, aviso y
+  términos, `api/registro`, `api/tienda/(carrito|pedido)`,
+  `api/whatsapp/webhook`, `cuenta/?`, `cuenta/(entrar|contrasena)/?` y
+  `api/cuenta/(entrar|salir|contrasena|favoritos)`, más fotos y archivos de
+  Next.
+
 ## Registro en línea (rama `registro-web`)
 
 `patadeperro.club/registro` (la portada `/` redirige ahí): el cliente se da de
@@ -3231,7 +3257,7 @@ Auditoría del 11/12/2026. No toca la base de datos.
 
 - Teléfono + contraseña (`lib/customer-account.ts`). Cookie propia `pdp_cliente` (iron-session, 180 días), separada de la de empleados; `customers.sessionVersion` va en la cookie y sube al cambiar la contraseña (cierra las demás sesiones).
 - La contraseña se crea: al registrarse en `/registro` (obligatoria), desde la tarjeta `/lealtad/<código>` si aún no tiene (`/cuenta/contrasena?tarjeta=`), o con un link de un solo uso que genera caja en Clientes → detalle (`/cuenta/contrasena?link=`, vence en 7 días; en la base solo el hash sha256).
-- Rutas: `/cuenta`, `/cuenta/entrar`, `/cuenta/contrasena` y `POST /api/cuenta/{entrar,salir,contrasena,favoritos}` (JSON, permitidas en la puerta pública de `server.js`).
+- Rutas: `/cuenta`, `/cuenta/entrar`, `/cuenta/contrasena` y `POST /api/cuenta/{entrar,salir,contrasena,favoritos}` (JSON, permitidas en la puerta pública de `server.js` y en el ingress del túnel; ver "Túnel: rutas nuevas y fallas").
 - Límites: intentos fallidos por IP (los de Configuración → Seguridad, scope `cliente-entrar`) y 10 por teléfono por hora; mismo mensaje si el teléfono no existe.
 - Favoritos: localStorage (`pata-de-perro-favoritos`); con sesión se juntan con los de la cuenta (`customer_favorites`) y cada cambio se guarda ahí. Cerrar sesión los borra del celular junto con la tarjeta guardada.
 
