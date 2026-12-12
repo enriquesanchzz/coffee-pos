@@ -1,6 +1,15 @@
 import type { BusinessUnit, VariantTemperature } from "@prisma/client";
 import { prisma } from "./prisma";
 import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID } from "./constants";
+import { DEFAULT_PRICE_ROUNDING_STEP, roundPrice } from "./price-rounding";
+
+// Paso de redondeo de leches y extras calculados (Configuración → Costos y
+// precios). Lo usan getCatalog/getExtraIngredientOptions y el cobro
+// (actions/pos.ts) para que la vista previa y el total coincidan.
+export async function getPriceRoundingStep(branchId: string = DEFAULT_BRANCH_ID): Promise<number> {
+  const branch = await prisma.branch.findUnique({ where: { id: branchId }, select: { priceRoundingStep: true } });
+  return branch?.priceRoundingStep.toNumber() ?? DEFAULT_PRICE_ROUNDING_STEP;
+}
 
 export type { VariantTemperature };
 
@@ -34,6 +43,9 @@ export type CatalogVariant = {
   temperature: VariantTemperature | null;
   // Para agregarla escaneando su código en el POS.
   barcode: string | null;
+  // Piezas en existencia de Pet Shop (su artículo de inventario,
+  // lib/pet-stock.ts). null = no se lleva por pieza (bebidas, comida).
+  stock: number | null;
   modifierGroups: CatalogModifierGroup[];
 };
 
@@ -133,7 +145,7 @@ export async function getCatalog(
   });
 
   const variantIds = categories.flatMap((c) => c.products.flatMap((p) => p.variants.map((v) => v.id)));
-  const [recipes, stocks] = await Promise.all([
+  const [recipes, stocks, roundingStep] = await Promise.all([
     prisma.recipe.findMany({
       where: { productVariantId: { in: variantIds }, kind: "PRODUCTO_VENDIBLE" },
       include: {
@@ -148,6 +160,7 @@ export async function getCatalog(
       where: { stockLocationId: DEFAULT_STOCK_LOCATION_ID },
       select: { ingredientId: true, quantity: true },
     }),
+    getPriceRoundingStep(branchId),
   ]);
 
   const stockByIngredient = new Map(stocks.map((s) => [s.ingredientId, Number(s.quantity)]));
@@ -196,6 +209,7 @@ export async function getCatalog(
             name: variant.name,
             price: Number(variant.price),
             barcode: variant.barcode,
+            stock: variant.stockItemId ? Math.max(0, Math.floor(stockByIngredient.get(variant.stockItemId) ?? 0)) : null,
             sizeLabel: variant.name,
             temperature: variant.temperature,
             modifierGroups: variant.modifierGroups.map((group) => ({
@@ -206,7 +220,9 @@ export async function getCatalog(
               options: group.options.map((option) => ({
                 id: option.id,
                 name: option.name,
-                priceDelta: Number(option.priceDelta),
+                // Leches y extras del grupo salen de costo ÷ % de food cost:
+                // se redondean (lib/price-rounding.ts), igual que al cobrar.
+                priceDelta: roundPrice(Number(option.priceDelta), roundingStep),
                 isSubstitution: option.isSubstitution,
               })),
             })),
@@ -218,6 +234,7 @@ export async function getCatalog(
 
 export type ExtraIngredientOption = {
   id: string;
+  // Nombre del botón rápido (Ingredient.extraName, o su nombre).
   name: string;
   baseUnit: string;
   // Costo cotizado en Compras (IngredientSupplier.isSelected), 0 si
@@ -227,7 +244,8 @@ export type ExtraIngredientOption = {
   // conversión.
   unitCost: number;
   // Precio al cliente por la misma unidad que unitCost: extraUnitPrice del
-  // ingrediente, o unitCost ÷ % de food cost objetivo si no tiene.
+  // ingrediente, o unitCost ÷ % de food cost objetivo redondeado (mínimo
+  // un paso) si no tiene.
   unitPrice: number;
   // Dosis estándar de captura (ej. "1 pump" de vainilla, "30 ml" de
   // leche) — el diálogo de "agregar otro ingrediente" la usa como valor
@@ -242,10 +260,11 @@ export type ExtraIngredientOption = {
 // previa, actions/pos.ts recalcula el precio real con el mismo criterio al
 // confirmar la venta.
 export async function getExtraIngredientOptions(): Promise<ExtraIngredientOption[]> {
-  const [ingredients, conversions, targetFoodCostPercent] = await Promise.all([
+  const [ingredients, conversions, targetFoodCostPercent, roundingStep] = await Promise.all([
     prisma.ingredient.findMany({
-      // Sin los artículos de inventario de Pet Shop (no son extras de bebida).
-      where: { isActive: true, retailVariant: { is: null } },
+      // Solo los marcados "Se vende como extra" (Inventario): antes salían
+      // todos, incluidos agua, hielo y vasos. Nunca los de Pet Shop.
+      where: { isActive: true, soldAsExtra: true, retailVariant: { is: null } },
       orderBy: { name: "asc" },
       include: { suppliers: { where: { isSelected: true }, take: 1 } },
     }),
@@ -256,6 +275,7 @@ export async function getExtraIngredientOptions(): Promise<ExtraIngredientOption
     prisma.branch
       .findUnique({ where: { id: DEFAULT_BRANCH_ID } })
       .then((branch) => branch?.targetFoodCostPercent?.toNumber() ?? 30),
+    getPriceRoundingStep(),
   ]);
 
   return ingredients.map((ingredient) => {
@@ -272,12 +292,11 @@ export async function getExtraIngredientOptions(): Promise<ExtraIngredientOption
     // Mismo criterio que extraPriceDelta en actions/pos.ts (el servidor
     // recalcula el precio real al cobrar; esto es la vista previa).
     const unitPrice =
-      ingredient.extraUnitPrice?.toNumber() ??
-      Math.round((unitCost / (targetFoodCostPercent / 100)) * 100) / 100;
+      ingredient.extraUnitPrice?.toNumber() ?? extraComputedPrice(unitCost, targetFoodCostPercent, roundingStep);
 
     return {
       id: ingredient.id,
-      name: ingredient.name,
+      name: ingredient.extraName?.trim() || ingredient.name,
       baseUnit: ingredient.baseUnit,
       unitCost,
       unitPrice,
@@ -329,4 +348,10 @@ export async function getTopSellerProductIds(
     .sort((a, b) => b[1] - a[1])
     .slice(0, limit)
     .map(([id]) => id);
+}
+
+// Precio de un extra sin precio propio, por dosis: costo ÷ % de food cost,
+// redondeado y nunca gratis. Mismo cálculo en actions/pos.ts (cobro).
+export function extraComputedPrice(unitCost: number, targetFoodCostPercent: number, roundingStep: number): number {
+  return roundPrice(unitCost / (targetFoodCostPercent / 100), roundingStep, true);
 }

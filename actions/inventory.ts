@@ -96,6 +96,9 @@ export type UpdateIngredientInput = {
   // Precio al cliente como extra libre; vacío/undefined = costo ÷ % de
   // food cost objetivo (ver extraPriceDelta en actions/pos.ts).
   extraUnitPrice?: number | null;
+  // Extra curado del POS (Ingredient.soldAsExtra / extraName).
+  soldAsExtra?: boolean;
+  extraName?: string | null;
   // Presentación de compra (ver Ingredient.purchasePresentationName); ambos
   // vacíos = se compra en purchaseUnit/baseUnit.
   purchasePresentationName?: string | null;
@@ -144,6 +147,9 @@ export const updateIngredient = safeAction(async function updateIngredient(input
       tracksExpiration: input.tracksExpiration,
       ...(input.extraUnitPrice !== undefined
         ? { extraUnitPrice: validExtraPrice(input.extraUnitPrice) }
+        : {}),
+      ...(input.soldAsExtra !== undefined
+        ? { soldAsExtra: input.soldAsExtra, extraName: input.soldAsExtra ? input.extraName?.trim() || null : null }
         : {}),
       ...(input.purchasePresentationName !== undefined || input.purchasePresentationSize !== undefined
         ? validPresentation(input.purchasePresentationName, input.purchasePresentationSize)

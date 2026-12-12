@@ -3144,6 +3144,42 @@ Auditoría del 11/12/2026. No toca la base de datos.
   Latte Mediano + Soya + shot + juguete, atajos, cobro estable). `addProduct`
   de `e2e/helpers.ts` acepta productos de un toque.
 
+## Rediseño UX del POS — fase 2: extras, redondeo, piezas únicas y lealtad (rama `ux/pos-fase2-extras`)
+
+Auditoría del 11/12/2026. Migración `20261213100000_pos_extras_redondeo`:
+solo agrega columnas (no borra ni cambia datos).
+
+- Extras curados: `Ingredient.soldAsExtra` + `extraName`. Inventario →
+  Editar insumo → "Extra en caja" ("Se vende como extra", nombre en el botón,
+  precio). Solo esos salen como botones rápidos en el diálogo del producto
+  ("+Shot $12", un toque = una dosis estándar, "×N" si se repite).
+  `actions/pos.ts` rechaza un extra no marcado. **Al desplegar no hay
+  ninguno marcado**: hay que marcar Shot, Vainilla, Crema, etc. en Inventario
+  o el diálogo no muestra extras.
+- Redondeo: `Branch.priceRoundingStep` (1 o 0.5), en Configuración → Costos
+  y precios → "Redondeo en caja". `lib/price-rounding.ts` `roundPrice` se
+  aplica a los `priceDelta` de modificadores (leches) en `getCatalog` y al
+  cobrar, y al precio calculado de extras sin precio fijo (costo ÷ % de food
+  cost, mínimo un paso, `extraComputedPrice`). Los precios capturados a mano
+  no se tocan.
+- Piezas de Pet Shop: `CatalogVariant.stock` (piezas del artículo de
+  inventario de la variante). `cart-store.ts` `lineCap` topa "+" y los
+  toques en lo disponible; tarjeta y línea dicen "Pieza única" / "Quedan N"
+  (≤ 5, `piecesLabel`). `assertStockOrAllowed` no deja vender de más piezas
+  de Pet Shop ni con permiso de faltantes, y el cobro lo avisa y desactiva el
+  botón. El cobro vuelve a pedir total y faltantes cada vez que se abre
+  (prop `open`), porque el formulario no se desmonta.
+- Carrito: etiqueta Cafetería / Pet Shop en cada línea y "$X c/u" con
+  cantidad > 1.
+- Cliente: el chip muestra "★ 120 pts · Oro" (o "Café 120 · Pet 30") y los
+  cupones vigentes (`getCustomerLoyaltyChip`); el detalle, puntos y nivel por
+  programa. La búsqueda acepta el código de la tarjeta o el enlace del QR de
+  "Mi tarjeta" (`cardCodeFromScan`) y, si coincide con una sola tarjeta, lo
+  elige ya verificado.
+- Pruebas: `tests/unit/pos-fase2.test.ts` y `e2e/pos-fase2.spec.ts`.
+  `ensureShotExtra()` de `e2e/helpers.ts` marca "Café en grano" como extra
+  "Shot" (la semilla no marca ninguno).
+
 ## Convenciones a mantener
 
 - Toda mutación que toque inventario o dinero va en una transacción de

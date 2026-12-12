@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import type { SaleOrderType, UnitOfMeasure } from "@prisma/client";
+import type { BusinessUnit, SaleOrderType, UnitOfMeasure } from "@prisma/client";
 import type { CreateSaleItemInput } from "@/actions/pos";
 import { randomId } from "@/lib/id";
 import { MAX_LINE_QUANTITY } from "@/lib/constants";
@@ -32,7 +32,18 @@ export type CartLine = {
   extraIngredients: CartExtraIngredient[];
   notes: string;
   quantity: number;
+  // Cafetería / Pet Shop (etiqueta de la línea). Opcional: un carrito
+  // guardado antes de este cambio no lo trae.
+  businessUnit?: BusinessUnit;
+  // Piezas disponibles (Pet Shop): el "+" se detiene ahí. null/undefined =
+  // sin tope propio (solo MAX_LINE_QUANTITY).
+  maxQuantity?: number | null;
 };
+
+// Tope de una línea: el de piezas disponibles si lo tiene.
+export function lineCap(line: { maxQuantity?: number | null }) {
+  return line.maxQuantity != null ? Math.min(MAX_LINE_QUANTITY, Math.max(0, line.maxQuantity)) : MAX_LINE_QUANTITY;
+}
 
 type AddLineInput = {
   productVariantId: string;
@@ -45,6 +56,8 @@ type AddLineInput = {
   notes: string;
   /** Cantidad inicial de la línea — default 1 (ej. diálogo de personalizar). */
   quantity?: number;
+  businessUnit?: BusinessUnit;
+  maxQuantity?: number | null;
 };
 
 function modifierSignature(modifiers: CartModifier[]) {
@@ -153,14 +166,17 @@ export const useCartStore = create<CartState>()(
       const quantity = input.quantity ?? 1;
 
       if (existing) {
+        // Existencias recién leídas del catálogo mandan sobre las guardadas.
+        const merged = { ...existing, maxQuantity: input.maxQuantity ?? existing.maxQuantity };
         return {
           lines: state.lines.map((line) =>
             line.lineId === existing.lineId
-              ? { ...line, quantity: Math.min(MAX_LINE_QUANTITY, line.quantity + quantity) }
+              ? { ...merged, quantity: Math.min(lineCap(merged), line.quantity + quantity) }
               : line
           ),
         };
       }
+      if (lineCap(input) <= 0) return state;
 
       const newLine: CartLine = {
         lineId: randomId(),
@@ -172,7 +188,9 @@ export const useCartStore = create<CartState>()(
         modifiers: input.modifiers,
         extraIngredients: input.extraIngredients,
         notes: input.notes,
-        quantity: Math.min(MAX_LINE_QUANTITY, quantity),
+        quantity: Math.min(lineCap(input), quantity),
+        businessUnit: input.businessUnit,
+        maxQuantity: input.maxQuantity ?? null,
       };
 
       return { lines: [...state.lines, newLine] };
@@ -182,7 +200,7 @@ export const useCartStore = create<CartState>()(
     set((state) => ({
       lines: state.lines.map((line) =>
         line.lineId === lineId
-          ? { ...line, quantity: Math.min(MAX_LINE_QUANTITY, line.quantity + 1) }
+          ? { ...line, quantity: Math.min(lineCap(line), line.quantity + 1) }
           : line
       ),
     })),

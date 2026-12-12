@@ -4,6 +4,7 @@ import { formatCurrency } from "@/lib/utils";
 import type { CatalogProduct } from "@/lib/catalog";
 import { Card } from "@/components/ui/card";
 import { CategoryIcon } from "@/components/productos/category-icon-picker";
+import { piecesLabel } from "@/lib/pos-quick";
 
 // Tono estable por producto (mismo nombre, mismo color) para que cada
 // tarjeta sin foto se distinga de un vistazo en vez de repetir el mismo
@@ -30,6 +31,8 @@ export function ProductCard({
   const maxPrice = prices.length > 0 ? Math.max(...prices) : 0;
   const hasPriceRange = minPrice !== maxPrice;
   const hue = tileHue(product.name);
+  // Pet Shop: "Pieza única" / "Quedan N" (si tiene una sola presentación).
+  const pieces = product.variants.length === 1 ? piecesLabel(product.variants[0].stock) : null;
 
   return (
     <Card
@@ -53,6 +56,14 @@ export function ProductCard({
         ) : (
           <span className="text-4xl font-bold" style={{ color: `hsl(${hue} 45% 35%)` }}>
             {product.name.charAt(0).toUpperCase()}
+          </span>
+        )}
+        {pieces && !product.outOfStock && (
+          <span
+            data-testid="etiqueta-piezas"
+            className="absolute left-2 top-2 rounded-full border border-warning/50 bg-warning-muted px-2 py-0.5 text-xs font-semibold text-foreground"
+          >
+            {pieces}
           </span>
         )}
         {product.outOfStock && (

@@ -77,3 +77,11 @@ export async function pickOption(combobox: Locator, query: string, option: strin
   await combobox.fill(query);
   await combobox.page().getByRole("option", { name: option }).first().click();
 }
+
+// Extra curado del POS (Inventario → "Se vende como extra"): el shot es el
+// insumo "Café en grano" (dosis en shots), con botón "+Shot".
+export async function ensureShotExtra() {
+  const coffee = await db.ingredient.findFirstOrThrow({ where: { name: "Café en grano" } });
+  await db.ingredient.update({ where: { id: coffee.id }, data: { soldAsExtra: true, extraName: "Shot" } });
+  return coffee;
+}

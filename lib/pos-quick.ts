@@ -1,3 +1,4 @@
+import type { LoyaltyProgram } from "@prisma/client";
 import type { CatalogProduct } from "./catalog";
 
 // Reglas de velocidad de la caja (rediseño UX del POS, fase 1). Puras para
@@ -35,4 +36,43 @@ export function isTypingTarget(target: EventTarget | null): boolean {
     return !["button", "checkbox", "radio", "submit", "reset"].includes(type);
   }
   return el.isContentEditable === true;
+}
+
+// Etiqueta de existencias de una pieza de Pet Shop: "Pieza única" o
+// "Quedan N" (hasta 5); null si no aplica o hay de sobra.
+export const LOW_PIECES = 5;
+export function piecesLabel(stock: number | null | undefined): string | null {
+  if (stock == null || stock <= 0 || stock > LOW_PIECES) return null;
+  return stock === 1 ? "Pieza única" : `Quedan ${stock}`;
+}
+
+// Chip del cliente: puntos/nivel por programa de lealtad y cupones vigentes
+// (actions/customers.ts getCustomerLoyaltyChip).
+export type CustomerLoyaltyChip = {
+  programs: { program: LoyaltyProgram; label: string; points: number; tier: string | null }[];
+  coupons: number;
+};
+
+// Texto corto para el chip: con un programa "120 pts · Oro"; con varios
+// (Cafetería y Pet Shop por separado) "Café 120 · Pet 30" — el nivel de
+// cada uno se ve al expandir.
+export function loyaltyChipText(chip: CustomerLoyaltyChip | null): string | null {
+  // Sin puntos ni nivel no se muestra nada ("★ 0 pts" solo estorba).
+  const programs = chip?.programs.filter((p) => p.points > 0 || p.tier) ?? [];
+  if (programs.length === 0) return null;
+  if (programs.length === 1) {
+    const [p] = programs;
+    return `${p.points} pts${p.tier ? ` · ${p.tier}` : ""}`;
+  }
+  const short: Record<LoyaltyProgram, string> = { CAFE: "Café", PET_SHOP: "Pet", GLOBAL: "Total" };
+  return programs.map((p) => `${short[p.program]} ${p.points}`).join(" · ");
+}
+
+// Lo que escribe el lector en el buscador de clientes: el código de la
+// tarjeta (QR de "Mi tarjeta") o, si escanean un enlace, la URL
+// .../lealtad/<código>.
+export function cardCodeFromScan(text: string): string {
+  const trimmed = text.trim();
+  const match = trimmed.match(/\/lealtad\/([A-Za-z0-9_-]+)/);
+  return match ? match[1] : trimmed;
 }

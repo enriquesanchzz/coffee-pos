@@ -177,10 +177,32 @@ export function PosWorkspace({
       modifiers: [],
       extraIngredients: [],
       notes: "",
+      businessUnit: product.businessUnit,
+      maxQuantity: variant.stock,
     };
-    addLine(input);
     const isSame = (l: { productVariantId: string; modifiers: unknown[]; extraIngredients: unknown[]; notes: string }) =>
       l.productVariantId === variant.id && l.modifiers.length === 0 && l.extraIngredients.length === 0 && l.notes === "";
+    // Piezas de Pet Shop: no se agrega más de lo que hay.
+    if (variant.stock !== null) {
+      const inCart = useCartStore
+        .getState()
+        .lines.filter((l) => l.productVariantId === variant.id)
+        .reduce((n, l) => n + l.quantity, 0);
+      if (inCart >= variant.stock) {
+        notify(
+          variant.stock === 0
+            ? `${product.name}: ya no hay piezas.`
+            : variant.stock === 1
+              ? `${product.name} es pieza única y ya está en la cuenta.`
+              : `${product.name}: solo quedan ${variant.stock} y ya están en la cuenta.`,
+          "error",
+          undefined,
+          { placement: "catalogo" }
+        );
+        return;
+      }
+    }
+    addLine(input);
     // "Pelota agregado." en vez de "Pelota · Única agregado.".
     const genericVariant = /^[uú]nica$/i.test(variant.name.trim());
     const label = genericVariant ? product.name : `${product.name} · ${variant.name}`;
