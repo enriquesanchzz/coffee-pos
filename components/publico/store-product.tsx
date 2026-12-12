@@ -1,16 +1,25 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Minus, PawPrint, Plus } from "lucide-react";
+import { ChevronLeft, PawPrint, Store, Truck } from "lucide-react";
 import type { StoreProduct } from "@/lib/online-store";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { SegmentedControl } from "@/components/ui/segmented-control";
 import { cn, formatCurrency } from "@/lib/utils";
-import { descriptionBlocks, stockLabel } from "@/lib/store-text";
+import { descriptionBlocks, displayAddress, stockLabel } from "@/lib/store-text";
+import { categoryBadge, isSecondHand } from "@/lib/store-look";
 import { useStoreCart } from "./store-cart";
+import { PillBadge } from "./pill-badge";
+import { QuantityStepper } from "./quantity-stepper";
 
-export function StoreProductView({ product }: { product: StoreProduct }) {
+export type StoreProductDelivery = {
+  pickupEnabled: boolean;
+  deliveryEnabled: boolean;
+  storeAddress: string | null;
+};
+
+export function StoreProductView({ product, delivery }: { product: StoreProduct; delivery: StoreProductDelivery }) {
+  const router = useRouter();
   const firstAvailable = product.variants.find((v) => v.available > 0) ?? product.variants[0];
   const [variantId, setVariantId] = useState(firstAvailable.id);
   const [quantity, setQuantity] = useState(1);
@@ -21,38 +30,53 @@ export function StoreProductView({ product }: { product: StoreProduct }) {
   const inCart = useStoreCart((s) => s.lines.find((l) => l.variantId === variantId)?.quantity ?? 0);
   const variant = product.variants.find((v) => v.id === variantId) ?? firstAvailable;
   const maxMore = Math.max(0, variant.available - inCart);
+  const showVariantChip = product.variants.length === 1 && variant.name.trim().toLowerCase() !== "única";
+
+  function goBack() {
+    if (window.history.length > 1) router.back();
+    else router.push("/tienda");
+  }
 
   return (
-    <div className="grid gap-6 md:grid-cols-2">
-      <div className="flex flex-col gap-3">
-        <div className="relative aspect-square overflow-hidden rounded-2xl border border-border bg-muted">
+    <div className="-mx-5 grid gap-0 min-[900px]:mx-0 min-[900px]:mt-4 min-[900px]:grid-cols-2 min-[900px]:gap-10">
+      {/* Galería */}
+      <div className="relative">
+        <div className="relative h-[400px] overflow-hidden rounded-b-[40px] bg-pdp-tint-2 min-[900px]:aspect-square min-[900px]:h-auto min-[900px]:rounded-[32px]">
           {mainPhoto ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={mainPhoto}
               alt={product.images.length > 1 ? `${product.name}, foto ${photoIndex + 1} de ${product.images.length}` : product.name}
-              className="h-full w-full object-cover"
+              width={600}
+              height={600}
+              className="h-full w-full object-contain p-8 mix-blend-multiply"
             />
           ) : (
-            <PawPrint className="absolute left-1/2 top-1/2 h-16 w-16 -translate-x-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <PawPrint className="absolute left-1/2 top-1/2 h-16 w-16 -translate-x-1/2 -translate-y-1/2 text-pdp-text-2" strokeWidth={2} aria-hidden="true" />
           )}
         </div>
+        <button
+          type="button"
+          onClick={goBack}
+          aria-label="Volver"
+          className="absolute left-4 top-4 inline-flex h-11 w-11 items-center justify-center rounded-full bg-pdp-surface text-pdp-ink min-[900px]:hidden"
+        >
+          <ChevronLeft className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+        </button>
         {product.images.length > 1 && (
-          <ul className="flex gap-2 overflow-x-auto pb-1" aria-label="Fotos">
+          <ul className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center" aria-label="Fotos">
             {product.images.map((url, i) => (
-              <li key={url} className="flex-shrink-0">
+              <li key={url}>
                 <button
                   type="button"
                   aria-label={`Ver foto ${i + 1}`}
                   aria-pressed={i === photoIndex}
                   onClick={() => setPhotoIndex(i)}
-                  className={cn(
-                    "h-16 w-16 overflow-hidden rounded-lg border-2",
-                    i === photoIndex ? "border-primary" : "border-transparent opacity-80 hover:opacity-100"
-                  )}
+                  className="inline-flex h-11 min-w-6 items-center justify-center px-1"
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={url} alt="" className="h-full w-full object-cover" />
+                  <span
+                    className={cn("block h-1.5 rounded-full bg-pdp-ink", i === photoIndex ? "w-[22px]" : "w-1.5 opacity-30")}
+                  />
                 </button>
               </li>
             ))}
@@ -60,14 +84,21 @@ export function StoreProductView({ product }: { product: StoreProduct }) {
         )}
       </div>
 
-      <div className="flex flex-col gap-4">
+      {/* Información */}
+      <div className="flex flex-col gap-4 px-5 pb-28 pt-6 min-[900px]:px-0 min-[900px]:pb-0 min-[900px]:pt-2">
+        <div className="flex flex-wrap gap-2">
+          <PillBadge tone={isSecondHand(product.category) ? "caramel" : "surface"}>{categoryBadge(product.category)}</PillBadge>
+          {showVariantChip && <PillBadge>{variant.name}</PillBadge>}
+        </div>
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{product.category}</p>
-          <h1 className="text-2xl font-semibold">{product.name}</h1>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{formatCurrency(variant.price)}</p>
+          <h1 className="text-[26px] font-semibold leading-tight">{product.name}</h1>
+          <p className="mt-2 flex flex-wrap items-baseline gap-x-2">
+            <span className="text-[28px] font-bold tabular-nums">{formatCurrency(variant.price)}</span>
+            <span className="text-sm text-pdp-text-2">MXN · pagas al recibir</span>
+          </p>
         </div>
         {product.description && (
-          <div className="flex flex-col gap-2 text-sm leading-relaxed">
+          <div className="flex flex-col gap-2 text-[15px] leading-relaxed">
             {descriptionBlocks(product.description).map((b, i) => (
               <p key={i}>
                 {b.heading && <strong className="font-semibold">{b.heading}: </strong>}
@@ -78,56 +109,70 @@ export function StoreProductView({ product }: { product: StoreProduct }) {
         )}
 
         {product.variants.length > 1 && (
-          <SegmentedControl
-            label="Opción"
-            options={product.variants.map((v) => ({
-              value: v.id,
-              label: v.available > 0 ? v.name : `${v.name} · agotado`,
-            }))}
-            value={variantId}
-            onChange={(id) => {
-              setVariantId(id);
-              setQuantity(1);
-              setAdded(false);
-            }}
-          />
+          <div role="group" aria-label="Opción" className="flex flex-wrap gap-2">
+            {product.variants.map((v) => {
+              const active = v.id === variantId;
+              return (
+                <button
+                  key={v.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setVariantId(v.id);
+                    setQuantity(1);
+                    setAdded(false);
+                  }}
+                  className={cn(
+                    "inline-flex min-h-11 items-center rounded-full border-2 px-4 text-sm font-medium text-pdp-ink",
+                    active ? "border-pdp-ink bg-pdp-honey" : "border-pdp-border bg-pdp-surface hover:border-pdp-ink"
+                  )}
+                >
+                  {v.available > 0 ? v.name : `${v.name} · agotado`}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {(delivery.pickupEnabled || delivery.deliveryEnabled) && (
+          <div className="grid grid-cols-2 gap-3">
+            {delivery.pickupEnabled && (
+              <div className="flex flex-col gap-1 rounded-[18px] bg-pdp-surface p-3">
+                <Store className="h-5 w-5 text-pdp-caramel-dark" strokeWidth={2} aria-hidden="true" />
+                <p className="text-sm font-semibold">Recoge en tienda</p>
+                {delivery.storeAddress && <p className="text-sm text-pdp-text-2">{displayAddress(delivery.storeAddress)}</p>}
+              </div>
+            )}
+            {delivery.deliveryEnabled && (
+              <div className="flex flex-col gap-1 rounded-[18px] bg-pdp-surface p-3">
+                <Truck className="h-5 w-5 text-pdp-caramel-dark" strokeWidth={2} aria-hidden="true" />
+                <p className="text-sm font-semibold">A domicilio</p>
+                <p className="text-sm text-pdp-text-2">Te lo llevamos</p>
+              </div>
+            )}
+          </div>
         )}
 
         {variant.available <= 0 ? (
-          <p className="rounded-xl bg-muted p-3 text-sm">Agotado por ahora. Pregúntanos por WhatsApp cuándo llega.</p>
+          <p className="rounded-[18px] bg-pdp-surface p-4 text-sm">Agotado por ahora. Pregúntanos por WhatsApp cuándo llega.</p>
         ) : (
           <>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm text-pdp-text-2">
               {variant.available <= 5 ? stockLabel(variant.available) : "Disponible"}
               {inCart > 0 ? ` · ${inCart} en tu carrito` : ""}
             </p>
-            <div className="flex items-center gap-3">
-              <div className="flex items-center rounded-xl border border-border" role="group" aria-label="Cantidad">
-                <button
-                  type="button"
-                  aria-label="Menos"
-                  className="inline-flex h-12 w-12 items-center justify-center disabled:opacity-40"
-                  disabled={quantity <= 1}
-                  onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                >
-                  <Minus className="h-4 w-4" />
-                </button>
-                <span className="w-8 text-center tabular-nums" aria-live="polite">
-                  {quantity}
-                </span>
-                <button
-                  type="button"
-                  aria-label="Más"
-                  className="inline-flex h-12 w-12 items-center justify-center disabled:opacity-40"
-                  disabled={quantity >= maxMore}
-                  onClick={() => setQuantity((q) => Math.min(maxMore, q + 1))}
-                >
-                  <Plus className="h-4 w-4" />
-                </button>
-              </div>
-              <Button
+            {/* Fila de compra: fija abajo en el celular. */}
+            <div className="fixed inset-x-0 bottom-0 z-20 flex items-center gap-3 border-t border-pdp-border bg-pdp-bg px-5 py-3 min-[900px]:static min-[900px]:border-0 min-[900px]:bg-transparent min-[900px]:p-0">
+              <QuantityStepper
+                value={quantity}
+                canDecrement={quantity > 1}
+                canIncrement={quantity < maxMore}
+                onDecrement={() => setQuantity((q) => Math.max(1, q - 1))}
+                onIncrement={() => setQuantity((q) => Math.min(maxMore, q + 1))}
+              />
+              <button
                 type="button"
-                className="h-12 flex-1 text-base"
+                className="h-14 flex-1 rounded-full bg-pdp-ink px-5 text-base font-semibold text-pdp-surface disabled:opacity-40"
                 disabled={maxMore <= 0}
                 onClick={() => {
                   add(variant.id, Math.min(quantity, maxMore));
@@ -136,20 +181,20 @@ export function StoreProductView({ product }: { product: StoreProduct }) {
                 }}
               >
                 {maxMore <= 0 ? "Ya tienes todas en tu carrito" : "Agregar al carrito"}
-              </Button>
+              </button>
             </div>
           </>
         )}
 
         {added && (
-          <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/10 p-3 text-sm">
+          <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-[18px] bg-pdp-honey p-3 text-sm font-medium">
             <span>Agregado a tu carrito.</span>
-            <Link href="/tienda/carrito" className={buttonVariants({ size: "sm", className: "h-11" })}>
+            <Link href="/tienda/carrito" className="inline-flex h-11 items-center rounded-full bg-pdp-ink px-4 font-semibold text-pdp-surface">
               Ver carrito
             </Link>
           </div>
         )}
-        <Link href="/tienda" className="inline-flex min-h-11 items-center text-sm underline">
+        <Link href="/tienda" className="inline-flex min-h-11 items-center text-sm text-pdp-ink underline underline-offset-2 hover:text-pdp-caramel-dark">
           ← Seguir viendo
         </Link>
       </div>

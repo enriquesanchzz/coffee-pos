@@ -3,8 +3,7 @@ import { redirect } from "next/navigation";
 import { getBusinessSettings } from "@/lib/settings";
 import { getStoreCatalog } from "@/lib/online-store";
 import { absoluteUrl, publicSiteOrigin } from "@/lib/public-site";
-import { PublicShell } from "@/components/publico/public-shell";
-import { StoreNav } from "@/components/publico/store-nav";
+import { StoreShell } from "@/components/publico/store-shell";
 import { StoreCatalog } from "@/components/publico/store-catalog";
 
 function ogImages(url: string | null | undefined) {
@@ -55,16 +54,16 @@ export default async function TiendaPage() {
         : "Pide en línea y recógelo en tienda. Pagas al recogerlo.";
 
   return (
-    <PublicShell settings={settings} wide nav={<StoreNav signupEnabled={settings.webSignupEnabled} />}>
-      <div className="mb-5 text-center">
-        <h1 className="text-2xl font-semibold">Tienda en línea</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{howText}</p>
+    <StoreShell settings={settings}>
+      <div className="mb-5 mt-2">
+        <h1 className="text-[30px] font-semibold leading-tight tracking-[-0.5px]">Tienda en línea</h1>
+        <p className="mt-1 text-sm text-pdp-text-2">{howText}</p>
       </div>
       {products.length === 0 ? (
-        <p className="py-10 text-center text-sm text-muted-foreground">Pronto tendremos productos aquí.</p>
+        <p className="py-10 text-center text-sm text-pdp-text-2">Pronto tendremos productos aquí.</p>
       ) : (
         <StoreCatalog products={products} />
       )}
-    </PublicShell>
+    </StoreShell>
   );
 }

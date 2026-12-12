@@ -4,12 +4,9 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { PetSpecies } from "@prisma/client";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Alert } from "@/components/ui/alert";
-import { SegmentedControl } from "@/components/ui/segmented-control";
-import { FieldError } from "@/components/ui/field-error";
+import { cn } from "@/lib/utils";
+import { CategoryChips } from "./category-chips";
+import { PdpAlert, PdpFieldError, PdpLabel, pdpInput, pdpPrimaryButton, pdpSecondaryButton } from "./pdp-field";
 import {
   collectErrors,
   errorSummary,
@@ -133,9 +130,9 @@ export function SignupForm({ welcomePercent }: { welcomePercent: number }) {
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
-      <div className="flex flex-col gap-1">
-        <Label htmlFor="signup-name">Tu nombre</Label>
-        <Input
+      <div className="flex flex-col gap-1.5">
+        <PdpLabel htmlFor="signup-name">Tu nombre</PdpLabel>
+        <input
           id="signup-name"
           autoComplete="name"
           maxLength={80}
@@ -146,13 +143,13 @@ export function SignupForm({ welcomePercent }: { welcomePercent: number }) {
             setName(e.target.value);
             clearError("signup-name");
           }}
-          className="h-12 text-base"
+          className={pdpInput}
         />
-        <FieldError id="signup-name-error" live={false}>{fieldErrors["signup-name"]}</FieldError>
+        <PdpFieldError id="signup-name-error" live={false}>{fieldErrors["signup-name"]}</PdpFieldError>
       </div>
-      <div className="flex flex-col gap-1">
-        <Label htmlFor="signup-phone">Teléfono (WhatsApp)</Label>
-        <Input
+      <div className="flex flex-col gap-1.5">
+        <PdpLabel htmlFor="signup-phone">Teléfono (WhatsApp)</PdpLabel>
+        <input
           id="signup-phone"
           type="tel"
           inputMode="tel"
@@ -166,14 +163,14 @@ export function SignupForm({ welcomePercent }: { welcomePercent: number }) {
             setPhone(e.target.value);
             clearError("signup-phone");
           }}
-          className="h-12 text-base"
+          className={pdpInput}
         />
-        <FieldError id="signup-phone-error" live={false}>{fieldErrors["signup-phone"]}</FieldError>
-        <p id="signup-phone-hint" className="text-xs text-muted-foreground">Con él te encontramos en caja.</p>
+        <PdpFieldError id="signup-phone-error" live={false}>{fieldErrors["signup-phone"]}</PdpFieldError>
+        <p id="signup-phone-hint" className="text-xs text-pdp-text-2">Con él te encontramos en caja.</p>
       </div>
-      <div className="flex flex-col gap-1">
-        <Label htmlFor="signup-birthdate">Tu cumpleaños (opcional)</Label>
-        <Input
+      <div className="flex flex-col gap-1.5">
+        <PdpLabel htmlFor="signup-birthdate">Tu cumpleaños (opcional)</PdpLabel>
+        <input
           id="signup-birthdate"
           type="date"
           autoComplete="bday"
@@ -184,75 +181,75 @@ export function SignupForm({ welcomePercent }: { welcomePercent: number }) {
             setBirthDate(e.target.value);
             clearError("signup-birthdate");
           }}
-          className="h-12 text-base"
+          className={pdpInput}
         />
-        <FieldError id="signup-birthdate-error" live={false}>{fieldErrors["signup-birthdate"]}</FieldError>
+        <PdpFieldError id="signup-birthdate-error" live={false}>{fieldErrors["signup-birthdate"]}</PdpFieldError>
       </div>
 
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-1 text-sm font-semibold">Tus mascotas (opcional)</legend>
         {pets.map((pet, i) => (
-          <div key={pet.key} className="flex flex-col gap-3 rounded-xl border border-border bg-background p-4">
+          <div key={pet.key} className="flex flex-col gap-3 rounded-pdp-panel bg-pdp-surface p-4">
             <div className="flex items-center justify-between gap-2">
               <p className="text-sm font-semibold">Mascota {i + 1}</p>
-              <Button
+              <button
                 type="button"
-                variant="outline"
-                className="h-11"
+                className={cn(pdpSecondaryButton, "h-11 text-sm")}
                 onClick={() => setPets((prev) => prev.filter((p) => p.key !== pet.key))}
               >
                 Quitar
-              </Button>
+              </button>
             </div>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor={`pet-name-${pet.key}`}>Nombre</Label>
-              <Input
+            <div className="flex flex-col gap-1.5">
+              <PdpLabel htmlFor={`pet-name-${pet.key}`}>Nombre</PdpLabel>
+              <input
                 id={`pet-name-${pet.key}`}
                 maxLength={60}
                 value={pet.name}
                 {...invalidProps(`pet-name-${pet.key}`, fieldErrors)}
                 onChange={(e) => updatePet(pet.key, { name: e.target.value })}
-                className="h-12 text-base"
+                className={pdpInput}
               />
-              <FieldError id={`pet-name-${pet.key}-error`} live={false}>{fieldErrors[`pet-name-${pet.key}`]}</FieldError>
+              <PdpFieldError id={`pet-name-${pet.key}-error`} live={false}>{fieldErrors[`pet-name-${pet.key}`]}</PdpFieldError>
             </div>
-            <SegmentedControl
+            <CategoryChips
               label={`Especie de la mascota ${i + 1}`}
               options={SPECIES_OPTIONS}
               value={pet.species}
               onChange={(species) => updatePet(pet.key, { species })}
+              scroll={false}
             />
-            <div className="flex flex-col gap-1">
-              <Label htmlFor={`pet-birth-${pet.key}`}>Cumpleaños (opcional)</Label>
-              <Input
+            <div className="flex flex-col gap-1.5">
+              <PdpLabel htmlFor={`pet-birth-${pet.key}`}>Cumpleaños (opcional)</PdpLabel>
+              <input
                 id={`pet-birth-${pet.key}`}
                 type="date"
                 max={todayKey()}
                 value={pet.birthDate}
                 {...invalidProps(`pet-birth-${pet.key}`, fieldErrors)}
                 onChange={(e) => updatePet(pet.key, { birthDate: e.target.value })}
-                className="h-12 text-base"
+                className={pdpInput}
               />
-              <FieldError id={`pet-birth-${pet.key}-error`} live={false}>{fieldErrors[`pet-birth-${pet.key}`]}</FieldError>
+              <PdpFieldError id={`pet-birth-${pet.key}-error`} live={false}>{fieldErrors[`pet-birth-${pet.key}`]}</PdpFieldError>
             </div>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor={`pet-allergies-${pet.key}`}>Alergias (opcional)</Label>
-              <Input
+            <div className="flex flex-col gap-1.5">
+              <PdpLabel htmlFor={`pet-allergies-${pet.key}`}>Alergias (opcional)</PdpLabel>
+              <input
                 id={`pet-allergies-${pet.key}`}
                 placeholder="ej. pollo, lácteos"
                 maxLength={300}
                 value={pet.allergies}
                 onChange={(e) => updatePet(pet.key, { allergies: e.target.value })}
-                className="h-12 text-base"
+                className={pdpInput}
               />
-              <p className="text-xs text-muted-foreground">Sepáralas con comas. Te avisamos si algo las contiene.</p>
+              <p className="text-xs text-pdp-text-2">Sepáralas con comas. Te avisamos si algo las contiene.</p>
             </div>
           </div>
         ))}
         {pets.length < MAX_PETS && (
-          <Button type="button" variant="outline" className="h-12 w-full" onClick={addPet}>
+          <button type="button" className={cn(pdpSecondaryButton, "h-12 w-full")} onClick={addPet}>
             + Agregar mascota
-          </Button>
+          </button>
         )}
       </fieldset>
 
@@ -287,7 +284,7 @@ export function SignupForm({ welcomePercent }: { welcomePercent: number }) {
           />
           <span>
             Leí y acepto el{" "}
-            <Link href="/privacidad" target="_blank" className="underline">
+            <Link href="/privacidad" target="_blank" className="underline underline-offset-2 hover:text-pdp-caramel-dark">
               aviso de privacidad
             </Link>
             .
@@ -297,15 +294,15 @@ export function SignupForm({ welcomePercent }: { welcomePercent: number }) {
 
       {error && (
         <div ref={errorRef} tabIndex={-1} className="outline-none">
-          <Alert variant="error">{error}</Alert>
+          <PdpAlert>{error}</PdpAlert>
         </div>
       )}
 
-      <Button type="submit" className="h-12 w-full text-base" disabled={sending || !privacyAccepted}>
+      <button type="submit" className={cn(pdpPrimaryButton, "h-14 w-full")} disabled={sending || !privacyAccepted}>
         {sending ? "Registrando…" : "Crear mi tarjeta"}
-      </Button>
+      </button>
       {welcomePercent > 0 && (
-        <p className="text-center text-xs text-muted-foreground">
+        <p className="text-center text-xs text-pdp-text-2">
           Tu cupón de {welcomePercent}% de bienvenida se activa en tu primera visita: solo muestra tu tarjeta en caja.
         </p>
       )}

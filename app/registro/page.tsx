@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { ChevronLeft, PawPrint } from "lucide-react";
 import { getBusinessSettings } from "@/lib/settings";
-import { PublicShell } from "@/components/publico/public-shell";
+import { StoreShell } from "@/components/publico/store-shell";
 import { ExistingCardNotice } from "@/components/publico/install-card-hint";
 import { SignupForm } from "@/components/publico/signup-form";
 
@@ -18,25 +20,37 @@ export default async function RegistroPage() {
   const settings = await getBusinessSettings();
 
   return (
-    <PublicShell settings={settings}>
-      <div className="rounded-2xl border border-border bg-background p-6 shadow-sm">
-        <h1 className="text-xl font-semibold">Crea tu tarjeta de lealtad</h1>
-        <div className="mt-3">
-          <ExistingCardNotice />
-        </div>
-        {settings.webSignupEnabled ? (
-          <>
-            <p className="mb-6 mt-1 text-sm text-muted-foreground">
-              Acumula puntos en cada compra, sube de nivel y recibe cupones, también en el cumpleaños de tus mascotas.
-            </p>
-            <SignupForm welcomePercent={settings.welcomeCouponPercent} />
-          </>
-        ) : (
-          <p className="mt-2 text-sm text-muted-foreground">
-            Por ahora el registro es en tienda: pídele tu tarjeta a quien te atienda.
-          </p>
+    <StoreShell settings={settings} wide={false} mainClassName="px-3 sm:px-5">
+      {/* Bloque superior con la curva grande abajo a la izquierda. No hay
+          foto del sitio: el tinte caramelo claro con la huella. */}
+      <div className="relative flex h-[250px] items-center justify-center rounded-[32px_32px_32px_120px] bg-pdp-tint-1">
+        <PawPrint className="h-24 w-24 text-pdp-caramel-dark" strokeWidth={1.5} aria-hidden="true" />
+        {settings.onlineStoreEnabled && (
+          <Link
+            href="/tienda"
+            aria-label="Volver a la tienda"
+            className="absolute left-3 top-3 inline-flex h-11 w-11 items-center justify-center rounded-full bg-pdp-surface text-pdp-ink"
+          >
+            <ChevronLeft className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+          </Link>
         )}
       </div>
-    </PublicShell>
+      <div className="flex flex-col gap-4 px-2 pt-6 sm:px-0">
+        <div>
+          <h1 className="text-[30px] font-semibold leading-tight tracking-[-0.5px]">Crea tu tarjeta de lealtad</h1>
+          {settings.webSignupEnabled && (
+            <p className="mt-1 text-sm text-pdp-text-2">
+              Acumula puntos en cada compra, sube de nivel y recibe cupones, también en el cumpleaños de tus mascotas.
+            </p>
+          )}
+        </div>
+        <ExistingCardNotice />
+        {settings.webSignupEnabled ? (
+          <SignupForm welcomePercent={settings.welcomeCouponPercent} />
+        ) : (
+          <p className="text-sm text-pdp-text-2">Por ahora el registro es en tienda: pídele tu tarjeta a quien te atienda.</p>
+        )}
+      </div>
+    </StoreShell>
   );
 }

@@ -1,4 +1,4 @@
-import { Inter, Poppins, Lora } from "next/font/google";
+import { Inter, Jost, Poppins, Lora } from "next/font/google";
 
 // Fuentes reales autohospedadas por next/font (se descargan una sola vez en
 // build/dev, no en cada request) para que "Redondeada"/"Serif" se vean
@@ -21,6 +21,15 @@ export const fontRounded = Poppins({
 export const fontSerif = Lora({
   subsets: ["latin"],
   variable: "--font-serif",
+  display: "swap",
+});
+
+// Tienda en línea y registro de Pata de Perro: solo se aplica en su marco
+// (components/publico/store-shell.tsx), así el POS no la descarga.
+export const fontJost = Jost({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-jost",
   display: "swap",
 });
 

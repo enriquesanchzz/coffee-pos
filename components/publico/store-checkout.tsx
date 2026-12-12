@@ -3,10 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Minus, PawPrint, Plus, Trash2 } from "lucide-react";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { FieldError } from "@/components/ui/field-error";
+import { ChevronLeft, CircleCheck, PawPrint, ShoppingBag, Store, Truck } from "lucide-react";
 import {
   collectErrors,
   errorSummary,
@@ -17,12 +14,13 @@ import {
   withoutError,
   type FieldErrors,
 } from "@/lib/form-check";
-import { Label } from "@/components/ui/label";
-import { Alert } from "@/components/ui/alert";
-import { SegmentedControl } from "@/components/ui/segmented-control";
-import { formatCurrency } from "@/lib/utils";
+import { cn, formatCurrency } from "@/lib/utils";
 import { displayAddress, mapsUrl, onlyLeftLabel } from "@/lib/store-text";
+import { piecesLabel, tintClass } from "@/lib/store-look";
 import { useStoreCart } from "./store-cart";
+import { DeliveryOption } from "./delivery-option";
+import { QuantityStepper } from "./quantity-stepper";
+import { PdpAlert, PdpFieldError, PdpLabel, pdpInput, pdpPrimaryButton, pdpTextarea } from "./pdp-field";
 
 type VariantInfo = {
   id: string;
@@ -104,10 +102,10 @@ export function StoreCheckout({ config }: { config: StoreCheckoutConfig }) {
   }, [hydrated, idsKey]);
 
   if (!hydrated || (info === null && !loadError)) {
-    return <p className="py-10 text-center text-sm text-muted-foreground">Cargando tu carrito…</p>;
+    return <p className="py-10 text-center text-sm text-pdp-text-2">Cargando tu carrito…</p>;
   }
   if (loadError) {
-    return <Alert variant="error">No pudimos cargar tu carrito. Revisa tu conexión y recarga la página.</Alert>;
+    return <PdpAlert>No pudimos cargar tu carrito. Revisa tu conexión y recarga la página.</PdpAlert>;
   }
 
   const items = lines
@@ -124,14 +122,18 @@ export function StoreCheckout({ config }: { config: StoreCheckoutConfig }) {
 
   if (lines.length === 0) {
     return (
-      <div className="flex flex-col items-center gap-4 py-10 text-center">
-        <p className="text-sm text-muted-foreground">Tu carrito está vacío.</p>
-        <Link href="/tienda" className={buttonVariants({ className: "h-12" })}>
-          Ver la tienda
+      <div className="flex flex-col items-center gap-4 py-14 text-center">
+        <span className="inline-flex h-20 w-20 items-center justify-center rounded-full bg-pdp-tint-2">
+          <ShoppingBag className="h-9 w-9 text-pdp-caramel-dark" strokeWidth={2} aria-hidden="true" />
+        </span>
+        <h1 className="text-xl font-semibold">Tu carrito está vacío</h1>
+        <Link href="/tienda" className={cn(pdpPrimaryButton, "h-14 rounded-full px-8")}>
+          Ir a la tienda
         </Link>
       </div>
     );
   }
+  const pieces = items.reduce((sum, i) => sum + i.line.quantity, 0);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -179,204 +181,245 @@ export function StoreCheckout({ config }: { config: StoreCheckoutConfig }) {
   }
 
   return (
-    <div className="grid gap-6 md:grid-cols-[1fr_minmax(0,24rem)]">
-      <section aria-labelledby="carrito-titulo" className="flex flex-col gap-3">
-        <h1 id="carrito-titulo" className="text-xl font-semibold">
-          Tu carrito
-        </h1>
-        {removedCount > 0 && (
-          <Alert variant="warning">
-            {removedCount === 1 ? "Un producto ya no está disponible y se quitó" : `${removedCount} productos ya no están disponibles y se quitaron`}{" "}
-            de tu carrito.
-          </Alert>
-        )}
-        <ul className="flex flex-col gap-3">
-          {items.map(({ line, variant }) => {
-            const over = line.quantity > variant.available;
-            return (
-              <li key={variant.id} className="flex gap-3 rounded-2xl border border-border bg-background p-3">
-                <div className="relative h-20 w-20 flex-shrink-0 overflow-hidden rounded-xl bg-muted">
-                  {variant.imageUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={variant.imageUrl} alt="" className="h-full w-full object-cover" />
-                  ) : (
-                    <PawPrint className="absolute left-1/2 top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-                  )}
-                </div>
-                <div className="flex min-w-0 flex-1 flex-col gap-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <Link href={`/tienda/producto/${variant.productId}`} className="text-sm font-medium hover:underline">
-                        {variant.productName}
-                      </Link>
-                      <p className="text-xs text-muted-foreground">{variant.variantName}</p>
-                    </div>
-                    <p className="text-sm font-semibold tabular-nums">{formatCurrency(variant.price * line.quantity)}</p>
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center rounded-xl border border-border" role="group" aria-label={`Cantidad de ${variant.productName}`}>
-                      <button
-                        type="button"
-                        aria-label="Menos"
-                        className="inline-flex h-11 w-11 items-center justify-center"
-                        onClick={() => setQuantity(variant.id, line.quantity - 1)}
-                      >
-                        <Minus className="h-4 w-4" />
-                      </button>
-                      <span className="w-6 text-center text-sm tabular-nums">{line.quantity}</span>
-                      <button
-                        type="button"
-                        aria-label="Más"
-                        className="inline-flex h-11 w-11 items-center justify-center disabled:opacity-40"
-                        disabled={line.quantity >= variant.available}
-                        onClick={() => setQuantity(variant.id, line.quantity + 1)}
-                      >
-                        <Plus className="h-4 w-4" />
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      className="inline-flex h-11 items-center gap-1 px-2 text-sm text-muted-foreground hover:text-foreground"
-                      onClick={() => remove(variant.id)}
+    <div className="grid gap-5 pt-2 md:grid-cols-[1fr_minmax(0,26rem)] md:gap-8">
+      <div className="flex flex-col gap-5">
+        <div className="flex items-center gap-3">
+          <Link
+            href="/tienda"
+            aria-label="Volver a la tienda"
+            className="inline-flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-pdp-surface text-pdp-ink"
+          >
+            <ChevronLeft className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+          </Link>
+          <div>
+            <h1 id="carrito-titulo" className="text-[30px] font-semibold leading-tight tracking-[-0.5px]">
+              Tu carrito
+            </h1>
+            <p className="text-sm text-pdp-text-2">{piecesLabel(pieces)}</p>
+          </div>
+        </div>
+
+        <section aria-labelledby="entrega-titulo" className="flex flex-col gap-3 rounded-pdp-panel bg-pdp-surface p-4">
+          <h2 id="entrega-titulo" className="text-base font-semibold">
+            ¿Cómo lo quieres recibir?
+          </h2>
+          {config.pickupEnabled && config.deliveryEnabled ? (
+            <div role="radiogroup" aria-labelledby="entrega-titulo" className="grid gap-2 sm:grid-cols-2">
+              <DeliveryOption
+                name="entrega"
+                value="RECOGER"
+                checked={fulfillment === "RECOGER"}
+                onChange={() => setFulfillment("RECOGER")}
+                title="Recoger en tienda"
+                detail={config.storeAddress ? displayAddress(config.storeAddress) : "En la tienda"}
+                Icon={Store}
+              />
+              <DeliveryOption
+                name="entrega"
+                value="ENVIO"
+                checked={fulfillment === "ENVIO"}
+                onChange={() => setFulfillment("ENVIO")}
+                title="Envío a domicilio"
+                detail="Te lo llevamos"
+                Icon={Truck}
+              />
+            </div>
+          ) : null}
+          {fulfillment === "RECOGER" ? (
+            <div className="flex flex-col gap-1 text-sm text-pdp-text-2">
+              <p>
+                Recoges en tienda
+                {config.storeAddress ? (
+                  <>
+                    :{" "}
+                    <a
+                      href={mapsUrl(config.storeAddress)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-pdp-ink underline underline-offset-2 hover:text-pdp-caramel-dark"
                     >
-                      <Trash2 className="h-4 w-4" aria-hidden="true" />
-                      Quitar
-                    </button>
-                  </div>
-                  {over && (
-                    <p className="text-xs font-medium text-destructive">
-                      {variant.available === 0 ? "Se agotó: quítalo para continuar." : onlyLeftLabel(variant.available)}
-                    </p>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-
-      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4 self-start rounded-2xl border border-border bg-background p-5">
-        <h2 className="text-lg font-semibold">Tu pedido</h2>
-        {config.pickupEnabled && config.deliveryEnabled && (
-          <SegmentedControl
-            label="¿Cómo lo recibes?"
-            options={[
-              { value: "RECOGER", label: "Recoger en tienda" },
-              { value: "ENVIO", label: "Envío a domicilio" },
-            ]}
-            value={fulfillment}
-            onChange={setFulfillment}
-          />
-        )}
-        {fulfillment === "RECOGER" ? (
-          <div className="flex flex-col gap-1 text-xs text-muted-foreground">
-            <p>
-              Recoges en tienda
-              {config.storeAddress ? (
-                <>
-                  :{" "}
-                  <a href={mapsUrl(config.storeAddress)} target="_blank" rel="noopener noreferrer" className="underline">
-                    {displayAddress(config.storeAddress)}
-                  </a>
-                </>
-              ) : null}
-              . Te avisamos por WhatsApp cuando esté listo.
+                      {displayAddress(config.storeAddress)}
+                    </a>
+                  </>
+                ) : null}
+                . Te avisamos por WhatsApp cuando esté listo.
+              </p>
+              {config.storeHours && <p>Horario: {config.storeHours}</p>}
+            </div>
+          ) : (
+            <p className="text-sm text-pdp-text-2">
+              {config.deliveryArea ? `Entregamos en: ${config.deliveryArea}.` : "Te lo llevamos a domicilio."}
             </p>
-            {config.storeHours && <p>Horario: {config.storeHours}</p>}
-          </div>
-        ) : (
-          <p className="text-xs text-muted-foreground">
-            {config.deliveryArea ? `Entregamos en: ${config.deliveryArea}.` : "Te lo llevamos a domicilio."}
+          )}
+          <p className="flex items-center gap-2 text-sm font-medium text-pdp-ink">
+            <CircleCheck className="h-5 w-5 flex-shrink-0 text-pdp-caramel-dark" strokeWidth={2} aria-hidden="true" />
+            Pagas al recibir tu pedido
           </p>
-        )}
+        </section>
 
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="order-name">Tu nombre</Label>
-          <Input
-            id="order-name"
-            autoComplete="name"
-            maxLength={80}
-            value={name}
-            {...invalidProps("order-name", fieldErrors)}
-            onChange={(e) => {
-              setName(e.target.value);
-              setFieldErrors((f) => withoutError(f, "order-name"));
-            }}
-            className="h-12 text-base"
-          />
-          <FieldError id="order-name-error" live={false}>{fieldErrors["order-name"]}</FieldError>
-        </div>
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="order-phone">Teléfono (WhatsApp)</Label>
-          <Input
-            id="order-phone"
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel-national"
-            placeholder="10 dígitos"
-            maxLength={20}
-            value={phone}
-            {...invalidProps("order-phone", fieldErrors)}
-            onChange={(e) => {
-              setPhone(e.target.value);
-              setFieldErrors((f) => withoutError(f, "order-phone"));
-            }}
-            className="h-12 text-base"
-          />
-          <FieldError id="order-phone-error" live={false}>{fieldErrors["order-phone"]}</FieldError>
-        </div>
-        {fulfillment === "ENVIO" && (
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="order-address">Dirección de entrega</Label>
-            <textarea
-              id="order-address"
-              autoComplete="street-address"
-              rows={3}
-              maxLength={300}
-              placeholder="Calle, número, colonia y referencias"
-              value={address}
-              {...invalidProps("order-address", fieldErrors)}
+        <section aria-labelledby="carrito-titulo" className="flex flex-col gap-3">
+          {removedCount > 0 && (
+            <PdpAlert tone="warning">
+              {removedCount === 1 ? "Un producto ya no está disponible y se quitó" : `${removedCount} productos ya no están disponibles y se quitaron`}{" "}
+              de tu carrito.
+            </PdpAlert>
+          )}
+          <ul className="flex flex-col gap-3">
+            {items.map(({ line, variant }, index) => {
+              const over = line.quantity > variant.available;
+              // Pieza única (1 en existencia): sin selector, salvo que el
+              // carrito traiga de más y haya que bajarlo.
+              const single = variant.available === 1 && line.quantity === 1;
+              return (
+                <li key={variant.id} className="flex gap-3 rounded-pdp-panel bg-pdp-surface p-3">
+                  <div className={cn("relative h-24 w-24 flex-shrink-0 overflow-hidden rounded-[18px]", tintClass(index))}>
+                    {variant.imageUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={variant.imageUrl} alt="" width={96} height={96} className="h-full w-full object-contain p-2 mix-blend-multiply" />
+                    ) : (
+                      <PawPrint className="absolute left-1/2 top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 text-pdp-text-2" strokeWidth={2} aria-hidden="true" />
+                    )}
+                  </div>
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <Link
+                      href={`/tienda/producto/${variant.productId}`}
+                      className="line-clamp-2 text-[15px] font-medium leading-[19px] text-pdp-ink hover:underline"
+                    >
+                      {variant.productName}
+                    </Link>
+                    {variant.variantName.trim().toLowerCase() !== "única" && (
+                      <p className="text-sm text-pdp-text-2">{variant.variantName}</p>
+                    )}
+                    {variant.available === 1 && <p className="text-xs font-medium text-pdp-ink">Pieza única</p>}
+                    <p className="text-[17px] font-bold tabular-nums">{formatCurrency(variant.price * line.quantity)}</p>
+                    <div className="mt-auto flex items-center justify-between gap-2">
+                      {single ? (
+                        <span className="text-sm text-pdp-text-2">1 pieza</span>
+                      ) : (
+                        <QuantityStepper
+                          size="sm"
+                          itemName={variant.productName}
+                          value={line.quantity}
+                          canDecrement
+                          canIncrement={line.quantity < variant.available}
+                          onDecrement={() => setQuantity(variant.id, line.quantity - 1)}
+                          onIncrement={() => setQuantity(variant.id, line.quantity + 1)}
+                        />
+                      )}
+                      <button
+                        type="button"
+                        aria-label={`Quitar ${variant.productName}`}
+                        className="inline-flex h-11 items-center px-2 text-sm text-pdp-text-2 underline-offset-2 hover:text-pdp-ink hover:underline"
+                        onClick={() => remove(variant.id)}
+                      >
+                        Quitar
+                      </button>
+                    </div>
+                    {over && (
+                      <p className="flex items-center gap-1.5 text-[13px] font-medium text-pdp-ink">
+                        {variant.available === 0 ? "Se agotó: quítalo para continuar." : onlyLeftLabel(variant.available)}
+                      </p>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      </div>
+
+      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4 self-start">
+        <div className="flex flex-col gap-4 rounded-pdp-panel bg-pdp-surface p-4">
+          <h2 className="text-base font-semibold">Tus datos</h2>
+          <div className="flex flex-col gap-1.5">
+            <PdpLabel htmlFor="order-name">Tu nombre</PdpLabel>
+            <input
+              id="order-name"
+              autoComplete="name"
+              maxLength={80}
+              value={name}
+              {...invalidProps("order-name", fieldErrors)}
               onChange={(e) => {
-                setAddress(e.target.value);
-                setFieldErrors((f) => withoutError(f, "order-address"));
+                setName(e.target.value);
+                setFieldErrors((f) => withoutError(f, "order-name"));
               }}
-              className="rounded-md border border-input bg-background px-3 py-2 text-base aria-[invalid=true]:border-destructive"
+              className={pdpInput}
             />
-            <FieldError id="order-address-error" live={false}>{fieldErrors["order-address"]}</FieldError>
+            <PdpFieldError id="order-name-error" live={false}>{fieldErrors["order-name"]}</PdpFieldError>
           </div>
-        )}
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="order-notes">Notas (opcional)</Label>
-          <Input id="order-notes" maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} className="h-12 text-base" />
-        </div>
-
-        <div aria-hidden="true" className="absolute -left-[10000px] h-px w-px overflow-hidden">
-          <label htmlFor="order-website">No llenar</label>
-          <input id="order-website" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
-        </div>
-
-        <dl className="flex flex-col gap-1 border-t border-border pt-3 text-sm">
-          <div className="flex justify-between">
-            <dt>Productos</dt>
-            <dd className="tabular-nums">{formatCurrency(subtotal)}</dd>
+          <div className="flex flex-col gap-1.5">
+            <PdpLabel htmlFor="order-phone">Teléfono (WhatsApp)</PdpLabel>
+            <input
+              id="order-phone"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel-national"
+              placeholder="10 dígitos"
+              maxLength={20}
+              value={phone}
+              {...invalidProps("order-phone", fieldErrors)}
+              onChange={(e) => {
+                setPhone(e.target.value);
+                setFieldErrors((f) => withoutError(f, "order-phone"));
+              }}
+              className={pdpInput}
+            />
+            <PdpFieldError id="order-phone-error" live={false}>{fieldErrors["order-phone"]}</PdpFieldError>
           </div>
           {fulfillment === "ENVIO" && (
-            <div className="flex justify-between">
-              <dt>Envío</dt>
-              <dd className="tabular-nums">{shipping === 0 ? "Gratis" : formatCurrency(shipping)}</dd>
+            <div className="flex flex-col gap-1.5">
+              <PdpLabel htmlFor="order-address">Dirección de entrega</PdpLabel>
+              <textarea
+                id="order-address"
+                autoComplete="street-address"
+                rows={3}
+                maxLength={300}
+                placeholder="Calle, número, colonia y referencias"
+                value={address}
+                {...invalidProps("order-address", fieldErrors)}
+                onChange={(e) => {
+                  setAddress(e.target.value);
+                  setFieldErrors((f) => withoutError(f, "order-address"));
+                }}
+                className={pdpTextarea}
+              />
+              <PdpFieldError id="order-address-error" live={false}>{fieldErrors["order-address"]}</PdpFieldError>
             </div>
           )}
-          <div className="flex justify-between text-base font-semibold">
-            <dt>Total</dt>
-            <dd className="tabular-nums">{formatCurrency(subtotal + shipping)}</dd>
+          <div className="flex flex-col gap-1.5">
+            <PdpLabel htmlFor="order-notes">Notas (opcional)</PdpLabel>
+            <input id="order-notes" maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} className={pdpInput} />
           </div>
-          {fulfillment === "ENVIO" && shipping > 0 && config.freeDeliveryFrom !== null && (
-            <p className="text-xs text-muted-foreground">Envío gratis desde {formatCurrency(config.freeDeliveryFrom)}.</p>
-          )}
-          <p className="text-xs text-muted-foreground">
-            Pagas {fulfillment === "RECOGER" ? "al recoger" : "al recibir"}: efectivo, tarjeta o transferencia.
-          </p>
-        </dl>
+
+          <div aria-hidden="true" className="absolute -left-[10000px] h-px w-px overflow-hidden">
+            <label htmlFor="order-website">No llenar</label>
+            <input id="order-website" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
+          </div>
+        </div>
+
+        <div className="rounded-pdp-panel bg-pdp-surface p-4">
+          <h2 className="sr-only">Resumen</h2>
+          <dl className="flex flex-col gap-2 text-sm">
+            <div className="flex justify-between">
+              <dt className="text-pdp-text-2">Subtotal</dt>
+              <dd className="font-medium tabular-nums">{formatCurrency(subtotal)}</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt className="text-pdp-text-2">Entrega</dt>
+              <dd className="font-medium tabular-nums">{shipping === 0 ? "Gratis" : formatCurrency(shipping)}</dd>
+            </div>
+            {fulfillment === "ENVIO" && shipping > 0 && config.freeDeliveryFrom !== null && (
+              <p className="text-xs text-pdp-text-2">Envío gratis desde {formatCurrency(config.freeDeliveryFrom)}.</p>
+            )}
+            <div className="mt-1 flex items-baseline justify-between gap-3 border-t border-pdp-border pt-3">
+              <dt className="text-base font-semibold">Total a pagar al recibir</dt>
+              <dd className="text-[22px] font-bold tabular-nums">{formatCurrency(subtotal + shipping)}</dd>
+            </div>
+            <p className="text-xs text-pdp-text-2">
+              Pagas {fulfillment === "RECOGER" ? "al recoger" : "al recibir"}: efectivo, tarjeta o transferencia.
+            </p>
+          </dl>
+        </div>
 
         <label className="flex min-h-11 items-start gap-3 text-sm">
           <input
@@ -387,11 +430,11 @@ export function StoreCheckout({ config }: { config: StoreCheckoutConfig }) {
           />
           <span>
             Leí y acepto el{" "}
-            <Link href="/privacidad" target="_blank" className="underline">
+            <Link href="/privacidad" target="_blank" className="underline underline-offset-2 hover:text-pdp-caramel-dark">
               aviso de privacidad
             </Link>{" "}
             y los{" "}
-            <Link href="/terminos" target="_blank" className="underline">
+            <Link href="/terminos" target="_blank" className="underline underline-offset-2 hover:text-pdp-caramel-dark">
               términos y cambios
             </Link>
             .
@@ -400,12 +443,19 @@ export function StoreCheckout({ config }: { config: StoreCheckoutConfig }) {
 
         {error && (
           <div ref={errorRef} tabIndex={-1} className="outline-none">
-            <Alert variant="error">{error}</Alert>
+            <PdpAlert>{error}</PdpAlert>
           </div>
         )}
-        <Button type="submit" className="h-12 w-full text-base" disabled={sending || !privacyAccepted || overStock || items.length === 0}>
+        <button
+          type="submit"
+          className={cn(pdpPrimaryButton, "h-[60px] w-full rounded-[20px]")}
+          disabled={sending || !privacyAccepted || overStock || items.length === 0}
+        >
           {sending ? "Enviando…" : "Hacer pedido"}
-        </Button>
+        </button>
+        <Link href="/tienda" className="inline-flex min-h-11 items-center justify-center text-sm underline underline-offset-2 hover:text-pdp-caramel-dark">
+          Seguir comprando
+        </Link>
       </form>
     </div>
   );

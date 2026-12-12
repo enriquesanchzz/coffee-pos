@@ -1,0 +1,106 @@
+import Link from "next/link";
+import type { BusinessSettings } from "@/lib/settings-shared";
+import { cn, toWhatsAppNumber } from "@/lib/utils";
+import { displayAddress, mapsUrl } from "@/lib/store-text";
+import { fontJost } from "@/lib/fonts";
+import { StoreNav } from "./store-nav";
+
+// Marco de la tienda en línea y del registro (rediseño visual de Pata de
+// Perro): encabezado con logo y carrito, contenido y pie en verde bosque.
+// Las demás páginas públicas (tarjeta, privacidad, términos) siguen en
+// PublicShell.
+export function StoreShell({
+  settings,
+  children,
+  wide = true,
+  hideHeader = false,
+  mainClassName,
+}: {
+  settings: Pick<
+    BusinessSettings,
+    | "publicSiteName"
+    | "publicLogoUrl"
+    | "address"
+    | "phone"
+    | "publicFullAddress"
+    | "publicEmail"
+    | "publicHours"
+    | "whatsappPhone"
+    | "webSignupEnabled"
+    | "onlineStoreEnabled"
+  >;
+  children: React.ReactNode;
+  wide?: boolean;
+  // Detalle de producto: en el celular la galería ocupa todo el ancho con
+  // su propio botón de volver, así que el encabezado se oculta ahí.
+  hideHeader?: boolean;
+  mainClassName?: string;
+}) {
+  const address = settings.publicFullAddress ?? settings.address;
+  const whatsappSource = settings.whatsappPhone ?? settings.phone;
+  const whatsapp = whatsappSource ? toWhatsAppNumber(whatsappSource) : null;
+  const footerLink = "inline-flex min-h-11 items-center text-pdp-honey underline underline-offset-2";
+
+  return (
+    <div className={cn("pdp flex min-h-screen flex-col", fontJost.variable)}>
+      <header className={cn("mx-auto w-full max-w-[1200px] items-center justify-between gap-3 px-5 py-3", hideHeader ? "hidden md:flex" : "flex")}>
+        <Link
+          href={settings.onlineStoreEnabled ? "/tienda" : "/registro"}
+          className="inline-flex min-h-11 min-w-0 items-center gap-2.5"
+        >
+          {settings.publicLogoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={settings.publicLogoUrl}
+              alt={`Logo de ${settings.publicSiteName}`}
+              width={44}
+              height={44}
+              className="h-11 w-11 flex-shrink-0 rounded-xl bg-pdp-bg object-contain"
+            />
+          ) : null}
+          <span className="truncate text-[19px] font-bold text-pdp-ink">{settings.publicSiteName}</span>
+        </Link>
+        <StoreNav signupEnabled={settings.webSignupEnabled} storeEnabled={settings.onlineStoreEnabled} />
+      </header>
+
+      <main className={cn("mx-auto w-full flex-1 px-5", wide ? "max-w-[1200px]" : "max-w-md", mainClassName)}>{children}</main>
+
+      <footer className="mt-10 bg-pdp-ink px-5 py-8 text-pdp-bg">
+        <div className="mx-auto flex max-w-[1200px] flex-col items-center gap-1 text-center text-sm">
+          <p className="text-base font-semibold">{settings.publicSiteName}</p>
+          {address && (
+            <a href={mapsUrl(address)} target="_blank" rel="noopener noreferrer" className={footerLink}>
+              {displayAddress(address)}
+            </a>
+          )}
+          {settings.publicHours && <p>{settings.publicHours}</p>}
+          <p className="flex flex-wrap justify-center gap-x-4">
+            {whatsapp && (
+              <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noopener noreferrer" className={footerLink}>
+                WhatsApp
+              </a>
+            )}
+            {settings.phone && (
+              <a href={`tel:${settings.phone.replace(/\D/g, "")}`} className={footerLink}>
+                {settings.phone}
+              </a>
+            )}
+            {settings.publicEmail && (
+              <a href={`mailto:${settings.publicEmail}`} className={footerLink}>
+                {settings.publicEmail}
+              </a>
+            )}
+          </p>
+          <p className="flex flex-wrap justify-center gap-x-4">
+            <Link href="/privacidad" className={footerLink}>
+              Aviso de privacidad
+            </Link>
+            <Link href="/terminos" className={footerLink}>
+              Términos y cambios
+            </Link>
+          </p>
+        </div>
+      </footer>
+    </div>
+  );
+}

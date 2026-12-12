@@ -5,8 +5,8 @@ import { getOrderByToken } from "@/lib/online-store";
 import { orNotFound } from "@/lib/not-found";
 import { formatCurrency, toWhatsAppNumber } from "@/lib/utils";
 import { formatDateTime } from "@/lib/time";
-import { PublicShell } from "@/components/publico/public-shell";
-import { StoreNav } from "@/components/publico/store-nav";
+import { pdpSecondaryButton } from "@/components/publico/pdp-field";
+import { StoreShell } from "@/components/publico/store-shell";
 import { cn } from "@/lib/utils";
 import { displayAddress, mapsUrl } from "@/lib/store-text";
 
@@ -31,19 +31,19 @@ export default async function TiendaPedidoPage({ params }: { params: Promise<{ t
   const firstName = order.name.split(" ")[0];
 
   return (
-    <PublicShell settings={settings} nav={settings.onlineStoreEnabled ? <StoreNav signupEnabled={settings.webSignupEnabled} /> : undefined}>
-      <div className="flex flex-col gap-4 rounded-2xl border border-border bg-background p-6 shadow-sm">
+    <StoreShell settings={settings} wide={false}>
+      <div className="flex flex-col gap-4 rounded-pdp-panel bg-pdp-surface p-6">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pedido {order.folio}</p>
-          <h1 className="text-xl font-semibold">
+          <p className="text-xs font-semibold uppercase tracking-wide text-pdp-text-2">Pedido {order.folio}</p>
+          <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.3px]">
             {order.status === "CANCELADO" ? "Pedido cancelado" : `¡Gracias, ${firstName}!`}
           </h1>
-          <p className="text-sm text-muted-foreground">{formatDateTime(order.createdAt)}</p>
+          <p className="text-sm text-pdp-text-2">{formatDateTime(order.createdAt)}</p>
         </div>
 
         {order.status === "CANCELADO" ? (
-          <p className="flex items-start gap-2 rounded-xl bg-muted p-3 text-sm">
-            <XCircle className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
+          <p className="flex items-start gap-2 rounded-[18px] border-2 border-pdp-caramel-dark p-3 text-sm">
+            <XCircle className="mt-0.5 h-4 w-4 flex-shrink-0 text-pdp-caramel-dark" strokeWidth={2} aria-hidden="true" />
             <span>
               Este pedido se canceló{order.cancelReason ? `: ${order.cancelReason}` : "."} Si tienes dudas, escríbenos.
             </span>
@@ -51,11 +51,11 @@ export default async function TiendaPedidoPage({ params }: { params: Promise<{ t
         ) : (
           <ol className="flex flex-col gap-2" aria-label="Estado del pedido">
             {steps.map((step) => (
-              <li key={step.label} className={cn("flex items-center gap-2 text-sm", !step.done && "text-muted-foreground")}>
+              <li key={step.label} className={cn("flex items-center gap-2 text-sm", !step.done && "text-pdp-text-2")}>
                 {step.done ? (
-                  <CheckCircle2 className="h-5 w-5 text-primary" aria-hidden="true" />
+                  <CheckCircle2 className="h-5 w-5 text-pdp-caramel-dark" strokeWidth={2} aria-hidden="true" />
                 ) : (
-                  <Circle className="h-5 w-5" aria-hidden="true" />
+                  <Circle className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
                 )}
                 <span>
                   {step.label}
@@ -66,11 +66,11 @@ export default async function TiendaPedidoPage({ params }: { params: Promise<{ t
           </ol>
         )}
 
-        <ul className="flex flex-col gap-1 border-t border-border pt-3 text-sm">
+        <ul className="flex flex-col gap-1 border-t border-pdp-border pt-3 text-sm">
           {order.items.map((item) => (
             <li key={item.id} className="flex justify-between gap-2">
               <span>
-                {item.quantity} × {item.productName} <span className="text-muted-foreground">{item.variantName}</span>
+                {item.quantity} × {item.productName} <span className="text-pdp-text-2">{item.variantName}</span>
               </span>
               <span className="tabular-nums">{formatCurrency(item.unitPrice * item.quantity)}</span>
             </li>
@@ -81,7 +81,7 @@ export default async function TiendaPedidoPage({ params }: { params: Promise<{ t
               <span className="tabular-nums">{order.deliveryFee === 0 ? "Gratis" : formatCurrency(order.deliveryFee)}</span>
             </li>
           )}
-          <li className="mt-1 flex justify-between gap-2 text-base font-semibold">
+          <li className="mt-1 flex justify-between gap-2 text-lg font-bold">
             <span>Total</span>
             <span className="tabular-nums">{formatCurrency(order.total)}</span>
           </li>
@@ -94,31 +94,31 @@ export default async function TiendaPedidoPage({ params }: { params: Promise<{ t
               {storeAddress ? (
                 <>
                   :{" "}
-                  <a href={mapsUrl(storeAddress)} target="_blank" rel="noopener noreferrer" className="underline">
+                  <a href={mapsUrl(storeAddress)} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
                     {displayAddress(storeAddress)}
                   </a>
                 </>
               ) : null}{" "}
               y pagas ahí. Te avisamos por WhatsApp cuando esté listo.
             </p>
-            {settings.publicHours && <p className="text-muted-foreground">Horario: {settings.publicHours}</p>}
+            {settings.publicHours && <p className="text-pdp-text-2">Horario: {settings.publicHours}</p>}
           </div>
         ) : (
           <p className="text-sm">Te lo llevamos a: {order.address}. Pagas al recibir.</p>
         )}
-        <p className="text-xs text-muted-foreground">Guarda esta página para ver cómo va tu pedido.</p>
+        <p className="text-xs text-pdp-text-2">Guarda esta página para ver cómo va tu pedido.</p>
 
         {storeWhatsApp && (
           <a
             href={`https://wa.me/${storeWhatsApp}?text=${encodeURIComponent(`Hola, tengo una pregunta sobre mi pedido ${order.folio}.`)}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border px-4 text-sm font-medium hover:bg-muted"
+            className={cn(pdpSecondaryButton, "min-h-12 text-sm")}
           >
             Escríbenos por WhatsApp
           </a>
         )}
       </div>
-    </PublicShell>
+    </StoreShell>
   );
 }
