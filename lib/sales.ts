@@ -90,8 +90,13 @@ function pick<T extends string>(value: string | undefined, allowed: readonly T[]
 // Lee los filtros de la URL. Lo comparten el listado y la exportación a CSV
 // para que el archivo traiga exactamente lo que se ve en pantalla.
 // `query` son los filtros normalizados (sin página) para armar enlaces.
-export function parseSalesParams(params: SalesSearchParams): { filters: SalesFilters; query: URLSearchParams } {
-  const { from, to, fromStr, toStr } = resolveDateRange(params.from, params.to);
+export function parseSalesParams(params: SalesSearchParams): {
+  filters: SalesFilters;
+  query: URLSearchParams;
+  // "Desde" venía después de "Hasta" y se intercambiaron (S7).
+  swapped: boolean;
+} {
+  const { from, to, fromStr, toStr, swapped } = resolveDateRange(params.from, params.to);
   const status = pick(params.status, ["COMPLETADA", "CANCELADA", "ABIERTA"] as const);
   const method = pick(params.method, ["EFECTIVO", "TARJETA", "TRANSFERENCIA"] as const);
   const orderType = pick(params.orderType, ["CONSUMO_LOCAL", "PARA_LLEVAR", "DOMICILIO"] as const);
@@ -108,7 +113,7 @@ export function parseSalesParams(params: SalesSearchParams): { filters: SalesFil
   if (orderType) query.set("orderType", orderType);
   if (q) query.set("q", q);
 
-  return { filters: { from, to, status, method, employeeId, orderType, q, page }, query };
+  return { filters: { from, to, status, method, employeeId, orderType, q, page }, query, swapped };
 }
 
 import { saleFolio } from "./folio";

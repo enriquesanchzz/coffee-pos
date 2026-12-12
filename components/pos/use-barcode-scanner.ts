@@ -12,9 +12,17 @@ import { looksLikeBarcode } from "@/lib/barcode";
 // Enter).
 const MAX_GAP_MS = 60;
 
-export function useBarcodeScanner(onScan: (code: string) => boolean, enabled = true) {
+// isKnownCode: ¿es un código que ya existe? (cuenta aunque tenga menos de 6
+// dígitos, ver looksLikeBarcode).
+export function useBarcodeScanner(
+  onScan: (code: string) => boolean,
+  enabled = true,
+  isKnownCode?: (code: string) => boolean
+) {
   const onScanRef = useRef(onScan);
   onScanRef.current = onScan;
+  const isKnownRef = useRef(isKnownCode);
+  isKnownRef.current = isKnownCode;
 
   useEffect(() => {
     if (!enabled) return;
@@ -36,7 +44,7 @@ export function useBarcodeScanner(onScan: (code: string) => boolean, enabled = t
         const typed = isSearch ? (target as HTMLInputElement).value.trim() : "";
         const code = buffer.length >= 6 ? buffer : typed;
         buffer = "";
-        if (code && looksLikeBarcode(code) && onScanRef.current(code)) {
+        if (code && looksLikeBarcode(code, isKnownRef.current) && onScanRef.current(code)) {
           e.preventDefault();
           e.stopPropagation();
         }

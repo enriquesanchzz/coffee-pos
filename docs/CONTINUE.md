@@ -3037,6 +3037,67 @@ Correcciones a la auditoría externa de patadeperro.club/tienda (dic 2026).
 - Pruebas: `e2e/auditoria-dic2026-ux.spec.ts`, `tests/unit/variant-label.test.ts`;
   `e2e/fase3-datos.spec.ts` (QA-012) ahora espera el aviso al pulsar Cobrar.
 
+## Auditoría del sistema 10/12/2026 — prioridad alta (rama `fix/auditoria-sistema-alta`)
+
+- **S1 Reportes → Utilidad**: el cálculo vive en `lib/profit.ts`
+  `buildProfitReport` (puro, con pruebas en `tests/unit/profit.test.ts`);
+  `lib/reports.ts` `getProfitReport` solo junta los datos.
+  - Ingresos SIN IVA: cada línea recibe su parte de `total − taxAmount` de la
+    venta en proporción a su importe (reparte también el descuento). Con
+    `taxMode` NINGUNO no hay IVA guardado y el ingreso es el total.
+  - Costo: receta (insumos con proveedor seleccionado) o, en reventa de Pet
+    Shop, el costo del proveedor de su artículo de inventario (antes contaba
+    $0). Una receta que da $0 cuenta como sin costo.
+  - Sin costo registrado: grupo aparte con aviso; no entra al costo, al margen
+    ni al margen %.
+  - Prueba: `e2e/auditoria-sistema-alta.spec.ts`.
+## Auditoría del sistema 10/12/2026 — prioridad media (rama `fix/auditoria-sistema-media`)
+
+- **S2 Formularios** (Clientes → Nuevo/editar, carrito de la tienda,
+  registro): `lib/form-check.ts` revisa todos los campos a la vez con las
+  mismas reglas del servidor; cada error va bajo su campo
+  (`aria-invalid` + `aria-describedby` → `<id>-error`), el foco va al primero
+  y arriba del botón sale "Revisa los N campos marcados." (role=alert).
+  `FieldError live={false}` evita que cada error se anuncie por separado.
+  `Input` marca el borde en rojo con `aria-invalid`.
+- **S3 404 de clientes**: `components/publico/public-not-found.tsx` en
+  `app/tienda/not-found.tsx`, `app/registro/not-found.tsx` y
+  `app/lealtad/[code]/not-found.tsx`; los catch-all `app/tienda/[...rest]` y
+  `app/registro/[...rest]` hacen que una ruta inexistente use esa 404 (la
+  general sigue mandando al POS desde la red del café).
+- **S4 Resumen de Administración**: "desde el 9 dic., 08:15" si el turno no es
+  de hoy (`lib/time.ts` `shiftOpenedSince`), quién lo abrió y aviso si pasa de
+  `shiftWarnHours` (Caja y turnos, 24 por defecto).
+- **S5 Datos QA**: `npm run qa:archivar` lista (sin cambiar nada) códigos
+  `QA-…`, promociones `QA …`, órdenes de compra de ≤ $0.05 sin nada recibido y
+  ventas con mesa `QA-…`/`QAT-…`. Con `-- --aplicar` pide escribir ARCHIVAR y,
+  en una transacción: borra los códigos sin uso (desactiva los usados), borra
+  promociones y órdenes, y cancela las ventas con motivo (sin regresar
+  inventario). Lógica en `lib/qa-data.ts`. Respaldar antes.
+- Pruebas: `e2e/auditoria-sistema-media.spec.ts`.
+## Auditoría del sistema 10/12/2026 — prioridad baja (rama `fix/auditoria-sistema-baja`)
+
+- **S6 Stock bajo**: `components/inventario/low-stock-card.tsx`, la misma tarjeta
+  en el Resumen de Administración y en Compras: `unitLabel()`, "negativo"
+  (`lib/stock-status.ts`, también en Inventario), texto de 12 px y "Pedir" →
+  `/compras/nueva?insumo=<id>`, que abre la orden con el insumo y el proveedor
+  que lo cotiza (`NewOrderForm initialIngredientId`).
+- **S7 Ventas**: si "Desde" > "Hasta" se intercambian (ya lo hacía) y ahora se
+  avisa como en Reportes (`parseSalesParams().swapped`).
+- **S8**: cumpleaños con `max` = hoy. Mascotas ya lo tenía; cliente y registro
+  van en la rama de prioridad media (`lib/form-check.ts todayKey`).
+- **S9** `looksLikeBarcode(text, isKnownCode)`: ≥ 6 dígitos o un código que ya
+  existe; "latte2" + Enter vuelve a ser una búsqueda.
+- **S10** `normalizePhoneMx` acepta "+52 1 …" / "521…" (quita el 1).
+- **S11** Configuración → Negocio avisa si falta el domicilio completo (Sitio
+  web), que es el que usa el aviso de privacidad.
+- **S12** ya estaba (sin candados con sesión de password, rama
+  `fix/auditoria-dic2026-ux`).
+- **S13** Promociones: "Activa"/"Inactiva" (paquetes "Activo"), con mayúscula
+  como en Descuentos.
+- Pruebas: `e2e/auditoria-sistema-baja.spec.ts`,
+  `tests/unit/auditoria-sistema-baja.test.ts`.
+
 ## Auditoría del sistema 10/12/2026 — pruebas (rama `fix/auditoria-sistema-pruebas`)
 
 - `tests/unit/lib.test.ts`: 19 pruebas de funciones puras de `lib/` (tiempo

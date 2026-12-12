@@ -9,10 +9,10 @@ import { getInventoryOverview } from "@/lib/inventory";
 import { getBusinessSettings } from "@/lib/settings";
 import { getDueReminders } from "@/lib/reminders";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
+import { LowStockCard } from "@/components/inventario/low-stock-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { formatCurrency } from "@/lib/utils";
-import { formatTime, zonedDateKey, zonedEndOfDay, zonedStartOfDay } from "@/lib/time";
+import { hoursSince, shiftOpenedSince, zonedDateKey, zonedEndOfDay, zonedStartOfDay } from "@/lib/time";
 import { buttonVariants } from "@/components/ui/button";
 import { StatCard } from "@/components/ui/stat-card";
 import { ConfiguracionLayout } from "@/components/configuracion/configuracion-layout";
@@ -43,12 +43,16 @@ export default async function AdministracionPage() {
   const startOfDay = zonedStartOfDay(todayKey);
   const endOfDay = zonedEndOfDay(todayKey);
 
-  const [todayStats, shift, inventory, reminders] = await Promise.all([
+  const [todayStats, shift, inventory, settings] = await Promise.all([
     getStatsReport(startOfDay, endOfDay),
     getOpenShift(DEFAULT_BRANCH_ID),
     getInventoryOverview(),
-    getBusinessSettings().then((settings) => getDueReminders(settings)),
+    getBusinessSettings(),
   ]);
+  const reminders = await getDueReminders(settings);
+  // S4: un turno olvidado de ayer no debe verse como de hoy.
+  const shiftHours = shift ? hoursSince(shift.openedAt) : 0;
+  const shiftOverdue = shift !== null && shiftHours >= settings.shiftWarnHours;
 
   const lowStockItems = inventory.filter((item) => item.isLow);
 
@@ -85,7 +89,24 @@ export default async function AdministracionPage() {
                 "Cerrado"
               )
             }
-            hint={shift ? `desde las ${formatTime(shift.openedAt, { hour: "2-digit", minute: "2-digit" })}` : "No hay turno abierto."}
+            hint={
+              shift ? (
+                <span data-testid="turno-desde">
+                  {shiftOpenedSince(shift.openedAt)} · {shift.cashier.name}
+                  {shiftOverdue && (
+                    // Sobre el color de acento: chip claro para que el rojo se lea.
+                    <span
+                      className="mt-1.5 inline-block rounded bg-background px-1.5 py-0.5 font-semibold text-destructive"
+                      data-testid="turno-largo"
+                    >
+                      Lleva {shiftHours >= 48 ? `${Math.floor(shiftHours / 24)} días` : `${shiftHours} horas`} abierto: haz el corte en Caja.
+                    </span>
+                  )}
+                </span>
+              ) : (
+                "No hay turno abierto."
+              )
+            }
           />
           <StatCard
             label="Stock bajo"
@@ -98,33 +119,7 @@ export default async function AdministracionPage() {
           />
         </div>
 
-        {lowStockItems.length > 0 && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Insumos con stock bajo</CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-2">
-              {lowStockItems.map((item) => (
-                <div key={item.id} className="flex items-center justify-between text-sm">
-                  <div className="flex items-center gap-2">
-                    <span>{item.name}</span>
-                    <Badge variant={item.isOut ? "destructive" : "warning"} className="text-[10px]">
-                      {item.isOut ? "sin stock" : "stock bajo"}
-                    </Badge>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="text-xs text-muted-foreground">
-                      {new Intl.NumberFormat("es-MX").format(item.quantity)} {item.baseUnit}
-                    </span>
-                    <Link href="/compras/nueva" className={buttonVariants({ variant: "outline", size: "sm", className: "h-9" })}>
-                      Pedir
-                    </Link>
-                  </div>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-        )}
+        <LowStockCard items={lowStockItems} />
 
         {reminders.length > 0 && (
           <Card>

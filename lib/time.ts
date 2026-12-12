@@ -98,3 +98,17 @@ export function addDaysToKey(dateKey: string, days: number) {
   const [year, month, day] = dateKey.split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
 }
+
+// "Turno abierto desde": la hora si abrió hoy; si no, también la fecha
+// ("desde el 9 dic., 08:15"), para que un turno olvidado no parezca de hoy.
+export function shiftOpenedSince(openedAt: DateInput, now: DateInput = new Date()) {
+  const time = formatTime(openedAt, { hour: "2-digit", minute: "2-digit" });
+  if (zonedDateKey(openedAt) === zonedDateKey(now)) return `desde las ${time}`;
+  const date = new Date(openedAt).toLocaleDateString("es-MX", { timeZone: appTimeZone, day: "numeric", month: "short" });
+  return `desde el ${date}, ${time}`;
+}
+
+// Horas completas que lleva abierto (para el aviso de turno largo).
+export function hoursSince(openedAt: DateInput, now: DateInput = new Date()) {
+  return Math.floor((new Date(now).getTime() - new Date(openedAt).getTime()) / 3_600_000);
+}

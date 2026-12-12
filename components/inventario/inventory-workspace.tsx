@@ -13,6 +13,7 @@ import { AdjustStockDialog } from "./adjust-stock-dialog";
 import { IngredientFormDialog } from "./ingredient-form-dialog";
 import { CategoryFormDialog } from "./category-form-dialog";
 import { unitLabels } from "./unit-labels";
+import { stockStatusLabel } from "@/lib/stock-status";
 import { matchesSearch } from "@/lib/search";
 
 // Mismo flujo de navegación que /pos y /productos (CategoryDrilldown
@@ -58,7 +59,7 @@ export function InventoryWorkspace({
           <p className="min-w-0 break-words text-sm font-medium leading-tight">{item.name}</p>
           {item.isLow && (
             <Badge variant={item.isOut ? "destructive" : "warning"} className="flex-shrink-0 text-[10px]">
-              {item.quantity < 0 ? "negativo" : item.quantity === 0 ? "sin stock" : "stock bajo"}
+              {stockStatusLabel(item.quantity)}
             </Badge>
           )}
         </div>
