@@ -76,11 +76,12 @@ test.describe.serial("Lealtad por puntos", () => {
     await loginPin(page, PIN.ana);
     await pickOption(page.locator("#customer"), customerName, new RegExp(`^${customerName}`));
     await addProduct(page, "Latte", ["Chico", "Caliente"]);
-    // A un producto de reventa no se le ofrecen ingredientes.
+    // Producto de Pet Shop de una sola presentación: un toque lo agrega, sin
+    // diálogo (ni ingredientes que ofrecer).
     await page.getByLabel("Buscar en todo el menú").fill(PET_PRODUCT);
     await page.locator(".aspect-square:visible").filter({ hasText: PET_PRODUCT }).first().click();
-    await expect(page.getByRole("dialog").getByText("Agregar otro ingrediente")).toBeHidden();
-    await page.getByRole("dialog").getByRole("button", { name: "Agregar al carrito" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Cuenta" }).getByText(PET_PRODUCT)).toBeVisible();
     await page.getByRole("button", { name: "Cobrar" }).click();
     await page.getByRole("button", { name: "Exacto" }).click();
     await page.getByRole("button", { name: /^(Cobrar \$|Faltan \$|Calculando…|Cobrando…)/ }).click();

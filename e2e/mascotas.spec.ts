@@ -293,6 +293,9 @@ test.describe.serial("Mascotas en el perfil y en caja", () => {
   test("caja avisa si se agrega un producto que contiene la alergia de una mascota", async ({ page }) => {
     await loginPin(page, PIN.ana);
     await pickOption(page.locator("#customer"), customerName, new RegExp(`^${customerName}`));
+    // El chip del cliente marca las alergias; al expandirlo se ven completas.
+    await expect(page.getByTestId("cliente-chip")).toContainText("alergias");
+    await page.getByTestId("cliente-chip").click();
     await expect(page.getByText("Rocky · alergias: pollo, lácteos")).toBeVisible();
 
     await addProduct(page, "Latte", ["Chico", "Caliente"]);
@@ -304,7 +307,7 @@ test.describe.serial("Mascotas en el perfil y en caja", () => {
     await expect(page.getByText("Alergia — Rocky: pollo")).toBeVisible();
 
     // Sin cliente no hay a quién cuidar: el aviso desaparece.
-    await page.locator("p", { hasText: `Cliente: ${customerName}` }).getByRole("button", { name: "Quitar" }).click();
+    await page.getByRole("button", { name: "Quitar cliente" }).click();
     await expect(alert).toBeHidden();
   });
 
@@ -312,6 +315,7 @@ test.describe.serial("Mascotas en el perfil y en caja", () => {
     const other = await createCustomer("Nuevo tutor");
     await loginPin(page, PIN.ana);
     await pickOption(page.locator("#customer"), other.name, new RegExp(`^${other.name}`));
+    await page.getByTestId("cliente-chip").click();
     await page.getByRole("button", { name: "+ Mascota" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("button", { name: "Agregar mascota" }).click();
@@ -346,6 +350,8 @@ test.describe.serial("Mascotas en el perfil y en caja", () => {
     await pickOption(page.locator("#customer"), customerName, new RegExp(`^${customerName}`));
     // Buscado por nombre: quien atiende confirma que es el cliente.
     await page.getByTestId("confirmar-cliente").getByRole("button").click();
+    await expect(page.getByTestId("cliente-chip").getByLabel("Cumpleaños hoy")).toBeVisible();
+    await page.getByTestId("cliente-chip").click();
     await expect(page.getByText("🎂 ¡Hoy cumple Rocky!")).toBeVisible();
     await addProduct(page, "Latte", ["Chico", "Caliente"]);
     await page.getByRole("button", { name: "Cobrar" }).click();

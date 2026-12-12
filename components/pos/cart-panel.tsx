@@ -754,6 +754,7 @@ export function CartPanel({
           <Button
             className={cn("h-12 flex-1", posAccentClass)}
             disabled={lines.length === 0 && !activeTabId}
+            data-shortcut="cobrar"
             onClick={() => {
               // A domicilio sin cliente o sin dirección: se avisa junto al
               // campo Cliente ahora, no después de capturar el pago.

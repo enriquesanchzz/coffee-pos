@@ -3105,6 +3105,45 @@ Correcciones a la auditoría externa de patadeperro.club/tienda (dic 2026).
   validaciones, unidades, alergias y caducidad). Corren con
   `npm run test:unit` y en CI (`.github/workflows/ci.yml`).
 
+## Rediseño UX del POS — fase 1: velocidad y layout de caja (rama `ux/pos-fase1-velocidad`)
+
+Auditoría del 11/12/2026. No toca la base de datos.
+
+- Catálogo con espacio garantizado (`pos-workspace.tsx`): la columna tiene
+  `min-h-[34rem]` para buscador + más vendidos + 2 filas de tarjetas; si la
+  barra de arriba crece, se recorre toda la columna (`overflow-y-auto`).
+- Barra de la orden en una fila (`order-bar.tsx`): etiquetas cortas
+  ("Llevar", "Domicilio"; el nombre accesible es el completo), campo de
+  mesa/nombre de 112 px y botones de caja solo con ícono hasta 2xl (contador
+  como burbuja). Con "Mesa" + cliente no cabe a 1440 px y baja a 2 filas.
+- Cliente en un chip (`customer-picker.tsx` `CustomerChip`): nombre,
+  🎂, mascotas (con "alergias" si alguna tiene), "Registro web", "✓ Sí, es"
+  (nombre accesible "Sí, es <nombre>") y quitar. Se expande para mascotas,
+  confirmar registro web y mandar la tarjeta; se abre solo si hay registro
+  web por confirmar o un cliente recién creado.
+- Aviso de turno largo de una línea y ocultable por sesión del navegador
+  (`sessionStorage` `aviso-turno-oculto:<turno>`).
+- Un toque para Pet Shop (`lib/pos-quick.ts` `isQuickAddProduct`): una sola
+  presentación y sin modificadores → se agrega con aviso y "Deshacer". La
+  comida de la cafetería también es reventa, pero sigue abriendo el diálogo
+  porque la nota elige ("de pavo").
+- Diálogo de producto: pie en una fila (Total + Agregar) y ejemplo de nota
+  según el producto (`notesPlaceholder`).
+- Atajos (leyenda en la barra de sesión desde lg): "/" busca, Enter agrega
+  el único resultado, F2 pulsa el botón con `data-shortcut="cobrar"` visible
+  (Cobrar del carrito o del cobro), Esc pulsa `data-shortcut="cerrar"` (Atrás
+  del cobro) o limpia la búsqueda. Con un diálogo abierto no hacen nada.
+- Cobro (`checkout-form.tsx`): las secciones de Efectivo, Tarjeta y
+  Transferencia ocupan la misma celda de un grid (las ocultas con
+  `invisible`), así el botón de cobrar no se mueve.
+- PIN por venta: con `requirePinPerSale`, tocar un producto con el resultado
+  de la venta a la vista ya no lo abre aunque `locked` todavía no llegue del
+  servidor (carrera que hacía fallar `pin-por-venta.spec.ts`).
+- Pruebas: `tests/unit/pos-quick.test.ts` y `e2e/pos-fase1.spec.ts` (filas
+  de productos a 1024×768 y 1440×900 con cliente y aviso, 8 toques para
+  Latte Mediano + Soya + shot + juguete, atajos, cobro estable). `addProduct`
+  de `e2e/helpers.ts` acepta productos de un toque.
+
 ## Convenciones a mantener
 
 - Toda mutación que toque inventario o dinero va en una transacción de

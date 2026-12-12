@@ -15,6 +15,13 @@ const orderTypes: { value: SaleOrderType; label: string }[] = [
   { value: "PARA_LLEVAR", label: "Para llevar" },
   { value: "DOMICILIO", label: "A domicilio" },
 ];
+// En la barra (una sola fila) las etiquetas van cortas; el nombre accesible
+// sigue siendo el completo.
+const barOrderTypes = [
+  { value: "CONSUMO_LOCAL" as const, label: "Mesa" },
+  { value: "PARA_LLEVAR" as const, label: "Llevar", ariaLabel: "Para llevar" },
+  { value: "DOMICILIO" as const, label: "Domicilio", ariaLabel: "A domicilio" },
+];
 
 // Datos de la orden: tipo, mesa / a nombre de quién y cliente. En tablet y
 // escritorio va arriba del catálogo (variant "bar") para que la columna de
@@ -57,16 +64,16 @@ export function OrderBar({
   const orderTypeControl = (
     <SegmentedControl
       label="Tipo de orden"
-      options={orderTypes}
+      options={isBar ? barOrderTypes : orderTypes}
       value={orderType}
       onChange={setOrderType}
       // En la barra, cada opción a su ancho y en una línea ("Para llevar"
       // no se parte).
-      className={cn("flex-nowrap", isBar && "[&>button]:flex-none [&>button]:whitespace-nowrap")}
+      className={cn("flex-nowrap", isBar && "gap-1.5 [&>button]:flex-none [&>button]:whitespace-nowrap [&>button]:px-3")}
     />
   );
   const tableField = (
-    <div className={cn("flex flex-col gap-1", isBar && "w-52 shrink-0")}>
+    <div className={cn("flex flex-col gap-1", isBar && "w-28 shrink-0")}>
       <Label htmlFor="table-number" className={cn(isBar && "sr-only")}>
         {tableLabel}
       </Label>
@@ -74,7 +81,11 @@ export function OrderBar({
         id="table-number"
         value={tableNumber}
         onChange={(e) => setTableNumber(e.target.value)}
-        placeholder={orderType === "CONSUMO_LOCAL" ? "Número de mesa" : "¿A nombre de quién?"}
+        // En la barra el campo es angosto: ejemplo corto (la etiqueta
+        // accesible sigue siendo la completa).
+        placeholder={
+          orderType === "CONSUMO_LOCAL" ? (isBar ? "Mesa" : "Número de mesa") : isBar ? "Nombre" : "¿A nombre de quién?"
+        }
         className={isBar ? "h-11" : "h-9"}
         disabled={Boolean(activeTabId)}
       />
@@ -105,18 +116,15 @@ export function OrderBar({
     );
   }
 
-  // Barra: fila 1 tipo de orden + botones de caja; fila 2 mesa/nombre +
-  // buscador de cliente; fila 3 (solo con cliente) sus datos en una línea.
+  // Barra: UNA fila — tipo de orden, mesa/nombre, cliente (chip) y botones
+  // de caja a la derecha. Lo que necesita más espacio (datos del cliente,
+  // domicilio, cliente nuevo) baja a su propia línea al final (order-last).
   return (
-    <div className="flex w-full flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        {orderTypeControl}
-        {actions && <div className="ml-auto flex flex-wrap items-center justify-end gap-2">{actions}</div>}
-      </div>
-      <div className="flex flex-wrap items-start gap-2">
-        {showTableField && tableField}
-        {customerPicker}
-      </div>
+    <div className="flex w-full flex-wrap items-center gap-2" data-testid="barra-orden">
+      {orderTypeControl}
+      {showTableField && tableField}
+      {customerPicker}
+      {actions && <div className="ml-auto flex flex-nowrap items-center justify-end gap-1.5">{actions}</div>}
     </div>
   );
 }

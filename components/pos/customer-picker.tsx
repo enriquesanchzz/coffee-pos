@@ -19,7 +19,7 @@ import { withActionErrors } from "@/lib/action-result";
 import { useToast } from "@/components/ui/toast";
 import { Combobox } from "@/components/ui/combobox";
 import { Dialog } from "@/components/ui/dialog";
-import { PawPrint } from "lucide-react";
+import { Check, ChevronDown, PawPrint, UserRound, X } from "lucide-react";
 import { PetsEditor } from "@/components/clientes/pets-editor";
 import { isBirthdayOn } from "@/lib/birthday-dates";
 import { zonedDateKey } from "@/lib/time";
@@ -120,6 +120,16 @@ export function CustomerPicker({
   const [newCustomerOptIn, setNewCustomerOptIn] = useState(false);
   const [newCustomerError, setNewCustomerError] = useState<string | null>(null);
   const [isCreatingCustomer, startCreatingCustomer] = useTransition();
+  // Barra (compact): el cliente elegido es un chip de una fila; sus datos
+  // (mascotas, registro web, tarjeta) se ven al expandirlo. Se abre solo
+  // cuando hay algo que hacer ahí: confirmar un registro web o mandar la
+  // tarjeta de un cliente recién creado.
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const selectedId = selectedCustomer?.id ?? null;
+  const needsAttention = !!selectedCustomer?.webPending || (!!justCreatedCustomer && justCreatedCustomer.id === selectedId);
+  useEffect(() => {
+    setDetailsOpen(needsAttention);
+  }, [selectedId, needsAttention]);
 
 
   function handleSelect(customer: CustomerOption, verified = false) {
@@ -198,7 +208,24 @@ export function CustomerPicker({
   // mesa y los detalles en una línea completa abajo (basis-full).
   return (
     <div className={cn(compact ? "contents" : "flex flex-col gap-1")}>
-      <div className={cn(compact ? "flex min-w-48 flex-1 flex-col" : "contents")}>
+      {compact && selectedCustomer ? (
+        <CustomerChip
+          customer={selectedCustomer}
+          todayKey={todayKey}
+          verified={customerVerified}
+          onVerify={() => setCustomerVerified(true)}
+          expanded={detailsOpen}
+          onToggle={() => setDetailsOpen((v) => !v)}
+          onClear={handleClear}
+        />
+      ) : null}
+      {compact && selectedCustomer && orderType === "DOMICILIO" && domicilioError && (
+        <FieldError id="domicilio-error" className="order-last mt-0 basis-full">
+          {domicilioError}
+        </FieldError>
+      )}
+      {compact && selectedCustomer ? null : (
+      <div className={cn(compact ? "flex min-w-40 flex-1 flex-col" : "contents")}>
       <Label htmlFor="customer" className={cn(compact && "sr-only")}>
         Cliente {orderType === "DOMICILIO" ? "(obligatorio)" : "(opcional)"}
       </Label>
@@ -243,8 +270,28 @@ export function CustomerPicker({
         </FieldError>
       )}
       </div>
-      {selectedCustomer && (
-        <div className={cn(compact ? "flex basis-full flex-wrap items-center gap-2" : "flex flex-col gap-1")}>
+      )}
+      {selectedCustomer && compact && detailsOpen && (
+        <div id="cliente-detalle" className="order-last flex basis-full flex-wrap items-center gap-2">
+          <SelectedCustomerPets
+            customer={selectedCustomer}
+            todayKey={todayKey}
+            onManagePets={() => setPetsOpen(true)}
+          />
+          {selectedCustomer.webPending && (
+            <WebSignupConfirm
+              employeeId={employeeId}
+              customer={selectedCustomer}
+              onConfirmed={(updated) => {
+                onSelectCustomer(updated, true);
+                setResults((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+              }}
+            />
+          )}
+        </div>
+      )}
+      {selectedCustomer && !compact && (
+        <div className="flex flex-col gap-1">
           <p className="text-sm">
             Cliente: <span className="font-semibold">{selectedCustomer.name}</span>{" "}
             <button
@@ -299,9 +346,9 @@ export function CustomerPicker({
         </Dialog>
       )}
 
-      {justCreatedCustomer && justCreatedCustomer.id === selectedCustomer?.id ? (
+      {compact && !detailsOpen ? null : justCreatedCustomer && justCreatedCustomer.id === selectedCustomer?.id ? (
         <SendCardWhatsApp
-          className={cn(compact && "basis-full w-fit")}
+          className={cn(compact && "order-last basis-full w-fit")}
           customerId={justCreatedCustomer.id}
           phone={selectedCustomer?.phone ?? ""}
           loyaltyCardCode={justCreatedCustomer.loyaltyCardCode}
@@ -314,7 +361,7 @@ export function CustomerPicker({
         selectedCustomer?.loyaltyCode &&
         selectedCustomer.phone && (
           <SendCardWhatsApp
-            className={cn(compact && "basis-full w-fit")}
+            className={cn(compact && "order-last basis-full w-fit")}
             customerId={selectedCustomer.id}
             phone={selectedCustomer.phone}
             loyaltyCardCode={selectedCustomer.loyaltyCode}
@@ -324,7 +371,7 @@ export function CustomerPicker({
       )}
 
       {showNewCustomerForm && (
-        <div className={cn("mt-1 flex flex-col gap-2 rounded-md border border-border p-3", compact && "mt-0 basis-full")}>
+        <div className={cn("mt-1 flex flex-col gap-2 rounded-md border border-border p-3", compact && "order-last mt-0 basis-full")}>
           <p className="text-sm font-medium">Cliente nuevo</p>
           <Input
             aria-label="Nombre del cliente nuevo"
@@ -366,7 +413,7 @@ export function CustomerPicker({
         <div
           className={cn(
             "flex gap-2 rounded-md border border-border p-3",
-            compact ? "basis-full flex-wrap items-end" : "mt-1 flex-col"
+            compact ? "order-last basis-full flex-wrap items-end" : "mt-1 flex-col"
           )}
         >
           <p className={cn("text-sm", compact && "basis-full")}>
@@ -498,3 +545,96 @@ function SelectedCustomerPets({
   );
 }
 
+// Cliente elegido en la barra de la orden: una fila (nombre, cumpleaños,
+// mascotas, registro web) + "Sí, es …" mientras no se confirme + quitar.
+function CustomerChip({
+  customer,
+  todayKey,
+  verified,
+  onVerify,
+  expanded,
+  onToggle,
+  onClear,
+}: {
+  customer: CustomerOption;
+  todayKey: string | null;
+  verified: boolean;
+  onVerify: () => void;
+  expanded: boolean;
+  onToggle: () => void;
+  onClear: () => void;
+}) {
+  const birthday =
+    !!todayKey &&
+    (isBirthdayOn(customer.birthDate, todayKey) || customer.pets.some((p) => isBirthdayOn(p.birthDate, todayKey)));
+  const petAllergies = customer.pets.some((p) => p.allergies.length > 0);
+  const firstName = customer.name.trim().split(/\s+/)[0];
+  return (
+    <div className="flex min-w-0 flex-1 basis-72 items-center gap-1" data-testid="cliente-chip-fila">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={expanded}
+        aria-controls="cliente-detalle"
+        data-testid="cliente-chip"
+        title={`Cliente: ${customer.name}`}
+        className="flex h-11 min-w-0 flex-1 items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-2.5 text-left text-sm hover:bg-primary/15"
+      >
+        <UserRound className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
+        <span className="sr-only">Cliente: </span>
+        <span className="min-w-[3rem] truncate font-semibold">{customer.name}</span>
+        {birthday && (
+          <span aria-label="Cumpleaños hoy" title="Cumpleaños hoy">
+            🎂
+          </span>
+        )}
+        {customer.pets.length > 0 && (
+          <span
+            className={cn(
+              "inline-flex flex-shrink-0 items-center gap-0.5 rounded-full px-1.5 text-xs",
+              petAllergies ? "bg-warning-muted text-foreground" : "text-muted-foreground"
+            )}
+            title={petAllergies ? "Mascota con alergias" : "Mascotas"}
+          >
+            <PawPrint className="h-3 w-3" aria-hidden="true" />
+            {customer.pets.length}
+            {petAllergies && <span className="font-medium"> · alergias</span>}
+          </span>
+        )}
+        {customer.webPending && (
+          <span className="flex-shrink-0 rounded-full bg-primary px-1.5 text-xs text-primary-foreground">Registro web</span>
+        )}
+        <ChevronDown
+          className={cn("ml-auto h-4 w-4 flex-shrink-0 transition-transform", expanded && "rotate-180")}
+          aria-hidden="true"
+        />
+        <span className="sr-only">{expanded ? "Ocultar datos del cliente" : "Ver datos del cliente"}</span>
+      </button>
+      {!verified && (
+        <span data-testid="confirmar-cliente" className="flex-shrink-0">
+          <button
+            type="button"
+            onClick={onVerify}
+            // El nombre ya se ve en el chip: aquí basta "Sí, es" (el nombre
+            // accesible lo incluye completo).
+            aria-label={`Sí, es ${firstName}`}
+            title={`Pregúntale su nombre antes de usar sus cupones. ¿Es ${firstName}?`}
+            className={buttonVariants({ variant: "outline", size: "sm", className: "h-11 gap-1 whitespace-nowrap px-2.5" })}
+          >
+            <Check className="h-4 w-4" aria-hidden="true" />
+            Sí, es
+          </button>
+        </span>
+      )}
+      <button
+        type="button"
+        onClick={onClear}
+        aria-label="Quitar cliente"
+        title="Quitar cliente"
+        className={buttonVariants({ variant: "ghost", size: "sm", className: "h-11 w-11 flex-shrink-0 px-0" })}
+      >
+        <X className="h-4 w-4" aria-hidden="true" />
+      </button>
+    </div>
+  );
+}

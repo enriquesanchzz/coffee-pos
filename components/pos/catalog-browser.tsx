@@ -105,6 +105,17 @@ export function CatalogBrowser({
     );
   }
 
+  // En todo el catálogo (Cafetería y Pet Shop), sin acentos y también por
+  // categoría/subcategoría ("cafe frio"). Primero el nombre exacto, luego
+  // los que empiezan con el texto (H7).
+  function searchResults(q: string) {
+    return sortByRelevance(
+      q,
+      catalog.flatMap((c) => c.products.filter((p) => matchesSearch(q, p.name, c.name, c.parentName))),
+      (p) => p.name
+    );
+  }
+
   const drilldownCategories: DrilldownCategory[] = unitCatalog.map((c) => ({
     id: c.id,
     name: c.name,
@@ -150,16 +161,13 @@ export function CatalogBrowser({
         const category = catalog.find((c) => c.id === categoryId);
         return productGrid(category?.products ?? [], onSelectProduct, "Sin productos en esta categoría.");
       }}
-      renderSearchResults={(q) => {
-        // En todo el catálogo (Cafetería y Pet Shop), sin acentos y también
-        // por categoría/subcategoría ("cafe frio").
-        // Primero el nombre exacto, luego los que empiezan con el texto (H7).
-        const results = sortByRelevance(
-          q,
-          catalog.flatMap((c) => c.products.filter((p) => matchesSearch(q, p.name, c.name, c.parentName))),
-          (p) => p.name
-        );
-        return productGrid(results, onSelectProduct, `Sin resultados para "${q}".`);
+      renderSearchResults={(q) => productGrid(searchResults(q), onSelectProduct, `Sin resultados para "${q}".`)}
+      onSearchSubmit={(q) => {
+        // Enter con un solo resultado lo toma, como tocar su tarjeta.
+        const results = searchResults(q);
+        if (results.length !== 1) return;
+        setQuery("");
+        onSelectProduct(results[0]);
       }}
     />
   );

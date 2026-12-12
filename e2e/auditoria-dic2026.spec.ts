@@ -35,7 +35,7 @@ test.describe("Auditoría dic 2026", () => {
     const name = `Rocío ${Date.now() % 100000}`;
     await loginPin(page, PIN.ana);
     await page.getByRole("button", { name: "Para llevar" }).click();
-    await page.getByPlaceholder("¿A nombre de quién?").fill(name);
+    await page.getByLabel("¿A nombre de quién?").fill(name);
     await addProduct(page, "Latte", ["Chico", "Caliente"]);
     await payExactCash(page);
     const sale = await db.sale.findFirstOrThrow({ orderBy: { createdAt: "desc" } });

@@ -126,6 +126,11 @@ export function CheckoutForm({
   const settings = useBusinessSettings();
   const paymentMethods = settings.paymentMethods.map((value) => ({ value, label: PAYMENT_METHOD_LABELS[value] }));
   const [method, setMethod] = useState<PaymentMethod>(settings.paymentMethods[0] ?? "EFECTIVO");
+  const methodPane = (value: PaymentMethod) => ({
+    "data-metodo": value,
+    "aria-hidden": method === value ? undefined : true,
+  });
+  const methodPaneClass = (value: PaymentMethod) => (method === value ? "" : "invisible");
   const [transferNote, setTransferNote] = useState("");
   // Pago dividido (D8, "split-payment flow") — por default la cuenta se
   // cobra completa con un solo método, como siempre; "Dividir el pago"
@@ -764,6 +769,7 @@ export function CheckoutForm({
             className="h-11 border-primary-foreground/40 bg-transparent text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"
             onClick={onCancel}
             disabled={isPending}
+            data-shortcut="cerrar"
           >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             Atrás
@@ -1088,15 +1094,6 @@ export function CheckoutForm({
               onChange={setMethod}
               className="flex-nowrap"
             />
-            {method === "TRANSFERENCIA" && (
-              <Input
-                className="mt-2"
-                value={transferNote}
-                onChange={(e) => setTransferNote(e.target.value)}
-                placeholder="Nota (banco, referencia, etc.)"
-                aria-label="Nota de la transferencia"
-              />
-            )}
           </>
         ) : (
           <div className="flex flex-col gap-2">
@@ -1268,8 +1265,13 @@ export function CheckoutForm({
         )}
       </div>
 
-      {!isSplit && method === "EFECTIVO" && (
-        <div className="flex flex-col gap-2 rounded-md border border-border p-3">
+      {/* Las secciones de cada método ocupan la misma celda (la más alta
+          fija el alto): cambiar de Efectivo a Tarjeta no mueve el botón de
+          cobrar ni lo demás del panel. Las ocultas no reciben foco
+          (visibility: hidden). */}
+      {!isSplit && (
+        <div className="grid [&>*]:col-start-1 [&>*]:row-start-1" data-testid="panel-metodo">
+        <div {...methodPane("EFECTIVO")} className={cn("flex flex-col gap-2 rounded-md border border-border p-3", methodPaneClass("EFECTIVO"))}>
           <div className="flex items-end gap-2">
             <div className="flex flex-1 flex-col gap-1">
               <Label htmlFor="cash-received">Recibido</Label>
@@ -1327,6 +1329,23 @@ export function CheckoutForm({
             </span>
           </div>
         </div>
+          {settings.paymentMethods.includes("TARJETA") && (
+            <div {...methodPane("TARJETA")} className={cn("rounded-md border border-border p-3 text-sm text-muted-foreground", methodPaneClass("TARJETA"))}>
+              Cobra {formatCurrency(totalToCollect)} en la terminal y confirma cuando salga aprobado.
+            </div>
+          )}
+          {settings.paymentMethods.includes("TRANSFERENCIA") && (
+            <div {...methodPane("TRANSFERENCIA")} className={cn("flex flex-col gap-2 rounded-md border border-border p-3", methodPaneClass("TRANSFERENCIA"))}>
+              <Input
+                value={transferNote}
+                onChange={(e) => setTransferNote(e.target.value)}
+                placeholder="Nota (banco, referencia, etc.)"
+                aria-label="Nota de la transferencia"
+              />
+              <p className="text-sm text-muted-foreground">Confirma cuando veas el depósito.</p>
+            </div>
+          )}
+        </div>
       )}
 
       {/* Fijo al fondo del panel con scroll: en celular el formulario es
@@ -1362,6 +1381,7 @@ export function CheckoutForm({
           )}
           onClick={() => handleConfirm(needsShortageConfirm)}
           disabled={confirmDisabled}
+          data-shortcut="cobrar"
         >
           {confirmLabel}
         </Button>
