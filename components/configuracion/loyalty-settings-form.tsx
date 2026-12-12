@@ -1,6 +1,6 @@
 "use client";
 
-import type { LoyaltyMode } from "@prisma/client";
+import type { LoyaltyEarnMethod, LoyaltyMode } from "@prisma/client";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -10,6 +10,7 @@ import {
 import { withActionErrors } from "@/lib/action-result";
 import type { BusinessSettings } from "@/lib/settings-shared";
 import { cn } from "@/lib/utils";
+import { EARN_LIMITS, pointsFor } from "@/lib/loyalty-earn";
 import { SettingsCard, useSyncedState } from "./settings-card";
 
 const updateLoyaltySettings = withActionErrors(updateLoyaltySettingsAction);
@@ -19,7 +20,7 @@ const MODES: { value: LoyaltyMode; label: string; description: string }[] = [
   {
     value: "SEPARADO",
     label: "Tarjetas separadas",
-    description: "Cafetería y Pet Shop llevan su propio saldo y sus propios niveles.",
+    description: "Cafetería y Pet Shop llevan su propio saldo y sus propios niveles, con el mismo QR del cliente.",
   },
   {
     value: "GLOBAL",
@@ -30,17 +31,17 @@ const MODES: { value: LoyaltyMode; label: string; description: string }[] = [
 
 export function LoyaltySettingsForm({ initial }: { initial: BusinessSettings }) {
   const [mode, setMode] = useSyncedState<LoyaltyMode>(initial.loyaltyMode);
-  const [cafeRate, setCafeRate] = useSyncedState(String(initial.loyaltyPointsPer100Cafe));
-  const [petRate, setPetRate] = useSyncedState(String(initial.loyaltyPointsPer100PetShop));
+  const [cafeMethod, setCafeMethod] = useSyncedState<LoyaltyEarnMethod>(initial.loyaltyEarnMethodCafe);
+  const [cafeValue, setCafeValue] = useSyncedState(String(initial.loyaltyEarnValueCafe));
+  const [petMethod, setPetMethod] = useSyncedState<LoyaltyEarnMethod>(initial.loyaltyEarnMethodPetShop);
+  const [petValue, setPetValue] = useSyncedState(String(initial.loyaltyEarnValuePetShop));
   const [resetAtTop, setResetAtTop] = useSyncedState(initial.loyaltyResetAtTopLevel);
   const [couponPercent, setCouponPercent] = useSyncedState(String(initial.welcomeCouponPercent));
   const [validDays, setValidDays] = useSyncedState(initial.welcomeCouponValidDays ? String(initial.welcomeCouponValidDays) : "");
 
-  const cafe = Number(cafeRate) || 0;
-  const pet = Number(petRate) || 0;
-  // Ejemplo en vivo, para que el admin vea qué significa la tasa.
-  const exampleCafe = Math.floor((200 * cafe) / 100);
-  const examplePet = Math.floor((300 * pet) / 100);
+  // Ejemplo en vivo, para que el admin vea qué significa cada regla.
+  const exampleCafe = pointsFor(200, { method: cafeMethod, value: Number(cafeValue) || 0 });
+  const examplePet = pointsFor(300, { method: petMethod, value: Number(petValue) || 0 });
 
   return (
     <SettingsCard
@@ -50,8 +51,10 @@ export function LoyaltySettingsForm({ initial }: { initial: BusinessSettings }) 
         updateLoyaltySettings({
           loyaltyMode: mode,
           // Vacío no es 0: se manda NaN para que el servidor lo rechace.
-          loyaltyPointsPer100Cafe: cafeRate.trim() === "" ? NaN : Number(cafeRate),
-          loyaltyPointsPer100PetShop: petRate.trim() === "" ? NaN : Number(petRate),
+          loyaltyEarnMethodCafe: cafeMethod,
+          loyaltyEarnValueCafe: cafeValue.trim() === "" ? NaN : Number(cafeValue),
+          loyaltyEarnMethodPetShop: petMethod,
+          loyaltyEarnValuePetShop: petValue.trim() === "" ? NaN : Number(petValue),
           loyaltyResetAtTopLevel: resetAtTop,
           welcomeCouponPercent: Number(couponPercent),
           welcomeCouponValidDays: validDays.trim() === "" ? null : Number(validDays),
@@ -82,14 +85,8 @@ export function LoyaltySettingsForm({ initial }: { initial: BusinessSettings }) 
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="rate-cafe">Puntos por cada $100 en Cafetería</Label>
-          <Input id="rate-cafe" type="number" min="0" max="1000" step="1" value={cafeRate} onChange={(e) => setCafeRate(e.target.value)} />
-        </div>
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="rate-pet">Puntos por cada $100 en Pet Shop</Label>
-          <Input id="rate-pet" type="number" min="0" max="1000" step="1" value={petRate} onChange={(e) => setPetRate(e.target.value)} />
-        </div>
+        <EarnRuleField id="cafe" label="Cafetería" method={cafeMethod} onMethod={setCafeMethod} value={cafeValue} onValue={setCafeValue} />
+        <EarnRuleField id="pet" label="Pet Shop" method={petMethod} onMethod={setPetMethod} value={petValue} onValue={setPetValue} />
       </div>
       <p className="text-xs text-muted-foreground">
         Ejemplo: $200 en Cafetería + $300 en Pet Shop ={" "}
@@ -145,5 +142,83 @@ export function LoyaltySettingsForm({ initial }: { initial: BusinessSettings }) 
         </div>
       </div>
     </SettingsCard>
+  );
+}
+
+const EARN_METHODS: { value: LoyaltyEarnMethod; label: string }[] = [
+  { value: "POR_MONTO", label: "1 punto por cada $X gastados" },
+  { value: "PORCENTAJE", label: "El X% de la compra en puntos" },
+];
+
+// Regla de un negocio: método (radio) y su cantidad ($ o %).
+function EarnRuleField({
+  id,
+  label,
+  method,
+  onMethod,
+  value,
+  onValue,
+}: {
+  id: string;
+  label: string;
+  method: LoyaltyEarnMethod;
+  onMethod: (m: LoyaltyEarnMethod) => void;
+  value: string;
+  onValue: (v: string) => void;
+}) {
+  const limits = EARN_LIMITS[method];
+  const inputId = `earn-${id}`;
+  const byAmount = method === "POR_MONTO";
+  return (
+    <fieldset className="flex flex-col gap-2 rounded-md border border-border p-3">
+      <legend className="px-1 text-sm font-medium">Puntos en {label}</legend>
+      <div role="radiogroup" aria-label={`Cómo gana puntos ${label}`} className="flex flex-col gap-1.5">
+        {EARN_METHODS.map((m) => (
+          <button
+            key={m.value}
+            type="button"
+            role="radio"
+            aria-checked={method === m.value}
+            onClick={() => onMethod(m.value)}
+            className={cn(
+              "flex min-h-11 items-center rounded-md border px-3 text-left text-sm",
+              method === m.value ? "border-primary bg-primary/10 font-medium" : "border-input hover:bg-muted"
+            )}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor={inputId}>{byAmount ? `Pesos por punto en ${label} ($X)` : `Porcentaje en puntos en ${label} (X%)`}</Label>
+        <div className="relative">
+          <span
+            className={cn(
+              "pointer-events-none absolute top-1/2 -translate-y-1/2 text-sm text-muted-foreground",
+              byAmount ? "left-3" : "right-3"
+            )}
+            aria-hidden="true"
+          >
+            {byAmount ? "$" : "%"}
+          </span>
+          <Input
+            id={inputId}
+            type="number"
+            inputMode="decimal"
+            min={limits.min}
+            max={limits.max}
+            step="0.01"
+            value={value}
+            onChange={(e) => onValue(e.target.value)}
+            className={byAmount ? "pl-7" : "pr-8"}
+          />
+        </div>
+        <p className="text-xs text-muted-foreground">
+          {byAmount
+            ? `Ej.: con $20, una compra de $200 gana 10 puntos. Entre $${limits.min} y $${limits.max.toLocaleString("es-MX")}.`
+            : "Ej.: con 5%, una compra de $200 gana 10 puntos. 0 = este negocio no da puntos."}
+        </p>
+      </div>
+    </fieldset>
   );
 }

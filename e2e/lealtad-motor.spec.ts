@@ -23,8 +23,8 @@ async function configure({ mode = "SEPARADO", reset = false }: Config = {}) {
     data: {
       loyaltyMode: mode,
       loyaltyResetAtTopLevel: reset,
-      loyaltyPointsPer100Cafe: 100, // 1 punto por peso
-      loyaltyPointsPer100PetShop: 10,
+      loyaltyEarnMethodCafe: "PORCENTAJE", loyaltyEarnValueCafe: 100, // 1 punto por peso
+      loyaltyEarnMethodPetShop: "PORCENTAJE", loyaltyEarnValuePetShop: 10,
     },
   });
 }
@@ -67,7 +67,7 @@ test.describe.serial("Motor de puntos", () => {
     await db.loyaltyTier.createMany({ data: seededTiers });
     await db.branch.update({
       where: { id: BRANCH },
-      data: { loyaltyMode: "SEPARADO", loyaltyResetAtTopLevel: false, loyaltyPointsPer100Cafe: 5, loyaltyPointsPer100PetShop: 1 },
+      data: { loyaltyMode: "SEPARADO", loyaltyResetAtTopLevel: false, loyaltyEarnMethodCafe: "PORCENTAJE", loyaltyEarnValueCafe: 5, loyaltyEarnMethodPetShop: "PORCENTAJE", loyaltyEarnValuePetShop: 1 },
     });
   });
 
@@ -133,7 +133,7 @@ test.describe.serial("Motor de puntos", () => {
   });
 
   test("el ejemplo del negocio: $200 café + $300 pet = 10 y 3 puntos", async () => {
-    await db.branch.update({ where: { id: BRANCH }, data: { loyaltyPointsPer100Cafe: 5, loyaltyPointsPer100PetShop: 1 } });
+    await db.branch.update({ where: { id: BRANCH }, data: { loyaltyEarnMethodCafe: "PORCENTAJE", loyaltyEarnValueCafe: 5, loyaltyEarnMethodPetShop: "PORCENTAJE", loyaltyEarnValuePetShop: 1 } });
     const c = await customer();
     await buy(c, 200, 300);
     expect((await position(c, "CAFE")).points).toBe(10);
