@@ -6,7 +6,9 @@ import type { CustomerGender } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { assertSessionEmployee } from "@/lib/session";
-import { requirePermission } from "@/lib/permissions";
+import { hasPermission, requirePermission } from "@/lib/permissions";
+import { getLoyaltySummary } from "@/lib/loyalty-points";
+import type { CustomerLoyaltyChip } from "@/lib/pos-quick";
 import { normalizeEmail, normalizePhoneMx } from "@/lib/validation";
 import { searchCustomerOptions, CUSTOMER_OPTION_INCLUDE, toCustomerOption, type CustomerOption } from "@/lib/customers";
 import { generateWelcomeCouponCode, WELCOME_COUPON_PREFIX } from "@/lib/welcome-coupon";
@@ -215,6 +217,34 @@ export const searchCustomers = safeAction(async function searchCustomers(input: 
   await assertSessionEmployee(input.employeeId);
   await requirePermission(input.employeeId, DEFAULT_BRANCH_ID, "VENTA_REALIZAR");
   return searchCustomerOptions(String(input.query ?? "").slice(0, 80));
+});
+
+// Chip del cliente en el POS: puntos y nivel por programa y cuántos cupones
+// vigentes tiene (los mismos que ofrece el cobro, listCustomerCoupons).
+export const getCustomerLoyaltyChip = safeAction(async function getCustomerLoyaltyChip(input: {
+  employeeId: string;
+  customerId: string;
+}): Promise<CustomerLoyaltyChip> {
+  await assertSessionEmployee(input.employeeId);
+  await requirePermission(input.employeeId, DEFAULT_BRANCH_ID, "VENTA_REALIZAR");
+  const [summary, canUseCoupons] = await Promise.all([
+    getLoyaltySummary(prisma, input.customerId),
+    hasPermission(input.employeeId, DEFAULT_BRANCH_ID, "DESCUENTO_APLICAR_CODIGO"),
+  ]);
+  const coupons = canUseCoupons
+    ? await prisma.discountCode.count({
+        where: {
+          customerId: input.customerId,
+          isActive: true,
+          OR: [{ usedAt: null }, { isReusable: true }],
+          AND: [{ OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] }],
+        },
+      })
+    : 0;
+  return {
+    programs: summary.map((p) => ({ program: p.program, label: p.label, points: p.points, tier: p.tier?.name ?? null })),
+    coupons,
+  };
 });
 
 // Registro en línea: quien atiende confirma en caja que el teléfono es del

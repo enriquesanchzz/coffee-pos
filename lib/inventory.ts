@@ -23,6 +23,9 @@ export type InventoryOverviewItem = {
   // estándar (o baseUnit) — ver Ingredient.extraUnitPrice.
   extraUnitPrice: number | null;
   extraPriceUnit: string;
+  // Botón rápido en el diálogo del producto del POS.
+  soldAsExtra: boolean;
+  extraName: string | null;
   // Presentación de compra explícita (ej. "Caja 12 L" = 12000 ml).
   purchasePresentationName: string | null;
   purchasePresentationSize: number | null;
@@ -66,6 +69,8 @@ export async function getInventoryOverview(
       tracksExpiration: ingredient.tracksExpiration,
       extraUnitPrice: ingredient.extraUnitPrice?.toNumber() ?? null,
       extraPriceUnit: ingredient.standardDoseUnit ?? ingredient.baseUnit,
+      soldAsExtra: ingredient.soldAsExtra,
+      extraName: ingredient.extraName,
       purchasePresentationName: ingredient.purchasePresentationName,
       purchasePresentationSize: ingredient.purchasePresentationSize?.toNumber() ?? null,
       quantity,

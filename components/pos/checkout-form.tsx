@@ -100,6 +100,7 @@ export type SaleReceipt = {
 // prop porque CustomerPicker (un hermano) los captura más arriba, junto
 // al selector de tipo de venta.
 export function CheckoutForm({
+  open,
   branchId,
   shiftId,
   employeeId,
@@ -110,6 +111,10 @@ export function CheckoutForm({
   onConfirmed,
   onCancel,
 }: {
+  // Visible: el formulario no se desmonta al volver con "Atrás"; al abrirse
+  // se vuelve a pedir el total y los faltantes (una pieza única pudo
+  // venderse en otra caja mientras se armaba la cuenta).
+  open: boolean;
   branchId: string;
   shiftId: string;
   employeeId: string;
@@ -235,7 +240,7 @@ export function CheckoutForm({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lines, employeeId]);
+  }, [lines, employeeId, open]);
 
   const [discountMode, setDiscountMode] = useState<DiscountMode>("NINGUNO");
   const [codeInput, setCodeInput] = useState("");
@@ -1364,7 +1369,9 @@ export function CheckoutForm({
               <span>
                 <span className="font-semibold">Insumos insuficientes según el inventario: </span>
                 {shortages.map((s) => `${s.name}: faltan ${s.missing} ${s.unit}`).join(" · ")}.{" "}
-                {canOverrideShortage
+                {shortages.some((s) => s.pieces)
+                  ? "Las piezas de Pet Shop no se pueden vender de más: quita las que sobran."
+                  : canOverrideShortage
                   ? "Puedes cobrar; Inventario lo verá como faltante para ajustarlo después."
                   : settings.shortagePolicy === "BLOQUEAR"
                     ? "No se permite vender sin insumos suficientes. Quita esos productos o registra la entrada de inventario."

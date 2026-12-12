@@ -29,6 +29,8 @@ import { includedTax, PAYMENT_METHOD_LABELS } from "@/lib/settings-shared";
 import { zonedClock } from "@/lib/time";
 import { unitLabel } from "@/lib/utils";
 import { SHORTAGE_ERROR_PREFIX } from "@/lib/stock";
+import { DEFAULT_PRICE_ROUNDING_STEP, roundPrice } from "@/lib/price-rounding";
+import { extraComputedPrice } from "@/lib/catalog";
 import { AUTHORIZATION_REQUIRED_PREFIX, TAB_FREE_CORRECTION_MINUTES } from "@/lib/tab-corrections";
 import { BUSINESS_UNIT_LABELS } from "@/lib/business-unit";
 import { variantLabel } from "@/lib/coupon-label";
@@ -598,33 +600,43 @@ async function resolveSaleItems(
     return quantity.mul(conversion.factor);
   }
 
-  // Precio al cliente de un extra libre:
+  // Precio al cliente de un extra (solo insumos marcados "Se vende como
+  // extra", ver Ingredient.soldAsExtra):
   //   - Ingredient.extraUnitPrice si está definido (por unidad de
   //     standardDoseUnit, o de baseUnit si no tiene dosis estándar);
-  //   - si no, costo cotizado ÷ % de food cost objetivo — el mismo margen
-  //     que el precio sugerido de las recetas. Antes se cobraba el costo
-  //     tal cual (ej. un shot extra a $5.40, sin ninguna ganancia).
-  let targetFoodCostPercent: number | null = null;
+  //   - si no, costo cotizado ÷ % de food cost objetivo por dosis,
+  //     redondeado al paso de Configuración y nunca gratis
+  //     (extraComputedPrice, el mismo que la vista previa del POS).
+  let pricing: { targetFoodCostPercent: number; roundingStep: number } | null = null;
+  async function pricingConfig() {
+    if (!pricing) {
+      const branch = await tx.branch.findUnique({ where: { id: DEFAULT_BRANCH_ID } });
+      pricing = {
+        targetFoodCostPercent: branch?.targetFoodCostPercent?.toNumber() ?? 30,
+        roundingStep: branch?.priceRoundingStep.toNumber() ?? DEFAULT_PRICE_ROUNDING_STEP,
+      };
+    }
+    return pricing;
+  }
   async function extraPriceDelta(ingredientId: string, baseQty: Prisma.Decimal) {
     const ingredient = await tx.ingredient.findUniqueOrThrow({ where: { id: ingredientId } });
-    let price: Prisma.Decimal;
+    if (!ingredient.soldAsExtra || !ingredient.isActive) {
+      throw new Error(`"${ingredient.name}" no se vende como extra.`);
+    }
+    const pricingUnit = ingredient.standardDoseUnit ?? ingredient.baseUnit;
+    const basePerPricingUnit = await toBaseUnit(ingredientId, new Prisma.Decimal(1), pricingUnit);
+    let unitPrice: Prisma.Decimal;
     if (ingredient.extraUnitPrice) {
-      const pricingUnit = ingredient.standardDoseUnit ?? ingredient.baseUnit;
-      const basePerPricingUnit = await toBaseUnit(ingredientId, new Prisma.Decimal(1), pricingUnit);
-      price = baseQty.div(basePerPricingUnit).mul(ingredient.extraUnitPrice);
+      unitPrice = ingredient.extraUnitPrice;
     } else {
       const supplierCost = await tx.ingredientSupplier.findFirst({
         where: { ingredientId, isSelected: true },
       });
-      if (targetFoodCostPercent === null) {
-        const branch = await tx.branch.findUnique({ where: { id: DEFAULT_BRANCH_ID } });
-        targetFoodCostPercent = branch?.targetFoodCostPercent?.toNumber() ?? 30;
-      }
-      price = baseQty
-        .mul(supplierCost?.cost ?? new Prisma.Decimal(0))
-        .div(new Prisma.Decimal(targetFoodCostPercent).div(100));
+      const { targetFoodCostPercent, roundingStep } = await pricingConfig();
+      const costPerDose = basePerPricingUnit.mul(supplierCost?.cost ?? new Prisma.Decimal(0)).toNumber();
+      unitPrice = new Prisma.Decimal(extraComputedPrice(costPerDose, targetFoodCostPercent, roundingStep));
     }
-    return price.toDecimalPlaces(2);
+    return baseQty.div(basePerPricingUnit).mul(unitPrice).toDecimalPlaces(2);
   }
 
   function addConsumption(ingredientId: string, quantity: Prisma.Decimal) {
@@ -712,9 +724,14 @@ async function resolveSaleItems(
     });
     const recipeVersion = activeRecipe?.versions[0] ?? null;
 
-    const modifierOptions = item.modifierOptionIds.length
-      ? await tx.modifierOption.findMany({ where: { id: { in: item.modifierOptionIds } } })
-      : [];
+    const { roundingStep } = await pricingConfig();
+    // Leches y extras del grupo: el precio guardado sale de costo ÷ % de
+    // food cost; se cobra redondeado, igual que lo muestra el POS.
+    const modifierOptions = (
+      item.modifierOptionIds.length
+        ? await tx.modifierOption.findMany({ where: { id: { in: item.modifierOptionIds } } })
+        : []
+    ).map((opt) => ({ ...opt, priceDelta: new Prisma.Decimal(roundPrice(opt.priceDelta.toNumber(), roundingStep)) }));
 
     const modifierTotal = modifierOptions.reduce((sum, opt) => sum.add(opt.priceDelta), new Prisma.Decimal(0));
 
@@ -794,7 +811,16 @@ async function resolveSaleItems(
 // stock actual de la ubicación por defecto. Antes se vendía sin revisar y
 // el stock quedaba en negativo sin que nadie lo notara (QA-003). Política
 // acordada: advertir y permitir solo si el cajero lo confirma.
-export type StockShortage = { ingredientId: string; name: string; unit: string; missing: number };
+// pieces: artículo de Pet Shop (una pieza física, lib/pet-stock.ts). Esos
+// nunca se venden de más, aunque haya permiso de vender con faltantes: no
+// se puede entregar una pieza que no existe (rediseño UX fase 2).
+export type StockShortage = {
+  ingredientId: string;
+  name: string;
+  unit: string;
+  missing: number;
+  pieces?: { available: number; productName: string };
+};
 
 async function findShortages(
   tx: Prisma.TransactionClient,
@@ -803,7 +829,10 @@ async function findShortages(
   const ids = [...consumption.keys()];
   if (ids.length === 0) return [];
   const [ingredients, stocks] = await Promise.all([
-    tx.ingredient.findMany({ where: { id: { in: ids } } }),
+    tx.ingredient.findMany({
+      where: { id: { in: ids } },
+      include: { retailVariant: { select: { name: true, product: { select: { name: true } } } } },
+    }),
     tx.inventoryStock.findMany({
       where: { ingredientId: { in: ids }, stockLocationId: DEFAULT_STOCK_LOCATION_ID },
     }),
@@ -819,10 +848,28 @@ async function findShortages(
         name: ingredient.name,
         unit: unitLabel(ingredient.baseUnit),
         missing: required.sub(Prisma.Decimal.max(available, 0)).toDecimalPlaces(2).toNumber(),
+        ...(ingredient.retailVariant
+          ? {
+              pieces: {
+                available: Math.max(0, Math.floor(available.toNumber())),
+                productName: /^[uú]nica$/i.test(ingredient.retailVariant.name.trim())
+                  ? ingredient.retailVariant.product.name
+                  : `${ingredient.retailVariant.product.name} · ${ingredient.retailVariant.name}`,
+              },
+            }
+          : {}),
       });
     }
   }
   return shortages;
+}
+
+function describePieceShortages(shortages: StockShortage[]) {
+  return shortages
+    .map((s) =>
+      s.pieces!.available === 0 ? `${s.pieces!.productName} (ya no hay)` : `${s.pieces!.productName} (quedan ${s.pieces!.available})`
+    )
+    .join(", ");
 }
 
 function describeShortages(shortages: StockShortage[]) {
@@ -848,6 +895,10 @@ async function assertStockOrAllowed(
 ) {
   const shortages = await findShortages(tx, consumption);
   if (shortages.length === 0) return;
+  const pieces = shortages.filter((s) => s.pieces);
+  if (pieces.length > 0) {
+    throw new Error(`No hay piezas suficientes de Pet Shop: ${describePieceShortages(pieces)}. Quita las que sobran.`);
+  }
   if (allowShortage && (await canOverrideShortage(employeeId, branchId))) return;
   if (allowShortage) {
     throw new Error(
@@ -1023,7 +1074,12 @@ export const previewSaleTotal = safeAction(async function previewSaleTotal(
     discountableSubtotal: discountableSubtotal.toNumber(),
     appliedPromotions,
     shortages,
-    canOverrideShortage: shortages.length > 0 ? await canOverrideShortage(employeeId, DEFAULT_BRANCH_ID) : true,
+    canOverrideShortage:
+      shortages.length === 0
+        ? true
+        : shortages.some((s) => s.pieces)
+          ? false
+          : await canOverrideShortage(employeeId, DEFAULT_BRANCH_ID),
   };
 });
 

@@ -327,6 +327,9 @@ model Branch {
   // desde Administración, ver actions/settings.ts. null se trata como 30
   // (lib/recipes.ts getTargetFoodCostPercent).
   targetFoodCostPercent Decimal? @db.Decimal(5, 2)
+  // Redondeo de los precios calculados de leches y extras en el POS (1 o
+  // 0.5 pesos): costo ÷ % de food cost daba +$0.36 o +$2.88 (lib/price-rounding.ts).
+  priceRoundingStep     Decimal  @default(1) @db.Decimal(4, 2)
 
   // Apariencia global del sistema, ajustable desde Administración
   // (ver lib/theme.ts y actions/settings.ts). Claves validadas en código,
@@ -504,6 +507,12 @@ model Ingredient {
   // cotizado ÷ el % de food cost objetivo (ver resolveSaleItems en
   // actions/pos.ts); antes se cobraba el costo tal cual, sin margen.
   extraUnitPrice           Decimal?           @db.Decimal(12, 4)
+  // Extras curados del POS (rediseño UX fase 2): solo los insumos marcados
+  // "Se vende como extra" aparecen como botón rápido en el diálogo del
+  // producto ("+Shot"), con nombre propio (extraName; null = su nombre).
+  // Antes se listaban todos los insumos (agua, hielo, vasos…).
+  soldAsExtra              Boolean            @default(false)
+  extraName                String?
   // Días de anticipación con que se dispara la alerta de caducidad próxima
   // para este ingrediente. Varía por tipo — ej. leche 5 días, jarabe 30 días.
   expirationAlertDays      Int?

@@ -23,6 +23,9 @@ export type CreateIngredientInput = {
   // Precio al cliente como extra libre; vacío/undefined = costo ÷ % de
   // food cost objetivo (ver extraPriceDelta en actions/pos.ts).
   extraUnitPrice?: number | null;
+  // Extra curado del POS (Ingredient.soldAsExtra / extraName).
+  soldAsExtra?: boolean;
+  extraName?: string | null;
   // Presentación de compra (ver Ingredient.purchasePresentationName); ambos
   // vacíos = se compra en purchaseUnit/baseUnit.
   purchasePresentationName?: string | null;
@@ -49,6 +52,8 @@ export const createIngredient = safeAction(async function createIngredient(input
         input.extraUnitPrice === undefined || input.extraUnitPrice === null || input.extraUnitPrice < 0
           ? null
           : input.extraUnitPrice,
+      soldAsExtra: input.soldAsExtra ?? false,
+      extraName: input.soldAsExtra ? input.extraName?.trim() || null : null,
       purchasePresentationName: input.purchasePresentationName?.trim() || null,
       purchasePresentationSize:
         input.purchasePresentationName?.trim() && input.purchasePresentationSize && input.purchasePresentationSize > 0

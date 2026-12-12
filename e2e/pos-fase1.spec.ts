@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import { db, loginPin, PIN } from "./helpers";
+import { db, ensureShotExtra, loginPin, PIN } from "./helpers";
 import { DEFAULT_BRANCH_ID as BRANCH } from "../lib/constants";
 
 // Rediseño UX del POS, fase 1 (auditoría 11/12/2026): espacio garantizado
@@ -18,6 +18,7 @@ test.beforeAll(async () => {
   const shift = await db.shift.findFirstOrThrow({ where: { status: "ABIERTO" } });
   shiftId = shift.id;
   shiftOpenedAt = shift.openedAt;
+  await ensureShotExtra();
   const category = await db.productCategory.create({ data: { name: `Juguetes F1 ${RUN}`, businessUnit: "PET_SHOP" } });
   const toy = await db.product.create({
     data: {
@@ -154,10 +155,8 @@ test("Latte Mediano + Soya + shot + juguete en 9 toques o menos", async ({ page 
   const dialog = page.getByRole("dialog");
   await tap(dialog.getByRole("button", { name: "Mediano", exact: true }));
   await tap(dialog.getByRole("button", { name: /^Soya/ }));
-  await tap(dialog.getByRole("combobox", { name: "Ingrediente extra" }));
-  await page.keyboard.type("Café en");
-  await tap(page.getByRole("option", { name: /Café en grano/ }));
-  await tap(dialog.getByRole("button", { name: "Agregar", exact: true }));
+  // Extra curado: un toque (fase 2).
+  await tap(dialog.getByRole("button", { name: /^Agregar Shot/ }));
   await tap(dialog.getByRole("button", { name: "Agregar al carrito" }));
   await expect(dialog).toBeHidden();
   await search.fill(TOY);
@@ -165,7 +164,7 @@ test("Latte Mediano + Soya + shot + juguete en 9 toques o menos", async ({ page 
   const cart = page.getByRole("region", { name: "Cuenta" });
   await expect(cart.getByText(TOY)).toBeVisible();
   await expect(cart.getByText(/Latte/).first()).toBeVisible();
-  await expect(cart.getByText(/Café en grano/)).toBeVisible();
+  await expect(cart.getByText(/\+ Shot/)).toBeVisible();
   expect(taps).toBeLessThanOrEqual(9);
 });
 

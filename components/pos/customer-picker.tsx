@@ -12,8 +12,10 @@ import { SendCardWhatsApp, type CardSendResult } from "@/components/clientes/sen
 import {
   confirmWebCustomer as confirmWebCustomerAction,
   createCustomer as createCustomerAction,
+  getCustomerLoyaltyChip as getCustomerLoyaltyChipAction,
   searchCustomers as searchCustomersAction,
 } from "@/actions/customers";
+import { cardCodeFromScan, loyaltyChipText, type CustomerLoyaltyChip } from "@/lib/pos-quick";
 import type { CustomerOption } from "@/lib/customers";
 import { withActionErrors } from "@/lib/action-result";
 import { useToast } from "@/components/ui/toast";
@@ -30,6 +32,7 @@ import { useOrderCustomerStore } from "./order-customer-store";
 const createCustomer = withActionErrors(createCustomerAction);
 const searchCustomers = withActionErrors(searchCustomersAction);
 const confirmWebCustomer = withActionErrors(confirmWebCustomerAction);
+const getCustomerLoyaltyChip = withActionErrors(getCustomerLoyaltyChipAction);
 // Igual que CUSTOMER_SEARCH_MIN_LENGTH en lib/customers.ts (solo servidor).
 const CUSTOMER_SEARCH_MIN_LENGTH = 2;
 
@@ -90,7 +93,12 @@ export function CustomerPicker({
     const timer = setTimeout(async () => {
       try {
         const found = await searchCustomers({ employeeId, query });
-        if (seq === searchSeq.current) setResults(found);
+        if (seq !== searchSeq.current) return;
+        setResults(found);
+        // Código de "Mi tarjeta" (escaneado o tecleado) que coincide exacto:
+        // se elige solo, ya verificado (es su tarjeta).
+        const exact = found.filter((c) => c.loyaltyCode && c.loyaltyCode.toLowerCase() === query.toLowerCase());
+        if (exact.length === 1) selectRef.current(exact[0], true);
       } catch {
         if (seq === searchSeq.current) setResults([]);
       } finally {
@@ -101,6 +109,22 @@ export function CustomerPicker({
   }, [customerQuery, employeeId]);
   // El cliente elegido siempre está entre las opciones (para mostrar su
   // nombre en el campo aunque ya no esté en los resultados).
+  // Puntos, nivel y cupones del cliente elegido (chip de la barra).
+  const [loyalty, setLoyalty] = useState<CustomerLoyaltyChip | null>(null);
+  const loyaltyCustomerId = selectedCustomer?.id ?? null;
+  useEffect(() => {
+    setLoyalty(null);
+    if (!loyaltyCustomerId) return;
+    let cancelled = false;
+    getCustomerLoyaltyChip({ employeeId, customerId: loyaltyCustomerId })
+      .then((chip) => {
+        if (!cancelled) setLoyalty(chip);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [employeeId, loyaltyCustomerId]);
   const allCustomers =
     selectedCustomer && !results.some((c) => c.id === selectedCustomer.id) ? [selectedCustomer, ...results] : results;
   const notify = useToast();
@@ -132,6 +156,7 @@ export function CustomerPicker({
   }, [selectedId, needsAttention]);
 
 
+  const selectRef = useRef<(customer: CustomerOption, verified?: boolean) => void>(() => {});
   function handleSelect(customer: CustomerOption, verified = false) {
     // Escanear el QR de la tarjeta escribe su código en el buscador.
     const byCard =
@@ -140,6 +165,8 @@ export function CustomerPicker({
     onDomicilioAddressChange(customer.address ?? "");
     setShowNewCustomerForm(false);
   }
+
+  selectRef.current = handleSelect;
 
   function handleClear() {
     onSelectCustomer(null);
@@ -214,6 +241,7 @@ export function CustomerPicker({
           todayKey={todayKey}
           verified={customerVerified}
           onVerify={() => setCustomerVerified(true)}
+          loyalty={loyalty}
           expanded={detailsOpen}
           onToggle={() => setDetailsOpen((v) => !v)}
           onClear={handleClear}
@@ -238,7 +266,8 @@ export function CustomerPicker({
           if (customer) handleSelect(customer);
         }}
         onQueryChange={(query) => {
-          setCustomerQuery(query);
+          // El QR de "Mi tarjeta" trae el código; un enlace, la URL completa.
+          setCustomerQuery(cardCodeFromScan(query));
           if (selectedCustomer && query) onSelectCustomer(null);
         }}
         options={allCustomers.map((c) => ({
@@ -273,6 +302,21 @@ export function CustomerPicker({
       )}
       {selectedCustomer && compact && detailsOpen && (
         <div id="cliente-detalle" className="order-last flex basis-full flex-wrap items-center gap-2">
+          {loyalty && (loyalty.programs.length > 0 || loyalty.coupons > 0) && (
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-testid="cliente-lealtad">
+              {loyalty.programs.map((p) => (
+                <span key={p.program}>
+                  <span className="text-muted-foreground">{p.label}:</span> {p.points} pts
+                  {p.tier && <span className="font-medium"> · {p.tier}</span>}
+                </span>
+              ))}
+              {loyalty.coupons > 0 && (
+                <span className="font-medium">
+                  {loyalty.coupons} {loyalty.coupons === 1 ? "cupón vigente" : "cupones vigentes"} (se aplican al cobrar)
+                </span>
+              )}
+            </p>
+          )}
           <SelectedCustomerPets
             customer={selectedCustomer}
             todayKey={todayKey}
@@ -552,6 +596,7 @@ function CustomerChip({
   todayKey,
   verified,
   onVerify,
+  loyalty,
   expanded,
   onToggle,
   onClear,
@@ -560,6 +605,7 @@ function CustomerChip({
   todayKey: string | null;
   verified: boolean;
   onVerify: () => void;
+  loyalty: CustomerLoyaltyChip | null;
   expanded: boolean;
   onToggle: () => void;
   onClear: () => void;
@@ -578,7 +624,7 @@ function CustomerChip({
         aria-controls="cliente-detalle"
         data-testid="cliente-chip"
         title={`Cliente: ${customer.name}`}
-        className="flex h-11 min-w-0 flex-1 items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-2.5 text-left text-sm hover:bg-primary/15"
+        className="flex h-11 min-w-0 flex-1 items-center gap-1.5 overflow-hidden rounded-full border border-primary/40 bg-primary/10 px-2.5 text-left text-sm hover:bg-primary/15"
       >
         <UserRound className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
         <span className="sr-only">Cliente: </span>
@@ -603,6 +649,21 @@ function CustomerChip({
         )}
         {customer.webPending && (
           <span className="flex-shrink-0 rounded-full bg-primary px-1.5 text-xs text-primary-foreground">Registro web</span>
+        )}
+        {loyaltyChipText(loyalty) && (
+          // Lo primero que se recorta si no cabe (el detalle los muestra completos).
+          <span className="min-w-0 shrink-[4] truncate text-xs text-muted-foreground" data-testid="chip-puntos">
+            ★ {loyaltyChipText(loyalty)}
+          </span>
+        )}
+        {!!loyalty?.coupons && (
+          <span
+            className="flex-shrink-0 rounded-full bg-success px-1.5 text-xs font-medium text-success-foreground"
+            title="Cupones vigentes: se aplican al cobrar"
+            data-testid="chip-cupones"
+          >
+            {loyalty.coupons} {loyalty.coupons === 1 ? "cupón" : "cupones"}
+          </span>
         )}
         <ChevronDown
           className={cn("ml-auto h-4 w-4 flex-shrink-0 transition-transform", expanded && "rotate-180")}

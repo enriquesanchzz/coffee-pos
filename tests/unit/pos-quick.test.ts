@@ -15,7 +15,7 @@ const milk: CatalogModifierGroup = {
 };
 
 function variant(overrides: Partial<CatalogVariant> = {}): CatalogVariant {
-  return { id: "v", name: "Única", price: 100, sizeLabel: "Única", temperature: null, barcode: null, modifierGroups: [], ...overrides };
+  return { id: "v", name: "Única", price: 100, sizeLabel: "Única", temperature: null, barcode: null, stock: null, modifierGroups: [], ...overrides };
 }
 
 function product(overrides: Partial<CatalogProduct> = {}): CatalogProduct {

@@ -14,6 +14,7 @@ import type { LoyaltyProgram, LoyaltyRewardType, PaymentMethod, Prisma } from "@
 import { activePrograms, loadLoyaltyConfig, lockLoyaltyConfig, syncAllPermanentDiscounts } from "@/lib/loyalty-points";
 import { issueDueBirthdayCoupons } from "@/lib/birthdays";
 import { syncDeliveryProduct } from "@/lib/online-store";
+import { isValidRoundingStep } from "@/lib/price-rounding";
 
 // Configuración global simple (hoy solo el % de food cost objetivo) —
 // exclusiva de Administración, mismo patrón que actions/employees.ts:
@@ -37,6 +38,19 @@ export const updateTargetFoodCostPercent = safeAction(async function updateTarge
 
   revalidatePath("/configuracion/costos");
   revalidatePath("/productos");
+});
+
+// Redondeo de precios calculados (leches y extras del POS): $1 o $0.50.
+export const updatePriceRoundingStep = safeAction(async function updatePriceRoundingStep(step: number) {
+  const actor = await requirePasswordSession();
+  if (!actor) {
+    throw new SessionExpiredError("Necesitas iniciar sesión de Administración para hacer esto.", "/administracion/login?error=sesion");
+  }
+  await requirePermission(actor.id, DEFAULT_BRANCH_ID, "CONFIGURACION_SISTEMA_GESTIONAR");
+  if (!isValidRoundingStep(step)) throw new Error("El redondeo debe ser de $1 o de $0.50.");
+  await prisma.branch.update({ where: { id: DEFAULT_BRANCH_ID }, data: { priceRoundingStep: step } });
+  revalidatePath("/configuracion/costos");
+  revalidatePath("/pos");
 });
 
 // Apariencia global (tema, acento, tipografía, tamaño de letra) — mismo

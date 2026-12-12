@@ -3,13 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { SegmentedControl, SegmentedButton } from "@/components/ui/segmented-control";
-import { FieldError } from "@/components/ui/field-error";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog } from "@/components/ui/dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { cn, formatCurrency, posAccentClass, unitStep, unitLabel } from "@/lib/utils";
+import { cn, formatCurrency, posAccentClass, unitLabel } from "@/lib/utils";
 import {
   resolveProductVariant,
   type CatalogModifierOption,
@@ -20,7 +18,6 @@ import {
 } from "@/lib/catalog";
 import type { CartExtraIngredient, CartModifier } from "./cart-store";
 import { carryModifierSelection, defaultModifierSelection, type ModifierSelection } from "./modifier-selection";
-import { Combobox } from "@/components/ui/combobox";
 import { variantLabel } from "@/lib/variant-label";
 import { notesPlaceholder } from "@/lib/pos-quick";
 
@@ -32,6 +29,8 @@ const temperatureLabels: Record<VariantTemperature, string> = {
 
 // Notas por producto: cortas, se imprimen/leen en barra (QA-014).
 const NOTES_MAX = 140;
+// Dosis máximas de un mismo extra por producto (QA-018).
+const MAX_EXTRA_DOSES = 10;
 
 export function ProductDialog({
   product,
@@ -53,6 +52,8 @@ export function ProductDialog({
     modifiers: CartModifier[];
     extraIngredients: CartExtraIngredient[];
     notes: string;
+    businessUnit?: CatalogProduct["businessUnit"];
+    maxQuantity?: number | null;
   }) => void;
 }) {
   const [sizeLabel, setSizeLabel] = useState<string | null>(null);
@@ -64,8 +65,6 @@ export function ProductDialog({
   const selectionVariantRef = useRef<CatalogVariant | null>(null);
   const [notes, setNotes] = useState("");
   const [extras, setExtras] = useState<CartExtraIngredient[]>([]);
-  const [addingExtraId, setAddingExtraId] = useState("");
-  const [addingExtraQty, setAddingExtraQty] = useState("1");
 
   useEffect(() => {
     if (product && open) {
@@ -77,8 +76,6 @@ export function ProductDialog({
       setSelected(defaultModifierSelection(first?.modifierGroups ?? []));
       setNotes("");
       setExtras([]);
-      setAddingExtraId("");
-      setAddingExtraQty("1");
     }
   }, [product, open]);
 
@@ -125,26 +122,27 @@ export function ProductDialog({
 
   if (!product) return null;
 
-  const selectedExtraOption = extraIngredientOptions.find((o) => o.id === addingExtraId) ?? null;
-
-  // Cantidad del extra (QA-018): mayor a cero y con un tope razonable — 10
-  // dosis para unidades que se cuentan (shot, pump, pza) o 1000 para ml/g.
-  const extraQtyNumber = Number(addingExtraQty);
-  const extraUnit = selectedExtraOption?.standardDoseUnit ?? selectedExtraOption?.baseUnit;
-  const extraMax = extraUnit && ["ML", "G", "L", "KG"].includes(extraUnit) ? 1000 : 10;
-  const extraQtyError = !selectedExtraOption
-    ? null
-    : !(extraQtyNumber > 0)
-      ? "La cantidad debe ser mayor a cero."
-      : extraQtyNumber > extraMax
-        ? `Máximo ${extraMax} ${unitLabel(extraUnit)} por producto.`
-        : null;
-
-  function handleSelectExtraOption(option: ExtraIngredientOption) {
-    setAddingExtraId(option.id);
-    // Dosis estándar (ej. "1 pump" de vainilla, "30 ml" de leche) en vez
-    // de "1" del baseUnit crudo — ver Ingredient.standardDoseQuantity.
-    setAddingExtraQty(String(option.standardDoseQuantity ?? 1));
+  // Extras curados (Inventario → "Se vende como extra"): cada toque suma
+  // una dosis estándar (1 shot, 1 pump); máximo 10 dosis por extra.
+  function doseOf(option: ExtraIngredientOption) {
+    return option.standardDoseQuantity ?? 1;
+  }
+  function addQuickExtra(option: ExtraIngredientOption) {
+    const dose = doseOf(option);
+    setExtras((prev) => {
+      const current = prev.find((e) => e.ingredientId === option.id);
+      const quantity = Math.min((current?.quantity ?? 0) + dose, dose * MAX_EXTRA_DOSES);
+      const next: CartExtraIngredient = {
+        ingredientId: option.id,
+        name: option.name,
+        quantity,
+        unit: option.standardDoseUnit ?? option.baseUnit,
+        // Vista previa — actions/pos.ts recalcula el precio real
+        // (unitPrice ya viene por unidad de dosis estándar).
+        priceDelta: Math.round(quantity * option.unitPrice * 100) / 100,
+      };
+      return current ? prev.map((e) => (e.ingredientId === option.id ? next : e)) : [...prev, next];
+    });
   }
 
   function toggleOption(groupId: string, option: CatalogModifierOption, allowMultiple: boolean) {
@@ -161,26 +159,6 @@ export function ProductDialog({
       }
       return { ...prev, [groupId]: current };
     });
-  }
-
-  function handleAddExtra() {
-    const option = extraIngredientOptions.find((i) => i.id === addingExtraId);
-    const quantity = Number(addingExtraQty) || 0;
-    if (!option || extraQtyError) return;
-    setExtras((prev) => [
-      ...prev,
-      {
-        ingredientId: option.id,
-        name: option.name,
-        quantity,
-        unit: option.standardDoseUnit ?? option.baseUnit,
-        // Vista previa — actions/pos.ts recalcula el precio real
-        // (unitPrice ya viene por unidad de dosis estándar).
-        priceDelta: Math.round(quantity * option.unitPrice * 100) / 100,
-      },
-    ]);
-    setAddingExtraId("");
-    setAddingExtraQty("1");
   }
 
   function removeExtra(index: number) {
@@ -213,6 +191,8 @@ export function ProductDialog({
       })),
       extraIngredients: extras,
       notes: notes.trim(),
+      businessUnit: product!.businessUnit,
+      maxQuantity: variant.stock,
     });
     onOpenChange(false);
   }
@@ -273,80 +253,53 @@ export function ProductDialog({
           </div>
         ))}
 
-        {!product?.isRetail && (
-        <div>
-          <p className="mb-2 text-sm font-medium">Agregar otro ingrediente</p>
-          <div className="flex items-end gap-2">
-            <Combobox
-              className="flex-1"
-              inputClassName="h-11"
-              aria-label="Ingrediente extra"
-              placeholder="Buscar ingrediente…"
-              value={addingExtraId || null}
-              onChange={(id) => {
-                const option = extraIngredientOptions.find((o) => o.id === id);
-                if (option) handleSelectExtraOption(option);
-              }}
-              options={extraIngredientOptions.map((ingredient) => ({
-                value: ingredient.id,
-                label: ingredient.name,
-                description: `· ${unitLabel(ingredient.standardDoseUnit ?? ingredient.baseUnit)} · ${formatCurrency(ingredient.unitPrice)}`,
-              }))}
-            />
-            <div className="flex items-center gap-1">
-              <Input
-                type="number"
-                min="0"
-                aria-label="Cantidad del extra"
-                aria-invalid={extraQtyError ? true : undefined}
-                aria-describedby={extraQtyError ? "extra-qty-error" : undefined}
-                step={unitStep(
-                  selectedExtraOption ? selectedExtraOption.standardDoseUnit ?? selectedExtraOption.baseUnit : undefined
-                )}
-                className="h-11 w-20"
-                value={addingExtraQty}
-                onChange={(e) => setAddingExtraQty(e.target.value)}
-              />
-              {selectedExtraOption && (
-                <span className="text-xs text-muted-foreground">
-                  {unitLabel(selectedExtraOption.standardDoseUnit ?? selectedExtraOption.baseUnit)}
-                </span>
-              )}
+        {!product?.isRetail && extraIngredientOptions.length > 0 && (
+          <div>
+            <p className="mb-2 text-sm font-medium">Extras</p>
+            <div className="flex flex-wrap gap-2" data-testid="extras-rapidos">
+              {extraIngredientOptions.map((option) => {
+                const added = extras.find((e) => e.ingredientId === option.id);
+                const doses = added ? Math.round(added.quantity / doseOf(option)) : 0;
+                return (
+                  <SegmentedButton
+                    key={option.id}
+                    selected={doses > 0}
+                    className="flex-none"
+                    aria-label={`Agregar ${option.name}${doses > 0 ? ` (llevas ${doses})` : ""}`}
+                    disabled={doses >= MAX_EXTRA_DOSES}
+                    onClick={() => addQuickExtra(option)}
+                  >
+                    +{option.name}
+                    <span className="text-muted-foreground">{formatCurrency(option.unitPrice)}</span>
+                    {doses > 1 && <span className="font-semibold">×{doses}</span>}
+                  </SegmentedButton>
+                );
+              })}
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              className="h-11"
-              onClick={handleAddExtra}
-              disabled={!addingExtraId || extraQtyError !== null}
-            >
-              Agregar
-            </Button>
-          </div>
-          <FieldError id="extra-qty-error">{extraQtyError}</FieldError>
 
-          {extras.length > 0 && (
-            <ul className="mt-2 flex flex-col gap-1">
-              {extras.map((extra, index) => (
-                <li key={`${extra.ingredientId}-${index}`} className="flex items-center justify-between text-sm">
-                  <span>
-                    {extra.name} · {extra.quantity} {unitLabel(extra.unit)}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <span>+{formatCurrency(extra.priceDelta)}</span>
-                    <button
-                      type="button"
-                      onClick={() => removeExtra(index)}
-                      className={buttonVariants({ variant: "outline", size: "sm", className: "h-9" })}
-                    >
-                      Quitar
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+            {extras.length > 0 && (
+              <ul className="mt-2 flex flex-col gap-1">
+                {extras.map((extra, index) => (
+                  <li key={extra.ingredientId} className="flex items-center justify-between text-sm">
+                    <span>
+                      {extra.name} · {extra.quantity} {unitLabel(extra.unit)}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <span>+{formatCurrency(extra.priceDelta)}</span>
+                      <button
+                        type="button"
+                        onClick={() => removeExtra(index)}
+                        aria-label={`Quitar ${extra.name}`}
+                        className={buttonVariants({ variant: "outline", size: "sm", className: "h-9" })}
+                      >
+                        Quitar
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         )}
 
         <div className="flex flex-col gap-1">

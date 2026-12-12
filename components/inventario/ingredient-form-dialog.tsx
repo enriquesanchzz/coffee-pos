@@ -51,6 +51,8 @@ export function IngredientFormDialog({
   );
   const [tracksExpiration, setTracksExpiration] = useState(ingredient?.tracksExpiration ?? true);
   const [extraUnitPrice, setExtraUnitPrice] = useState(ingredient?.extraUnitPrice?.toString() ?? "");
+  const [soldAsExtra, setSoldAsExtra] = useState(ingredient?.soldAsExtra ?? false);
+  const [extraName, setExtraName] = useState(ingredient?.extraName ?? "");
   const [presentationName, setPresentationName] = useState(ingredient?.purchasePresentationName ?? "");
   const [presentationSize, setPresentationSize] = useState(ingredient?.purchasePresentationSize?.toString() ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -74,6 +76,8 @@ export function IngredientFormDialog({
     setPurchaseUnit((ingredient?.purchaseUnit as UnitOfMeasure) ?? units[0]);
     setTracksExpiration(ingredient?.tracksExpiration ?? true);
     setExtraUnitPrice(ingredient?.extraUnitPrice?.toString() ?? "");
+    setSoldAsExtra(ingredient?.soldAsExtra ?? false);
+    setExtraName(ingredient?.extraName ?? "");
     setPresentationName(ingredient?.purchasePresentationName ?? "");
     setPresentationSize(ingredient?.purchasePresentationSize?.toString() ?? "");
     setError(null);
@@ -104,6 +108,8 @@ export function IngredientFormDialog({
             purchaseUnit,
             tracksExpiration,
             extraUnitPrice: parsedExtraPrice,
+            soldAsExtra,
+            extraName,
             purchasePresentationName: presentationName,
             purchasePresentationSize: presentationSize.trim() === "" ? null : Number(presentationSize),
           });
@@ -115,6 +121,8 @@ export function IngredientFormDialog({
             baseUnit,
             purchaseUnit,
             extraUnitPrice: parsedExtraPrice,
+            soldAsExtra,
+            extraName,
             purchasePresentationName: presentationName,
             purchasePresentationSize: presentationSize.trim() === "" ? null : Number(presentationSize),
           });
@@ -224,20 +232,43 @@ export function IngredientFormDialog({
           </div>
         </fieldset>
 
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="ingredient-extra-price">
-            Precio al cliente como extra (por {extraPriceUnitLabel}, opcional)
-          </Label>
-          <Input
-            id="ingredient-extra-price"
-            type="number"
-            min="0"
-            step="0.01"
-            value={extraUnitPrice}
-            onChange={(e) => setExtraUnitPrice(e.target.value)}
-            placeholder="Vacío = costo ÷ % de food cost objetivo"
-          />
-        </div>
+        {/* Extra curado: solo los marcados salen como botón rápido en el
+            diálogo del producto del POS ("+Shot"). */}
+        <fieldset className="flex flex-col gap-2 rounded-md border border-border p-3">
+          <legend className="px-1 text-sm font-medium">Extra en caja</legend>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={soldAsExtra} onChange={(e) => setSoldAsExtra(e.target.checked)} />
+            Se vende como extra
+          </label>
+          {soldAsExtra && (
+            <>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="ingredient-extra-name">Nombre en el botón (opcional)</Label>
+                <Input
+                  id="ingredient-extra-name"
+                  value={extraName}
+                  maxLength={24}
+                  onChange={(e) => setExtraName(e.target.value)}
+                  placeholder={`ej. Shot (vacío = ${name.trim() || "su nombre"})`}
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="ingredient-extra-price">
+                  Precio al cliente como extra (por {extraPriceUnitLabel}, opcional)
+                </Label>
+                <Input
+                  id="ingredient-extra-price"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={extraUnitPrice}
+                  onChange={(e) => setExtraUnitPrice(e.target.value)}
+                  placeholder="Vacío = costo ÷ % de food cost, redondeado"
+                />
+              </div>
+            </>
+          )}
+        </fieldset>
 
         <label className="flex items-center gap-2 text-sm">
           <input

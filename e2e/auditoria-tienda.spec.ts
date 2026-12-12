@@ -199,8 +199,9 @@ test("en caja: buscado por nombre pide confirmar; con el QR no", async ({ page }
 
   await page.getByRole("button", { name: "Quitar" }).click();
   await page.reload();
-  // El lector escribe el código de la tarjeta en el buscador.
-  await pickOption(page.locator("#customer"), customer.loyaltyCard!.code!, new RegExp(`^${customer.name}`));
-  await expect(page.getByText(`Cliente: ${customer.name}`)).toBeVisible();
+  // El lector escribe el código de la tarjeta en el buscador: si coincide
+  // con una sola tarjeta, se elige solo (rediseño UX fase 2).
+  await page.locator("#customer").fill(customer.loyaltyCard!.code!);
+  await expect(page.getByTestId("cliente-chip")).toContainText(customer.name);
   await expect(page.getByTestId("confirmar-cliente")).toHaveCount(0);
 });

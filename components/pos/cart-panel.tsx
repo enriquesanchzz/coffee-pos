@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Coffee, LogOut, Trash2, TriangleAlert, UserRound, XCircle } from "lucide-react";
-import { useCartStore, lineUnitPrice, cartLineToSaleItemInput } from "./cart-store";
+import { Coffee, LogOut, PawPrint, Trash2, TriangleAlert, UserRound, XCircle } from "lucide-react";
+import { useCartStore, lineUnitPrice, lineCap, cartLineToSaleItemInput } from "./cart-store";
+import { piecesLabel } from "@/lib/pos-quick";
+import { BUSINESS_UNIT_LABELS } from "@/lib/business-unit";
 import { openTab as openTabAction, addItemsToTab as addItemsToTabAction, removeTabItem as removeTabItemAction, updateTabItemQuantity as updateTabItemQuantityAction, type OpenTabDetail, type OpenTabItem } from "@/actions/pos";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
@@ -447,6 +449,7 @@ export function CartPanel({
         )}
       >
         <CheckoutForm
+            open={view === "checkout" && !confirmationOpen}
             branchId={branchId}
             shiftId={shiftId}
             employeeId={employeeId}
@@ -670,6 +673,32 @@ export function CartPanel({
                     <p className="text-sm font-medium">
                       {line.productName} · {line.variantName}
                     </p>
+                    {/* Negocio de la línea (cuenta mixta Cafetería + Pet Shop)
+                        y existencias de la pieza. */}
+                    {(line.businessUnit || piecesLabel(line.maxQuantity)) && (
+                      <p className="flex flex-wrap items-center gap-1 text-xs" data-testid="linea-etiquetas">
+                        {line.businessUnit && (
+                          <span
+                            className={cn(
+                              "inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-medium",
+                              line.businessUnit === "PET_SHOP" ? "bg-primary/10 text-foreground" : "bg-muted text-muted-foreground"
+                            )}
+                          >
+                            {line.businessUnit === "PET_SHOP" ? (
+                              <PawPrint className="h-3 w-3" aria-hidden="true" />
+                            ) : (
+                              <Coffee className="h-3 w-3" aria-hidden="true" />
+                            )}
+                            {BUSINESS_UNIT_LABELS[line.businessUnit]}
+                          </span>
+                        )}
+                        {piecesLabel(line.maxQuantity) && (
+                          <span className="rounded-full border border-warning/50 bg-warning-muted px-1.5 py-0.5 font-medium text-foreground">
+                            {piecesLabel(line.maxQuantity)}
+                          </span>
+                        )}
+                      </p>
+                    )}
                     {conflictsByKey.has(line.lineId) && (
                       <p className="flex items-center gap-1 text-sm font-medium text-warning">
                         <TriangleAlert className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
@@ -711,13 +740,20 @@ export function CartPanel({
                   <QuantityStepper
                     value={line.quantity}
                     min={0}
-                    max={MAX_LINE_QUANTITY}
+                    max={lineCap(line)}
                     itemName={`${line.productName} ${line.variantName}`}
                     onDecrement={() => decrementLine(line.lineId)}
                     onIncrement={() => incrementLine(line.lineId)}
                   />
-                  <span className="text-sm font-medium">
-                    {formatCurrency(lineUnitPrice(line) * line.quantity)}
+                  <span className="flex flex-col items-end leading-tight">
+                    <span className="text-sm font-medium tabular-nums">
+                      {formatCurrency(lineUnitPrice(line) * line.quantity)}
+                    </span>
+                    {line.quantity > 1 && (
+                      <span className="text-xs text-muted-foreground tabular-nums" data-testid="precio-unitario">
+                        {formatCurrency(lineUnitPrice(line))} c/u
+                      </span>
+                    )}
                   </span>
                 </div>
               </div>

@@ -139,9 +139,9 @@ test.describe.serial("Auditoría", () => {
     await addProduct(page, "Latte", ["Chico", "Caliente"]);
     await db.employee.update({ where: { id: "emp-luis" }, data: { isActive: false } });
     try {
+      // Al abrir el cobro se vuelve a pedir el total (checkout-form `open`):
+      // con la sesión de un empleado desactivado ya no llega ni a cobrar.
       await page.getByRole("button", { name: "Cobrar" }).click();
-      await page.getByRole("button", { name: "Exacto" }).click();
-      await page.getByRole("button", { name: /^(Cobrar \$|Faltan \$|Calculando…|Cobrando…)/ }).click();
       await page.waitForURL(/\/\?error=sesion/);
     } finally {
       await db.employee.update({ where: { id: "emp-luis" }, data: { isActive: true } });

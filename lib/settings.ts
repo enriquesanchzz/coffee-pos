@@ -35,6 +35,7 @@ export async function getBusinessSettings(): Promise<BusinessSettings> {
     cashQuickBills: branch.cashQuickBills ?? d.cashQuickBills,
     shiftChangeHour: branch.shiftChangeHour,
     shiftWarnHours: branch.shiftWarnHours,
+    priceRoundingStep: branch.priceRoundingStep.toNumber(),
     defaultOpeningCash: branch.defaultOpeningCash.toNumber(),
     cashDifferenceTolerance: branch.cashDifferenceTolerance.toNumber(),
     loyaltyStampsPerReward: branch.loyaltyStampsPerReward,
