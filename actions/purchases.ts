@@ -7,7 +7,7 @@ import { resolvePurchasePresentation, roundQty } from "@/lib/units";
 import { assertMoney, normalizeEmail, normalizePhoneMx } from "@/lib/validation";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID } from "@/lib/constants";
-import { getSessionEmployeeId, assertSessionEmployee } from "@/lib/session";
+import { assertSessionEmployee } from "@/lib/session";
 import { requirePermission, requireAdminRole } from "@/lib/permissions";
 
 // No existe un permiso específico de "proveedores" en el catálogo — se usa

@@ -4,7 +4,7 @@ import { safeAction } from "@/lib/safe-action";
 import { revalidatePath } from "next/cache";
 import { CashMovementType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { getSessionEmployeeId, assertSessionEmployee } from "@/lib/session";
+import { assertSessionEmployee } from "@/lib/session";
 import { requirePermission } from "@/lib/permissions";
 
 export type CreateCashMovementInput = {

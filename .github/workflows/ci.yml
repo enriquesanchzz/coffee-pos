@@ -24,6 +24,6 @@ jobs:
       - name: Tipos
         run: npm run typecheck
       - name: ESLint
-        run: npx eslint . --quiet
+        run: npx eslint . --max-warnings 0
       - name: Pruebas unitarias
         run: npm run test:unit

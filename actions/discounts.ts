@@ -8,7 +8,7 @@ import type { DiscountType, DiscountCodeCategory, Prisma } from "@prisma/client"
 import { couponLabel, COUPON_LABEL_INCLUDE, type CouponForLabel } from "@/lib/coupon-label";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
-import { getSessionEmployeeId, assertSessionEmployee } from "@/lib/session";
+import { assertSessionEmployee } from "@/lib/session";
 import { hasPermission, requirePermission, requireAdminRole } from "@/lib/permissions";
 
 export type CreateDiscountCodeInput = {
