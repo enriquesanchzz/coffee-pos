@@ -1,0 +1,99 @@
+import { expect, test } from "@playwright/test";
+import { db } from "./helpers";
+import { PUBLIC_PORT } from "../playwright.config";
+
+// Catálogo de la tienda: favoritos (en el navegador), ordenar y filtrar, con
+// el estado en la URL para volver desde el detalle.
+const PUBLIC = `http://127.0.0.1:${PUBLIC_PORT}`;
+const STAMP = String(Date.now() % 100000000).padStart(8, "0");
+const CATEGORY = `Catálogo E2E ${STAMP}`;
+const NAMES = { a: `Árbol E2E ${STAMP}`, b: `Bola E2E ${STAMP}`, c: `Cuerda E2E ${STAMP}` };
+
+test.describe.configure({ mode: "serial" });
+
+test.beforeAll(async () => {
+  const category = await db.productCategory.create({ data: { name: CATEGORY, businessUnit: "PET_SHOP" } });
+  const stockCategory = await db.ingredientCategory.upsert({ where: { name: "Pet Shop" }, update: {}, create: { name: "Pet Shop" } });
+  // Bola $80, Árbol $300, Cuerda $150 agotada.
+  for (const [name, price, qty] of [
+    [NAMES.b, 80, 4],
+    [NAMES.a, 300, 2],
+    [NAMES.c, 150, 0],
+  ] as const) {
+    const product = await db.product.create({
+      data: {
+        name,
+        categoryId: category.id,
+        type: "REVENTA_DIRECTA",
+        isPerishable: false,
+        variants: { create: [{ name: "Única", price }] },
+        branchProducts: { create: { branchId: "branch-principal" } },
+      },
+      include: { variants: true },
+    });
+    const item = await db.ingredient.create({
+      data: { name: `${name} — Única`, categoryId: stockCategory.id, kind: "ATOMICO", baseUnit: "PIEZA", purchaseUnit: "PIEZA" },
+    });
+    await db.productVariant.update({ where: { id: product.variants[0].id }, data: { stockItemId: item.id } });
+    await db.inventoryStock.create({ data: { ingredientId: item.id, stockLocationId: "stock-branch-principal", quantity: qty } });
+  }
+  await db.branch.updateMany({ data: { onlineStoreEnabled: true } });
+});
+
+test.afterAll(async () => {
+  await db.product.updateMany({ where: { name: { in: Object.values(NAMES) } }, data: { isActive: false } });
+  await db.branch.updateMany({ data: { onlineStoreEnabled: false } });
+});
+
+const names = (page: import("@playwright/test").Page) =>
+  page.getByTestId("tarjeta-producto").locator("p.line-clamp-3").allTextContents();
+
+test("ordenar y filtrar el catálogo, y el estado queda en la URL", async ({ page }) => {
+  await page.goto(`${PUBLIC}/tienda?categoria=${encodeURIComponent(CATEGORY)}`);
+  await page.getByRole("button", { name: "Filtrar y ordenar" }).click();
+  await page.getByRole("group", { name: "Ordenar por" }).getByRole("button", { name: "Precio: menor a mayor" }).click();
+  // Los agotados van al final al ordenar por precio.
+  await expect.poll(() => names(page)).toEqual([NAMES.b, NAMES.a, NAMES.c]);
+  await page.getByRole("group", { name: "Ordenar por" }).getByRole("button", { name: "Nombre: de la Z a la A" }).click();
+  await expect.poll(() => names(page)).toEqual([NAMES.c, NAMES.b, NAMES.a]);
+
+  await page.getByLabel("Ocultar agotados").check();
+  await page.getByLabel("Desde").fill("100");
+  await expect.poll(() => names(page)).toEqual([NAMES.a]);
+  await expect(page.getByRole("button", { name: "Filtrar y ordenar (2)" })).toBeVisible();
+  await page.getByRole("button", { name: "Ver 1 producto" }).click();
+  await expect(page).toHaveURL(/orden=nombre-desc/);
+  await expect(page).toHaveURL(/disponibles=1/);
+
+  // Al volver del detalle, el catálogo queda igual.
+  await page.getByRole("link", { name: NAMES.a }).click();
+  await expect(page.getByRole("heading", { name: NAMES.a })).toBeVisible();
+  await page.goBack();
+  await expect.poll(() => names(page)).toEqual([NAMES.a]);
+
+  await page.getByRole("button", { name: "Filtrar y ordenar (2)" }).click();
+  await page.getByRole("button", { name: "Quitar filtros" }).click();
+  await expect.poll(() => names(page)).toEqual([NAMES.a, NAMES.b, NAMES.c]);
+});
+
+test("favoritos: se guardan en el navegador y se filtran", async ({ page }) => {
+  await page.goto(`${PUBLIC}/tienda?categoria=${encodeURIComponent(CATEGORY)}`);
+  await page.getByRole("button", { name: "Favoritos", exact: true }).click();
+  await expect(page.getByText("Aún no tienes favoritos.")).toBeVisible();
+  await page.getByRole("button", { name: "Favoritos", exact: true }).click();
+
+  const heart = page.getByRole("button", { name: `Guardar ${NAMES.b} en favoritos` });
+  await heart.click();
+  await expect(heart).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("status").filter({ hasText: "guardado en favoritos" })).toBeAttached();
+
+  // También desde el detalle, y sobrevive a recargar.
+  await page.getByRole("link", { name: NAMES.c }).click();
+  await page.getByRole("button", { name: `Guardar ${NAMES.c} en favoritos` }).click();
+  await page.goto(`${PUBLIC}/tienda?favoritos=1`);
+  await expect(page.getByRole("button", { name: "Favoritos (2)" })).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => (await names(page)).sort()).toEqual([NAMES.b, NAMES.c].sort());
+
+  await page.getByRole("button", { name: `Guardar ${NAMES.b} en favoritos` }).click();
+  await expect.poll(() => names(page)).toEqual([NAMES.c]);
+});

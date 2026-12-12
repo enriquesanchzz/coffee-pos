@@ -7,19 +7,23 @@ import { cn, formatCurrency } from "@/lib/utils";
 import { categoryBadge, isSecondHand, quickAddVariant, tintClass } from "@/lib/store-look";
 import { useStoreCart } from "./store-cart";
 import { PillBadge } from "./pill-badge";
+import { FavoriteButton } from "./favorite-button";
 
-// Tarjeta del catálogo: imagen sobre un tinte de la marca, etiqueta de
-// categoría, "+" para agregar (solo con una presentación) y nombre y precio.
-// La imagen y el nombre llevan al detalle; el "+" no.
+// Tarjeta del catálogo: la foto (sin filtros, sobre blanco) dentro de un
+// marco con un tinte de la marca, etiqueta de categoría, corazón de
+// favoritos, "+" para agregar (solo con una presentación) y nombre y precio.
+// La foto y el nombre llevan al detalle; el corazón y el "+" no.
 export function ProductCard({
   product,
   index,
   onAdded,
+  onFavorite,
   eager = false,
 }: {
   product: StoreProduct;
   index: number;
   onAdded?: (name: string) => void;
+  onFavorite?: (message: string) => void;
   // Primeras tarjetas (arriba del pliegue): sin carga diferida.
   eager?: boolean;
 }) {
@@ -40,29 +44,32 @@ export function ProductCard({
           tabIndex={-1}
           aria-hidden="true"
           className={cn(
-            "block h-[176px] overflow-hidden rounded-pdp-card md:aspect-[1/1.05] md:h-auto",
+            "block h-[176px] overflow-hidden rounded-pdp-card p-2 md:aspect-[1/1.05] md:h-auto",
             tintClass(index)
           )}
         >
-          {product.imageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={product.imageUrl}
-              alt=""
-              width={320}
-              height={336}
-              loading={eager ? "eager" : "lazy"}
-              className="h-full w-full object-contain p-4 mix-blend-multiply"
-            />
-          ) : (
-            <PawPrint className="m-auto h-full w-10 text-pdp-text-2" strokeWidth={2} aria-hidden="true" />
-          )}
+          <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-[16px] bg-pdp-surface">
+            {product.imageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={product.imageUrl}
+                alt=""
+                width={320}
+                height={336}
+                loading={eager ? "eager" : "lazy"}
+                className="h-full w-full object-contain px-3 pb-3 pt-9"
+              />
+            ) : (
+              <PawPrint className="h-10 w-10 text-pdp-text-2" strokeWidth={2} aria-hidden="true" />
+            )}
+          </span>
         </Link>
-        <PillBadge tone={isSecondHand(product.category) ? "caramel" : "surface"} className="pointer-events-none absolute left-3 top-3 max-w-[calc(100%-24px)] truncate">
+        <PillBadge tone={isSecondHand(product.category) ? "caramel" : "surface"} className="pointer-events-none absolute left-3.5 top-3.5 max-w-[calc(100%-68px)] truncate">
           {categoryBadge(product.category)}
         </PillBadge>
+        <FavoriteButton productId={product.id} productName={product.name} onToggled={onFavorite} className="absolute right-1 top-1" />
         {soldOut ? (
-          <PillBadge tone="ink" className="pointer-events-none absolute bottom-3 right-3">
+          <PillBadge tone="ink" className="pointer-events-none absolute bottom-3.5 right-3.5">
             Agotado
           </PillBadge>
         ) : quick ? (

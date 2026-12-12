@@ -1,6 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cartTotal, categoryBadge, isSecondHand, piecesLabel, quickAddVariant, tintClass } from "../../lib/store-look";
+import {
+  activeFilterCount,
+  cartTotal,
+  catalogQueryString,
+  categoryBadge,
+  filterAndSortCatalog,
+  isSecondHand,
+  NO_FILTERS,
+  parseCatalogParams,
+  parseSort,
+  piecesLabel,
+  quickAddVariant,
+  tintClass,
+} from "../../lib/store-look";
 import type { StoreProduct } from "../../lib/online-store";
 
 function product(variants: StoreProduct["variants"]): StoreProduct {
@@ -45,4 +58,58 @@ test("total y piezas del carrito", () => {
   assert.equal(cartTotal([{ variantId: "zz", quantity: 1 }], prices), 0);
   assert.equal(piecesLabel(1), "1 pieza");
   assert.equal(piecesLabel(3), "3 piezas");
+});
+
+function item(id: string, name: string, prices: [number, number][], category = "Juguetes"): StoreProduct {
+  return {
+    id,
+    name,
+    imageUrl: null,
+    images: [],
+    description: null,
+    category,
+    variants: prices.map(([price, available], i) => ({ id: `${id}${i}`, name: `o${i}`, price, available })),
+  };
+}
+
+const CATALOG = [
+  item("a", "Pelota", [[129, 2]]),
+  item("b", "árbol rascador", [[450, 1]], "Accesorios"),
+  item("c", "Cuerda", [[89, 0]]),
+  item("d", "Collar", [[150, 3], [200, 0]], "Accesorios"),
+];
+
+test("ordenar por nombre ignora acentos y mayúsculas", () => {
+  const ids = (s: Parameters<typeof filterAndSortCatalog>[2]) => filterAndSortCatalog(CATALOG, NO_FILTERS, s, new Set()).map((p) => p.id);
+  assert.deepEqual(ids("nombre-asc"), ["b", "d", "c", "a"]);
+  assert.deepEqual(ids("nombre-desc"), ["a", "c", "d", "b"]);
+  assert.deepEqual(ids("recomendados"), ["a", "b", "c", "d"]);
+});
+
+test("ordenar por precio usa el menor y deja los agotados al final", () => {
+  const ids = (s: Parameters<typeof filterAndSortCatalog>[2]) => filterAndSortCatalog(CATALOG, NO_FILTERS, s, new Set()).map((p) => p.id);
+  assert.deepEqual(ids("precio-asc"), ["a", "d", "b", "c"]);
+  assert.deepEqual(ids("precio-desc"), ["b", "d", "a", "c"]);
+});
+
+test("filtros: categoría, disponibles, favoritos y rango de precio", () => {
+  const run = (f: Partial<typeof NO_FILTERS>, favs: string[] = []) =>
+    filterAndSortCatalog(CATALOG, { ...NO_FILTERS, ...f }, "recomendados", new Set(favs)).map((p) => p.id);
+  assert.deepEqual(run({ category: "Accesorios" }), ["b", "d"]);
+  assert.deepEqual(run({ onlyAvailable: true }), ["a", "b", "d"]);
+  assert.deepEqual(run({ onlyFavorites: true }, ["c", "d"]), ["c", "d"]);
+  // El collar entra por su opción de $200 aunque empiece en $150.
+  assert.deepEqual(run({ minPrice: 180 }), ["b", "d"]);
+  assert.deepEqual(run({ maxPrice: 130 }), ["a", "c"]);
+  assert.equal(activeFilterCount({ ...NO_FILTERS, category: "x", onlyAvailable: true, maxPrice: 5 }), 2);
+  assert.equal(parseSort("precio-desc"), "precio-desc");
+  assert.equal(parseSort("<script>"), "recomendados");
+});
+
+test("filtros en la URL: ida y vuelta, y basura fuera", () => {
+  const state = parseCatalogParams({ q: "pelota", categoria: "Juguetes", orden: "precio-asc", disponibles: "1", min: "50", max: "abc" });
+  assert.deepEqual(state.filters, { category: "Juguetes", onlyAvailable: true, onlyFavorites: false, minPrice: 50, maxPrice: null });
+  assert.equal(catalogQueryString(state), "?q=pelota&categoria=Juguetes&orden=precio-asc&disponibles=1&min=50");
+  assert.equal(catalogQueryString(parseCatalogParams({})), "");
+  assert.equal(parseCatalogParams({ orden: ["nombre-desc", "x"] }).sort, "nombre-desc");
 });

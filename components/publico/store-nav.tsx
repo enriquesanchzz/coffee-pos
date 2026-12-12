@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { IdCard } from "lucide-react";
 import { useHydrateStoreCart } from "./store-cart";
+import { useHydrateStoreFavorites } from "./store-favorites";
 import { CARD_CODE_KEY } from "./install-card-hint";
 import { CartPill } from "./cart-pill";
 
@@ -12,6 +13,7 @@ import { CartPill } from "./cart-pill";
 // navegador para toda la página.
 export function StoreNav({ signupEnabled, storeEnabled = true }: { signupEnabled: boolean; storeEnabled?: boolean }) {
   useHydrateStoreCart();
+  useHydrateStoreFavorites();
   // Si en este celular ya se abrió una tarjeta, "Mi tarjeta" va a ella; si
   // no, al registro.
   const [cardCode, setCardCode] = useState<string | null>(null);
