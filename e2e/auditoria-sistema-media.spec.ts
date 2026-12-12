@@ -96,7 +96,7 @@ test.describe("S2 formularios: todos los errores a la vez", () => {
       }, variantId);
       await page.goto(`${PUBLIC}/tienda/carrito`);
       await expect(page.getByText(PRODUCT)).toBeVisible();
-      await page.getByRole("button", { name: "Envío a domicilio" }).click();
+      await page.getByRole("radio", { name: /Envío a domicilio/ }).check();
       await page.getByLabel(/acepto el/).check();
       await page.getByRole("button", { name: "Hacer pedido" }).click();
 

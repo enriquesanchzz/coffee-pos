@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getBusinessSettings } from "@/lib/settings";
-import { PublicShell } from "@/components/publico/public-shell";
-import { StoreNav } from "@/components/publico/store-nav";
+import { StoreShell } from "@/components/publico/store-shell";
 import { StoreCheckout } from "@/components/publico/store-checkout";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -15,7 +14,7 @@ export default async function TiendaCarritoPage() {
   if (!settings.onlineStoreEnabled) redirect("/registro");
 
   return (
-    <PublicShell settings={settings} wide nav={<StoreNav signupEnabled={settings.webSignupEnabled} />}>
+    <StoreShell settings={settings}>
       <StoreCheckout
         config={{
           pickupEnabled: settings.storePickupEnabled,
@@ -27,6 +26,6 @@ export default async function TiendaCarritoPage() {
           storeHours: settings.publicHours,
         }}
       />
-    </PublicShell>
+    </StoreShell>
   );
 }

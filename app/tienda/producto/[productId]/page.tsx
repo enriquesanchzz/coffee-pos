@@ -6,8 +6,7 @@ import { orNotFound } from "@/lib/not-found";
 import { absoluteUrl, publicSiteOrigin } from "@/lib/public-site";
 import { metaDescription } from "@/lib/store-text";
 import { formatCurrency } from "@/lib/utils";
-import { PublicShell } from "@/components/publico/public-shell";
-import { StoreNav } from "@/components/publico/store-nav";
+import { StoreShell } from "@/components/publico/store-shell";
 import { StoreProductView } from "@/components/publico/store-product";
 
 // Descripción, canónica y Open Graph de cada producto (antes heredaba
@@ -59,13 +58,20 @@ export default async function TiendaProductoPage({ params }: { params: Promise<{
   };
 
   return (
-    <PublicShell settings={settings} wide nav={<StoreNav signupEnabled={settings.webSignupEnabled} />}>
+    <StoreShell settings={settings} hideHeader>
       <script
         type="application/ld+json"
         // "<" escapado: el texto del producto no puede cerrar la etiqueta.
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
       />
-      <StoreProductView product={product} />
-    </PublicShell>
+      <StoreProductView
+        product={product}
+        delivery={{
+          pickupEnabled: settings.storePickupEnabled,
+          deliveryEnabled: settings.storeDeliveryEnabled,
+          storeAddress: settings.publicFullAddress ?? settings.address,
+        }}
+      />
+    </StoreShell>
   );
 }

@@ -86,7 +86,7 @@ test("el cliente pide con envío y ve su pedido", async ({ page }) => {
   await page.getByRole("link", { name: "Ver carrito" }).click();
 
   await expect(page.getByRole("heading", { name: "Tu carrito" })).toBeVisible();
-  await page.getByRole("button", { name: "Envío a domicilio" }).click();
+  await page.getByRole("radio", { name: /Envío a domicilio/ }).check();
   await expect(page.getByText("Entregamos en: Centro y colonias cercanas.")).toBeVisible();
   await page.getByLabel("Tu nombre").fill(`Cliente Tienda ${STAMP}`);
   await page.getByLabel("Teléfono (WhatsApp)").fill(PHONE);

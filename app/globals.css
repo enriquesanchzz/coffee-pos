@@ -28,6 +28,29 @@
     /* Radio base para rounded-sm/md/lg (tailwind.config.ts) — un solo
        número controla botones, inputs, cards y diálogos en toda la app. */
     --radius: 0.75rem;
+
+    /* Tienda en línea y registro de Pata de Perro (colores del logo). Solo
+       los usan components/publico/store-*; el POS no cambia. Ver las reglas
+       de contraste en docs/CONTINUE.md "Rediseño de la tienda". */
+    --pdp-ink: #1A2B1E;
+    --pdp-bg: #F7F3ED;
+    --pdp-honey: #E2AD5E;
+    --pdp-caramel: #CA7B3C;
+    --pdp-caramel-dark: #B16930;
+    --pdp-surface: #FFFFFF;
+    --pdp-text-2: #4F5A51;
+    --pdp-border: #E5DED3;
+    --pdp-border-input: #C9BFB0;
+    --pdp-tint-1: #F1D7C1;
+    --pdp-tint-2: #F6E6C6;
+    --pdp-tint-3: #DDE7D6;
+    --pdp-tint-4: #EDE3D3;
+    --pdp-tint-5: #D3DFD5;
+    --pdp-r-card: 24px;
+    --pdp-r-panel: 22px;
+    --pdp-r-btn: 16px;
+    --pdp-r-input: 14px;
+    --pdp-r-pill: 999px;
   }
 
   /* Neutros oscuros; --primary/--primary-foreground los sobreescribe la
@@ -77,5 +100,30 @@
   input[type="number"] {
     -moz-appearance: textfield;
     appearance: textfield;
+  }
+}
+
+/* Tienda en línea: siempre en claro (la tienda no sigue el modo oscuro del
+   POS) y foco visible con el verde de la marca. */
+@layer components {
+  .pdp {
+    color-scheme: light;
+    background-color: var(--pdp-bg);
+    color: var(--pdp-ink);
+    font-family: var(--font-jost), ui-sans-serif, system-ui, sans-serif;
+  }
+  .pdp input[type="checkbox"],
+  .pdp input[type="radio"] {
+    accent-color: var(--pdp-ink);
+  }
+  .pdp :focus-visible {
+    outline: 2px solid var(--pdp-ink);
+    outline-offset: 2px;
+  }
+  .pdp-scroll-x {
+    scrollbar-width: none;
+  }
+  .pdp-scroll-x::-webkit-scrollbar {
+    display: none;
   }
 }

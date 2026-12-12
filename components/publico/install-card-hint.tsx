@@ -156,11 +156,11 @@ export function ExistingCardNotice() {
   }, []);
 
   return (
-    <p className="mb-4 rounded-xl bg-muted p-3 text-sm" data-testid="tarjeta-existente">
+    <p className="rounded-[18px] bg-pdp-surface p-3 text-sm text-pdp-ink" data-testid="tarjeta-existente">
       {code ? (
         <>
           Ya tienes una tarjeta en este celular.{" "}
-          <a href={`/lealtad/${code}`} className="font-medium underline">
+          <a href={`/lealtad/${code}`} className="font-medium underline underline-offset-2 hover:text-pdp-caramel-dark">
             Ver mi tarjeta
           </a>
         </>

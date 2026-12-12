@@ -1,19 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { ShoppingBag } from "lucide-react";
-import { cn } from "@/lib/utils";
 import { useEffect, useState } from "react";
-import { useHydrateStoreCart, useStoreCartCount } from "./store-cart";
+import { IdCard } from "lucide-react";
+import { useHydrateStoreCart } from "./store-cart";
 import { CARD_CODE_KEY } from "./install-card-hint";
+import { CartPill } from "./cart-pill";
 
-// Menú de la tienda (bajo el logo): Tienda · Mi tarjeta · Carrito.
-export function StoreNav({ signupEnabled }: { signupEnabled: boolean }) {
+// Acciones del encabezado de la tienda: "Mi tarjeta" (ícono en el celular,
+// texto en escritorio) y la píldora del carrito. Rehidrata el carrito del
+// navegador para toda la página.
+export function StoreNav({ signupEnabled, storeEnabled = true }: { signupEnabled: boolean; storeEnabled?: boolean }) {
   useHydrateStoreCart();
-  const count = useStoreCartCount();
-  const pathname = usePathname();
-  const link = "inline-flex min-h-11 items-center rounded-full px-4 text-sm font-medium";
   // Si en este celular ya se abrió una tarjeta, "Mi tarjeta" va a ella; si
   // no, al registro.
   const [cardCode, setCardCode] = useState<string | null>(null);
@@ -25,30 +23,18 @@ export function StoreNav({ signupEnabled }: { signupEnabled: boolean }) {
   }, []);
 
   return (
-    <nav aria-label="Tienda" className="flex flex-wrap items-center justify-center gap-1">
-      <Link
-        href="/tienda"
-        className={cn(link, pathname === "/tienda" ? "bg-primary text-primary-foreground" : "hover:bg-muted")}
-      >
-        Tienda
-      </Link>
+    <nav aria-label="Tienda" className="flex items-center gap-1 sm:gap-3">
       {(cardCode || signupEnabled) && (
-        <Link href={cardCode ? `/lealtad/${cardCode}` : "/registro"} className={cn(link, "hover:bg-muted")}>
-          Mi tarjeta
+        <Link
+          href={cardCode ? `/lealtad/${cardCode}` : "/registro"}
+          aria-label="Mi tarjeta"
+          className="inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-full px-2 text-sm font-medium text-pdp-ink underline-offset-4 hover:text-pdp-caramel-dark hover:underline sm:px-3"
+        >
+          <IdCard className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+          <span className="hidden sm:inline">Mi tarjeta</span>
         </Link>
       )}
-      <Link
-        href="/tienda/carrito"
-        className={cn(link, "gap-2", pathname === "/tienda/carrito" ? "bg-primary text-primary-foreground" : "hover:bg-muted")}
-      >
-        <ShoppingBag className="h-4 w-4" aria-hidden="true" />
-        Carrito
-        {count > 0 && (
-          <span className="rounded-full bg-foreground px-2 py-0.5 text-xs font-semibold text-background" aria-label={`${count} piezas`}>
-            {count}
-          </span>
-        )}
-      </Link>
+      {storeEnabled && <CartPill />}
     </nav>
   );
 }

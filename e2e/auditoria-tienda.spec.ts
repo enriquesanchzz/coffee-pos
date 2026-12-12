@@ -156,7 +156,7 @@ test("el carrito limpia cantidades editadas a mano", async ({ page }) => {
   await expect(page.getByText("Solo queda 1.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Hacer pedido" })).toBeDisabled();
   // Recoger en tienda: domicilio completo con mapa y horario.
-  await expect(page.locator("form").getByRole("link", { name: /Melchor Ocampo 324, Centro/ })).toHaveAttribute("href", /google\.com\/maps/);
+  await expect(page.getByRole("region", { name: "¿Cómo lo quieres recibir?" }).getByRole("link", { name: /Melchor Ocampo 324, Centro/ })).toHaveAttribute("href", /google\.com\/maps/);
   await expect(page.getByText("Horario: Lun a sáb 9:00–20:00")).toBeVisible();
 });
 
