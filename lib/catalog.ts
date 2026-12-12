@@ -47,6 +47,8 @@ export type CatalogProduct = {
   categoryIcon: string | null;
   // Reventa directa (pechera, taza…): no se le agregan ingredientes.
   isRetail: boolean;
+  // Cafetería / Pet Shop (el de su categoría).
+  businessUnit: BusinessUnit;
   // Lo que contiene (Product.allergenTags), para la alerta de alergias.
   allergenTags: string[];
   variants: CatalogVariant[];
@@ -184,6 +186,7 @@ export async function getCatalog(
         imageUrl: product.imageUrl,
         categoryIcon: category.icon ?? category.parent?.icon ?? null,
         isRetail: product.type === "REVENTA_DIRECTA",
+        businessUnit: category.businessUnit,
         allergenTags: product.allergenTags,
         outOfStock:
           product.variants.length > 0 && product.variants.every((v) => unavailableVariantIds.has(v.id)),

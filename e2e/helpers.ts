@@ -32,6 +32,14 @@ export async function addProduct(page: Page, name: string, options: string[] = [
   await search.fill(name);
   await page.locator(".aspect-square:visible").filter({ hasText: name }).first().click();
   const dialog = page.getByRole("dialog");
+  // Productos de tienda de una sola presentación se agregan con un toque,
+  // sin diálogo (lib/pos-quick.ts): basta con su aviso.
+  const quickToast = page.locator('[data-toast-placement="catalogo"]').filter({ hasText: "agregado" });
+  await expect(dialog.or(quickToast).first()).toBeVisible();
+  if (options.length === 0 && (await quickToast.count()) > 0 && !(await dialog.isVisible())) {
+    await search.fill("");
+    return;
+  }
   for (const option of options) {
     await dialog.getByRole("button", { name: option, exact: true }).click();
   }

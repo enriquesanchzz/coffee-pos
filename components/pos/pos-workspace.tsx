@@ -6,7 +6,7 @@ import type { CatalogCategory, CatalogProduct, ExtraIngredientOption } from "@/l
 import { useBarcodeScanner } from "./use-barcode-scanner";
 import { useToast } from "@/components/ui/toast";
 import Link from "next/link";
-import { ArrowLeftRight, ClipboardList, FileText, ShoppingBag, TriangleAlert } from "lucide-react";
+import { ArrowLeftRight, ClipboardList, FileText, ShoppingBag, TriangleAlert, X } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CatalogBrowser } from "./catalog-browser";
 import { CartPanel } from "./cart-panel";
@@ -18,6 +18,7 @@ import { useBusinessSettings } from "@/components/layout/business-settings-conte
 import { useIsTabletUp } from "./use-is-tablet-up";
 import { useCartStore } from "./cart-store";
 import { variantLabel } from "@/lib/variant-label";
+import { isQuickAddProduct, isTypingTarget } from "@/lib/pos-quick";
 import { getTabDetail as getTabDetailAction, listOpenTabs as listOpenTabsAction, type OpenTabDetail } from "@/actions/pos";
 import { CashMovementDialog } from "@/components/caja/cash-movement-dialog";
 import { withActionErrors } from "@/lib/action-result";
@@ -33,6 +34,22 @@ const getTabDetail = withActionErrors(getTabDetailAction);
 const listOpenTabs = withActionErrors(listOpenTabsAction);
 const getOnlineOrderCounts = withActionErrors(getOnlineOrderCountsAction);
 const loadOnlineOrderForPos = withActionErrors(loadOnlineOrderForPosAction);
+
+// Contador de los botones de caja: burbuja sobre el ícono (los botones van
+// solo con ícono hasta 2xl para que la barra quepa en una fila); con texto,
+// junto a él.
+const COUNT_BADGE =
+  "absolute -right-1.5 -top-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs font-semibold text-primary-foreground 2xl:static";
+
+// Botón visible y habilitado marcado con data-shortcut (F2 = "cobrar": el
+// Cobrar del carrito o el del cobro; Esc = "cerrar": Atrás del cobro).
+function shortcutButton(name: string): HTMLButtonElement | null {
+  const buttons = document.querySelectorAll<HTMLButtonElement>(`[data-shortcut="${name}"]`);
+  for (const button of Array.from(buttons)) {
+    if (!button.disabled && button.getClientRects().length > 0) return button;
+  }
+  return null;
+}
 
 export function PosWorkspace({
   catalog,
@@ -100,7 +117,11 @@ export function PosWorkspace({
   // la barra fija "Ver cuenta" (QA-005); en tablet/escritorio es columna.
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
   const isTabletUp = useIsTabletUp();
-  const { pinLockMinutes } = useBusinessSettings();
+  const { pinLockMinutes, requirePinPerSale } = useBusinessSettings();
+  // Con PIN por venta, cerrar el resultado de una venta deja el POS por
+  // identificar. `locked` llega del servidor un momento después de cobrar;
+  // no se espera a él para no abrir un producto en ese intervalo.
+  const needsIdentification = locked || requirePinPerSale;
   // El aviso de la venta recién cobrada (cambio a entregar, ticket) se ve
   // primero; al cerrarlo aparece "¿Quién atiende?".
   const [confirmationOpen, setConfirmationOpen] = useState(false);
@@ -132,7 +153,7 @@ export function PosWorkspace({
     }
     if (confirmationOpen) {
       setCloseConfirmationSignal((n) => n + 1);
-      if (locked) return true;
+      if (needsIdentification) return true;
     }
     const { product, variant } = match;
     if (variant.modifierGroups.some((g) => g.isRequired)) {
@@ -140,7 +161,14 @@ export function PosWorkspace({
       setProductDialogOpen(true);
       return true;
     }
-    addLine({
+    addDirect(product, variant);
+    return true;
+  }, !locked || confirmationOpen, (code) => variantsByBarcode.has(code));
+
+  // Agrega sin abrir el diálogo (escáner o producto de tienda de un toque),
+  // con "Deshacer" por si fue un toque de más: quita solo esa pieza.
+  function addDirect(product: CatalogProduct, variant: CatalogProduct["variants"][number]) {
+    const input = {
       productVariantId: variant.id,
       productName: product.name,
       variantName: variantLabel(variant.name, variant.temperature),
@@ -149,10 +177,94 @@ export function PosWorkspace({
       modifiers: [],
       extraIngredients: [],
       notes: "",
-    });
-    notify(`${product.name} · ${variant.name} agregado.`);
-    return true;
-  }, !locked || confirmationOpen, (code) => variantsByBarcode.has(code));
+    };
+    addLine(input);
+    const isSame = (l: { productVariantId: string; modifiers: unknown[]; extraIngredients: unknown[]; notes: string }) =>
+      l.productVariantId === variant.id && l.modifiers.length === 0 && l.extraIngredients.length === 0 && l.notes === "";
+    // "Pelota agregado." en vez de "Pelota · Única agregado.".
+    const genericVariant = /^[uú]nica$/i.test(variant.name.trim());
+    const label = genericVariant ? product.name : `${product.name} · ${variant.name}`;
+    notify(
+      `${label} agregado.`,
+      "success",
+      {
+        label: "Deshacer",
+        onClick: () => {
+          const line = useCartStore.getState().lines.find(isSame);
+          if (line) useCartStore.getState().decrementLine(line.lineId);
+        },
+      },
+      { placement: "catalogo" }
+    );
+  }
+
+  // Tocar un producto (o Enter con un solo resultado): los de tienda con una
+  // sola presentación se agregan directo; los demás abren el diálogo.
+  function selectProduct(product: CatalogProduct) {
+    // Con el resultado de la venta anterior a la vista se empieza la
+    // siguiente: se cierra el resultado (como "Nueva venta"). Con PIN por
+    // venta pendiente, primero se pregunta quién atiende.
+    if (confirmationOpen) {
+      setCloseConfirmationSignal((n) => n + 1);
+      if (needsIdentification) return;
+    }
+    if (isQuickAddProduct(product)) {
+      addDirect(product, product.variants[0]);
+      return;
+    }
+    setSelectedProduct(product);
+    setProductDialogOpen(true);
+  }
+
+  // Atajos de teclado (leyenda en la barra de sesión): "/" busca, F2 cobra,
+  // Esc sale del cobro. Enter en el buscador lo maneja el catálogo. Con un
+  // diálogo abierto, el diálogo manda.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+      const dialogOpen = document.querySelector('[role="dialog"], [role="alertdialog"]') !== null;
+      if (e.key === "F2") {
+        e.preventDefault();
+        if (!dialogOpen) shortcutButton("cobrar")?.click();
+        return;
+      }
+      if (dialogOpen) return;
+      if (e.key === "/" && !isTypingTarget(e.target)) {
+        const search = document.querySelector<HTMLInputElement>('[data-scan-target="catalog"]');
+        if (search && search.getClientRects().length > 0) {
+          e.preventDefault();
+          search.focus();
+          search.select();
+        }
+        return;
+      }
+      if (e.key === "Escape" && !isTypingTarget(e.target)) {
+        shortcutButton("cerrar")?.click();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Aviso de turno largo: delgado y ocultable mientras dure la sesión del
+  // navegador (vuelve con un turno distinto).
+  const noticeKey = `aviso-turno-oculto:${shiftId}`;
+  const [shiftNoticeHidden, setShiftNoticeHidden] = useState(true);
+  useEffect(() => {
+    try {
+      setShiftNoticeHidden(sessionStorage.getItem(noticeKey) === "1");
+    } catch {
+      setShiftNoticeHidden(false);
+    }
+  }, [noticeKey]);
+  function hideShiftNotice() {
+    setShiftNoticeHidden(true);
+    try {
+      sessionStorage.setItem(noticeKey, "1");
+    } catch {
+      // Sin sessionStorage: se oculta solo en esta vista.
+    }
+  }
 
   useEffect(() => {
     if (!mobileCartOpen) return;
@@ -286,12 +398,13 @@ export function PosWorkspace({
           <Link
             href="/pedidos"
             aria-label={`Pedidos en línea${onlineCounts?.nuevos ? ` (${onlineCounts.nuevos} nuevos)` : ""}`}
-            className={buttonVariants({ variant: "outline", className: "h-11 px-3" })}
+            title="Pedidos en línea"
+            className={buttonVariants({ variant: "outline", className: "relative h-11 w-11 px-0 2xl:w-auto 2xl:px-3" })}
           >
             <ShoppingBag className="h-4 w-4" aria-hidden="true" />
-            <span className="hidden xl:inline">Pedidos</span>
+            <span className="hidden 2xl:inline">Pedidos</span>
             {!!onlineCounts?.nuevos && (
-              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs font-semibold text-primary-foreground">
+              <span className={COUNT_BADGE}>
                 {onlineCounts.nuevos}
               </span>
             )}
@@ -299,15 +412,15 @@ export function PosWorkspace({
           <Button
             type="button"
             variant="outline"
-            className="h-11 px-3"
+            className="relative h-11 w-11 px-0 2xl:w-auto 2xl:px-3"
+            title="Cuentas en espera"
             onClick={() => setOpenTabsDialogOpen(true)}
             aria-label={`Cuentas en espera${openTabsCount > 0 ? ` (${openTabsCount})` : ""}`}
           >
             <ClipboardList className="h-4 w-4" aria-hidden="true" />
-            <span className="2xl:hidden">En espera</span>
-            <span className="hidden 2xl:inline">Cuentas en espera</span>
+            <span className="hidden 2xl:inline">En espera</span>
             {openTabsCount > 0 && (
-              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs font-semibold text-primary-foreground">
+              <span className={COUNT_BADGE}>
                 {openTabsCount}
               </span>
             )}
@@ -315,7 +428,7 @@ export function PosWorkspace({
           <Button
             type="button"
             variant="outline"
-            className="h-11 px-3"
+            className="h-11 w-11 px-0 2xl:w-auto 2xl:px-3"
             onClick={() => setMovementOpen(true)}
             aria-label="Retiro/ingreso"
             title="Movimiento de caja (retiro o ingreso de efectivo)"
@@ -328,7 +441,7 @@ export function PosWorkspace({
             target="_blank"
             aria-label="Apertura (abre en otra pestaña)"
             title="Comprobante de apertura del turno (abre en otra pestaña)"
-            className={buttonVariants({ variant: "outline", className: "h-11 px-3" })}
+            className={buttonVariants({ variant: "outline", className: "h-11 w-11 px-0 2xl:w-auto 2xl:px-3" })}
           >
             <FileText className="h-4 w-4" aria-hidden="true" />
             <span className="hidden 2xl:inline">Apertura</span>
@@ -342,13 +455,13 @@ export function PosWorkspace({
     // 400/440px — el cobro (pago dividido, propinas) necesita espacio. El
     // drawer de ProductDialog se alinea a ese ancho (components/ui/dialog).
     <div className="grid h-full grid-rows-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_360px] md:grid-rows-1 lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_440px]">
-      <div className="flex h-full min-w-0 flex-col">
+      <div className="flex h-full min-w-0 flex-col overflow-y-auto">
         {/* Barra de la orden: en tablet/escritorio, tipo de orden, mesa y
             cliente viven aquí (antes llenaban la cabecera de la cuenta y
             dejaban poco espacio a los productos); en celular siguen en la
             hoja de la cuenta. Retiro/ingreso y Apertura, poco frecuentes,
             quedan solo con ícono hasta xl. */}
-        <div className="border-b border-border px-3 py-2 sm:px-5">
+        <div className="flex-shrink-0 border-b border-border px-3 py-2 sm:px-5">
           {isTabletUp ? (
             <OrderBar
               variant="bar"
@@ -360,43 +473,47 @@ export function PosWorkspace({
             <div className="flex flex-wrap items-center justify-end gap-2">{posActions}</div>
           )}
         </div>
-        {shiftInfo.overdue && (
+        {shiftInfo.overdue && !shiftNoticeHidden && (
           <div
             role="status"
             data-testid="aviso-turno-abierto"
-            className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950 sm:px-5 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
+            className="flex min-h-9 flex-shrink-0 items-center gap-2 border-b border-amber-300 bg-amber-50 py-0.5 pl-3 pr-1 text-sm text-amber-950 sm:pl-5 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
           >
             <TriangleAlert className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-            <span className="min-w-0 flex-1">
-              La caja está abierta desde el {shiftInfo.openedAtLabel} (
+            <span
+              className="min-w-0 flex-1 truncate"
+              title={`La caja está abierta desde el ${shiftInfo.openedAtLabel}; la abrió ${shiftInfo.cashierName}. Haz el corte y abre un turno nuevo.`}
+            >
+              Caja abierta desde el {shiftInfo.openedAtLabel} (
               {shiftInfo.hoursOpen >= 48
                 ? `${Math.floor(shiftInfo.hoursOpen / 24)} días`
                 : `${shiftInfo.hoursOpen} horas`}
-              ), la abrió <strong>{shiftInfo.cashierName}</strong>. Haz el corte y abre un turno nuevo.
+              ) por <strong>{shiftInfo.cashierName}</strong>. Haz el corte.
             </span>
-            <Link href="/caja" className="inline-flex min-h-11 items-center font-medium underline">
+            <Link href="/caja" className="inline-flex min-h-9 flex-shrink-0 items-center px-1 font-medium underline">
               Ir a Caja
             </Link>
+            <button
+              type="button"
+              onClick={hideShiftNotice}
+              aria-label="Ocultar aviso"
+              title="Ocultar por esta sesión"
+              className="inline-flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-md hover:bg-amber-100 dark:hover:bg-amber-900"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
           </div>
         )}
-        <div className="flex-1 overflow-hidden">
+        {/* Mínimo para 2 filas de tarjetas (buscador + más vendidos + 2
+            filas de ~10 rem): si la barra de arriba crece, se recorre toda
+            la columna en vez de dejar la rejilla en 0 px. */}
+        <div className="min-h-[34rem] flex-1 md:overflow-hidden" data-testid="catalogo-pos">
           <CatalogBrowser
             catalog={catalog}
             topSellerIds={topSellerIds}
             query={catalogQuery}
             onQueryChange={setCatalogQuery}
-            onSelectProduct={(product) => {
-              // Tocar un producto con el resultado de la venta anterior a la
-              // vista empieza la siguiente: se cierra el resultado (como
-              // "Nueva venta"). Con PIN por venta pendiente, primero se
-              // pregunta quién atiende — el producto no se abre todavía.
-              if (confirmationOpen) {
-                setCloseConfirmationSignal((n) => n + 1);
-                if (locked) return;
-              }
-              setSelectedProduct(product);
-              setProductDialogOpen(true);
-            }}
+            onSelectProduct={selectProduct}
           />
         </div>
       </div>

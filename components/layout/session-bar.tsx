@@ -39,6 +39,7 @@ export function SessionBar({
           <span className="font-semibold">{employeeName}</span>
         </p>
         <ConnectionBadge />
+        {pathname === "/pos" && <PosShortcutLegend />}
       </div>
       <div className="flex flex-shrink-0 items-center gap-2 sm:gap-4">
         <select
@@ -90,5 +91,27 @@ export function SessionBar({
         </form>
       </div>
     </footer>
+  );
+}
+
+// Atajos del POS (pos-workspace.tsx). Solo desde lg: en tablet táctil no
+// hay teclado que los use y la barra no tiene lugar.
+const POS_SHORTCUTS: [string, string][] = [
+  ["/", "Buscar"],
+  ["Enter", "Agregar"],
+  ["F2", "Cobrar"],
+  ["Esc", "Cerrar"],
+];
+
+function PosShortcutLegend() {
+  return (
+    <ul aria-label="Atajos de teclado" data-testid="atajos-pos" className="hidden items-center gap-3 text-xs text-neutral-300 lg:flex">
+      {POS_SHORTCUTS.map(([key, label]) => (
+        <li key={key} className="flex items-center gap-1 whitespace-nowrap">
+          <kbd className="rounded border border-neutral-600 bg-neutral-800 px-1.5 py-0.5 font-mono text-xs text-neutral-50">{key}</kbd>
+          {label}
+        </li>
+      ))}
+    </ul>
   );
 }

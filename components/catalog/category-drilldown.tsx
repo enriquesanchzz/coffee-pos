@@ -82,6 +82,7 @@ export function CategoryDrilldown({
   onEditCategory,
   navHeader,
   topRow,
+  onSearchSubmit,
 }: {
   categories: DrilldownCategory[];
   query: string;
@@ -96,6 +97,8 @@ export function CategoryDrilldown({
   navHeader?: React.ReactNode;
   /** Fila sobre las categorías/productos, oculta al buscar (POS: "Más vendidos"). */
   topRow?: React.ReactNode;
+  /** Enter en el buscador (POS: agrega el único resultado). */
+  onSearchSubmit?: (query: string) => void;
 }) {
   const topEntries = useMemo(() => buildTopEntries(categories), [categories]);
 
@@ -178,6 +181,17 @@ export function CategoryDrilldown({
             // El POS escucha aquí el lector de código de barras
             // (components/pos/use-barcode-scanner.ts).
             data-scan-target="catalog"
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && onSearchSubmit && trimmedQuery) {
+                e.preventDefault();
+                onSearchSubmit(trimmedQuery);
+              } else if (e.key === "Escape" && query) {
+                // Esc limpia la búsqueda antes de cerrar cualquier otra cosa.
+                e.preventDefault();
+                e.stopPropagation();
+                onQueryChange("");
+              }
+            }}
             className="h-11 rounded-full pl-9"
           />
         </div>

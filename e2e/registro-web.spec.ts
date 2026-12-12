@@ -128,6 +128,9 @@ test.describe("reenviar tarjeta en caja", () => {
     await loginPin(page, PIN.luis);
     await page.locator("#customer").fill(PHONE.slice(2));
     await page.getByRole("option", { name: new RegExp(`^${NAME} ·`) }).click();
+    // En la barra, el cliente es un chip: su tarjeta está en los datos.
+    const chip = page.getByTestId("cliente-chip");
+    if ((await chip.getAttribute("aria-expanded")) !== "true") await chip.click();
     const link = page.getByRole("link", { name: "Enviar tarjeta por WhatsApp" });
     await expect(link).toBeVisible();
     const href = decodeURIComponent((await link.getAttribute("href")) ?? "");

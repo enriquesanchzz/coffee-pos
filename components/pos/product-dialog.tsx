@@ -22,6 +22,7 @@ import type { CartExtraIngredient, CartModifier } from "./cart-store";
 import { carryModifierSelection, defaultModifierSelection, type ModifierSelection } from "./modifier-selection";
 import { Combobox } from "@/components/ui/combobox";
 import { variantLabel } from "@/lib/variant-label";
+import { notesPlaceholder } from "@/lib/pos-quick";
 
 const temperatureLabels: Record<VariantTemperature, string> = {
   CALIENTE: "Caliente",
@@ -353,7 +354,7 @@ export function ProductDialog({
           <Textarea
             id="item-notes"
             className="min-h-16"
-            placeholder="sin azúcar, bien caliente"
+            placeholder={notesPlaceholder(product)}
             maxLength={NOTES_MAX}
             aria-describedby="item-notes-count"
             value={notes}
@@ -364,14 +365,20 @@ export function ProductDialog({
           </p>
         </div>
 
-        <div className="sticky bottom-0 -mx-6 -mb-6 mt-2 flex flex-col gap-3 border-t border-border bg-background p-6">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium">Total</span>
-            <span className="text-2xl font-bold">{formatCurrency(total)}</span>
+        {/* Pie en una fila: total a la izquierda, Agregar a la derecha. */}
+        <div
+          data-testid="pie-producto"
+          className="sticky bottom-0 -mx-6 -mb-6 mt-2 flex items-center gap-4 border-t border-border bg-background px-6 py-3"
+        >
+          <div className="flex flex-col leading-tight">
+            <span className="text-xs font-medium text-muted-foreground">Total</span>
+            <span className="text-2xl font-bold tabular-nums" data-testid="total-producto">
+              {formatCurrency(total)}
+            </span>
           </div>
 
           <Button
-            className={cn("h-12", posAccentClass)}
+            className={cn("h-12 flex-1", posAccentClass)}
             onClick={handleAdd}
             disabled={!variant || missingRequired.length > 0}
           >
