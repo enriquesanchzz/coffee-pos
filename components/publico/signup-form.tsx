@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import type { PetSpecies } from "@prisma/client";
 import { cn } from "@/lib/utils";
 import { CategoryChips } from "./category-chips";
+import { passwordProblem } from "@/lib/customer-account-rules";
+import { PasswordField } from "./password-field";
 import { PdpAlert, PdpFieldError, PdpLabel, pdpInput, pdpPrimaryButton, pdpSecondaryButton } from "./pdp-field";
 import {
   collectErrors,
@@ -38,6 +40,7 @@ export function SignupForm({ welcomePercent }: { welcomePercent: number }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
   const [birthDate, setBirthDate] = useState("");
   const [pets, setPets] = useState<PetDraft[]>([]);
   const [whatsappOptIn, setWhatsappOptIn] = useState(false);
@@ -64,6 +67,7 @@ export function SignupForm({ welcomePercent }: { welcomePercent: number }) {
     const checks: Record<string, string | null> = {
       "signup-name": requiredProblem(name, "Escribe tu nombre.", 2),
       "signup-phone": phoneProblem(phone, { required: true, label: "Tu teléfono", requiredMessage: "Tu teléfono es obligatorio." }),
+      "signup-password": password ? passwordProblem(password, phone) : "Crea una contraseña para tu cuenta.",
       "signup-birthdate": pastDateProblem(birthDate, "La fecha de tu cumpleaños"),
     };
     pets.forEach((pet, i) => {
@@ -87,6 +91,7 @@ export function SignupForm({ welcomePercent }: { welcomePercent: number }) {
       focusFirstError(errors, [
         "signup-name",
         "signup-phone",
+        "signup-password",
         "signup-birthdate",
         ...pets.flatMap((p) => [`pet-name-${p.key}`, `pet-birth-${p.key}`]),
       ]);
@@ -100,6 +105,7 @@ export function SignupForm({ welcomePercent }: { welcomePercent: number }) {
         body: JSON.stringify({
           name,
           phone,
+          password,
           birthDate: birthDate || null,
           whatsappOptIn,
           privacyAccepted,
@@ -166,8 +172,20 @@ export function SignupForm({ welcomePercent }: { welcomePercent: number }) {
           className={pdpInput}
         />
         <PdpFieldError id="signup-phone-error" live={false}>{fieldErrors["signup-phone"]}</PdpFieldError>
-        <p id="signup-phone-hint" className="text-xs text-pdp-text-2">Con él te encontramos en caja.</p>
+        <p id="signup-phone-hint" className="text-xs text-pdp-text-2">Con él te encontramos en caja y entras a tu cuenta.</p>
       </div>
+      <PasswordField
+        id="signup-password"
+        label="Crea una contraseña"
+        autoComplete="new-password"
+        value={password}
+        onChange={(v) => {
+          setPassword(v);
+          clearError("signup-password");
+        }}
+        errors={fieldErrors}
+        hint="Mínimo 8 caracteres. Con tu teléfono y esta contraseña ves tu tarjeta desde cualquier celular."
+      />
       <div className="flex flex-col gap-1.5">
         <PdpLabel htmlFor="signup-birthdate">Tu cumpleaños (opcional)</PdpLabel>
         <input

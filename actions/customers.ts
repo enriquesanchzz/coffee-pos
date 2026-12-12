@@ -14,6 +14,7 @@ import { searchCustomerOptions, CUSTOMER_OPTION_INCLUDE, toCustomerOption, type 
 import { generateWelcomeCouponCode, WELCOME_COUPON_PREFIX } from "@/lib/welcome-coupon";
 import { sendLoyaltyCardWhatsApp } from "@/lib/whatsapp-notify";
 import type { QueuedWhatsApp } from "@/lib/whatsapp";
+import { createPasswordLink, PASSWORD_LINK_DAYS } from "@/lib/customer-account";
 
 // Tarjeta de bienvenida por WhatsApp (si la API está conectada). Nunca hace
 // fallar el alta: null = no salió sola y la pantalla ofrece el link manual.
@@ -290,4 +291,19 @@ export const confirmWebCustomer = safeAction(async function confirmWebCustomer(i
   // Registro web con permiso de WhatsApp: su tarjeta y cupón ya activo.
   if (customer.whatsappOptInAt && customer.phone) await sendWelcomeQuietly(customer.id);
   return toCustomerOption(customer);
+});
+
+// Link de un solo uso para que el cliente cree o cambie la contraseña de su
+// cuenta de la tienda (lib/customer-account.ts). Caja lo manda por WhatsApp.
+export const createCustomerPasswordLink = safeAction(async function createCustomerPasswordLink(input: {
+  employeeId: string;
+  customerId: string;
+}): Promise<{ token: string; days: number }> {
+  await assertSessionEmployee(input.employeeId);
+  await requirePermission(input.employeeId, DEFAULT_BRANCH_ID, "CLIENTE_CONFIGURAR");
+  const customer = await prisma.customer.findUnique({ where: { id: input.customerId }, select: { phone: true } });
+  if (!customer) throw new Error("No se encontró al cliente.");
+  if (!customer.phone) throw new Error("Captura un teléfono de 10 dígitos: con él entra a su cuenta.");
+  const token = await createPasswordLink(input.customerId, input.employeeId);
+  return { token, days: PASSWORD_LINK_DAYS };
 });

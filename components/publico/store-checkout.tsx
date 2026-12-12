@@ -44,7 +44,14 @@ export type StoreCheckoutConfig = {
 
 // Carrito + datos del pedido. Precios y existencias se consultan al abrir
 // (y el servidor los vuelve a validar al pedir, lib/online-store.ts).
-export function StoreCheckout({ config }: { config: StoreCheckoutConfig }) {
+export function StoreCheckout({
+  config,
+  customer = null,
+}: {
+  config: StoreCheckoutConfig;
+  // Con sesión de la cuenta: su nombre y teléfono ya vienen escritos.
+  customer?: { name: string; phone: string | null } | null;
+}) {
   const router = useRouter();
   const lines = useStoreCart((s) => s.lines);
   const setQuantity = useStoreCart((s) => s.setQuantity);
@@ -57,8 +64,8 @@ export function StoreCheckout({ config }: { config: StoreCheckoutConfig }) {
   const [removedCount, setRemovedCount] = useState(0);
 
   const [fulfillment, setFulfillment] = useState<"RECOGER" | "ENVIO">(config.pickupEnabled ? "RECOGER" : "ENVIO");
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  const [name, setName] = useState(customer?.name ?? "");
+  const [phone, setPhone] = useState(customer?.phone ?? "");
   const [address, setAddress] = useState("");
   const [notes, setNotes] = useState("");
   const [privacyAccepted, setPrivacyAccepted] = useState(false);

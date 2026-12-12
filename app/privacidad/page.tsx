@@ -45,6 +45,10 @@ export default async function PrivacidadPage() {
             <strong>Pedidos en la tienda en línea:</strong> tu nombre, teléfono, la dirección de entrega (si eliges
             envío a domicilio), las notas que escribas y los productos que pides.
           </li>
+          <li>
+            <strong>Cuenta en línea:</strong> tu contraseña (la guardamos cifrada: nadie en la tienda puede verla) y los
+            productos que guardas como favoritos.
+          </li>
         </ul>
         <p>No recabamos datos personales sensibles ni datos financieros: los pagos se hacen en persona.</p>
 
@@ -53,6 +57,7 @@ export default async function PrivacidadPage() {
         <ul className="list-disc pl-5">
           <li>Crear y administrar tu tarjeta de lealtad, tus puntos, niveles y cupones.</li>
           <li>Identificarte en caja.</li>
+          <li>Dejarte entrar a tu cuenta con tu teléfono y contraseña desde cualquier celular.</li>
           <li>Recibir, preparar y entregar tus pedidos en línea, y avisarte cómo van.</li>
           <li>Atender cambios, devoluciones y aclaraciones.</li>
           <li>Avisarte si un producto contiene algo a lo que tu mascota es alérgica.</li>

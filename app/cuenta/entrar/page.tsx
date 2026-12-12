@@ -1,0 +1,23 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { getBusinessSettings } from "@/lib/settings";
+import { getSignedInCustomer } from "@/lib/customer-account";
+import { StoreShell } from "@/components/publico/store-shell";
+import { LoginForm } from "@/components/publico/account-forms";
+
+export const metadata: Metadata = { title: "Entra a tu cuenta", robots: { index: false } };
+
+// Entrar con teléfono y contraseña (lib/customer-account.ts).
+export default async function EntrarPage() {
+  if (await getSignedInCustomer()) redirect("/cuenta");
+  const settings = await getBusinessSettings();
+  return (
+    <StoreShell settings={settings} wide={false}>
+      <div className="mb-6 mt-4">
+        <h1 className="text-[30px] font-semibold leading-tight tracking-[-0.5px]">Entra a tu cuenta</h1>
+        <p className="mt-1 text-sm text-pdp-text-2">Con tu teléfono y tu contraseña ves tu tarjeta y tus favoritos desde cualquier celular.</p>
+      </div>
+      <LoginForm signupEnabled={settings.webSignupEnabled} />
+    </StoreShell>
+  );
+}

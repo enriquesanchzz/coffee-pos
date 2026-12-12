@@ -6,6 +6,8 @@ import { getBusinessSettings } from "@/lib/settings";
 import { getThemeSettings } from "@/lib/theme";
 import { PublicShell } from "@/components/publico/public-shell";
 import { InstallCardHint } from "@/components/publico/install-card-hint";
+import Link from "next/link";
+import { prisma } from "@/lib/prisma";
 
 // Manifiesto + ícono para "Agregar a pantalla de inicio" (lib/card-app.ts).
 export async function generateMetadata({ params }: { params: Promise<{ code: string }> }): Promise<Metadata> {
@@ -46,6 +48,12 @@ export default async function TarjetaLealtadPage({
   const [card, settings] = await Promise.all([orNotFound(getPublicLoyaltyCard(code)), getBusinessSettings()]);
   const qrSvg = await QRCode.toString(card.code, { type: "svg", width: 180, margin: 1 });
   const firstName = card.customerName.trim().split(" ")[0];
+  // Sin contraseña todavía: se le ofrece crearla desde aquí (lib/customer-account.ts).
+  const account = await prisma.loyaltyCard.findUnique({
+    where: { code: card.code },
+    select: { customer: { select: { passwordHash: true, phone: true } } },
+  });
+  const canCreateAccount = !!account?.customer.phone && !account.customer.passwordHash;
 
   return (
     <PublicShell settings={settings}>
@@ -113,6 +121,18 @@ export default async function TarjetaLealtadPage({
           </div>
         )}
       </div>
+      {canCreateAccount && (
+        <div className="mt-4 flex w-full flex-col gap-2 rounded-2xl border border-border bg-background p-4 text-sm">
+          <p className="font-semibold">Ve tu tarjeta desde cualquier celular</p>
+          <p className="text-muted-foreground">Crea una contraseña y entra con tu teléfono, aunque cambies de celular.</p>
+          <Link
+            href={`/cuenta/contrasena?tarjeta=${encodeURIComponent(card.code)}`}
+            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-4 font-medium text-primary-foreground"
+          >
+            Crear mi contraseña
+          </Link>
+        </div>
+      )}
     </PublicShell>
   );
 }

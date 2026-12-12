@@ -123,6 +123,8 @@ export type CustomerDetail = {
   // Para las acciones de lealtad del detalle (ver tarjeta, reenviar por
   // WhatsApp) y el estado del cupón de bienvenida (QA-020).
   loyaltyCode: string | null;
+  // Cuenta de la tienda: cuándo creó su contraseña (null = sin cuenta).
+  passwordSetAt: Date | null;
   welcomeCoupon: { code: string; used: boolean } | null;
   // Aceptó recibir WhatsApp (Customer.whatsappOptInAt).
   whatsappOptIn: boolean;
@@ -198,6 +200,7 @@ export async function getCustomerDetail(id: string): Promise<CustomerDetail> {
       reason: e.reason,
     })),
     loyaltyCode: customer.loyaltyCard?.code ?? null,
+    passwordSetAt: customer.passwordHash ? customer.passwordSetAt : null,
     whatsappOptIn: customer.whatsappOptInAt !== null,
     welcomeCoupon: (() => {
       const welcome = customer.discountCodes.find((c) => c.code.startsWith("BIENVENIDA-"));

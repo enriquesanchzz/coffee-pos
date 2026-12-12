@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { registerWebCustomer, SignupError, type WebSignupInput } from "@/lib/public-signup";
 import { syncAppTimeZone } from "@/lib/settings";
+import { startCustomerSession } from "@/lib/customer-account";
 
 // Registro en línea (formulario de /registro). Es una ruta y no una Server
 // Action a propósito: la puerta pública (server.js) solo deja pasar POST a
@@ -23,7 +24,9 @@ export async function POST(request: Request) {
 
   try {
     await syncAppTimeZone();
-    const { cardCode } = await registerWebCustomer(input);
+    const { cardCode, customerId, sessionVersion } = await registerWebCustomer(input);
+    // Queda con su sesión de la tienda abierta.
+    await startCustomerSession(customerId, sessionVersion);
     return NextResponse.json({ ok: true, cardCode });
   } catch (err) {
     if (err instanceof SignupError) {

@@ -48,9 +48,10 @@ test.describe("S2 formularios: todos los errores a la vez", () => {
     await page.getByLabel(/acepto el/).check();
     await page.getByRole("button", { name: "Crear mi tarjeta" }).click();
 
-    await expect(page.getByRole("alert").filter({ hasText: "Revisa" })).toHaveText("Revisa los 3 campos marcados.");
+    await expect(page.getByRole("alert").filter({ hasText: "Revisa" })).toHaveText("Revisa los 4 campos marcados.");
     await expectFieldError(page, "signup-name", "Escribe tu nombre.");
     await expectFieldError(page, "signup-phone", /10 dígitos/);
+    await expectFieldError(page, "signup-password", "Crea una contraseña para tu cuenta.");
     const petName = page.getByLabel("Nombre", { exact: true });
     await expect(petName).toHaveAttribute("aria-invalid", "true");
     await expect(page.getByText("El nombre de la mascota 1 es obligatorio.")).toBeVisible();
