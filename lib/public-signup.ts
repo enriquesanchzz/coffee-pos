@@ -7,6 +7,8 @@ import { normalizePhoneMx } from "./validation";
 import { normalizeAllergenTags } from "./allergens";
 import { zonedDateKey } from "./time";
 import { generateWelcomeCouponCode } from "./welcome-coupon";
+import { hashSecret } from "./password";
+import { passwordProblem } from "./customer-account-rules";
 
 // Registro en línea (patadeperro.club/registro, POST /api/registro). Lo usa
 // cualquiera desde internet, sin sesión, así que:
@@ -27,6 +29,8 @@ export type WebSignupPet = {
 export type WebSignupInput = {
   name: string;
   phone: string;
+  // Contraseña de la cuenta de la tienda (lib/customer-account.ts).
+  password: string;
   birthDate?: string | null;
   whatsappOptIn: boolean;
   privacyAccepted: boolean;
@@ -98,6 +102,9 @@ function parse(input: WebSignupInput) {
     throw new SignupError(err instanceof Error ? err.message : "Revisa tu teléfono.");
   }
   if (!phone) throw new SignupError("Tu teléfono es obligatorio.");
+  const password = typeof input.password === "string" ? input.password : "";
+  const problem = passwordProblem(password, phone);
+  if (problem) throw new SignupError(password ? problem : "Crea una contraseña para tu cuenta.");
   if (input.privacyAccepted !== true) throw new SignupError("Para registrarte, acepta el aviso de privacidad.");
 
   const rawPets = Array.isArray(input.pets) ? input.pets : [];
@@ -123,14 +130,18 @@ function parse(input: WebSignupInput) {
   return {
     name,
     phone,
+    password,
     birthDate: birthDate(input.birthDate, "Tu fecha de cumpleaños", "1900-01-01"),
     whatsappOptIn: input.whatsappOptIn === true,
     pets,
   };
 }
 
-// Regresa el código de la tarjeta para mandar al cliente a /lealtad/<código>.
-export async function registerWebCustomer(input: WebSignupInput): Promise<{ cardCode: string }> {
+// Regresa el código de la tarjeta para mandar al cliente a /lealtad/<código>
+// y lo necesario para dejar abierta su sesión de la tienda.
+export async function registerWebCustomer(
+  input: WebSignupInput
+): Promise<{ cardCode: string; customerId: string; sessionVersion: number }> {
   const branch = await prisma.branch.findUnique({
     where: { id: DEFAULT_BRANCH_ID },
     select: { webSignupEnabled: true, welcomeCouponPercent: true, welcomeCouponValidDays: true },
@@ -152,6 +163,7 @@ export async function registerWebCustomer(input: WebSignupInput): Promise<{ card
   }
 
   const now = new Date();
+  const passwordHash = await hashSecret(data.password);
   try {
     return await prisma.$transaction(async (tx) => {
       const customer = await tx.customer.create({
@@ -163,6 +175,8 @@ export async function registerWebCustomer(input: WebSignupInput): Promise<{ card
           source: "WEB",
           whatsappOptInAt: data.whatsappOptIn ? now : null,
           privacyAcceptedAt: now,
+          passwordHash,
+          passwordSetAt: now,
         },
       });
       const card = await tx.loyaltyCard.create({ data: { customerId: customer.id, stamps: 0 } });
@@ -192,7 +206,7 @@ export async function registerWebCustomer(input: WebSignupInput): Promise<{ card
           },
         });
       }
-      return { cardCode: card.code! };
+      return { cardCode: card.code!, customerId: customer.id, sessionVersion: customer.sessionVersion };
     });
   } catch (err) {
     // Dos registros simultáneos con el mismo teléfono: gana uno.

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getBusinessSettings } from "@/lib/settings";
 import { StoreShell } from "@/components/publico/store-shell";
 import { StoreCheckout } from "@/components/publico/store-checkout";
+import { getSignedInCustomer } from "@/lib/customer-account";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { publicSiteName } = await getBusinessSettings();
@@ -12,6 +13,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function TiendaCarritoPage() {
   const settings = await getBusinessSettings();
   if (!settings.onlineStoreEnabled) redirect("/registro");
+  const me = await getSignedInCustomer();
 
   return (
     <StoreShell settings={settings}>
@@ -25,6 +27,7 @@ export default async function TiendaCarritoPage() {
           storeAddress: settings.publicFullAddress ?? settings.address,
           storeHours: settings.publicHours,
         }}
+        customer={me ? { name: me.name, phone: me.phone } : null}
       />
     </StoreShell>
   );

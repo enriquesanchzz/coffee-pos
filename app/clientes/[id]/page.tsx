@@ -8,6 +8,7 @@ import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { CustomerForm } from "@/components/clientes/customer-form";
 import { LoyaltyActions } from "@/components/clientes/loyalty-actions";
+import { PasswordLink } from "@/components/clientes/password-link";
 import { PetsEditor } from "@/components/clientes/pets-editor";
 import { formatCurrency } from "@/lib/utils";
 import { formatDateTime } from "@/lib/time";
@@ -103,6 +104,12 @@ export default async function DetalleClientePage({
                   </ul>
                 </details>
               )}
+              <PasswordLink
+                employeeId={employee.id}
+                customerId={customer.id}
+                phone={customer.phone}
+                passwordSetAt={customer.passwordSetAt}
+              />
               {customer.loyaltyCode && (
                 <LoyaltyActions
                   customerId={customer.id}

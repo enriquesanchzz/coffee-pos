@@ -3227,6 +3227,14 @@ Auditoría del 11/12/2026. No toca la base de datos.
   - corte contando billetes en un turno propio de 26 h, que la prueba aparta
     y restaura.
 
+## Cuentas de clientes (tienda en línea)
+
+- Teléfono + contraseña (`lib/customer-account.ts`). Cookie propia `pdp_cliente` (iron-session, 180 días), separada de la de empleados; `customers.sessionVersion` va en la cookie y sube al cambiar la contraseña (cierra las demás sesiones).
+- La contraseña se crea: al registrarse en `/registro` (obligatoria), desde la tarjeta `/lealtad/<código>` si aún no tiene (`/cuenta/contrasena?tarjeta=`), o con un link de un solo uso que genera caja en Clientes → detalle (`/cuenta/contrasena?link=`, vence en 7 días; en la base solo el hash sha256).
+- Rutas: `/cuenta`, `/cuenta/entrar`, `/cuenta/contrasena` y `POST /api/cuenta/{entrar,salir,contrasena,favoritos}` (JSON, permitidas en la puerta pública de `server.js`).
+- Límites: intentos fallidos por IP (los de Configuración → Seguridad, scope `cliente-entrar`) y 10 por teléfono por hora; mismo mensaje si el teléfono no existe.
+- Favoritos: localStorage (`pata-de-perro-favoritos`); con sesión se juntan con los de la cuenta (`customer_favorites`) y cada cambio se guarda ahí. Cerrar sesión los borra del celular junto con la tarjeta guardada.
+
 ## Convenciones a mantener
 
 - Toda mutación que toque inventario o dinero va en una transacción de

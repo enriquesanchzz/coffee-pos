@@ -4,12 +4,13 @@ import { cn, toWhatsAppNumber } from "@/lib/utils";
 import { displayAddress, mapsUrl } from "@/lib/store-text";
 import { fontJost } from "@/lib/fonts";
 import { StoreNav } from "./store-nav";
+import { getSignedInCustomer } from "@/lib/customer-account";
 
 // Marco de la tienda en línea y del registro (rediseño visual de Pata de
 // Perro): encabezado con logo y carrito, contenido y pie en verde bosque.
 // Las demás páginas públicas (tarjeta, privacidad, términos) siguen en
 // PublicShell.
-export function StoreShell({
+export async function StoreShell({
   settings,
   children,
   wide = true,
@@ -36,6 +37,7 @@ export function StoreShell({
   hideHeader?: boolean;
   mainClassName?: string;
 }) {
+  const signedIn = (await getSignedInCustomer()) !== null;
   const address = settings.publicFullAddress ?? settings.address;
   const whatsappSource = settings.whatsappPhone ?? settings.phone;
   const whatsapp = whatsappSource ? toWhatsAppNumber(whatsappSource) : null;
@@ -60,7 +62,7 @@ export function StoreShell({
           ) : null}
           <span className="truncate text-[19px] font-bold text-pdp-ink">{settings.publicSiteName}</span>
         </Link>
-        <StoreNav signupEnabled={settings.webSignupEnabled} storeEnabled={settings.onlineStoreEnabled} />
+        <StoreNav storeEnabled={settings.onlineStoreEnabled} signedIn={signedIn} />
       </header>
 
       <main className={cn("mx-auto w-full flex-1 px-5", wide ? "max-w-[1200px]" : "max-w-md", mainClassName)}>{children}</main>

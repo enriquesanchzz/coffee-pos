@@ -20,6 +20,7 @@ test.describe("registro en línea", () => {
 
     await page.getByLabel("Tu nombre").fill(NAME);
     await page.getByLabel("Teléfono (WhatsApp)").fill(`${PHONE.slice(0, 2)} ${PHONE.slice(2, 6)} ${PHONE.slice(6)}`);
+    await page.getByLabel("Crea una contraseña").fill("firulais-2026");
     await page.getByRole("button", { name: "+ Agregar mascota" }).click();
     await page.getByLabel("Nombre", { exact: true }).fill("Firulais");
     await page.getByRole("button", { name: "Gato" }).click();
@@ -48,12 +49,17 @@ test.describe("registro en línea", () => {
     expect(customer.pets[0]).toMatchObject({ name: "Firulais", species: "GATO", allergies: ["pollo", "lácteos"] });
     expect(customer.discountCodes).toHaveLength(1);
     expect(customer.discountCodes[0].isActive).toBe(false);
+    expect(customer.passwordHash).toMatch(/^[0-9a-f]+:[0-9a-f]+$/);
+    // Queda con su sesión de la cuenta abierta.
+    await page.goto(`${PUBLIC}/cuenta`);
+    await expect(page.getByRole("heading", { name: `Hola, ${NAME.split(" ")[0]}` })).toBeVisible();
   });
 
   test("teléfono repetido: aviso sin decir de quién es", async ({ page }) => {
     await page.goto(`${PUBLIC}/registro`);
     await page.getByLabel("Tu nombre").fill("Otra Persona");
     await page.getByLabel("Teléfono (WhatsApp)").fill(PHONE);
+    await page.getByLabel("Crea una contraseña").fill("otra-persona-1");
     await page.getByLabel(/acepto el/).check();
     await page.getByRole("button", { name: "Crear mi tarjeta" }).click();
     await expect(page.locator("main").getByRole("alert")).toContainText("Ese teléfono ya tiene tarjeta");
