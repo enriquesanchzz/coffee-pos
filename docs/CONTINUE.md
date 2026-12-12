@@ -305,6 +305,10 @@ Resuelto después (dic 2026, rama `pendientes-auditoria`):
   Descuento manual) y el servidor lo valida; solo estaba apagado.
 - Billetes rápidos del efectivo: se quedan sumando (decisión del negocio).
 
+Servidor en Windows: si el servidor pasa de la Mac a una PC con Windows, ver
+[`servidor-windows.md`](servidor-windows.md) (NSSM en vez de pm2,
+`scripts/windows/respaldo.ps1` en vez de `backup-db.sh`).
+
 Pendiente (infraestructura):
 
 - HTTPS y separar la red del POS de la WiFi de clientes (hoy PIN, password y
