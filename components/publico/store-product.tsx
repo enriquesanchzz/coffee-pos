@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { ChevronLeft, PawPrint, Store, Truck } from "lucide-react";
+import { useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, PawPrint, Store, Truck } from "lucide-react";
 import type { StoreProduct } from "@/lib/online-store";
 import { cn, formatCurrency } from "@/lib/utils";
 import { descriptionBlocks, displayAddress, stockLabel } from "@/lib/store-text";
@@ -11,6 +11,7 @@ import { categoryBadge, isSecondHand } from "@/lib/store-look";
 import { useStoreCart } from "./store-cart";
 import { PillBadge } from "./pill-badge";
 import { QuantityStepper } from "./quantity-stepper";
+import { FavoriteButton } from "./favorite-button";
 
 export type StoreProductDelivery = {
   pickupEnabled: boolean;
@@ -24,8 +25,7 @@ export function StoreProductView({ product, delivery }: { product: StoreProduct;
   const [variantId, setVariantId] = useState(firstAvailable.id);
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
-  const [photoIndex, setPhotoIndex] = useState(0);
-  const mainPhoto = product.images[photoIndex] ?? product.images[0] ?? null;
+  const [favMessage, setFavMessage] = useState("");
   const add = useStoreCart((s) => s.add);
   const inCart = useStoreCart((s) => s.lines.find((l) => l.variantId === variantId)?.quantity ?? 0);
   const variant = product.variants.find((v) => v.id === variantId) ?? firstAvailable;
@@ -39,49 +39,17 @@ export function StoreProductView({ product, delivery }: { product: StoreProduct;
 
   return (
     <div className="-mx-5 grid gap-0 min-[900px]:mx-0 min-[900px]:mt-4 min-[900px]:grid-cols-2 min-[900px]:gap-10">
-      {/* Galería */}
+      {/* Galería: se desliza con el dedo; flechas en escritorio. */}
       <div className="relative">
-        <div className="relative h-[400px] overflow-hidden rounded-b-[40px] bg-pdp-tint-2 min-[900px]:aspect-square min-[900px]:h-auto min-[900px]:rounded-[32px]">
-          {mainPhoto ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={mainPhoto}
-              alt={product.images.length > 1 ? `${product.name}, foto ${photoIndex + 1} de ${product.images.length}` : product.name}
-              width={600}
-              height={600}
-              className="h-full w-full object-contain p-8 mix-blend-multiply"
-            />
-          ) : (
-            <PawPrint className="absolute left-1/2 top-1/2 h-16 w-16 -translate-x-1/2 -translate-y-1/2 text-pdp-text-2" strokeWidth={2} aria-hidden="true" />
-          )}
-        </div>
+        <PhotoCarousel name={product.name} images={product.images} />
         <button
           type="button"
           onClick={goBack}
           aria-label="Volver"
-          className="absolute left-4 top-4 inline-flex h-11 w-11 items-center justify-center rounded-full bg-pdp-surface text-pdp-ink min-[900px]:hidden"
+          className="absolute left-5 top-5 inline-flex h-11 w-11 items-center justify-center rounded-full border border-pdp-border bg-pdp-surface text-pdp-ink min-[900px]:hidden"
         >
           <ChevronLeft className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
         </button>
-        {product.images.length > 1 && (
-          <ul className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center" aria-label="Fotos">
-            {product.images.map((url, i) => (
-              <li key={url}>
-                <button
-                  type="button"
-                  aria-label={`Ver foto ${i + 1}`}
-                  aria-pressed={i === photoIndex}
-                  onClick={() => setPhotoIndex(i)}
-                  className="inline-flex h-11 min-w-6 items-center justify-center px-1"
-                >
-                  <span
-                    className={cn("block h-1.5 rounded-full bg-pdp-ink", i === photoIndex ? "w-[22px]" : "w-1.5 opacity-30")}
-                  />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
       </div>
 
       {/* Información */}
@@ -91,7 +59,13 @@ export function StoreProductView({ product, delivery }: { product: StoreProduct;
           {showVariantChip && <PillBadge>{variant.name}</PillBadge>}
         </div>
         <div>
-          <h1 className="text-[26px] font-semibold leading-tight">{product.name}</h1>
+          <div className="flex items-start justify-between gap-2">
+            <h1 className="text-[26px] font-semibold leading-tight">{product.name}</h1>
+            <FavoriteButton productId={product.id} productName={product.name} onToggled={setFavMessage} className="-mr-1.5 -mt-1 flex-shrink-0" bordered />
+          </div>
+          <p className="sr-only" role="status">
+            {favMessage}
+          </p>
           <p className="mt-2 flex flex-wrap items-baseline gap-x-2">
             <span className="text-[28px] font-bold tabular-nums">{formatCurrency(variant.price)}</span>
             <span className="text-sm text-pdp-text-2">MXN · pagas al recibir</span>
@@ -198,6 +172,97 @@ export function StoreProductView({ product, delivery }: { product: StoreProduct;
           ← Seguir viendo
         </Link>
       </div>
+    </div>
+  );
+}
+
+// Fotos del producto: carrusel con scroll-snap (deslizar en el celular o con
+// el trackpad), puntos y flechas para ir a una foto. Cada foto va sin
+// filtros sobre blanco, dentro del marco de color.
+function PhotoCarousel({ name, images }: { name: string; images: string[] }) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const [index, setIndex] = useState(0);
+  const many = images.length > 1;
+
+  function goTo(i: number) {
+    const el = scroller.current;
+    if (!el) return;
+    const next = Math.max(0, Math.min(images.length - 1, i));
+    el.scrollTo({ left: next * el.clientWidth, behavior: "smooth" });
+  }
+
+  return (
+    <div className="relative h-[400px] overflow-hidden rounded-b-[40px] bg-pdp-tint-2 min-[900px]:aspect-square min-[900px]:h-auto min-[900px]:rounded-[32px]">
+      {images.length === 0 ? (
+        <PawPrint className="absolute left-1/2 top-1/2 h-16 w-16 -translate-x-1/2 -translate-y-1/2 text-pdp-text-2" strokeWidth={2} aria-hidden="true" />
+      ) : (
+        <div
+          ref={scroller}
+          tabIndex={many ? 0 : undefined}
+          role={many ? "group" : undefined}
+          aria-roledescription={many ? "carrusel" : undefined}
+          aria-label={many ? `Fotos de ${name}` : undefined}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            setIndex(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)));
+          }}
+          className="pdp-scroll-x absolute inset-0 flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain focus-visible:outline-offset-[-4px]"
+        >
+          {images.map((url, i) => (
+            <div key={url} className={cn("h-full w-full flex-shrink-0 snap-center p-3", many && "pb-11")}>
+              <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-[30px] bg-pdp-surface min-[900px]:rounded-[24px]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={url}
+                  alt={many ? `${name}, foto ${i + 1} de ${images.length}` : name}
+                  width={600}
+                  height={600}
+                  loading={i === 0 ? "eager" : "lazy"}
+                  draggable={false}
+                  className="h-full w-full object-contain p-6"
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {many && (
+        <>
+          <button
+            type="button"
+            aria-label="Foto anterior"
+            disabled={index === 0}
+            onClick={() => goTo(index - 1)}
+            className="absolute left-5 top-1/2 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-pdp-border bg-pdp-surface text-pdp-ink disabled:opacity-0 min-[900px]:inline-flex"
+          >
+            <ChevronLeft className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-label="Foto siguiente"
+            disabled={index === images.length - 1}
+            onClick={() => goTo(index + 1)}
+            className="absolute right-5 top-1/2 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-pdp-border bg-pdp-surface text-pdp-ink disabled:opacity-0 min-[900px]:inline-flex"
+          >
+            <ChevronRight className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+          </button>
+          <ul className="absolute bottom-0 left-1/2 flex -translate-x-1/2 items-center" aria-label="Fotos">
+            {images.map((url, i) => (
+              <li key={url}>
+                <button
+                  type="button"
+                  aria-label={`Ver foto ${i + 1}`}
+                  aria-current={i === index ? "true" : undefined}
+                  onClick={() => goTo(i)}
+                  className="inline-flex h-11 min-w-6 items-center justify-center px-1"
+                >
+                  <span className={cn("block h-1.5 rounded-full bg-pdp-ink", i === index ? "w-[22px]" : "w-1.5 opacity-30")} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </div>
   );
 }

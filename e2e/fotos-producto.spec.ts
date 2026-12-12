@@ -101,7 +101,11 @@ test("varias fotos y descripción en la ficha, y la galería en la tienda", asyn
     await expect(page.getByText("Mordedera de hule natural.")).toBeVisible();
     await expect(page.getByRole("button", { name: /^Ver foto/ })).toHaveCount(2);
     await page.getByRole("button", { name: "Ver foto 2" }).click();
-    await expect(page.getByRole("img", { name: `${PRODUCT}, foto 2 de 2` })).toBeVisible();
+    await expect(page.getByRole("img", { name: `${PRODUCT}, foto 2 de 2` })).toBeInViewport();
+    await expect(page.getByRole("button", { name: "Ver foto 2" })).toHaveAttribute("aria-current", "true");
+    // Deslizar (scroll horizontal) también cambia de foto.
+    await page.getByRole("group", { name: `Fotos de ${PRODUCT}` }).evaluate((el) => el.scrollTo({ left: 0 }));
+    await expect(page.getByRole("button", { name: "Ver foto 1" })).toHaveAttribute("aria-current", "true");
   } finally {
     await db.branch.updateMany({ data: { onlineStoreEnabled: false } });
   }
