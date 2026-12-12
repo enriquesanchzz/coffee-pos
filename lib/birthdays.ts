@@ -289,8 +289,8 @@ export async function getUpcomingBirthdays(days = 30, now: Date = new Date()): P
   const grantByKey = new Map(grants.map((g) => [`${g.subjectKey}|${g.year}`, g]));
 
   return candidates
-    .map(({ subjectKey: _subjectKey, year: _year, ...c }) => {
-      const code = grantByKey.get(c.key)?.discountCode;
+    .map(({ subjectKey, year, ...c }) => {
+      const code = grantByKey.get(`${subjectKey}|${year}`)?.discountCode;
       return {
         ...c,
         coupon: code

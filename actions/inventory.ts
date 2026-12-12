@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { Prisma, type UnitOfMeasure } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID } from "@/lib/constants";
-import { getSessionEmployeeId, assertSessionEmployee } from "@/lib/session";
+import { assertSessionEmployee } from "@/lib/session";
 import { requirePermission, requireAdminRole } from "@/lib/permissions";
 
 export type AdjustInventoryStockInput = {

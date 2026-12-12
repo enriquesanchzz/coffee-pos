@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import type { UnitOfMeasure } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
-import { getSessionEmployeeId, assertSessionEmployee } from "@/lib/session";
+import { assertSessionEmployee } from "@/lib/session";
 import { requirePermission, requireAdminRole } from "@/lib/permissions";
 
 // No existe un permiso específico de "transferencias" en el catálogo — se

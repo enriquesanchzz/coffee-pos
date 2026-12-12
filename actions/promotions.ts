@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import type { PromotionCategory, DiscountType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
-import { getSessionEmployeeId, assertSessionEmployee } from "@/lib/session";
+import { assertSessionEmployee } from "@/lib/session";
 import { requirePermission, requireAdminRole } from "@/lib/permissions";
 
 async function assertActor(employeeId: string) {
