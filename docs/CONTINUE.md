@@ -3180,6 +3180,53 @@ solo agrega columnas (no borra ni cambia datos).
   `ensureShotExtra()` de `e2e/helpers.ts` marca "Café en grano" como extra
   "Shot" (la semilla no marca ninguno).
 
+## Rediseño UX del POS — fase 3: pedidos en línea, corte de caja y resiliencia (rama `ux/pos-fase3-pedidos-corte`)
+
+Auditoría del 11/12/2026. No toca la base de datos.
+
+- Pedidos en línea en toda la app: `OnlineOrdersProvider`
+  (`components/layout/online-orders-context.tsx`) vive en
+  `AuthenticatedShell` para quien tiene `VENTA_REALIZAR`. Consulta el
+  contador cada 15 s (`ONLINE_ORDERS_POLL_MS`) y al volver a la pestaña.
+  Con pedidos nuevos:
+  - aviso, título "(N) …";
+  - número en el menú lateral;
+  - píldora "N nuevos" en la barra de sesión (a cualquier ancho);
+  - el botón del POS dice "N nuevos" en vez de solo el ícono.
+
+  En `/pedidos` la lista se refresca sola cuando cambia el contador (ya no
+  cada 30 s).
+- Sonido opcional por dispositivo (`localStorage` `pedidos-sonido`), con
+  dos tonos de Web Audio. Se prende en Pedidos en línea o en el panel del
+  POS (`OrderSoundToggle`).
+- Panel rápido del POS (`online-orders-panel.tsx`): pedidos nuevos y listos
+  con "Listo" y "Cobrar" (`/pos?pedido=<id>`, el mismo camino que "Cobrar en
+  caja"). Lo demás sigue en Pedidos en línea.
+- Corte (`close-shift-dialog.tsx`):
+  - "Contar por billetes y monedas" llena "Efectivo contado"
+    (`lib/cash-count.ts`; no se guarda el desglose);
+  - aviso de turno largo en el diálogo y en Caja (`shiftWarnHours`, 24 h).
+
+  `closeShift` ya no revalida rutas: con la revalidación, Caja pasaba a
+  "Abrir turno" en la misma respuesta y se perdía "Imprimir corte de caja".
+  El diálogo refresca al cerrarse.
+- Cobro (`checkout-form.tsx`):
+  - los pagos divididos se reinician si cambia la cuenta;
+  - "Paga con $X" sugiere los siguientes billetes redondos arriba del total
+    (`suggestedCashAmounts`).
+- Barra de la orden: el chip del cliente bajó a `basis-52` para que, con el
+  botón "N nuevos", siga en una fila a 1440 px.
+- `e2e/prepare-db.mjs` repone el vaso de 8 oz de la base de prueba a 500 si
+  bajó de 100: los seeds no reponen inventario y tras varias corridas el
+  cobro pedía "de todos modos" y tumbaba pruebas sin relación.
+- Pruebas: `tests/unit/pos-fase3.test.ts` y `e2e/pos-fase3.spec.ts`:
+  - pedido visible en < 30 s estando en Caja;
+  - panel con Listo/Cobrar y sonido recordado;
+  - "Paga con" y reinicio de pagos divididos;
+  - doble clic y cobro sin red, con una sola venta;
+  - corte contando billetes en un turno propio de 26 h, que la prueba aparta
+    y restaura.
+
 ## Convenciones a mantener
 
 - Toda mutación que toque inventario o dinero va en una transacción de

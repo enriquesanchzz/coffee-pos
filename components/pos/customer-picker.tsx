@@ -615,8 +615,10 @@ function CustomerChip({
     (isBirthdayOn(customer.birthDate, todayKey) || customer.pets.some((p) => isBirthdayOn(p.birthDate, todayKey)));
   const petAllergies = customer.pets.some((p) => p.allergies.length > 0);
   const firstName = customer.name.trim().split(/\s+/)[0];
+  // basis-52: con el botón "N nuevos" de pedidos en línea, la barra de la
+  // orden sigue en una fila a 1440 px (el chip crece con flex-1).
   return (
-    <div className="flex min-w-0 flex-1 basis-72 items-center gap-1" data-testid="cliente-chip-fila">
+    <div className="flex min-w-0 flex-1 basis-52 items-center gap-1" data-testid="cliente-chip-fila">
       <button
         type="button"
         onClick={onToggle}

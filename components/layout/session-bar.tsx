@@ -5,7 +5,10 @@ import { activeChildHref, isInModule, visibleModules } from "@/lib/navigation";
 import { logoutAction } from "@/actions/session";
 import { CART_STORAGE_KEY } from "@/components/pos/cart-store";
 import { ConnectionBadge } from "./connection-status";
-import { LogOut } from "lucide-react";
+import { LogOut, ShoppingBag } from "lucide-react";
+import Link from "next/link";
+import { useOnlineOrders } from "./online-orders-context";
+import { newOrdersLabel } from "@/lib/online-orders-alert";
 
 // Mismos módulos y sub-secciones que el menú lateral (lib/navigation.ts):
 // "zona" = sección de la UI, no sucursal/estación física (ver
@@ -23,6 +26,8 @@ export function SessionBar({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const modules = visibleModules(isAdmin);
+  const { counts: onlineCounts } = useOnlineOrders();
+  const newOrders = onlineCounts?.nuevos ?? 0;
   const currentModule = modules.find((mod) => isInModule(pathname, mod));
   const currentValue = currentModule
     ? activeChildHref(pathname, searchParams, currentModule.children ?? []) ?? currentModule.href
@@ -39,6 +44,19 @@ export function SessionBar({
           <span className="font-semibold">{employeeName}</span>
         </p>
         <ConnectionBadge />
+        {/* Pedidos en línea nuevos: en cualquier pantalla y a cualquier
+            ancho (el menú lateral se oculta bajo xl). */}
+        {newOrders > 0 && (
+          <Link
+            href="/pedidos"
+            data-testid="pedidos-nuevos-barra"
+            className="inline-flex h-8 flex-shrink-0 items-center gap-1.5 rounded-full bg-destructive px-3 text-sm font-semibold text-destructive-foreground hover:bg-destructive/90"
+          >
+            <ShoppingBag className="h-4 w-4" aria-hidden="true" />
+            <span className="sr-only">Pedidos en línea: </span>
+            {newOrdersLabel(newOrders)}
+          </Link>
+        )}
         {pathname === "/pos" && <PosShortcutLegend />}
       </div>
       <div className="flex flex-shrink-0 items-center gap-2 sm:gap-4">

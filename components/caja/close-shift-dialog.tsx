@@ -4,6 +4,7 @@ import { useBusinessSettings } from "@/components/layout/business-settings-conte
 import { Alert } from "@/components/ui/alert";
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,6 +13,8 @@ import { formatCurrency } from "@/lib/utils";
 import { closeShift as closeShiftAction, previewShiftClose as previewShiftCloseAction } from "@/actions/shift";
 import { withActionErrors } from "@/lib/action-result";
 import { useToast } from "@/components/ui/toast";
+import { countedCashTotal, DENOMINATIONS, isLongShift } from "@/lib/cash-count";
+import { hoursSince } from "@/lib/time";
 
 // Ver lib/action-result.ts: convierte {__actionError} de vuelta en Error.
 const closeShift = withActionErrors(closeShiftAction);
@@ -34,13 +37,20 @@ export function CloseShiftDialog({
   onOpenChange,
   shiftId,
   cashierId,
+  openedAt,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   shiftId: string;
   cashierId: string;
+  // Para el aviso de turno largo (Configuración → Caja: shiftWarnHours).
+  openedAt?: string | Date;
 }) {
-  const { cashDifferenceTolerance } = useBusinessSettings();
+  const { cashDifferenceTolerance, shiftWarnHours } = useBusinessSettings();
+  // Conteo opcional por billetes y monedas: llena "Efectivo contado".
+  const [byPieces, setByPieces] = useState(false);
+  const [pieces, setPieces] = useState<Record<string, string>>({});
+  const [hoursOpen, setHoursOpen] = useState(0);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [closingCash, setClosingCash] = useState("0");
   const [differenceReason, setDifferenceReason] = useState("");
@@ -58,6 +68,12 @@ export function CloseShiftDialog({
   // el motivo de la diferencia.
   const [countLocked, setCountLocked] = useState(false);
   const notify = useToast();
+  const router = useRouter();
+  // Ya cerrado, al salir del diálogo Caja pasa a "Abrir turno".
+  function handleOpenChange(next: boolean) {
+    onOpenChange(next);
+    if (!next && closed) router.refresh();
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -68,7 +84,18 @@ export function CloseShiftDialog({
     setError(null);
     setClosed(false);
     setCountLocked(false);
-  }, [open, shiftId]);
+    setByPieces(false);
+    setPieces({});
+    setHoursOpen(openedAt ? hoursSince(openedAt) : 0);
+  }, [open, shiftId, openedAt]);
+
+  function setPiece(value: number, count: string) {
+    const next = { ...pieces, [String(value)]: count };
+    setPieces(next);
+    const total = countedCashTotal(next);
+    setClosingCash(total > 0 ? total.toFixed(2) : "");
+  }
+  const longShift = isLongShift(hoursOpen, shiftWarnHours);
 
   function handleLockCount() {
     const value = Number(closingCash);
@@ -110,7 +137,7 @@ export function CloseShiftDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Cerrar turno">
+    <Dialog open={open} onOpenChange={handleOpenChange} title="Cerrar turno">
       {closed ? (
         <div className="flex flex-col gap-4">
           <p className="text-sm">Turno cerrado correctamente.</p>
@@ -122,7 +149,7 @@ export function CloseShiftDialog({
             >
               Imprimir corte de caja
             </Link>
-            <Button className="flex-1" onClick={() => onOpenChange(false)} autoFocus>
+            <Button className="flex-1" onClick={() => handleOpenChange(false)} autoFocus>
               Cerrar
             </Button>
           </div>
@@ -135,12 +162,33 @@ export function CloseShiftDialog({
             handleLockCount();
           }}
         >
+          {longShift && (
+            <Alert variant="warning" data-testid="aviso-corte-turno-largo">
+              Este turno lleva {hoursOpen >= 48 ? `${Math.floor(hoursOpen / 24)} días` : `${hoursOpen} horas`} abierto.
+              Haz el corte hoy y abre uno nuevo: así cada día queda en su propio corte.
+            </Alert>
+          )}
           <p className="text-sm text-muted-foreground">
             Cuenta el efectivo de la caja (incluye el fondo inicial y las propinas en efectivo) y captúralo. El
             efectivo esperado se muestra después de registrar el conteo, y el conteo ya no se puede cambiar.
           </p>
           <div className="flex flex-col gap-1">
-            <Label htmlFor="closingCash">Efectivo contado</Label>
+            <div className="flex items-end justify-between gap-2">
+              <Label htmlFor="closingCash">Efectivo contado</Label>
+              <button
+                type="button"
+                aria-expanded={byPieces}
+                aria-controls="conteo-billetes"
+                onClick={() => {
+                  setByPieces((on) => !on);
+                  setPieces({});
+                  setClosingCash("");
+                }}
+                className="min-h-9 text-sm font-medium text-primary underline-offset-2 hover:underline"
+              >
+                {byPieces ? "Capturar el total" : "Contar por billetes y monedas"}
+              </button>
+            </div>
             <Input
               id="closingCash"
               type="number"
@@ -148,11 +196,52 @@ export function CloseShiftDialog({
               min="0"
               step="0.01"
               placeholder="0.00"
-              autoFocus
+              autoFocus={!byPieces}
+              readOnly={byPieces}
+              aria-describedby={byPieces ? "conteo-billetes-nota" : undefined}
               value={closingCash}
               onChange={(e) => setClosingCash(e.target.value)}
             />
+            {byPieces && (
+              <p id="conteo-billetes-nota" className="text-xs text-muted-foreground">
+                Suma de los billetes y monedas de abajo.
+              </p>
+            )}
           </div>
+          {byPieces && (
+            <div id="conteo-billetes" className="grid grid-cols-2 gap-x-6" data-testid="conteo-billetes">
+              {(["billete", "moneda"] as const).map((kind) => (
+                <fieldset key={kind} className="flex flex-col gap-1.5">
+                  <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    {kind === "billete" ? "Billetes" : "Monedas"}
+                  </legend>
+                  {DENOMINATIONS.filter((d) => d.kind === kind).map((d) => {
+                    const id = `piezas-${String(d.value).replace(".", "_")}`;
+                    const amount = d.value >= 1 ? `$${d.value.toLocaleString("es-MX")}` : `$${d.value.toFixed(2)}`;
+                    return (
+                      <div key={d.value} className="flex items-center justify-between gap-2">
+                        <Label htmlFor={id} className="text-sm tabular-nums">
+                          <span className="sr-only">{kind === "billete" ? "Billetes" : "Monedas"} de </span>
+                          {amount}
+                        </Label>
+                        <Input
+                          id={id}
+                          type="number"
+                          inputMode="numeric"
+                          min="0"
+                          step="1"
+                          placeholder="0"
+                          className="h-10 w-20 text-right"
+                          value={pieces[String(d.value)] ?? ""}
+                          onChange={(e) => setPiece(d.value, e.target.value)}
+                        />
+                      </div>
+                    );
+                  })}
+                </fieldset>
+              ))}
+            </div>
+          )}
           {error && <Alert variant="error">{error}</Alert>}
           <Button type="submit" disabled={!hasCount}>
             Registrar conteo

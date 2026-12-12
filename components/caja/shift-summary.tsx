@@ -1,6 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Alert } from "@/components/ui/alert";
+import { useBusinessSettings } from "@/components/layout/business-settings-context";
+import { isLongShift } from "@/lib/cash-count";
 import type { ShiftDetail, ShiftSaleRow } from "@/lib/shift";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,7 +23,7 @@ const paymentMethodLabels: Record<string, string> = {
   TARJETA: "Tarjeta",
   TRANSFERENCIA: "Transferencia",
 };
-import { formatDateTime } from "@/lib/time";
+import { formatDateTime, hoursSince } from "@/lib/time";
 
 export function ShiftSummary({
   shift,
@@ -32,6 +35,14 @@ export function ShiftSummary({
   const [movementOpen, setMovementOpen] = useState(false);
   const [closeOpen, setCloseOpen] = useState(false);
   const [saleToCancel, setSaleToCancel] = useState<ShiftSaleRow | null>(null);
+  // Turno largo (Configuración → Caja: shiftWarnHours, 24 h por omisión).
+  // Se calcula ya en el navegador para no depender de la hora del render.
+  const { shiftWarnHours } = useBusinessSettings();
+  const [hoursOpen, setHoursOpen] = useState(0);
+  useEffect(() => {
+    setHoursOpen(hoursSince(shift.openedAt));
+  }, [shift.openedAt]);
+  const longShift = isLongShift(hoursOpen, shiftWarnHours);
 
   return (
     <div className="mx-auto flex h-full max-w-2xl flex-col gap-4 overflow-y-auto p-6">
@@ -44,6 +55,15 @@ export function ShiftSummary({
           {formatDateTime(shift.openedAt)}
         </p>
       </div>
+
+      {/* Arriba: la lista de ventas puede ser larga y el botón de cerrar
+          queda hasta abajo. */}
+      {longShift && (
+        <Alert variant="warning" data-testid="aviso-turno-largo-caja">
+          El turno lleva {hoursOpen >= 48 ? `${Math.floor(hoursOpen / 24)} días` : `${hoursOpen} horas`} abierto. Haz el
+          corte (abajo, &ldquo;Cerrar turno&rdquo;) y abre uno nuevo: así cada día queda en su propio corte.
+        </Alert>
+      )}
 
       <Card>
         <CardHeader>
@@ -153,6 +173,7 @@ export function ShiftSummary({
         onOpenChange={setCloseOpen}
         shiftId={shift.id}
         cashierId={employee.id}
+        openedAt={shift.openedAt}
       />
     </div>
   );

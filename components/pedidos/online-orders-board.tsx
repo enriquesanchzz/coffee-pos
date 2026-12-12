@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Alert } from "@/components/ui/alert";
 import { useToast } from "@/components/ui/toast";
 import { withActionErrors } from "@/lib/action-result";
+import { OrderSoundToggle } from "./order-sound-toggle";
 import { formatCurrency, publicOrigin, toWhatsAppNumber } from "@/lib/utils";
 import { formatDateTime } from "@/lib/time";
 import { WHATSAPP_STATUS_LABELS, WHATSAPP_TEMPLATES } from "@/lib/whatsapp-templates";
@@ -25,7 +26,7 @@ import {
 const markOnlineOrderReady = withActionErrors(markOnlineOrderReadyAction);
 const cancelOnlineOrder = withActionErrors(cancelOnlineOrderAction);
 
-const STATUS: Record<OnlineOrderView["status"], { label: string; variant: "default" | "success" | "outline" | "destructive" | "warning" }> = {
+export const ORDER_STATUS: Record<OnlineOrderView["status"], { label: string; variant: "default" | "success" | "outline" | "destructive" | "warning" }> = {
   NUEVO: { label: "Nuevo", variant: "warning" },
   LISTO: { label: "Listo", variant: "success" },
   ENTREGADO: { label: "Entregado", variant: "outline" },
@@ -47,24 +48,23 @@ export function OnlineOrdersBoard({
   storeAddress: string | null;
   isAdmin: boolean;
 }) {
-  const router = useRouter();
-  // Los pedidos nuevos aparecen solos (cada 30 s).
-  useEffect(() => {
-    const timer = setInterval(() => router.refresh(), 30_000);
-    return () => clearInterval(timer);
-  }, [router]);
-
-  if (orders.length === 0) {
-    return <p className="p-6 text-sm text-muted-foreground">{emptyText}</p>;
-  }
+  // Los pedidos nuevos aparecen solos: OnlineOrdersProvider (shell)
+  // refresca esta página cuando cambia el contador.
   return (
-    <ul className="mx-auto flex max-w-3xl flex-col gap-3 p-4 sm:p-6">
-      {orders.map((order) => (
-        <li key={order.id}>
-          <OrderCard order={order} employeeId={employeeId} storeName={storeName} storeAddress={storeAddress} isAdmin={isAdmin} />
-        </li>
-      ))}
-    </ul>
+    <div className="mx-auto flex max-w-3xl flex-col gap-3 p-4 sm:p-6">
+      <OrderSoundToggle />
+      {orders.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{emptyText}</p>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {orders.map((order) => (
+            <li key={order.id}>
+              <OrderCard order={order} employeeId={employeeId} storeName={storeName} storeAddress={storeAddress} isAdmin={isAdmin} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -126,7 +126,7 @@ function OrderCard({
     });
   }
 
-  const status = STATUS[order.status];
+  const status = ORDER_STATUS[order.status];
   return (
     <Card>
       <CardContent className="flex flex-col gap-3 pt-4">

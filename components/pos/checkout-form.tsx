@@ -32,6 +32,7 @@ import { updateCustomer as updateCustomerAction } from "@/actions/customers";
 import type { CustomerOption } from "@/lib/customers";
 import { useCartStore, cartLineToSaleItemInput } from "./cart-store";
 import { useOrderCustomerStore } from "./order-customer-store";
+import { suggestedCashAmounts } from "@/lib/cash-count";
 import { withActionErrors, NetworkError } from "@/lib/action-result";
 import { randomId } from "@/lib/id";
 
@@ -339,6 +340,9 @@ export function CheckoutForm({
     capturedForAccountRef.current = accountSignature;
     setCashReceived("");
     setError(null);
+    // Los pagos divididos también eran de la cuenta anterior: sus montos ya
+    // no suman el total nuevo (rediseño UX fase 3).
+    setSplitRows(null);
   }, [accountSignature]);
   const [isPending, startTransition] = useTransition();
 
@@ -393,6 +397,7 @@ export function CheckoutForm({
     : total > 0 && tipValue > (total * settings.highTipThresholdPercent) / 100;
   const taxIncluded = includedTax(total, settings);
   const cashReceivedCents = Math.round((Number(cashReceived) || 0) * 100);
+  const payWithSuggestions = suggestedCashAmounts(totalToCollect);
   // H5: un monto negativo no "falta": es un error de captura.
   const isNegativeAmount = (value: string) => value.trim() !== "" && Number(value) < 0;
   const cashReceivedNegative = isNegativeAmount(cashReceived);
@@ -1312,6 +1317,26 @@ export function CheckoutForm({
             <FieldError id="cash-received-error" className="mt-0">
               El monto recibido no puede ser negativo.
             </FieldError>
+          )}
+          {/* "Paga con $200": el siguiente billete redondo arriba del total
+              (lib/cash-count.ts). Reemplaza lo recibido, no suma. */}
+          {payWithSuggestions.length > 0 && (
+            <div className="flex items-center gap-1.5" data-testid="paga-con" role="group" aria-label="Paga con">
+              <span className="flex-shrink-0 text-sm text-muted-foreground">Paga con</span>
+              {payWithSuggestions.map((amount) => (
+                <button
+                  key={amount}
+                  type="button"
+                  disabled={isPreviewLoading || verifiedSubtotal === null}
+                  onClick={() => setCashReceived(amount.toFixed(2))}
+                  aria-label={`Paga con $${amount}`}
+                  aria-pressed={cashReceived !== "" && cashReceivedCents === amount * 100}
+                  className="min-h-11 min-w-0 flex-1 rounded-md border border-primary/40 bg-primary/5 px-2 py-2 text-sm font-semibold tabular-nums hover:bg-primary/10 disabled:opacity-50 aria-pressed:border-primary aria-pressed:bg-primary/15"
+                >
+                  ${amount}
+                </button>
+              ))}
+            </div>
           )}
           <div className="flex flex-wrap gap-1.5">
             {settings.cashQuickBills.map((bill) => (
