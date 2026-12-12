@@ -23,8 +23,8 @@ async function resetSettings() {
       defaultOpeningCash: 0,
       cashDifferenceTolerance: 0,
       loyaltyMode: "SEPARADO",
-      loyaltyPointsPer100Cafe: 5,
-      loyaltyPointsPer100PetShop: 1,
+      loyaltyEarnMethodCafe: "PORCENTAJE", loyaltyEarnValueCafe: 5,
+      loyaltyEarnMethodPetShop: "PORCENTAJE", loyaltyEarnValuePetShop: 1,
       loyaltyResetAtTopLevel: false,
       welcomeCouponPercent: 10,
       welcomeCouponValidDays: null,
@@ -163,10 +163,18 @@ test.describe.serial("Configuración del sistema", () => {
   test("Lealtad: puntos por negocio, cupón y niveles", async ({ page }) => {
     await loginAdmin(page);
     await page.goto("/clientes/lealtad");
-    await page.getByLabel("Puntos por cada $100 en Cafetería").fill("7");
+    // Cafetería: 1 punto por cada $25 ($200 → 8); Pet Shop sigue en 1% ($300 → 3).
+    await page.getByRole("radiogroup", { name: "Cómo gana puntos Cafetería" }).getByRole("radio", { name: /1 punto por cada/ }).click();
+    await page.getByLabel("Pesos por punto en Cafetería ($X)").fill("25");
     await page.getByLabel("Cupón de bienvenida (%)").fill("0");
-    await expect(page.getByText("14 puntos de Cafetería y 3 de Pet Shop")).toBeVisible();
+    await expect(page.getByText("8 puntos de Cafetería y 3 de Pet Shop")).toBeVisible();
     await save(page);
+    await expect
+      .poll(async () => {
+        const b = await db.branch.findUniqueOrThrow({ where: { id: "branch-principal" } });
+        return [b.loyaltyEarnMethodCafe, b.loyaltyEarnValueCafe.toNumber(), b.loyaltyEarnMethodPetShop, b.loyaltyEarnValuePetShop.toNumber()];
+      })
+      .toEqual(["POR_MONTO", 25, "PORCENTAJE", 1]);
 
     // Cupones de cumpleaños: tarjeta propia en la misma página.
     await page.getByLabel("Cliente: % en Cafetería").fill("12");

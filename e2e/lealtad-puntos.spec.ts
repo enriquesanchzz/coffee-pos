@@ -10,8 +10,10 @@ const TIER = `Nivel E2E ${RUN}`;
 
 async function setLoyalty(data: {
   loyaltyMode: "SEPARADO" | "GLOBAL";
-  loyaltyPointsPer100Cafe: number;
-  loyaltyPointsPer100PetShop: number;
+  loyaltyEarnMethodCafe: "PORCENTAJE" | "POR_MONTO";
+  loyaltyEarnValueCafe: number;
+  loyaltyEarnMethodPetShop: "PORCENTAJE" | "POR_MONTO";
+  loyaltyEarnValuePetShop: number;
   loyaltyResetAtTopLevel: boolean;
 }) {
   await db.branch.update({ where: { id: BRANCH }, data });
@@ -25,11 +27,14 @@ test.describe.serial("Lealtad por puntos", () => {
   let couponCode: string;
 
   test.beforeAll(async () => {
-    // 100 pts por $100 en Cafetería = 1 punto por peso; 10 en Pet Shop.
+    // Cafetería: el 100% en puntos = 1 punto por peso. Pet Shop: 1 punto
+    // por cada $10 (los dos métodos de lib/loyalty-earn.ts).
     await setLoyalty({
       loyaltyMode: "SEPARADO",
-      loyaltyPointsPer100Cafe: 100,
-      loyaltyPointsPer100PetShop: 10,
+      loyaltyEarnMethodCafe: "PORCENTAJE",
+      loyaltyEarnValueCafe: 100,
+      loyaltyEarnMethodPetShop: "POR_MONTO",
+      loyaltyEarnValuePetShop: 10,
       loyaltyResetAtTopLevel: false,
     });
     await db.loyaltyTier.create({
@@ -66,8 +71,8 @@ test.describe.serial("Lealtad por puntos", () => {
     await db.product.updateMany({ where: { name: PET_PRODUCT }, data: { isActive: false } });
     await setLoyalty({
       loyaltyMode: "SEPARADO",
-      loyaltyPointsPer100Cafe: 5,
-      loyaltyPointsPer100PetShop: 1,
+      loyaltyEarnMethodCafe: "PORCENTAJE", loyaltyEarnValueCafe: 5,
+      loyaltyEarnMethodPetShop: "PORCENTAJE", loyaltyEarnValuePetShop: 1,
       loyaltyResetAtTopLevel: false,
     });
   });
@@ -115,6 +120,11 @@ test.describe.serial("Lealtad por puntos", () => {
     const card = await db.loyaltyCard.findUniqueOrThrow({ where: { customerId } });
     await page.goto(`/lealtad/${card.code}`);
     await expect(page.getByText("10% en Cafetería")).toBeVisible();
+    // Tarjetas separadas: un solo QR (el mismo código) con los dos saldos.
+    await expect(page.locator('svg[shape-rendering="crispEdges"]')).toHaveCount(1);
+    await expect(page.getByText("Cafetería", { exact: true })).toBeVisible();
+    await expect(page.getByText("Pet Shop", { exact: true })).toBeVisible();
+    await expect(page.getByText("30 pts")).toBeVisible();
     await expect(page.getByText(couponCode)).toBeVisible();
   });
 
@@ -191,8 +201,8 @@ test.describe.serial("Lealtad por puntos", () => {
   test("puntos globales con reinicio: el excedente se conserva y el nivel se vuelve a ganar", async ({ page }) => {
     await setLoyalty({
       loyaltyMode: "GLOBAL",
-      loyaltyPointsPer100Cafe: 100,
-      loyaltyPointsPer100PetShop: 10,
+      loyaltyEarnMethodCafe: "PORCENTAJE", loyaltyEarnValueCafe: 100,
+      loyaltyEarnMethodPetShop: "PORCENTAJE", loyaltyEarnValuePetShop: 10,
       loyaltyResetAtTopLevel: true,
     });
     const tier = await db.loyaltyTier.create({
@@ -214,7 +224,7 @@ test.describe.serial("Lealtad por puntos", () => {
   });
 
   test("al pasar de una cuenta con cliente a otra sin cliente, la segunda no se le abona", async ({ page }) => {
-    await setLoyalty({ loyaltyMode: "SEPARADO", loyaltyPointsPer100Cafe: 100, loyaltyPointsPer100PetShop: 10, loyaltyResetAtTopLevel: false });
+    await setLoyalty({ loyaltyMode: "SEPARADO", loyaltyEarnMethodCafe: "PORCENTAJE", loyaltyEarnValueCafe: 100, loyaltyEarnMethodPetShop: "PORCENTAJE", loyaltyEarnValuePetShop: 10, loyaltyResetAtTopLevel: false });
     const withCustomer = `E2E-A${RUN % 1000}`;
     const without = `E2E-B${RUN % 1000}`;
     await loginPin(page, PIN.ana);

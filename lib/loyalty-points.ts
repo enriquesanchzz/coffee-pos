@@ -3,13 +3,14 @@ import type { BusinessUnit, LoyaltyMode, LoyaltyProgram, LoyaltyTier, Prisma, Pr
 import { DEFAULT_BRANCH_ID } from "./constants";
 import { netByUnit } from "./business-unit";
 import { couponLabel, COUPON_LABEL_INCLUDE } from "./coupon-label";
+import { pointsForSplit, type EarnRule } from "./loyalty-earn";
 
 // Lealtad por puntos (reemplaza los sellos). Reglas:
 //
-// - Puntos por cada $100 cobrados en cada negocio (Configuración →
-//   Lealtad): lo cobrado del ticket (después de descuentos, sin propina) se
-//   separa entre Cafetería y Pet Shop con netByUnit, y cada parte gana
-//   floor(monto × tasa / 100) puntos.
+// - Cada negocio gana puntos con su regla (Configuración → Lealtad): 1
+//   punto por cada $X o el % de la compra en puntos (lib/loyalty-earn.ts).
+//   Lo cobrado del ticket (después de descuentos, sin propina) se separa
+//   entre Cafetería y Pet Shop con netByUnit y cada parte usa la suya.
 // - Siempre se llevan tres saldos: CAFE, PET_SHOP y GLOBAL (la suma). El
 //   modo (SEPARADO / GLOBAL) solo decide cuáles se muestran y en cuáles se
 //   evalúan niveles — así cambiar de modo no pierde puntos.
@@ -50,7 +51,7 @@ export function activePrograms(mode: LoyaltyMode): LoyaltyProgram[] {
 
 export type LoyaltyConfig = {
   mode: LoyaltyMode;
-  ratesPer100: Record<BusinessUnit, number>;
+  earn: Record<BusinessUnit, EarnRule>;
   resetAtTopLevel: boolean;
 };
 
@@ -59,28 +60,23 @@ export async function loadLoyaltyConfig(db: Db): Promise<LoyaltyConfig> {
     where: { id: DEFAULT_BRANCH_ID },
     select: {
       loyaltyMode: true,
-      loyaltyPointsPer100Cafe: true,
-      loyaltyPointsPer100PetShop: true,
+      loyaltyEarnMethodCafe: true,
+      loyaltyEarnValueCafe: true,
+      loyaltyEarnMethodPetShop: true,
+      loyaltyEarnValuePetShop: true,
       loyaltyResetAtTopLevel: true,
     },
   });
   return {
     mode: branch?.loyaltyMode ?? "SEPARADO",
-    ratesPer100: { CAFE: branch?.loyaltyPointsPer100Cafe ?? 5, PET_SHOP: branch?.loyaltyPointsPer100PetShop ?? 1 },
+    earn: {
+      CAFE: { method: branch?.loyaltyEarnMethodCafe ?? "PORCENTAJE", value: branch?.loyaltyEarnValueCafe.toNumber() ?? 5 },
+      PET_SHOP: { method: branch?.loyaltyEarnMethodPetShop ?? "PORCENTAJE", value: branch?.loyaltyEarnValuePetShop.toNumber() ?? 1 },
+    },
     resetAtTopLevel: branch?.loyaltyResetAtTopLevel ?? false,
   };
 }
 
-export function pointsForSplit(
-  split: Record<BusinessUnit, number>,
-  rates: Record<BusinessUnit, number>
-): Record<LoyaltyProgram, number> {
-  // En centavos para que 0.1 + 0.2 no baje un punto al redondear.
-  const points = (amount: number, rate: number) => Math.max(0, Math.floor((Math.round(amount * 100) * rate) / 10_000));
-  const cafe = points(split.CAFE, rates.CAFE);
-  const pet = points(split.PET_SHOP, rates.PET_SHOP);
-  return { CAFE: cafe, PET_SHOP: pet, GLOBAL: cafe + pet };
-}
 
 async function saleUnitSplit(db: Db, saleId: string) {
   const sale = await db.sale.findUniqueOrThrow({
@@ -310,7 +306,7 @@ export async function awardSalePoints(
   await tx.loyaltyCard.upsert({ where: { customerId }, update: {}, create: { customerId } });
 
   const config = await loadLoyaltyConfig(tx);
-  const points = pointsForSplit(await saleUnitSplit(tx, saleId), config.ratesPer100);
+  const points = pointsForSplit(await saleUnitSplit(tx, saleId), config.earn);
   for (const program of ALL_PROGRAMS) {
     const earned = points[program];
     await tx.loyaltyBalance.upsert({

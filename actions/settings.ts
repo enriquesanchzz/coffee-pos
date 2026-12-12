@@ -10,7 +10,8 @@ import { validateThemeSettings, type ThemeSettings } from "@/lib/theme";
 import { setAppTimeZone } from "@/lib/time";
 import { normalizePhoneMx, normalizeRfc, normalizeImageUrl } from "@/lib/validation";
 import { DEFAULT_SETTINGS, isValidTimeZone, type ShortagePolicy, type TaxMode } from "@/lib/settings-shared";
-import type { LoyaltyProgram, LoyaltyRewardType, PaymentMethod, Prisma } from "@prisma/client";
+import type { LoyaltyEarnMethod, LoyaltyProgram, LoyaltyRewardType, PaymentMethod, Prisma } from "@prisma/client";
+import { earnRuleProblem } from "@/lib/loyalty-earn";
 import { activePrograms, loadLoyaltyConfig, lockLoyaltyConfig, syncAllPermanentDiscounts } from "@/lib/loyalty-points";
 import { issueDueBirthdayCoupons } from "@/lib/birthdays";
 import { syncDeliveryProduct } from "@/lib/online-store";
@@ -242,8 +243,10 @@ export const updateShiftSettings = safeAction(async function updateShiftSettings
 
 export const updateLoyaltySettings = safeAction(async function updateLoyaltySettings(input: {
   loyaltyMode: string;
-  loyaltyPointsPer100Cafe: number;
-  loyaltyPointsPer100PetShop: number;
+  loyaltyEarnMethodCafe: string;
+  loyaltyEarnValueCafe: number;
+  loyaltyEarnMethodPetShop: string;
+  loyaltyEarnValuePetShop: number;
   loyaltyResetAtTopLevel: boolean;
   welcomeCouponPercent: number;
   welcomeCouponValidDays: number | null;
@@ -253,12 +256,18 @@ export const updateLoyaltySettings = safeAction(async function updateLoyaltySett
     throw new Error("Elige cómo se acumulan los puntos.");
   }
   const loyaltyMode = input.loyaltyMode;
+  const cafe = { method: input.loyaltyEarnMethodCafe, value: input.loyaltyEarnValueCafe };
+  const pet = { method: input.loyaltyEarnMethodPetShop, value: input.loyaltyEarnValuePetShop };
+  const problem = earnRuleProblem(cafe, "Cafetería") ?? earnRuleProblem(pet, "Pet Shop");
+  if (problem) throw new Error(problem);
   await saveLoyaltyChange((tx) => tx.branch.update({
     where: { id: DEFAULT_BRANCH_ID },
     data: {
       loyaltyMode,
-      loyaltyPointsPer100Cafe: wholeNumber(input.loyaltyPointsPer100Cafe, "Los puntos por $100 en Cafetería", 0, 1000),
-      loyaltyPointsPer100PetShop: wholeNumber(input.loyaltyPointsPer100PetShop, "Los puntos por $100 en Pet Shop", 0, 1000),
+      loyaltyEarnMethodCafe: cafe.method as LoyaltyEarnMethod,
+      loyaltyEarnValueCafe: Math.round(cafe.value * 100) / 100,
+      loyaltyEarnMethodPetShop: pet.method as LoyaltyEarnMethod,
+      loyaltyEarnValuePetShop: Math.round(pet.value * 100) / 100,
       loyaltyResetAtTopLevel: Boolean(input.loyaltyResetAtTopLevel),
       welcomeCouponPercent: wholeNumber(input.welcomeCouponPercent, "El cupón de bienvenida", 0, 100),
       welcomeCouponValidDays:
@@ -564,8 +573,10 @@ export const resetSettingsSection = safeAction(async function resetSettingsSecti
     },
     lealtad: {
       loyaltyMode: d.loyaltyMode,
-      loyaltyPointsPer100Cafe: d.loyaltyPointsPer100Cafe,
-      loyaltyPointsPer100PetShop: d.loyaltyPointsPer100PetShop,
+      loyaltyEarnMethodCafe: d.loyaltyEarnMethodCafe,
+      loyaltyEarnValueCafe: d.loyaltyEarnValueCafe,
+      loyaltyEarnMethodPetShop: d.loyaltyEarnMethodPetShop,
+      loyaltyEarnValuePetShop: d.loyaltyEarnValuePetShop,
       loyaltyResetAtTopLevel: d.loyaltyResetAtTopLevel,
       welcomeCouponPercent: d.welcomeCouponPercent,
       welcomeCouponValidDays: d.welcomeCouponValidDays,

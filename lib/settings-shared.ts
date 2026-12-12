@@ -1,4 +1,4 @@
-import type { LoyaltyMode, PaymentMethod } from "@prisma/client";
+import type { LoyaltyEarnMethod, LoyaltyMode, PaymentMethod } from "@prisma/client";
 
 // Ajustes del sistema que antes estaban fijos en el código. Viven como
 // columnas de Branch (sucursal única, DEFAULT_BRANCH_ID); lib/settings.ts
@@ -45,8 +45,11 @@ export type BusinessSettings = {
   cashDifferenceTolerance: number;
   loyaltyStampsPerReward: number;
   loyaltyMode: LoyaltyMode;
-  loyaltyPointsPer100Cafe: number;
-  loyaltyPointsPer100PetShop: number;
+  // Cómo gana puntos cada negocio (lib/loyalty-earn.ts).
+  loyaltyEarnMethodCafe: LoyaltyEarnMethod;
+  loyaltyEarnValueCafe: number;
+  loyaltyEarnMethodPetShop: LoyaltyEarnMethod;
+  loyaltyEarnValuePetShop: number;
   loyaltyResetAtTopLevel: boolean;
   welcomeCouponPercent: number;
   welcomeCouponValidDays: number | null;
@@ -136,8 +139,10 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   cashDifferenceTolerance: 0,
   loyaltyStampsPerReward: 5,
   loyaltyMode: "SEPARADO",
-  loyaltyPointsPer100Cafe: 5,
-  loyaltyPointsPer100PetShop: 1,
+  loyaltyEarnMethodCafe: "PORCENTAJE",
+  loyaltyEarnValueCafe: 5,
+  loyaltyEarnMethodPetShop: "PORCENTAJE",
+  loyaltyEarnValuePetShop: 1,
   loyaltyResetAtTopLevel: false,
   welcomeCouponPercent: 10,
   welcomeCouponValidDays: null,
