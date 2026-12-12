@@ -16,6 +16,11 @@
 //    todo lo demás —POS, administración, Server Actions, APIs— responde 404 aunque
 //    alguien cambie el Host o el túnel se configure mal. La red del café
 //    sigue entrando por PORT sin cambios. Ver docs/CONTINUE.md.
+//
+// NODE_ENV se fija aquí y no en el script de package.json: la forma
+// `NODE_ENV=production node server.js` no funciona en Windows (cmd/PowerShell).
+process.env.NODE_ENV = "production";
+
 const { createServer } = require("node:http");
 const next = require("next");
 
@@ -104,7 +109,7 @@ app.prepare().then(() => {
         res.end("No encontrada");
         return;
       }
-      // Solo cloudflared (en esta misma Mac) llega a este puerto; la IP real
+      // Solo cloudflared (en este mismo servidor) llega a este puerto; la IP real
       // del visitante viene en CF-Connecting-IP.
       const visitor = req.headers["cf-connecting-ip"];
       req.headers["x-forwarded-for"] = typeof visitor === "string" && visitor ? visitor : "public";
