@@ -37,7 +37,13 @@ export function normalizeBarcode(raw: string): { code: string | null; error: str
 }
 
 // ¿Lo que entró por el lector/teclado parece un código de barras (y no una
-// búsqueda por nombre)?
-export function looksLikeBarcode(text: string): boolean {
-  return /^[0-9A-Z\-.]{6,32}$/i.test(text.trim()) && /\d/.test(text);
+// búsqueda por nombre)? Con al menos 6 dígitos, o si es exactamente un
+// código que ya existe (los internos con letras, Code 128). Antes bastaba
+// un dígito: buscar "latte2" + Enter daba "No hay ningún producto con el
+// código LATTE2" y borraba la búsqueda (S9).
+export function looksLikeBarcode(text: string, isKnownCode?: (code: string) => boolean): boolean {
+  const code = text.trim();
+  if (!/^[0-9A-Z\-.]{4,32}$/i.test(code)) return false;
+  if (isKnownCode?.(code.toUpperCase())) return true;
+  return (code.match(/\d/g)?.length ?? 0) >= 6;
 }

@@ -3075,6 +3075,28 @@ Correcciones a la auditoría externa de patadeperro.club/tienda (dic 2026).
   promociones y órdenes, y cancela las ventas con motivo (sin regresar
   inventario). Lógica en `lib/qa-data.ts`. Respaldar antes.
 - Pruebas: `e2e/auditoria-sistema-media.spec.ts`.
+## Auditoría del sistema 10/12/2026 — prioridad baja (rama `fix/auditoria-sistema-baja`)
+
+- **S6 Stock bajo**: `components/inventario/low-stock-card.tsx`, la misma tarjeta
+  en el Resumen de Administración y en Compras: `unitLabel()`, "negativo"
+  (`lib/stock-status.ts`, también en Inventario), texto de 12 px y "Pedir" →
+  `/compras/nueva?insumo=<id>`, que abre la orden con el insumo y el proveedor
+  que lo cotiza (`NewOrderForm initialIngredientId`).
+- **S7 Ventas**: si "Desde" > "Hasta" se intercambian (ya lo hacía) y ahora se
+  avisa como en Reportes (`parseSalesParams().swapped`).
+- **S8**: cumpleaños con `max` = hoy. Mascotas ya lo tenía; cliente y registro
+  van en la rama de prioridad media (`lib/form-check.ts todayKey`).
+- **S9** `looksLikeBarcode(text, isKnownCode)`: ≥ 6 dígitos o un código que ya
+  existe; "latte2" + Enter vuelve a ser una búsqueda.
+- **S10** `normalizePhoneMx` acepta "+52 1 …" / "521…" (quita el 1).
+- **S11** Configuración → Negocio avisa si falta el domicilio completo (Sitio
+  web), que es el que usa el aviso de privacidad.
+- **S12** ya estaba (sin candados con sesión de password, rama
+  `fix/auditoria-dic2026-ux`).
+- **S13** Promociones: "Activa"/"Inactiva" (paquetes "Activo"), con mayúscula
+  como en Descuentos.
+- Pruebas: `e2e/auditoria-sistema-baja.spec.ts`,
+  `tests/unit/auditoria-sistema-baja.test.ts`.
 
 ## Convenciones a mantener
 

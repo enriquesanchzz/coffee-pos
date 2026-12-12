@@ -28,6 +28,7 @@ export function NewOrderForm({
   supplierCostsBySupplier,
   existingOrder,
   onSaved,
+  initialIngredientId,
 }: {
   employeeId: string;
   suppliers: ActiveSupplierOption[];
@@ -35,10 +36,19 @@ export function NewOrderForm({
   supplierCostsBySupplier: Record<string, Record<string, number>>;
   existingOrder?: PurchaseOrderDetail;
   onSaved?: () => void;
+  // Nueva orden con este insumo ya en la primera línea (S6, "Pedir").
+  initialIngredientId?: string;
 }) {
   const router = useRouter();
   const isEdit = Boolean(existingOrder);
-  const [supplierId, setSupplierId] = useState(existingOrder?.supplierId ?? suppliers[0]?.id ?? "");
+  const preselected = !existingOrder && initialIngredientId ? ingredients.find((i) => i.id === initialIngredientId) : undefined;
+  // Con insumo elegido, el proveedor que ya lo tiene cotizado.
+  const preselectedSupplier = preselected
+    ? suppliers.find((s) => supplierCostsBySupplier[s.id]?.[preselected.id] !== undefined)
+    : undefined;
+  const [supplierId, setSupplierId] = useState(
+    existingOrder?.supplierId ?? preselectedSupplier?.id ?? suppliers[0]?.id ?? ""
+  );
   // Las líneas se capturan en la presentación de compra del insumo (ver
   // lib/units.ts); al editar, lo guardado en baseUnit se convierte de vuelta.
   const [lines, setLines] = useState<OrderLineDraft[]>(
@@ -52,7 +62,21 @@ export function NewOrderForm({
             estimatedUnitCost: String(roundQty(item.estimatedUnitCost * size)),
           };
         })
-      : [initialOrderLine()]
+      : preselected
+        ? [
+            {
+              ...initialOrderLine(),
+              ingredientId: preselected.id,
+              // Costo cotizado por unidad base → por presentación de compra.
+              estimatedUnitCost: String(
+                roundQty(
+                  (supplierCostsBySupplier[preselectedSupplier?.id ?? suppliers[0]?.id ?? ""]?.[preselected.id] ?? 0) *
+                    (preselected.presentation?.size ?? 1)
+                )
+              ),
+            },
+          ]
+        : [initialOrderLine()]
   );
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();

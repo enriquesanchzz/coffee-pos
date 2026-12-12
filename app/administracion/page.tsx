@@ -9,8 +9,8 @@ import { getInventoryOverview } from "@/lib/inventory";
 import { getBusinessSettings } from "@/lib/settings";
 import { getDueReminders } from "@/lib/reminders";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
+import { LowStockCard } from "@/components/inventario/low-stock-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { formatCurrency } from "@/lib/utils";
 import { hoursSince, shiftOpenedSince, zonedDateKey, zonedEndOfDay, zonedStartOfDay } from "@/lib/time";
 import { buttonVariants } from "@/components/ui/button";
@@ -119,33 +119,7 @@ export default async function AdministracionPage() {
           />
         </div>
 
-        {lowStockItems.length > 0 && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Insumos con stock bajo</CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-2">
-              {lowStockItems.map((item) => (
-                <div key={item.id} className="flex items-center justify-between text-sm">
-                  <div className="flex items-center gap-2">
-                    <span>{item.name}</span>
-                    <Badge variant={item.isOut ? "destructive" : "warning"} className="text-[10px]">
-                      {item.isOut ? "sin stock" : "stock bajo"}
-                    </Badge>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="text-xs text-muted-foreground">
-                      {new Intl.NumberFormat("es-MX").format(item.quantity)} {item.baseUnit}
-                    </span>
-                    <Link href="/compras/nueva" className={buttonVariants({ variant: "outline", size: "sm", className: "h-9" })}>
-                      Pedir
-                    </Link>
-                  </div>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-        )}
+        <LowStockCard items={lowStockItems} />
 
         {reminders.length > 0 && (
           <Card>

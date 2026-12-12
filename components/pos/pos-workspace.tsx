@@ -152,7 +152,7 @@ export function PosWorkspace({
     });
     notify(`${product.name} · ${variant.name} agregado.`);
     return true;
-  }, !locked || confirmationOpen);
+  }, !locked || confirmationOpen, (code) => variantsByBarcode.has(code));
 
   useEffect(() => {
     if (!mobileCartOpen) return;

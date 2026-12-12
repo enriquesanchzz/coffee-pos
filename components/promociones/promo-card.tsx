@@ -17,6 +17,8 @@ export type PromoCardItem =
   | { kind: "combo"; combo: ComboListItem }
   | { kind: "promotion"; promotion: PromotionListItem };
 
+// Estados con mayúscula inicial, igual que en Descuentos (S13); "Activa"
+// para promociones, "Activo" para paquetes.
 export function PromoCard({ item, onSelect }: { item: PromoCardItem; onSelect: () => void }) {
   if (item.kind === "combo") {
     const combo = item.combo;
@@ -25,7 +27,7 @@ export function PromoCard({ item, onSelect }: { item: PromoCardItem; onSelect: (
         <div className="flex items-center justify-between gap-2">
           <p className="font-semibold">{combo.name}</p>
           <Badge variant={combo.isActive ? "success" : "outline"} className="text-[10px]">
-            {combo.isActive ? "activo" : "inactivo"}
+            {combo.isActive ? "Activo" : "Inactivo"}
           </Badge>
         </div>
         <p className="text-sm text-muted-foreground">{formatCurrency(combo.price)} · {pluralize(combo.items.length, "producto")}</p>
@@ -45,7 +47,7 @@ export function PromoCard({ item, onSelect }: { item: PromoCardItem; onSelect: (
       <div className="flex items-center justify-between gap-2">
         <p className="font-semibold">{promotion.name}</p>
         <Badge variant={promotion.isActive ? "success" : "outline"} className="text-[10px]">
-          {promotion.isActive ? "activo" : "inactivo"}
+          {promotion.isActive ? "Activa" : "Inactiva"}
         </Badge>
       </div>
       <p className="text-sm text-muted-foreground">{subtitle}</p>

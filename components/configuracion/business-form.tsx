@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
@@ -44,14 +45,37 @@ export function BusinessForm({ initial }: { initial: BusinessSettings }) {
         </div>
       </div>
       <div className="flex flex-col gap-1">
-        <Label htmlFor="business-address">Dirección (opcional)</Label>
+        <Label htmlFor="business-address">Dirección corta (ticket)</Label>
         <Input
           id="business-address"
           maxLength={200}
           placeholder="Calle y número"
           value={address}
+          aria-describedby="business-address-hint"
           onChange={(e) => setAddress(e.target.value)}
         />
+        {/* S11: el aviso de privacidad debe llevar el domicilio completo. */}
+        {initial.publicFullAddress ? (
+          <p id="business-address-hint" className="text-xs text-muted-foreground">
+            El aviso de privacidad y la tienda usan el domicilio completo: {initial.publicFullAddress} (
+            <Link href="/configuracion/sitio-web" className="underline">
+              cambiarlo en Sitio web
+            </Link>
+            ).
+          </p>
+        ) : (
+          <p
+            id="business-address-hint"
+            data-testid="falta-domicilio-completo"
+            className="rounded-md border border-amber-300 bg-amber-50 px-2 py-1.5 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
+          >
+            Falta el domicilio completo (calle, número, colonia, código postal, ciudad y estado): el aviso de privacidad
+            muestra solo esta dirección.{" "}
+            <Link href="/configuracion/sitio-web#public-full-address" className="font-medium underline">
+              Capturarlo en Sitio web
+            </Link>
+          </p>
+        )}
       </div>
       <div className="flex flex-col gap-1">
         <Label htmlFor="business-tz">Zona horaria</Label>
