@@ -21,3 +21,13 @@ run(
 UPDATE "branches" SET "requirePinPerSale" = false;
 SQL`
 );
+
+// La suite vende muchos Latte Chico y los seeds (upserts) no reponen el
+// inventario: tras varias corridas el vaso de 8 oz quedaba en negativo y el
+// cobro pedía "de todos modos", tumbando pruebas sin relación. Se repone
+// solo si bajó de 100 (las pruebas comparan diferencias, no valores).
+run(
+  `npx prisma db execute --schema prisma/schema.prisma --stdin <<'SQL'
+UPDATE "inventory_stocks" SET "quantity" = 500 WHERE "ingredientId" = 'ing-vaso-8oz' AND "quantity" < 100;
+SQL`
+);

@@ -8,7 +8,7 @@ import { assertSessionEmployee } from "@/lib/session";
 import { requirePermission } from "@/lib/permissions";
 import { CUSTOMER_OPTION_INCLUDE, toCustomerOption, type CustomerOption } from "@/lib/customers";
 import { notifyOrderWhatsApp } from "@/lib/whatsapp-notify";
-import { countOrders, DELIVERY_VARIANT_ID, ORDER_INCLUDE, OPEN_ORDER_STATUSES, toOrderView, type OnlineOrderView } from "@/lib/online-store";
+import { countOrders, DELIVERY_VARIANT_ID, listOnlineOrders, ORDER_INCLUDE, OPEN_ORDER_STATUSES, toOrderView, type OnlineOrderView } from "@/lib/online-store";
 
 // Pedidos de la tienda en línea, del lado de caja (cualquiera que venda:
 // VENTA_REALIZAR). Ver lib/online-store.ts.
@@ -33,10 +33,20 @@ async function notifyQuietly(orderId: string, stage: "LISTO" | "CANCELADO") {
   }
 }
 
-// Aviso en el POS (se consulta cada 30 s).
+// Aviso en toda la app (components/layout/online-orders-context.tsx, cada
+// 15 s y al volver a la pestaña).
 export const getOnlineOrderCounts = safeAction(async function getOnlineOrderCounts(input: { employeeId: string }) {
   await requireSeller(input.employeeId);
   return countOrders();
+});
+
+// Panel rápido del POS: los pedidos por atender (nuevos y listos), del más
+// viejo al más nuevo.
+export const listOpenOnlineOrders = safeAction(async function listOpenOnlineOrders(input: {
+  employeeId: string;
+}): Promise<OnlineOrderView[]> {
+  await requireSeller(input.employeeId);
+  return listOnlineOrders("abiertos");
 });
 
 export const markOnlineOrderReady = safeAction(async function markOnlineOrderReady(input: {

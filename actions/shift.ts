@@ -243,6 +243,9 @@ export const closeShift = safeAction(async function closeShift(input: CloseShift
     });
   });
 
-  revalidatePath("/pos");
-  revalidatePath("/caja");
+  // Sin revalidatePath: cualquier revalidación dentro de una acción hace
+  // que Next vuelva a pintar la página actual en la misma respuesta, y Caja
+  // cambiaba a "Abrir turno" antes de ver "Imprimir corte de caja". El
+  // diálogo refresca la página al cerrarse (close-shift-dialog.tsx); el POS
+  // es dinámico y se vuelve a pedir al entrar.
 });

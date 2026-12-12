@@ -15,14 +15,17 @@ export function Alert({
   variant = "info",
   className,
   children,
+  "data-testid": testId,
 }: {
   variant?: keyof typeof VARIANTS;
   className?: string;
   children: React.ReactNode;
+  "data-testid"?: string;
 }) {
   return (
     <div
       role={variant === "error" || variant === "warning" ? "alert" : "status"}
+      data-testid={testId}
       className={cn("rounded-md border px-3 py-2 text-sm", VARIANTS[variant], className)}
     >
       {children}

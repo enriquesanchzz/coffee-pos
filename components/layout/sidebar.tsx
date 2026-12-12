@@ -26,6 +26,8 @@ import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { isInModule, NAV_MODULES, type NavIconName } from "@/lib/navigation";
 import { useBusinessSettings } from "./business-settings-context";
+import { useOnlineOrders } from "./online-orders-context";
+import { newOrdersLabel } from "@/lib/online-orders-alert";
 
 // Los 6 módulos definidos en el ADR / roadmap (ver docs/roadmap.md), más
 // "Clientes" agregado en Fase 4 (no estaba en el ADR original de 6).
@@ -60,6 +62,7 @@ const modules = NAV_MODULES.map((mod) => ({ ...mod, Icon: ICONS[mod.icon], enabl
 export function Sidebar({ isAdmin, passwordSession = true }: { isAdmin: boolean; passwordSession?: boolean }) {
   const { businessName } = useBusinessSettings();
   const pathname = usePathname();
+  const { counts: onlineCounts } = useOnlineOrders();
   // Los que no son ADMINISTRADOR no ven Administración. Un administrador
   // que entró con PIN sí, pero con candado (piden email y password): se
   // agrupan colapsados bajo "Administración" para que la barra de la caja
@@ -74,12 +77,14 @@ export function Sidebar({ isAdmin, passwordSession = true }: { isAdmin: boolean;
   function renderLink(mod: (typeof modules)[number]) {
     const Icon = mod.Icon;
     const isActive = isInModule(pathname, mod);
+    const newOrders = mod.icon === "pedidos" ? onlineCounts?.nuevos ?? 0 : 0;
     return (
       <Link
         key={mod.label}
         href={mod.href}
         aria-disabled={!mod.enabled}
         aria-current={isActive ? "page" : undefined}
+        aria-label={newOrders > 0 ? `${mod.label} (${newOrdersLabel(newOrders)})` : undefined}
         className={cn(
           "flex items-center justify-between rounded-full px-3 py-2 text-sm font-medium transition-colors",
           !mod.enabled && "pointer-events-none text-muted-foreground",
@@ -91,6 +96,16 @@ export function Sidebar({ isAdmin, passwordSession = true }: { isAdmin: boolean;
           <Icon className="h-4 w-4" />
           {mod.label}
         </span>
+        {newOrders > 0 && (
+          <span
+            className="ml-2 flex-shrink-0 whitespace-nowrap rounded-full bg-destructive px-2 py-0.5 text-xs font-semibold text-destructive-foreground"
+            data-testid="pedidos-nuevos-menu"
+            title={newOrdersLabel(newOrders)}
+            aria-hidden="true"
+          >
+            {newOrders}
+          </span>
+        )}
         {mod.needsPassword && !passwordSession && (
           <Lock className="h-3.5 w-3.5 opacity-60" aria-label="Pide email y password" />
         )}

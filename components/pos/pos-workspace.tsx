@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { CatalogCategory, CatalogProduct, ExtraIngredientOption } from "@/lib/catalog";
 import { useBarcodeScanner } from "./use-barcode-scanner";
@@ -23,16 +23,15 @@ import { getTabDetail as getTabDetailAction, listOpenTabs as listOpenTabsAction,
 import { CashMovementDialog } from "@/components/caja/cash-movement-dialog";
 import { withActionErrors } from "@/lib/action-result";
 import { useOrderCustomerStore } from "./order-customer-store";
-import {
-  getOnlineOrderCounts as getOnlineOrderCountsAction,
-  loadOnlineOrderForPos as loadOnlineOrderForPosAction,
-} from "@/actions/online-orders";
+import { loadOnlineOrderForPos as loadOnlineOrderForPosAction } from "@/actions/online-orders";
+import { useOnlineOrders } from "@/components/layout/online-orders-context";
+import { newOrdersLabel } from "@/lib/online-orders-alert";
+import { OnlineOrdersPanel } from "./online-orders-panel";
 import { cn, formatCurrency, posAccentClass } from "@/lib/utils";
 
 // Ver lib/action-result.ts: convierte {__actionError} de vuelta en Error.
 const getTabDetail = withActionErrors(getTabDetailAction);
 const listOpenTabs = withActionErrors(listOpenTabsAction);
-const getOnlineOrderCounts = withActionErrors(getOnlineOrderCountsAction);
 const loadOnlineOrderForPos = withActionErrors(loadOnlineOrderForPosAction);
 
 // Contador de los botones de caja: burbuja sobre el ícono (los botones van
@@ -308,36 +307,16 @@ export function PosWorkspace({
     });
   }, [employee.id, shiftId]);
 
-  // Pedidos en línea (lib/online-store.ts): aviso con los nuevos (cada 30 s)
-  // y "Cobrar en caja" desde /pedidos abre /pos?pedido=<id>, que carga el
-  // pedido en la comanda con su cliente.
+  // Pedidos en línea (lib/online-store.ts): el contador vive en el shell
+  // (OnlineOrdersProvider, en toda la app); aquí, el botón abre el panel
+  // rápido con "Listo" y "Cobrar". "Cobrar en caja" desde /pedidos o desde
+  // el panel abre /pos?pedido=<id>, que carga el pedido en la comanda con
+  // su cliente.
   const router = useRouter();
   const searchParams = useSearchParams();
   const onlineOrder = useCartStore((s) => s.onlineOrder);
-  const [onlineCounts, setOnlineCounts] = useState<{ nuevos: number; abiertos: number } | null>(null);
-  const lastNuevos = useRef<number | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    async function poll() {
-      try {
-        const counts = await getOnlineOrderCounts({ employeeId: employee.id });
-        if (cancelled) return;
-        if (lastNuevos.current !== null && counts.nuevos > lastNuevos.current) {
-          notify(counts.nuevos - lastNuevos.current === 1 ? "Llegó un pedido en línea." : "Llegaron pedidos en línea.");
-        }
-        lastNuevos.current = counts.nuevos;
-        setOnlineCounts(counts);
-      } catch {
-        // Sin conexión: se reintenta en la siguiente vuelta.
-      }
-    }
-    void poll();
-    const timer = setInterval(poll, 30_000);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [employee.id, notify]);
+  const { counts: onlineCounts } = useOnlineOrders();
+  const [ordersPanelOpen, setOrdersPanelOpen] = useState(false);
 
   const orderToLoad = searchParams.get("pedido");
   useEffect(() => {
@@ -417,20 +396,29 @@ export function PosWorkspace({
               Pedido {onlineOrder.folio}
             </span>
           )}
-          <Link
-            href="/pedidos"
-            aria-label={`Pedidos en línea${onlineCounts?.nuevos ? ` (${onlineCounts.nuevos} nuevos)` : ""}`}
+          {/* Con pedidos nuevos lleva texto a cualquier ancho ("2 nuevos");
+              sin ellos, solo ícono hasta 2xl. */}
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setOrdersPanelOpen(true)}
+            aria-label={`Pedidos en línea${onlineCounts?.nuevos ? ` (${newOrdersLabel(onlineCounts.nuevos)})` : ""}`}
             title="Pedidos en línea"
-            className={buttonVariants({ variant: "outline", className: "relative h-11 w-11 px-0 2xl:w-auto 2xl:px-3" })}
+            data-testid="boton-pedidos"
+            className={cn(
+              "relative h-11",
+              onlineCounts?.nuevos
+                ? "gap-1 border-destructive px-2.5 text-destructive"
+                : "w-11 px-0 2xl:w-auto 2xl:px-3"
+            )}
           >
             <ShoppingBag className="h-4 w-4" aria-hidden="true" />
-            <span className="hidden 2xl:inline">Pedidos</span>
-            {!!onlineCounts?.nuevos && (
-              <span className={COUNT_BADGE}>
-                {onlineCounts.nuevos}
-              </span>
+            {onlineCounts?.nuevos ? (
+              <span className="whitespace-nowrap font-semibold">{newOrdersLabel(onlineCounts.nuevos)}</span>
+            ) : (
+              <span className="hidden 2xl:inline">Pedidos</span>
             )}
-          </Link>
+          </Button>
           <Button
             type="button"
             variant="outline"
@@ -621,6 +609,13 @@ export function PosWorkspace({
         onOpenChange={setProductDialogOpen}
         extraIngredientOptions={extraIngredientOptions}
         onAdd={addLine}
+      />
+
+      <OnlineOrdersPanel
+        open={ordersPanelOpen}
+        onOpenChange={setOrdersPanelOpen}
+        employeeId={employee.id}
+        onCharge={(orderId) => router.push(`/pos?pedido=${orderId}`)}
       />
 
       <OpenTabsDialog

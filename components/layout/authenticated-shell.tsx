@@ -2,7 +2,10 @@ import { Suspense } from "react";
 import { Sidebar } from "./sidebar";
 import { SessionBar } from "./session-bar";
 import { cn } from "@/lib/utils";
-import { getSessionAuthLevel } from "@/lib/session";
+import { getSessionAuthLevel, getSessionEmployeeId } from "@/lib/session";
+import { hasPermission } from "@/lib/permissions";
+import { DEFAULT_BRANCH_ID } from "@/lib/constants";
+import { OnlineOrdersProvider } from "./online-orders-context";
 
 // Reemplaza el `<div className="flex h-screen"><Sidebar />...` repetido
 // literal en las 8 páginas raíz — agrega la barra global de sesión abajo
@@ -27,7 +30,12 @@ export async function AuthenticatedShell({
   // Con PIN (sin password) los módulos de Administración llevan candado:
   // el menú lateral los agrupa colapsados para no llenar la barra.
   const passwordSession = (await getSessionAuthLevel()) === "password";
+  // Pedidos en línea: el contador se consulta en toda la app para quien
+  // vende (components/layout/online-orders-context.tsx).
+  const employeeId = (await getSessionEmployeeId()) ?? "";
+  const sells = !!employeeId && (await hasPermission(employeeId, DEFAULT_BRANCH_ID, "VENTA_REALIZAR"));
   return (
+    <OnlineOrdersProvider employeeId={employeeId} enabled={sells}>
     <div className="flex h-screen flex-col">
       {/* A11Y-07: saltar el menú lateral con el teclado. */}
       <a
@@ -50,5 +58,6 @@ export async function AuthenticatedShell({
         <SessionBar employeeName={employeeName} isAdmin={isAdmin} />
       </Suspense>
     </div>
+    </OnlineOrdersProvider>
   );
 }
