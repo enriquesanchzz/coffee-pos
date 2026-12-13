@@ -65,6 +65,8 @@ export type StoreProduct = {
   images: string[];
   description: string | null;
   category: string;
+  // Color de su categoría (lib/store-look.ts tintClass).
+  tint: number;
   variants: StoreVariant[];
 };
 
@@ -96,6 +98,18 @@ async function reservedByVariant(db: Db, variantIds: string[], excludeOrderId?: 
   return new Map(rows.map((r) => [r.productVariantId, r._sum.quantity ?? 0]));
 }
 
+// Cada categoría con productos en la tienda tiene su color, en orden de
+// alta (el id cuid crece con el tiempo): una categoría nueva toma el
+// siguiente color sin cambiar el de las demás.
+async function categoryTints(): Promise<Map<string, number>> {
+  const categories = await prisma.productCategory.findMany({
+    where: { businessUnit: "PET_SHOP", products: { some: STORE_PRODUCT_WHERE } },
+    select: { id: true },
+    orderBy: { id: "asc" },
+  });
+  return new Map(categories.map((c, i) => [c.id, i]));
+}
+
 async function availableByVariant(db: Db, variants: { id: string; stockItemId: string | null }[]) {
   const stockIds = variants.map((v) => v.stockItemId).filter((id): id is string => !!id);
   const [stocks, reserved] = await Promise.all([
@@ -116,7 +130,8 @@ async function availableByVariant(db: Db, variants: { id: string; stockItemId: s
 
 function toStoreProducts(
   products: Prisma.ProductGetPayload<{ include: { category: true; variants: true } }>[],
-  available: Map<string, number>
+  available: Map<string, number>,
+  tints: Map<string, number>
 ): StoreProduct[] {
   return products
     .filter((p) => p.variants.length > 0)
@@ -127,6 +142,7 @@ function toStoreProducts(
       images: [p.imageUrl, ...p.imageUrls].filter((u): u is string => !!u),
       description: p.onlineDescription?.trim() || null,
       category: p.category.name,
+      tint: tints.get(p.categoryId) ?? 0,
       variants: p.variants.map((v) => ({
         id: v.id,
         name: v.name,
@@ -142,11 +158,14 @@ export async function getStoreCatalog(): Promise<StoreProduct[]> {
     include: { category: true, variants: { where: STORE_VARIANT_WHERE, orderBy: { price: "asc" } } },
     orderBy: { name: "asc" },
   });
-  const available = await availableByVariant(
-    prisma,
-    products.flatMap((p) => p.variants)
-  );
-  return toStoreProducts(products, available);
+  const [available, tints] = await Promise.all([
+    availableByVariant(
+      prisma,
+      products.flatMap((p) => p.variants)
+    ),
+    categoryTints(),
+  ]);
+  return toStoreProducts(products, available, tints);
 }
 
 export async function getStoreProduct(productId: string): Promise<StoreProduct | null> {
@@ -155,8 +174,8 @@ export async function getStoreProduct(productId: string): Promise<StoreProduct |
     include: { category: true, variants: { where: STORE_VARIANT_WHERE, orderBy: { price: "asc" } } },
   });
   if (!product) return null;
-  const available = await availableByVariant(prisma, product.variants);
-  return toStoreProducts([product], available)[0] ?? null;
+  const [available, tints] = await Promise.all([availableByVariant(prisma, product.variants), categoryTints()]);
+  return toStoreProducts([product], available, tints)[0] ?? null;
 }
 
 // Para el carrito (guardado en el navegador): precios y existencias
@@ -166,13 +185,14 @@ export async function getStoreVariants(variantIds: string[]) {
     where: { id: { in: variantIds.slice(0, 50) }, ...STORE_VARIANT_WHERE, product: STORE_PRODUCT_WHERE },
     include: { product: true },
   });
-  const available = await availableByVariant(prisma, variants);
+  const [available, tints] = await Promise.all([availableByVariant(prisma, variants), categoryTints()]);
   return variants.map((v) => ({
     id: v.id,
     productId: v.productId,
     productName: v.product.name,
     variantName: v.name,
     imageUrl: v.product.imageUrl,
+    tint: tints.get(v.product.categoryId) ?? 0,
     price: v.price.toNumber(),
     available: available.get(v.id) ?? 0,
   }));

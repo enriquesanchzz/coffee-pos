@@ -9,9 +9,9 @@ import { useStoreCart } from "./store-cart";
 import { PillBadge } from "./pill-badge";
 import { FavoriteButton } from "./favorite-button";
 
-// Tarjeta del catálogo: la foto (sin filtros, sobre blanco) dentro de un
-// marco con un tinte de la marca, etiqueta de categoría del mismo tinte,
-// corazón de favoritos, nombre, precio y abajo la acción:
+// Tarjeta del catálogo, toda en el color de su categoría: la foto (sin
+// filtros, sobre blanco) con la etiqueta de categoría y el corazón, nombre,
+// precio y abajo la acción:
 //   - una sola presentación con existencias: "Agregar al carrito"; ya en el
 //     carrito, − cantidad + (el + solo si hay más de una pieza);
 //   - varias presentaciones: "Ver opciones" (se elige en el detalle);
@@ -19,13 +19,11 @@ import { FavoriteButton } from "./favorite-button";
 // La foto y el nombre llevan al detalle.
 export function ProductCard({
   product,
-  index,
   onAdded,
   onFavorite,
   eager = false,
 }: {
   product: StoreProduct;
-  index: number;
   onAdded?: (message: string) => void;
   onFavorite?: (message: string) => void;
   // Primeras tarjetas (arriba del pliegue): sin carga diferida.
@@ -39,18 +37,13 @@ export function ProductCard({
   const soldOut = product.variants.every((v) => v.available <= 0);
   const prices = product.variants.map((v) => v.price);
   const min = Math.min(...prices);
-  const tint = tintClass(index);
+  const tint = tintClass(product.tint);
 
   return (
-    <li className="flex flex-col" data-testid="tarjeta-producto">
+    <li className={cn("flex flex-col rounded-pdp-card p-2 pb-2.5", tint)} data-testid="tarjeta-producto">
       <div className="relative">
-        <Link
-          href={href}
-          tabIndex={-1}
-          aria-hidden="true"
-          className={cn("block h-[176px] overflow-hidden rounded-pdp-card p-2 md:aspect-[1/1.05] md:h-auto", tint)}
-        >
-          <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-[16px] bg-pdp-surface">
+        <Link href={href} tabIndex={-1} aria-hidden="true" className="block h-[168px] md:aspect-square md:h-auto">
+          <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-[18px] bg-pdp-surface">
             {product.imageUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -66,22 +59,22 @@ export function ProductCard({
             )}
           </span>
         </Link>
-        <PillBadge tone="plain" className={cn("pointer-events-none absolute left-3.5 top-3.5 max-w-[calc(100%-68px)] truncate", tint)}>
+        <PillBadge tone="plain" className={cn("pointer-events-none absolute left-2 top-2 max-w-[calc(100%-60px)] truncate", tint)}>
           {categoryBadge(product.category)}
         </PillBadge>
-        <FavoriteButton productId={product.id} productName={product.name} onToggled={onFavorite} className="absolute right-1 top-1" />
+        <FavoriteButton productId={product.id} productName={product.name} onToggled={onFavorite} className="absolute right-0 top-0" />
       </div>
-      <Link href={href} className="mt-2.5 block rounded-lg">
+      <Link href={href} className="mx-1 mt-2.5 block rounded-lg">
         <p className="line-clamp-3 text-[15px] font-medium leading-[19px] text-pdp-ink">{product.name}</p>
       </Link>
-      <p className="mt-1 text-[17px] font-bold tabular-nums text-pdp-ink">
-        {prices.length > 1 && Math.max(...prices) !== min ? <span className="text-sm font-medium text-pdp-text-2">Desde </span> : null}
+      <p className="mx-1 mt-1 text-[17px] font-bold tabular-nums text-pdp-ink">
+        {prices.length > 1 && Math.max(...prices) !== min ? <span className="text-sm font-medium">Desde </span> : null}
         {formatCurrency(min)}
       </p>
 
       <div className="mt-auto pt-2.5">
         {soldOut ? (
-          <p className="flex h-11 items-center justify-center rounded-full border border-pdp-border text-sm font-medium text-pdp-text-2">
+          <p className="flex h-11 items-center justify-center rounded-full bg-pdp-bg text-sm font-medium text-pdp-text-2">
             Agotado
           </p>
         ) : !quick ? (

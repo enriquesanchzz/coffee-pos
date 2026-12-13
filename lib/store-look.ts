@@ -3,8 +3,10 @@ import type { StoreProduct, StoreVariant } from "./online-store";
 // Presentación de la tienda en línea (rediseño visual de Pata de Perro):
 // solo decide cómo se ve, no precios ni existencias.
 
-// Tintes de tarjeta, rotando por posición (clases completas para Tailwind).
-const TINTS = ["bg-pdp-tint-1", "bg-pdp-tint-2", "bg-pdp-tint-3", "bg-pdp-tint-4", "bg-pdp-tint-5"] as const;
+// Color de cada categoría (clases completas para Tailwind). En orden de
+// contraste: las primeras categorías quedan en tonos bien distintos
+// (durazno, verde, miel) antes de repetir familia.
+const TINTS = ["bg-pdp-tint-1", "bg-pdp-tint-3", "bg-pdp-tint-2", "bg-pdp-tint-5", "bg-pdp-tint-4"] as const;
 
 export function tintClass(index: number): (typeof TINTS)[number] {
   return TINTS[((index % TINTS.length) + TINTS.length) % TINTS.length];

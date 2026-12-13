@@ -28,6 +28,7 @@ type VariantInfo = {
   productName: string;
   variantName: string;
   imageUrl: string | null;
+  tint: number;
   price: number;
   available: number;
 };
@@ -405,17 +406,17 @@ export function StoreCheckout({
             </PdpAlert>
           )}
           <ul className="flex flex-col gap-3">
-            {items.map(({ line, variant }, index) => {
+            {items.map(({ line, variant }) => {
               const over = line.quantity > variant.available;
               // Pieza única (1 en existencia): sin selector, salvo que el
               // carrito traiga de más y haya que bajarlo.
               const single = variant.available === 1 && line.quantity === 1;
               return (
                 <li key={variant.id} className="flex gap-3 rounded-pdp-panel bg-pdp-surface p-3">
-                  <div className={cn("relative h-24 w-24 flex-shrink-0 overflow-hidden rounded-[18px]", tintClass(index))}>
+                  <div className={cn("relative h-24 w-24 flex-shrink-0 overflow-hidden rounded-[18px] p-1.5", tintClass(variant.tint))}>
                     {variant.imageUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={variant.imageUrl} alt="" width={96} height={96} className="h-full w-full object-contain p-2 mix-blend-multiply" />
+                      <img src={variant.imageUrl} alt="" width={96} height={96} className="h-full w-full rounded-[13px] bg-pdp-surface object-contain p-1.5" />
                     ) : (
                       <PawPrint className="absolute left-1/2 top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 text-pdp-text-2" strokeWidth={2} aria-hidden="true" />
                     )}

@@ -7,7 +7,7 @@ import { ChevronLeft, ChevronRight, PawPrint, Store, Truck } from "lucide-react"
 import type { StoreProduct } from "@/lib/online-store";
 import { cn, formatCurrency } from "@/lib/utils";
 import { descriptionBlocks, displayAddress } from "@/lib/store-text";
-import { categoryBadge, isSecondHand } from "@/lib/store-look";
+import { categoryBadge, tintClass } from "@/lib/store-look";
 import { useStoreCart } from "./store-cart";
 import { PillBadge } from "./pill-badge";
 import { QuantityStepper } from "./quantity-stepper";
@@ -52,13 +52,15 @@ export function StoreProductView({ product, delivery }: { product: StoreProduct;
       <div className="-mx-5 grid gap-0 min-[900px]:mx-0 min-[900px]:mt-4 min-[900px]:grid-cols-2 min-[900px]:gap-10">
         {/* Galería: se desliza con el dedo; flechas en escritorio. */}
         <div className="relative">
-          <PhotoCarousel name={product.name} images={product.images} />
+          <PhotoCarousel name={product.name} images={product.images} tint={tintClass(product.tint)} />
         </div>
 
         {/* Información */}
         <div className="flex flex-col gap-4 px-5 pb-28 pt-6 min-[900px]:px-0 min-[900px]:pb-0 min-[900px]:pt-2">
           <div className="flex flex-wrap gap-2">
-            <PillBadge tone={isSecondHand(product.category) ? "caramel" : "surface"}>{categoryBadge(product.category)}</PillBadge>
+            <PillBadge tone="plain" className={tintClass(product.tint)}>
+            {categoryBadge(product.category)}
+          </PillBadge>
             {showVariantChip && <PillBadge>{variant.name}</PillBadge>}
           </div>
           <div>
@@ -178,7 +180,7 @@ export function StoreProductView({ product, delivery }: { product: StoreProduct;
 // Fotos del producto: carrusel con scroll-snap (deslizar en el celular o con
 // el trackpad), puntos y flechas para ir a una foto. Cada foto va sin
 // filtros sobre blanco, dentro del marco de color.
-function PhotoCarousel({ name, images }: { name: string; images: string[] }) {
+function PhotoCarousel({ name, images, tint }: { name: string; images: string[]; tint: string }) {
   const scroller = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   const many = images.length > 1;
@@ -191,7 +193,7 @@ function PhotoCarousel({ name, images }: { name: string; images: string[] }) {
   }
 
   return (
-    <div className="relative h-[400px] overflow-hidden rounded-b-[40px] bg-pdp-tint-2 min-[900px]:aspect-square min-[900px]:h-auto min-[900px]:rounded-[32px]">
+    <div className={cn("relative h-[400px] overflow-hidden rounded-b-[40px] min-[900px]:aspect-square min-[900px]:h-auto min-[900px]:rounded-[32px]", tint)}>
       {images.length === 0 ? (
         <PawPrint className="absolute left-1/2 top-1/2 h-16 w-16 -translate-x-1/2 -translate-y-1/2 text-pdp-text-2" strokeWidth={2} aria-hidden="true" />
       ) : (
