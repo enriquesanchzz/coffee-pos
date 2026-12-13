@@ -98,8 +98,7 @@ test.describe("S2 formularios: todos los errores a la vez", () => {
       await page.goto(`${PUBLIC}/tienda/carrito`);
       await expect(page.getByText(PRODUCT)).toBeVisible();
       await page.getByRole("radio", { name: /Envío a domicilio/ }).check();
-      await page.getByLabel(/acepto el/).check();
-      await page.getByRole("button", { name: "Hacer pedido" }).click();
+      await page.getByRole("button", { name: "Revisar pedido" }).click();
 
       await expect(page.getByRole("alert").filter({ hasText: "Revisa" })).toHaveText("Revisa los 3 campos marcados.");
       await expectFieldError(page, "order-name", "Tu nombre es obligatorio.");

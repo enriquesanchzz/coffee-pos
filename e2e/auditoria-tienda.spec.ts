@@ -106,7 +106,7 @@ test("robots, sitemap, favicon y términos por la puerta pública", async ({ req
   expect(html).toContain("Ropa de segunda mano");
 });
 
-test("ficha: descripción propia, JSON-LD, párrafos y 'Última pieza'", async ({ page }) => {
+test("ficha: descripción propia, JSON-LD, párrafos y sin decir cuántas hay", async ({ page }) => {
   await page.goto(`${PUBLIC}/tienda/producto/${productId}`);
   const description = await page.locator('meta[name="description"]').getAttribute("content");
   expect(description).not.toContain("Punto de venta");
@@ -116,7 +116,7 @@ test("ficha: descripción propia, JSON-LD, párrafos y 'Última pieza'", async (
   expect(jsonLd.offers[0]).toMatchObject({ price: "99.00", priceCurrency: "MXN", availability: "https://schema.org/InStock" });
   // El texto pegado se separa en párrafos con encabezado.
   await expect(page.locator("strong", { hasText: "Cuidado dental:" })).toBeVisible();
-  await expect(page.getByText("Última pieza")).toBeVisible();
+  await expect(page.getByText("Última pieza")).toHaveCount(0);
 
   // Pie: domicilio con mapa, horario, correo y términos.
   const footer = page.locator("footer");
@@ -154,7 +154,7 @@ test("el carrito limpia cantidades editadas a mano", async ({ page }) => {
   // y como solo hay 1 pieza no deja pedir.
   await expect(page.getByRole("group", { name: `Cantidad de ${PRODUCT}` })).toContainText("50");
   await expect(page.getByText("Solo queda 1.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Hacer pedido" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Revisar pedido" })).toBeDisabled();
   // Recoger en tienda: domicilio completo con mapa y horario.
   await expect(page.getByRole("region", { name: "¿Cómo lo quieres recibir?" }).getByRole("link", { name: /Melchor Ocampo 324, Centro/ })).toHaveAttribute("href", /google\.com\/maps/);
   await expect(page.getByText("Horario: Lun a sáb 9:00–20:00")).toBeVisible();

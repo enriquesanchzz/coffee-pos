@@ -73,7 +73,18 @@ export function StoreCheckout({
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [sending, setSending] = useState(false);
+  // Carrito y datos → confirmar datos → "preparando tu pedido".
+  const [step, setStep] = useState<"datos" | "confirmar">("datos");
+  // Pedido aceptado: la animación se queda hasta abrir la página del pedido.
+  const [placed, setPlaced] = useState(false);
   const errorRef = useRef<HTMLDivElement>(null);
+  const stepHeadingRef = useRef<HTMLHeadingElement>(null);
+
+  // Al cambiar de paso: arriba de la página y el foco en el título.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    if (step === "confirmar") stepHeadingRef.current?.focus();
+  }, [step]);
 
   // El carrito se rehidrata en StoreNav; aquí se espera a que termine.
   useEffect(() => {
@@ -108,6 +119,7 @@ export function StoreCheckout({
     };
   }, [hydrated, idsKey]);
 
+  if (sending || placed) return <PreparingOrder />;
   if (!hydrated || (info === null && !loadError)) {
     return <p className="py-10 text-center text-sm text-pdp-text-2">Cargando tu carrito…</p>;
   }
@@ -142,7 +154,8 @@ export function StoreCheckout({
   }
   const pieces = items.reduce((sum, i) => sum + i.line.quantity, 0);
 
-  async function handleSubmit(e: React.FormEvent) {
+  // Paso 1: valida los datos y pasa a confirmarlos.
+  function handleReview(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     // S2: todos los campos a la vez (mismas reglas que lib/online-store.ts).
@@ -157,24 +170,36 @@ export function StoreCheckout({
       focusFirstError(errors, ["order-name", "order-phone", "order-address"]);
       return;
     }
+    setStep("confirmar");
+  }
+
+  // Paso 2: envía el pedido. La animación dura al menos un momento para que
+  // se alcance a leer, aunque el servidor conteste al instante.
+  async function placeOrder() {
+    setError(null);
     setSending(true);
+    const minimum = new Promise((resolve) => setTimeout(resolve, 2200));
     try {
-      const res = await fetch("/api/tienda/pedido", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          items: items.map((i) => ({ variantId: i.variant.id, quantity: i.line.quantity })),
-          fulfillment,
-          name,
-          phone,
-          address: fulfillment === "ENVIO" ? address : undefined,
-          notes,
-          privacyAccepted,
-          website,
+      const [res] = await Promise.all([
+        fetch("/api/tienda/pedido", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            items: items.map((i) => ({ variantId: i.variant.id, quantity: i.line.quantity })),
+            fulfillment,
+            name,
+            phone,
+            address: fulfillment === "ENVIO" ? address : undefined,
+            notes,
+            privacyAccepted,
+            website,
+          }),
         }),
-      });
+        minimum,
+      ]);
       const data = (await res.json().catch(() => null)) as { ok: boolean; publicToken?: string; error?: string } | null;
       if (data?.ok && data.publicToken) {
+        setPlaced(true);
         clear();
         router.push(`/tienda/pedido/${data.publicToken}`);
         return;
@@ -185,6 +210,114 @@ export function StoreCheckout({
     }
     setSending(false);
     requestAnimationFrame(() => errorRef.current?.focus());
+  }
+
+  const errorBox = error && (
+    <div ref={errorRef} tabIndex={-1} className="outline-none">
+      <PdpAlert>{error}</PdpAlert>
+    </div>
+  );
+
+  if (step === "confirmar") {
+    const deliveryText =
+      fulfillment === "RECOGER"
+        ? config.storeAddress
+          ? `Recoges en tienda: ${displayAddress(config.storeAddress)}`
+          : "Recoges en tienda"
+        : `Envío a domicilio: ${address.trim()}`;
+    return (
+      <div className="mx-auto flex max-w-xl flex-col gap-5 pt-2">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setStep("datos")}
+            aria-label="Volver a editar tu pedido"
+            className="inline-flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-pdp-surface text-pdp-ink"
+          >
+            <ChevronLeft className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+          </button>
+          <div>
+            <h1 ref={stepHeadingRef} tabIndex={-1} className="text-[30px] font-semibold leading-tight tracking-[-0.5px] outline-none">
+              Confirma tu pedido
+            </h1>
+            <p className="text-sm text-pdp-text-2">Revisa que todo esté bien antes de enviarlo.</p>
+          </div>
+        </div>
+
+        <section aria-labelledby="confirmar-datos" className="flex flex-col gap-3 rounded-pdp-panel bg-pdp-surface p-4">
+          <h2 id="confirmar-datos" className="text-base font-semibold">
+            Tus datos
+          </h2>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+            <dt className="text-pdp-text-2">Nombre</dt>
+            <dd className="font-medium">{name.trim()}</dd>
+            <dt className="text-pdp-text-2">WhatsApp</dt>
+            <dd className="font-medium tabular-nums">{phone.trim()}</dd>
+            <dt className="text-pdp-text-2">Entrega</dt>
+            <dd className="font-medium">{deliveryText}</dd>
+            {notes.trim() && (
+              <>
+                <dt className="text-pdp-text-2">Notas</dt>
+                <dd className="font-medium">{notes.trim()}</dd>
+              </>
+            )}
+          </dl>
+        </section>
+
+        <section aria-labelledby="confirmar-productos" className="flex flex-col gap-3 rounded-pdp-panel bg-pdp-surface p-4">
+          <h2 id="confirmar-productos" className="text-base font-semibold">
+            Productos · {piecesLabel(pieces)}
+          </h2>
+          <ul className="flex flex-col gap-2 text-sm">
+            {items.map(({ line, variant }) => (
+              <li key={variant.id} className="flex justify-between gap-3">
+                <span>
+                  <span className="font-semibold tabular-nums">{line.quantity} ×</span> {variant.productName}
+                  {variant.variantName.trim().toLowerCase() !== "única" && (
+                    <span className="text-pdp-text-2"> · {variant.variantName}</span>
+                  )}
+                </span>
+                <span className="font-medium tabular-nums">{formatCurrency(variant.price * line.quantity)}</span>
+              </li>
+            ))}
+          </ul>
+          <Totals subtotal={subtotal} shipping={shipping} fulfillment={fulfillment} freeDeliveryFrom={config.freeDeliveryFrom} />
+        </section>
+
+        <label className="flex min-h-11 items-start gap-3 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-5 w-5 flex-shrink-0"
+            checked={privacyAccepted}
+            onChange={(e) => setPrivacyAccepted(e.target.checked)}
+          />
+          <span>
+            Leí y acepto el{" "}
+            <Link href="/privacidad" target="_blank" className="underline underline-offset-2 hover:text-pdp-caramel-dark">
+              aviso de privacidad
+            </Link>{" "}
+            y los{" "}
+            <Link href="/terminos" target="_blank" className="underline underline-offset-2 hover:text-pdp-caramel-dark">
+              términos y cambios
+            </Link>
+            .
+          </span>
+        </label>
+
+        {errorBox}
+        <button
+          type="button"
+          onClick={placeOrder}
+          className={cn(pdpPrimaryButton, "h-[60px] w-full rounded-[20px]")}
+          disabled={!privacyAccepted || overStock || items.length === 0}
+        >
+          Hacer pedido
+        </button>
+        <button type="button" onClick={() => setStep("datos")} className={secondaryButton}>
+          Editar pedido
+        </button>
+      </div>
+    );
   }
 
   return (
@@ -335,7 +468,7 @@ export function StoreCheckout({
         </section>
       </div>
 
-      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4 self-start">
+      <form onSubmit={handleReview} noValidate className="flex flex-col gap-4 self-start">
         <div className="flex flex-col gap-4 rounded-pdp-panel bg-pdp-surface p-4">
           <h2 className="text-base font-semibold">Tus datos</h2>
           <div className="flex flex-col gap-1.5">
@@ -406,64 +539,88 @@ export function StoreCheckout({
 
         <div className="rounded-pdp-panel bg-pdp-surface p-4">
           <h2 className="sr-only">Resumen</h2>
-          <dl className="flex flex-col gap-2 text-sm">
-            <div className="flex justify-between">
-              <dt className="text-pdp-text-2">Subtotal</dt>
-              <dd className="font-medium tabular-nums">{formatCurrency(subtotal)}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-pdp-text-2">Entrega</dt>
-              <dd className="font-medium tabular-nums">{shipping === 0 ? "Gratis" : formatCurrency(shipping)}</dd>
-            </div>
-            {fulfillment === "ENVIO" && shipping > 0 && config.freeDeliveryFrom !== null && (
-              <p className="text-xs text-pdp-text-2">Envío gratis desde {formatCurrency(config.freeDeliveryFrom)}.</p>
-            )}
-            <div className="mt-1 flex items-baseline justify-between gap-3 border-t border-pdp-border pt-3">
-              <dt className="text-base font-semibold">Total a pagar al recibir</dt>
-              <dd className="text-[22px] font-bold tabular-nums">{formatCurrency(subtotal + shipping)}</dd>
-            </div>
-            <p className="text-xs text-pdp-text-2">
-              Pagas {fulfillment === "RECOGER" ? "al recoger" : "al recibir"}: efectivo, tarjeta o transferencia.
-            </p>
-          </dl>
+          <Totals subtotal={subtotal} shipping={shipping} fulfillment={fulfillment} freeDeliveryFrom={config.freeDeliveryFrom} />
         </div>
 
-        <label className="flex min-h-11 items-start gap-3 text-sm">
-          <input
-            type="checkbox"
-            className="mt-0.5 h-5 w-5 flex-shrink-0"
-            checked={privacyAccepted}
-            onChange={(e) => setPrivacyAccepted(e.target.checked)}
-          />
-          <span>
-            Leí y acepto el{" "}
-            <Link href="/privacidad" target="_blank" className="underline underline-offset-2 hover:text-pdp-caramel-dark">
-              aviso de privacidad
-            </Link>{" "}
-            y los{" "}
-            <Link href="/terminos" target="_blank" className="underline underline-offset-2 hover:text-pdp-caramel-dark">
-              términos y cambios
-            </Link>
-            .
-          </span>
-        </label>
-
-        {error && (
-          <div ref={errorRef} tabIndex={-1} className="outline-none">
-            <PdpAlert>{error}</PdpAlert>
-          </div>
-        )}
+        {errorBox}
         <button
           type="submit"
           className={cn(pdpPrimaryButton, "h-[60px] w-full rounded-[20px]")}
-          disabled={sending || !privacyAccepted || overStock || items.length === 0}
+          disabled={overStock || items.length === 0}
         >
-          {sending ? "Enviando…" : "Hacer pedido"}
+          Revisar pedido
         </button>
-        <Link href="/tienda" className="inline-flex min-h-11 items-center justify-center text-sm underline underline-offset-2 hover:text-pdp-caramel-dark">
+        <Link href="/tienda" className={secondaryButton}>
           Seguir comprando
         </Link>
       </form>
+    </div>
+  );
+}
+
+const secondaryButton =
+  "inline-flex h-14 w-full items-center justify-center rounded-[20px] border-2 border-pdp-ink bg-pdp-surface px-6 text-base font-semibold text-pdp-ink hover:bg-pdp-bg";
+
+// Subtotal, entrega y total (en el carrito y al confirmar).
+function Totals({
+  subtotal,
+  shipping,
+  fulfillment,
+  freeDeliveryFrom,
+}: {
+  subtotal: number;
+  shipping: number;
+  fulfillment: "RECOGER" | "ENVIO";
+  freeDeliveryFrom: number | null;
+}) {
+  return (
+    <div className="flex flex-col gap-2 text-sm">
+      <dl className="flex flex-col gap-2">
+        <div className="flex justify-between">
+          <dt className="text-pdp-text-2">Subtotal</dt>
+          <dd className="font-medium tabular-nums">{formatCurrency(subtotal)}</dd>
+        </div>
+        <div className="flex justify-between">
+          <dt className="text-pdp-text-2">Entrega</dt>
+          <dd className="font-medium tabular-nums">{shipping === 0 ? "Gratis" : formatCurrency(shipping)}</dd>
+        </div>
+        <div className="mt-1 flex items-baseline justify-between gap-3 border-t border-pdp-border pt-3">
+          <dt className="text-base font-semibold">Total a pagar al recibir</dt>
+          <dd className="text-[22px] font-bold tabular-nums">{formatCurrency(subtotal + shipping)}</dd>
+        </div>
+      </dl>
+      {fulfillment === "ENVIO" && shipping > 0 && freeDeliveryFrom !== null && (
+        <p className="text-xs text-pdp-text-2">Envío gratis desde {formatCurrency(freeDeliveryFrom)}.</p>
+      )}
+      <p className="text-xs text-pdp-text-2">
+        Pagas {fulfillment === "RECOGER" ? "al recoger" : "al recibir"}: efectivo, tarjeta o transferencia.
+      </p>
+    </div>
+  );
+}
+
+// Pantalla mientras se envía el pedido: huellas que caminan y el aviso.
+// Se queda hasta que abre la página del pedido.
+function PreparingOrder() {
+  return (
+    <div role="status" className="flex min-h-[60vh] flex-col items-center justify-center gap-6 py-14 text-center">
+      <span className="relative inline-flex h-28 w-28 items-center justify-center rounded-full bg-pdp-honey">
+        <ShoppingBag className="h-12 w-12 text-pdp-ink motion-safe:animate-bounce" strokeWidth={2} aria-hidden="true" />
+      </span>
+      <div className="flex items-center gap-3" aria-hidden="true">
+        {[0, 1, 2].map((i) => (
+          <PawPrint
+            key={i}
+            className="h-6 w-6 text-pdp-caramel-dark motion-safe:animate-pulse"
+            style={{ animationDelay: `${i * 250}ms` }}
+            strokeWidth={2}
+          />
+        ))}
+      </div>
+      <div className="flex flex-col gap-1">
+        <p className="text-2xl font-semibold">Estamos preparando tu pedido…</p>
+        <p className="text-sm text-pdp-text-2">Un momento, no cierres esta página.</p>
+      </div>
     </div>
   );
 }

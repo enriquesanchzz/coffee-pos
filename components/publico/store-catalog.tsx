@@ -72,23 +72,26 @@ export function StoreCatalog({ products }: { products: StoreProduct[] }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="relative">
-        <label htmlFor="buscar-tienda" className="sr-only">
-          Buscar productos
-        </label>
-        <Search
-          className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-pdp-text-2"
-          strokeWidth={2}
-          aria-hidden="true"
-        />
-        <input
-          id="buscar-tienda"
-          type="search"
-          placeholder="Busca juguetes, ropa, accesorios…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className="h-12 w-full rounded-pdp-btn border border-pdp-border bg-pdp-surface pl-12 pr-4 text-base text-pdp-ink placeholder:text-pdp-text-2 focus:border-pdp-ink focus:outline-none"
-        />
+      {/* Fija arriba al bajar por el catálogo. */}
+      <div className="sticky top-0 z-20 -mx-5 -my-2 bg-pdp-bg px-5 py-2">
+        <div className="relative">
+          <label htmlFor="buscar-tienda" className="sr-only">
+            Buscar productos
+          </label>
+          <Search
+            className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-pdp-text-2"
+            strokeWidth={2}
+            aria-hidden="true"
+          />
+          <input
+            id="buscar-tienda"
+            type="search"
+            placeholder="Busca juguetes, ropa, accesorios…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="h-12 w-full rounded-pdp-btn border border-pdp-border bg-pdp-surface pl-12 pr-4 text-base text-pdp-ink placeholder:text-pdp-text-2 focus:border-pdp-ink focus:outline-none"
+          />
+        </div>
       </div>
       {categories.length > 1 && (
         <CategoryChips
@@ -205,7 +208,7 @@ export function StoreCatalog({ products }: { products: StoreProduct[] }) {
               product={p}
               index={i}
               eager={i < 4}
-              onAdded={(name) => setAnnounce(`${name}: agregado a tu carrito.`)}
+              onAdded={setAnnounce}
               onFavorite={setAnnounce}
             />
           ))}

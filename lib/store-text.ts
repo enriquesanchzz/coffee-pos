@@ -1,13 +1,6 @@
 // Textos de las páginas públicas (tienda, tarjeta, aviso, términos) que
 // usan tanto el servidor como el navegador. Sin "server-only".
 
-// "Última pieza" / "Quedan 3" (antes decía "Quedan 1").
-export function stockLabel(available: number): string {
-  if (available <= 0) return "Agotado";
-  if (available === 1) return "Última pieza";
-  return `Quedan ${available}`;
-}
-
 export function onlyLeftLabel(available: number): string {
   return available === 1 ? "Solo queda 1." : `Solo quedan ${available}.`;
 }

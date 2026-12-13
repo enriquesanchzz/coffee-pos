@@ -1,18 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { PawPrint, Plus } from "lucide-react";
+import { Minus, PawPrint, Plus } from "lucide-react";
 import type { StoreProduct } from "@/lib/online-store";
 import { cn, formatCurrency } from "@/lib/utils";
-import { categoryBadge, isSecondHand, quickAddVariant, tintClass } from "@/lib/store-look";
+import { categoryBadge, quickAddVariant, tintClass } from "@/lib/store-look";
 import { useStoreCart } from "./store-cart";
 import { PillBadge } from "./pill-badge";
 import { FavoriteButton } from "./favorite-button";
 
 // Tarjeta del catálogo: la foto (sin filtros, sobre blanco) dentro de un
-// marco con un tinte de la marca, etiqueta de categoría, corazón de
-// favoritos, "+" para agregar (solo con una presentación) y nombre y precio.
-// La foto y el nombre llevan al detalle; el corazón y el "+" no.
+// marco con un tinte de la marca, etiqueta de categoría del mismo tinte,
+// corazón de favoritos, nombre, precio y abajo la acción:
+//   - una sola presentación con existencias: "Agregar al carrito"; ya en el
+//     carrito, − cantidad + (el + solo si hay más de una pieza);
+//   - varias presentaciones: "Ver opciones" (se elige en el detalle);
+//   - sin existencias: "Agotado".
+// La foto y el nombre llevan al detalle.
 export function ProductCard({
   product,
   index,
@@ -22,7 +26,7 @@ export function ProductCard({
 }: {
   product: StoreProduct;
   index: number;
-  onAdded?: (name: string) => void;
+  onAdded?: (message: string) => void;
   onFavorite?: (message: string) => void;
   // Primeras tarjetas (arriba del pliegue): sin carga diferida.
   eager?: boolean;
@@ -31,10 +35,11 @@ export function ProductCard({
   const quick = quickAddVariant(product);
   const inCart = useStoreCart((s) => (quick ? s.lines.find((l) => l.variantId === quick.id)?.quantity ?? 0 : 0));
   const add = useStoreCart((s) => s.add);
+  const setQuantity = useStoreCart((s) => s.setQuantity);
   const soldOut = product.variants.every((v) => v.available <= 0);
   const prices = product.variants.map((v) => v.price);
   const min = Math.min(...prices);
-  const canAddMore = !!quick && inCart < quick.available;
+  const tint = tintClass(index);
 
   return (
     <li className="flex flex-col" data-testid="tarjeta-producto">
@@ -43,10 +48,7 @@ export function ProductCard({
           href={href}
           tabIndex={-1}
           aria-hidden="true"
-          className={cn(
-            "block h-[176px] overflow-hidden rounded-pdp-card p-2 md:aspect-[1/1.05] md:h-auto",
-            tintClass(index)
-          )}
+          className={cn("block h-[176px] overflow-hidden rounded-pdp-card p-2 md:aspect-[1/1.05] md:h-auto", tint)}
         >
           <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-[16px] bg-pdp-surface">
             {product.imageUrl ? (
@@ -64,41 +66,10 @@ export function ProductCard({
             )}
           </span>
         </Link>
-        <PillBadge tone={isSecondHand(product.category) ? "caramel" : "surface"} className="pointer-events-none absolute left-3.5 top-3.5 max-w-[calc(100%-68px)] truncate">
+        <PillBadge tone="plain" className={cn("pointer-events-none absolute left-3.5 top-3.5 max-w-[calc(100%-68px)] truncate", tint)}>
           {categoryBadge(product.category)}
         </PillBadge>
         <FavoriteButton productId={product.id} productName={product.name} onToggled={onFavorite} className="absolute right-1 top-1" />
-        {soldOut ? (
-          <PillBadge tone="ink" className="pointer-events-none absolute bottom-3.5 right-3.5">
-            Agotado
-          </PillBadge>
-        ) : quick ? (
-          <button
-            type="button"
-            disabled={!canAddMore}
-            onClick={() => {
-              add(quick.id, 1);
-              onAdded?.(product.name);
-            }}
-            aria-label={
-              inCart > 0
-                ? canAddMore
-                  ? `Agregar otro ${product.name} (llevas ${inCart})`
-                  : `${product.name}: ya tienes todas en tu carrito (${inCart})`
-                : `Agregar ${product.name} al carrito`
-            }
-            className="absolute bottom-1 right-1 inline-flex h-11 w-11 items-center justify-center rounded-full disabled:cursor-not-allowed"
-          >
-            <span
-              className={cn(
-                "inline-flex h-9 w-9 items-center justify-center rounded-full",
-                inCart > 0 ? "bg-pdp-honey text-sm font-semibold text-pdp-ink" : "bg-pdp-ink text-pdp-surface"
-              )}
-            >
-              {inCart > 0 ? inCart : <Plus className="h-[18px] w-[18px]" strokeWidth={2} aria-hidden="true" />}
-            </span>
-          </button>
-        ) : null}
       </div>
       <Link href={href} className="mt-2.5 block rounded-lg">
         <p className="line-clamp-3 text-[15px] font-medium leading-[19px] text-pdp-ink">{product.name}</p>
@@ -107,6 +78,102 @@ export function ProductCard({
         {prices.length > 1 && Math.max(...prices) !== min ? <span className="text-sm font-medium text-pdp-text-2">Desde </span> : null}
         {formatCurrency(min)}
       </p>
+
+      <div className="mt-auto pt-2.5">
+        {soldOut ? (
+          <p className="flex h-11 items-center justify-center rounded-full border border-pdp-border text-sm font-medium text-pdp-text-2">
+            Agotado
+          </p>
+        ) : !quick ? (
+          <Link
+            href={href}
+            aria-label={`Ver opciones de ${product.name}`}
+            className="flex h-11 items-center justify-center rounded-full border border-pdp-ink bg-pdp-surface text-sm font-semibold text-pdp-ink hover:bg-pdp-bg"
+          >
+            Ver opciones
+          </Link>
+        ) : inCart === 0 ? (
+          <button
+            type="button"
+            aria-label={`Agregar al carrito: ${product.name}`}
+            onClick={() => {
+              add(quick.id, 1);
+              onAdded?.(`${product.name}: agregado a tu carrito.`);
+            }}
+            className="flex h-11 w-full items-center justify-center rounded-full bg-pdp-ink px-3 text-sm font-semibold text-pdp-surface"
+          >
+            Agregar al carrito
+          </button>
+        ) : (
+          <InCartControl
+            name={product.name}
+            quantity={inCart}
+            // El + solo existe si hay más de una pieza; se apaga al llegar al tope.
+            showPlus={quick.available > 1}
+            canAddMore={inCart < quick.available}
+            onMinus={() => {
+              setQuantity(quick.id, inCart - 1);
+              onAdded?.(inCart - 1 === 0 ? `${product.name}: quitado de tu carrito.` : `${product.name}: ${inCart - 1} en tu carrito.`);
+            }}
+            onPlus={() => {
+              add(quick.id, 1);
+              onAdded?.(`${product.name}: ${inCart + 1} en tu carrito.`);
+            }}
+          />
+        )}
+      </div>
     </li>
+  );
+}
+
+// Ya en el carrito: píldora miel con − cantidad +.
+function InCartControl({
+  name,
+  quantity,
+  showPlus,
+  canAddMore,
+  onMinus,
+  onPlus,
+}: {
+  name: string;
+  quantity: number;
+  showPlus: boolean;
+  canAddMore: boolean;
+  onMinus: () => void;
+  onPlus: () => void;
+}) {
+  const circle = "inline-flex h-9 w-9 items-center justify-center rounded-full bg-pdp-ink text-pdp-surface group-disabled:opacity-30";
+  return (
+    <div role="group" aria-label={`${name} en tu carrito`} className="flex h-11 items-center justify-between rounded-full bg-pdp-honey">
+      <button
+        type="button"
+        onClick={onMinus}
+        aria-label={quantity === 1 ? `Quitar ${name} del carrito` : `Quitar uno de ${name}`}
+        className="group inline-flex h-11 w-11 items-center justify-center rounded-full"
+      >
+        <span className={circle}>
+          <Minus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+        </span>
+      </button>
+      <span className="min-w-0 truncate px-1 text-sm font-semibold tabular-nums text-pdp-ink">
+        {showPlus ? quantity : "Agregado"}
+        <span className="sr-only">{showPlus ? " en tu carrito" : " a tu carrito"}</span>
+      </span>
+      {showPlus ? (
+        <button
+          type="button"
+          onClick={onPlus}
+          disabled={!canAddMore}
+          aria-label={canAddMore ? `Agregar otro ${name}` : `${name}: ya tienes todas las piezas`}
+          className="group inline-flex h-11 w-11 items-center justify-center rounded-full disabled:cursor-not-allowed"
+        >
+          <span className={circle}>
+            <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+          </span>
+        </button>
+      ) : (
+        <span className="h-11 w-11" aria-hidden="true" />
+      )}
+    </div>
   );
 }

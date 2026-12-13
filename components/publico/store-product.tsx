@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, PawPrint, Store, Truck } from "lucide-react";
 import type { StoreProduct } from "@/lib/online-store";
 import { cn, formatCurrency } from "@/lib/utils";
-import { descriptionBlocks, displayAddress, stockLabel } from "@/lib/store-text";
+import { descriptionBlocks, displayAddress } from "@/lib/store-text";
 import { categoryBadge, isSecondHand } from "@/lib/store-look";
 import { useStoreCart } from "./store-cart";
 import { PillBadge } from "./pill-badge";
@@ -38,139 +38,138 @@ export function StoreProductView({ product, delivery }: { product: StoreProduct;
   }
 
   return (
-    <div className="-mx-5 grid gap-0 min-[900px]:mx-0 min-[900px]:mt-4 min-[900px]:grid-cols-2 min-[900px]:gap-10">
-      {/* Galería: se desliza con el dedo; flechas en escritorio. */}
-      <div className="relative">
-        <PhotoCarousel name={product.name} images={product.images} />
-        <button
-          type="button"
-          onClick={goBack}
-          aria-label="Volver"
-          className="absolute left-5 top-5 inline-flex h-11 w-11 items-center justify-center rounded-full border border-pdp-border bg-pdp-surface text-pdp-ink min-[900px]:hidden"
-        >
-          <ChevronLeft className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
-        </button>
-      </div>
-
-      {/* Información */}
-      <div className="flex flex-col gap-4 px-5 pb-28 pt-6 min-[900px]:px-0 min-[900px]:pb-0 min-[900px]:pt-2">
-        <div className="flex flex-wrap gap-2">
-          <PillBadge tone={isSecondHand(product.category) ? "caramel" : "surface"}>{categoryBadge(product.category)}</PillBadge>
-          {showVariantChip && <PillBadge>{variant.name}</PillBadge>}
+    <div className="relative">
+      {/* Arriba de todo: sobre la foto en el celular, encima en escritorio.
+          Regresa con el historial para conservar búsqueda y filtros. */}
+      <button
+        type="button"
+        onClick={goBack}
+        className="absolute left-0 top-5 z-10 inline-flex h-11 items-center gap-1 rounded-full border border-pdp-border bg-pdp-surface pl-2.5 pr-4 text-sm font-semibold text-pdp-ink hover:border-pdp-ink min-[900px]:static min-[900px]:mt-2"
+      >
+        <ChevronLeft className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+        Seguir viendo
+      </button>
+      <div className="-mx-5 grid gap-0 min-[900px]:mx-0 min-[900px]:mt-4 min-[900px]:grid-cols-2 min-[900px]:gap-10">
+        {/* Galería: se desliza con el dedo; flechas en escritorio. */}
+        <div className="relative">
+          <PhotoCarousel name={product.name} images={product.images} />
         </div>
-        <div>
-          <div className="flex items-start justify-between gap-2">
-            <h1 className="text-[26px] font-semibold leading-tight">{product.name}</h1>
-            <FavoriteButton productId={product.id} productName={product.name} onToggled={setFavMessage} className="-mr-1.5 -mt-1 flex-shrink-0" bordered />
-          </div>
-          <p className="sr-only" role="status">
-            {favMessage}
-          </p>
-          <p className="mt-2 flex flex-wrap items-baseline gap-x-2">
-            <span className="text-[28px] font-bold tabular-nums">{formatCurrency(variant.price)}</span>
-            <span className="text-sm text-pdp-text-2">MXN · pagas al recibir</span>
-          </p>
-        </div>
-        {product.description && (
-          <div className="flex flex-col gap-2 text-[15px] leading-relaxed">
-            {descriptionBlocks(product.description).map((b, i) => (
-              <p key={i}>
-                {b.heading && <strong className="font-semibold">{b.heading}: </strong>}
-                {b.body}
-              </p>
-            ))}
-          </div>
-        )}
 
-        {product.variants.length > 1 && (
-          <div role="group" aria-label="Opción" className="flex flex-wrap gap-2">
-            {product.variants.map((v) => {
-              const active = v.id === variantId;
-              return (
-                <button
-                  key={v.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => {
-                    setVariantId(v.id);
-                    setQuantity(1);
-                    setAdded(false);
-                  }}
-                  className={cn(
-                    "inline-flex min-h-11 items-center rounded-full border-2 px-4 text-sm font-medium text-pdp-ink",
-                    active ? "border-pdp-ink bg-pdp-honey" : "border-pdp-border bg-pdp-surface hover:border-pdp-ink"
-                  )}
-                >
-                  {v.available > 0 ? v.name : `${v.name} · agotado`}
-                </button>
-              );
-            })}
+        {/* Información */}
+        <div className="flex flex-col gap-4 px-5 pb-28 pt-6 min-[900px]:px-0 min-[900px]:pb-0 min-[900px]:pt-2">
+          <div className="flex flex-wrap gap-2">
+            <PillBadge tone={isSecondHand(product.category) ? "caramel" : "surface"}>{categoryBadge(product.category)}</PillBadge>
+            {showVariantChip && <PillBadge>{variant.name}</PillBadge>}
           </div>
-        )}
-
-        {(delivery.pickupEnabled || delivery.deliveryEnabled) && (
-          <div className="grid grid-cols-2 gap-3">
-            {delivery.pickupEnabled && (
-              <div className="flex flex-col gap-1 rounded-[18px] bg-pdp-surface p-3">
-                <Store className="h-5 w-5 text-pdp-caramel-dark" strokeWidth={2} aria-hidden="true" />
-                <p className="text-sm font-semibold">Recoge en tienda</p>
-                {delivery.storeAddress && <p className="text-sm text-pdp-text-2">{displayAddress(delivery.storeAddress)}</p>}
-              </div>
-            )}
-            {delivery.deliveryEnabled && (
-              <div className="flex flex-col gap-1 rounded-[18px] bg-pdp-surface p-3">
-                <Truck className="h-5 w-5 text-pdp-caramel-dark" strokeWidth={2} aria-hidden="true" />
-                <p className="text-sm font-semibold">A domicilio</p>
-                <p className="text-sm text-pdp-text-2">Te lo llevamos</p>
-              </div>
-            )}
-          </div>
-        )}
-
-        {variant.available <= 0 ? (
-          <p className="rounded-[18px] bg-pdp-surface p-4 text-sm">Agotado por ahora. Pregúntanos por WhatsApp cuándo llega.</p>
-        ) : (
-          <>
-            <p className="text-sm text-pdp-text-2">
-              {variant.available <= 5 ? stockLabel(variant.available) : "Disponible"}
-              {inCart > 0 ? ` · ${inCart} en tu carrito` : ""}
-            </p>
-            {/* Fila de compra: fija abajo en el celular. */}
-            <div className="fixed inset-x-0 bottom-0 z-20 flex items-center gap-3 border-t border-pdp-border bg-pdp-bg px-5 py-3 min-[900px]:static min-[900px]:border-0 min-[900px]:bg-transparent min-[900px]:p-0">
-              <QuantityStepper
-                value={quantity}
-                canDecrement={quantity > 1}
-                canIncrement={quantity < maxMore}
-                onDecrement={() => setQuantity((q) => Math.max(1, q - 1))}
-                onIncrement={() => setQuantity((q) => Math.min(maxMore, q + 1))}
-              />
-              <button
-                type="button"
-                className="h-14 flex-1 rounded-full bg-pdp-ink px-5 text-base font-semibold text-pdp-surface disabled:opacity-40"
-                disabled={maxMore <= 0}
-                onClick={() => {
-                  add(variant.id, Math.min(quantity, maxMore));
-                  setQuantity(1);
-                  setAdded(true);
-                }}
-              >
-                {maxMore <= 0 ? "Ya tienes todas en tu carrito" : "Agregar al carrito"}
-              </button>
+          <div>
+            <div className="flex items-start justify-between gap-2">
+              <h1 className="text-[26px] font-semibold leading-tight">{product.name}</h1>
+              <FavoriteButton productId={product.id} productName={product.name} onToggled={setFavMessage} className="-mr-1.5 -mt-1 flex-shrink-0" bordered />
             </div>
-          </>
-        )}
-
-        {added && (
-          <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-[18px] bg-pdp-honey p-3 text-sm font-medium">
-            <span>Agregado a tu carrito.</span>
-            <Link href="/tienda/carrito" className="inline-flex h-11 items-center rounded-full bg-pdp-ink px-4 font-semibold text-pdp-surface">
-              Ver carrito
-            </Link>
+            <p className="sr-only" role="status">
+              {favMessage}
+            </p>
+            <p className="mt-2 flex flex-wrap items-baseline gap-x-2">
+              <span className="text-[28px] font-bold tabular-nums">{formatCurrency(variant.price)}</span>
+              <span className="text-sm text-pdp-text-2">MXN · pagas al recibir</span>
+            </p>
           </div>
-        )}
-        <Link href="/tienda" className="inline-flex min-h-11 items-center text-sm text-pdp-ink underline underline-offset-2 hover:text-pdp-caramel-dark">
-          ← Seguir viendo
-        </Link>
+          {product.description && (
+            <div className="flex flex-col gap-2 text-[15px] leading-relaxed">
+              {descriptionBlocks(product.description).map((b, i) => (
+                <p key={i}>
+                  {b.heading && <strong className="font-semibold">{b.heading}: </strong>}
+                  {b.body}
+                </p>
+              ))}
+            </div>
+          )}
+
+          {product.variants.length > 1 && (
+            <div role="group" aria-label="Opción" className="flex flex-wrap gap-2">
+              {product.variants.map((v) => {
+                const active = v.id === variantId;
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      setVariantId(v.id);
+                      setQuantity(1);
+                      setAdded(false);
+                    }}
+                    className={cn(
+                      "inline-flex min-h-11 items-center rounded-full border-2 px-4 text-sm font-medium text-pdp-ink",
+                      active ? "border-pdp-ink bg-pdp-honey" : "border-pdp-border bg-pdp-surface hover:border-pdp-ink"
+                    )}
+                  >
+                    {v.available > 0 ? v.name : `${v.name} · agotado`}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {(delivery.pickupEnabled || delivery.deliveryEnabled) && (
+            <div className={cn("grid gap-3", delivery.pickupEnabled && delivery.deliveryEnabled && "grid-cols-2")}>
+              {delivery.pickupEnabled && (
+                <div className="flex flex-col gap-1 rounded-[18px] bg-pdp-surface p-3">
+                  <Store className="h-5 w-5 text-pdp-caramel-dark" strokeWidth={2} aria-hidden="true" />
+                  <p className="text-sm font-semibold">Recoge en tienda</p>
+                  {delivery.storeAddress && <p className="text-sm text-pdp-text-2">{displayAddress(delivery.storeAddress)}</p>}
+                </div>
+              )}
+              {delivery.deliveryEnabled && (
+                <div className="flex flex-col gap-1 rounded-[18px] bg-pdp-surface p-3">
+                  <Truck className="h-5 w-5 text-pdp-caramel-dark" strokeWidth={2} aria-hidden="true" />
+                  <p className="text-sm font-semibold">A domicilio</p>
+                  <p className="text-sm text-pdp-text-2">Te lo llevamos</p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {variant.available <= 0 ? (
+            <p className="rounded-[18px] bg-pdp-surface p-4 text-sm">Agotado por ahora. Pregúntanos por WhatsApp cuándo llega.</p>
+          ) : (
+            <>
+              {/* Sin mostrar cuántas hay: solo lo que ya lleva en su carrito. */}
+              {inCart > 0 && <p className="text-sm text-pdp-text-2">{inCart} en tu carrito</p>}
+              {/* Fila de compra: fija abajo en el celular. */}
+              <div className="fixed inset-x-0 bottom-0 z-20 flex items-center gap-3 border-t border-pdp-border bg-pdp-bg px-5 py-3 min-[900px]:static min-[900px]:border-0 min-[900px]:bg-transparent min-[900px]:p-0">
+                <QuantityStepper
+                  value={quantity}
+                  canDecrement={quantity > 1}
+                  canIncrement={quantity < maxMore}
+                  onDecrement={() => setQuantity((q) => Math.max(1, q - 1))}
+                  onIncrement={() => setQuantity((q) => Math.min(maxMore, q + 1))}
+                />
+                <button
+                  type="button"
+                  className="h-14 flex-1 rounded-full bg-pdp-ink px-5 text-base font-semibold text-pdp-surface disabled:opacity-40"
+                  disabled={maxMore <= 0}
+                  onClick={() => {
+                    add(variant.id, Math.min(quantity, maxMore));
+                    setQuantity(1);
+                    setAdded(true);
+                  }}
+                >
+                  {maxMore <= 0 ? "Ya tienes todas en tu carrito" : "Agregar al carrito"}
+                </button>
+              </div>
+            </>
+          )}
+
+          {added && (
+            <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-[18px] bg-pdp-honey p-3 text-sm font-medium">
+              <span>Agregado a tu carrito.</span>
+              <Link href="/tienda/carrito" className="inline-flex h-11 items-center rounded-full bg-pdp-ink px-4 font-semibold text-pdp-surface">
+                Ver carrito
+              </Link>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
