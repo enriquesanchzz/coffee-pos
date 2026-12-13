@@ -97,3 +97,22 @@ test("favoritos: se guardan en el navegador y se filtran", async ({ page }) => {
   await page.getByRole("button", { name: `Guardar ${NAMES.b} en favoritos` }).click();
   await expect.poll(() => names(page)).toEqual([NAMES.c]);
 });
+
+test("la tarjeta agrega al carrito y el + respeta las existencias", async ({ page }) => {
+  await page.goto(`${PUBLIC}/tienda?categoria=${encodeURIComponent(CATEGORY)}`);
+  const arbol = page.getByTestId("tarjeta-producto").filter({ hasText: NAMES.a });
+  await arbol.getByRole("button", { name: `Agregar al carrito: ${NAMES.a}` }).click();
+  const control = arbol.getByRole("group", { name: `${NAMES.a} en tu carrito` });
+  await expect(control).toContainText("1");
+  // Hay 2 piezas: el + agrega la segunda y luego se apaga.
+  await control.getByRole("button", { name: `Agregar otro ${NAMES.a}` }).click();
+  await expect(control).toContainText("2");
+  await expect(control.getByRole("button", { name: `${NAMES.a}: ya tienes todas las piezas` })).toBeDisabled();
+  await control.getByRole("button", { name: `Quitar uno de ${NAMES.a}` }).click();
+  await control.getByRole("button", { name: `Quitar ${NAMES.a} del carrito` }).click();
+  await expect(arbol.getByRole("button", { name: `Agregar al carrito: ${NAMES.a}` })).toBeVisible();
+
+  const cuerda = page.getByTestId("tarjeta-producto").filter({ hasText: NAMES.c });
+  await expect(cuerda.getByText("Agotado")).toBeVisible();
+  await expect(cuerda.getByRole("button")).toHaveCount(1); // solo el corazón
+});

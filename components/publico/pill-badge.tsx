@@ -8,7 +8,7 @@ export function PillBadge({
   className,
 }: {
   children: React.ReactNode;
-  tone?: "surface" | "caramel" | "honey" | "ink";
+  tone?: "surface" | "caramel" | "honey" | "ink" | "plain";
   className?: string;
 }) {
   return (
@@ -19,6 +19,8 @@ export function PillBadge({
         tone === "caramel" && "bg-pdp-caramel text-pdp-ink",
         tone === "honey" && "bg-pdp-honey text-pdp-ink",
         tone === "ink" && "bg-pdp-ink text-pdp-bg",
+        // Sin fondo propio: el que traiga className (p. ej. el tinte de la tarjeta).
+        tone === "plain" && "text-pdp-ink",
         className
       )}
     >

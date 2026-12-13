@@ -177,16 +177,28 @@ export function OnlineStoreForm({ initial, siteUrl }: { initial: BusinessSetting
           </span>
         </span>
       </label>
-      <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={pickup} onChange={(e) => setPickup(e.target.checked)} />
-          Recoger en tienda
+      <fieldset className="flex flex-col gap-2 text-sm">
+        <legend className="mb-1 font-medium">Cómo se entregan los pedidos</legend>
+        <label className="flex items-start gap-2">
+          <input type="checkbox" className="mt-0.5" checked={pickup} onChange={(e) => setPickup(e.target.checked)} />
+          <span>
+            <span className="font-medium">Recoger en tienda</span>
+            <span className="block text-muted-foreground">
+              Apagado, el cliente ya no ve esta opción en el producto ni en el carrito.
+            </span>
+          </span>
         </label>
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={delivery} onChange={(e) => setDelivery(e.target.checked)} />
-          Envío local
+        <label className="flex items-start gap-2">
+          <input type="checkbox" className="mt-0.5" checked={delivery} onChange={(e) => setDelivery(e.target.checked)} />
+          <span>
+            <span className="font-medium">Envío local</span>
+            <span className="block text-muted-foreground">Te lo llevamos a domicilio, con costo de envío.</span>
+          </span>
         </label>
-      </div>
+        {enabled && !pickup && !delivery && (
+          <p className="text-destructive">Deja al menos una forma de entrega para que la tienda pueda recibir pedidos.</p>
+        )}
+      </fieldset>
       {delivery && (
         <>
           <div className="grid gap-4 sm:grid-cols-2">
