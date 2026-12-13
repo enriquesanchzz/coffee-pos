@@ -11,7 +11,8 @@ export function CategoryChips<T extends string>({
   label = "Categoría",
   scroll = true,
 }: {
-  options: readonly { value: T; label: string }[];
+  // tint: color de la categoría (clase bg-pdp-tint-N) cuando no está elegida.
+  options: readonly { value: T; label: string; tint?: string }[];
   value: T;
   onChange: (value: T) => void;
   label?: string;
@@ -37,7 +38,11 @@ export function CategoryChips<T extends string>({
             onClick={() => onChange(o.value)}
             className={cn(
               "inline-flex min-h-11 flex-shrink-0 items-center whitespace-nowrap rounded-full border px-4 text-sm font-medium",
-              active ? "border-pdp-ink bg-pdp-ink text-pdp-surface" : "border-pdp-border bg-pdp-surface text-pdp-ink hover:border-pdp-ink"
+              active
+                ? "border-pdp-ink bg-pdp-ink text-pdp-surface"
+                : o.tint
+                  ? cn("border-transparent text-pdp-ink hover:border-pdp-ink", o.tint)
+                  : "border-pdp-border bg-pdp-surface text-pdp-ink hover:border-pdp-ink"
             )}
           >
             {o.label}

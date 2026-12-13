@@ -19,6 +19,7 @@ import {
   type CatalogFilters,
   type CatalogState,
   type SortValue,
+  tintClass,
 } from "@/lib/store-look";
 import { CategoryChips } from "./category-chips";
 import { ProductCard } from "./product-card";
@@ -46,6 +47,8 @@ export function StoreCatalog({ products }: { products: StoreProduct[] }) {
   const favoriteIds = useStoreFavorites((s) => s.ids);
   const favorites = useMemo(() => new Set(favoriteIds), [favoriteIds]);
   const categories = useMemo(() => [...new Set(products.map((p) => p.category))].sort(), [products]);
+  // El mismo color que las tarjetas de esa categoría.
+  const tintOf = useMemo(() => new Map(products.map((p) => [p.category, p.tint])), [products]);
   const panelId = useId();
 
   const visible = filterAndSortCatalog(products, filters, sort, favorites, (p) =>
@@ -95,7 +98,10 @@ export function StoreCatalog({ products }: { products: StoreProduct[] }) {
       </div>
       {categories.length > 1 && (
         <CategoryChips
-          options={[{ value: ALL, label: "Todo" }, ...categories.map((c) => ({ value: c, label: c }))]}
+          options={[
+            { value: ALL, label: "Todo" },
+            ...categories.map((c) => ({ value: c, label: c, tint: tintClass(tintOf.get(c) ?? 0) })),
+          ]}
           value={filters.category ?? ALL}
           onChange={(c) => update({ category: c === ALL ? null : c })}
         />
@@ -206,7 +212,6 @@ export function StoreCatalog({ products }: { products: StoreProduct[] }) {
             <ProductCard
               key={p.id}
               product={p}
-              index={i}
               eager={i < 4}
               onAdded={setAnnounce}
               onFavorite={setAnnounce}

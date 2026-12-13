@@ -17,14 +17,15 @@ import {
 import type { StoreProduct } from "../../lib/online-store";
 
 function product(variants: StoreProduct["variants"]): StoreProduct {
-  return { id: "p", name: "Pelota", imageUrl: null, images: [], description: null, category: "Juguetes", variants };
+  return { id: "p", name: "Pelota", imageUrl: null, images: [], description: null, category: "Juguetes", tint: 0, variants };
 }
 
-test("tintes rotan por posición", () => {
+test("cada categoría tiene su tinte y se repiten después de 5", () => {
   assert.equal(tintClass(0), "bg-pdp-tint-1");
-  assert.equal(tintClass(4), "bg-pdp-tint-5");
+  assert.equal(tintClass(1), "bg-pdp-tint-3");
+  assert.equal(tintClass(4), "bg-pdp-tint-4");
   assert.equal(tintClass(5), "bg-pdp-tint-1");
-  assert.equal(tintClass(-1), "bg-pdp-tint-5");
+  assert.equal(tintClass(-1), "bg-pdp-tint-4");
 });
 
 test("segunda mano", () => {
@@ -64,6 +65,7 @@ function item(id: string, name: string, prices: [number, number][], category = "
   return {
     id,
     name,
+    tint: 0,
     imageUrl: null,
     images: [],
     description: null,

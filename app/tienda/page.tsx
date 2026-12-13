@@ -5,6 +5,7 @@ import { getStoreCatalog } from "@/lib/online-store";
 import { absoluteUrl, publicSiteOrigin } from "@/lib/public-site";
 import { StoreShell } from "@/components/publico/store-shell";
 import { StoreCatalog } from "@/components/publico/store-catalog";
+import { StoreHero } from "@/components/publico/store-hero";
 
 function ogImages(url: string | null | undefined) {
   const abs = absoluteUrl(url);
@@ -46,19 +47,10 @@ export default async function TiendaPage() {
   const settings = await getBusinessSettings();
   if (!settings.onlineStoreEnabled) redirect("/registro");
   const products = await getStoreCatalog();
-  const howText =
-    settings.storePickupEnabled && settings.storeDeliveryEnabled
-      ? "Pide en línea: recógelo en tienda o te lo llevamos. Pagas al recibirlo."
-      : settings.storeDeliveryEnabled
-        ? "Pide en línea y te lo llevamos. Pagas al recibirlo."
-        : "Pide en línea y recógelo en tienda. Pagas al recogerlo.";
 
   return (
     <StoreShell settings={settings}>
-      <div className="mb-5 mt-2">
-        <h1 className="text-[30px] font-semibold leading-tight tracking-[-0.5px]">Tienda en línea</h1>
-        <p className="mt-1 text-sm text-pdp-text-2">{howText}</p>
-      </div>
+      <StoreHero />
       {products.length === 0 ? (
         <p className="py-10 text-center text-sm text-pdp-text-2">Pronto tendremos productos aquí.</p>
       ) : (
