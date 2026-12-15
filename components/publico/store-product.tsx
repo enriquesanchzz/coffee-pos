@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, PawPrint, Store, Truck } from "lucide-react";
 import type { StoreProduct } from "@/lib/online-store";
@@ -13,6 +12,7 @@ import { PillBadge } from "./pill-badge";
 import { QuantityStepper } from "./quantity-stepper";
 import { FavoriteButton } from "./favorite-button";
 import { StoreCrumbs } from "./store-crumbs";
+import { BackButton } from "./back-button";
 
 export type StoreProductDelivery = {
   pickupEnabled: boolean;
@@ -21,7 +21,6 @@ export type StoreProductDelivery = {
 };
 
 export function StoreProductView({ product, delivery }: { product: StoreProduct; delivery: StoreProductDelivery }) {
-  const router = useRouter();
   const firstAvailable = product.variants.find((v) => v.available > 0) ?? product.variants[0];
   const [variantId, setVariantId] = useState(firstAvailable.id);
   const [quantity, setQuantity] = useState(1);
@@ -33,31 +32,23 @@ export function StoreProductView({ product, delivery }: { product: StoreProduct;
   const maxMore = Math.max(0, variant.available - inCart);
   const showVariantChip = product.variants.length === 1 && variant.name.trim().toLowerCase() !== "única";
 
-  function goBack() {
-    if (window.history.length > 1) router.back();
-    else router.push("/tienda");
-  }
-
   return (
     <div className="relative">
       {/* Arriba de todo: sobre la foto en el celular, encima en escritorio.
           Regresa con el historial para conservar búsqueda y filtros. */}
-      <button
-        type="button"
-        onClick={goBack}
-        className="absolute left-0 top-5 z-10 inline-flex h-11 items-center gap-1 rounded-full border border-pdp-border bg-pdp-surface pl-2.5 pr-4 text-sm font-semibold text-pdp-ink hover:border-pdp-ink min-[900px]:static min-[900px]:mt-5"
-      >
-        <ChevronLeft className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
-        Seguir viendo
-      </button>
-      <div className="-mx-5 grid gap-0 min-[900px]:mx-0 min-[900px]:mt-4 min-[900px]:grid-cols-2 min-[900px]:gap-10">
+      <BackButton
+        label="Seguir viendo"
+        fallbackHref="/tienda"
+        className="absolute left-0 top-5 z-10 min-[900px]:static min-[900px]:mt-5"
+      />
+      <div className="-mx-5 grid grid-cols-[minmax(0,1fr)] gap-0 min-[900px]:mx-0 min-[900px]:mt-4 min-[900px]:grid-cols-2 min-[900px]:gap-10">
         {/* Galería: se desliza con el dedo; flechas en escritorio. */}
         <div className="relative">
           <PhotoCarousel name={product.name} images={product.images} tint={tintClass(product.tint)} />
         </div>
 
         {/* Información */}
-        <div className="flex flex-col gap-4 px-5 pb-28 pt-6 min-[900px]:px-0 min-[900px]:pb-0 min-[900px]:pt-2">
+        <div className="flex min-w-0 flex-col gap-4 px-5 pb-28 pt-6 min-[900px]:px-0 min-[900px]:pb-0 min-[900px]:pt-2">
           <StoreCrumbs
             className="-mb-2 -mt-3"
             items={[

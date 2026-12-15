@@ -9,6 +9,7 @@ import { getSignedInCustomer } from "@/lib/customer-account";
 import { formatCurrency } from "@/lib/utils";
 import { formatDateTime } from "@/lib/time";
 import { StoreShell } from "@/components/publico/store-shell";
+import { BackButton } from "@/components/publico/back-button";
 import { ChangePasswordForm, SignOutButton } from "@/components/publico/account-forms";
 
 export const metadata: Metadata = { title: "Mi cuenta", robots: { index: false } };
@@ -41,7 +42,8 @@ export default async function CuentaPage({ searchParams }: { searchParams: Promi
 
   return (
     <StoreShell settings={settings} wide={false}>
-      <div className="mb-6 mt-6">
+      <BackButton label="Volver" fallbackHref={settings.onlineStoreEnabled ? "/tienda" : "/registro"} className="mt-5" />
+      <div className="mb-6 mt-4">
         <h1 className="text-[30px] font-semibold leading-tight tracking-[-0.5px]">Hola, {me.name.split(" ")[0]}</h1>
         <p className="mt-1 text-sm text-pdp-text-2">Tu cuenta de {settings.publicSiteName}.</p>
       </div>

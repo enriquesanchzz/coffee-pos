@@ -58,7 +58,7 @@ export default async function TiendaProductoPage({ params }: { params: Promise<{
   };
 
   return (
-    <StoreShell settings={settings} hideHeader>
+    <StoreShell settings={settings}>
       <script
         type="application/ld+json"
         // "<" escapado: el texto del producto no puede cerrar la etiqueta.

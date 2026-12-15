@@ -126,6 +126,10 @@
   .pdp .pdp-dark :focus-visible {
     outline-color: var(--pdp-honey);
   }
+  /* Panel claro abierto desde el encabezado (menú): contorno oscuro otra vez. */
+  .pdp .pdp-dark .pdp-light :focus-visible {
+    outline-color: var(--pdp-ink);
+  }
   .pdp-scroll-x {
     scrollbar-width: none;
   }

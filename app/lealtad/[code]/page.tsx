@@ -9,6 +9,7 @@ import { getBusinessSettings } from "@/lib/settings";
 import { getThemeSettings } from "@/lib/theme";
 import { prisma } from "@/lib/prisma";
 import { StoreShell } from "@/components/publico/store-shell";
+import { BackButton } from "@/components/publico/back-button";
 import { InstallCardHint } from "@/components/publico/install-card-hint";
 import { LoyaltyHowItWorks } from "@/components/publico/loyalty-how-it-works";
 
@@ -65,6 +66,7 @@ export default async function TarjetaLealtadPage({
   return (
     <StoreShell settings={settings} wide={false}>
       <div className="flex flex-col gap-4 pt-5">
+        <BackButton label="Volver" fallbackHref={settings.onlineStoreEnabled ? "/tienda" : "/registro"} />
         {justRegistered && (
           <div role="status" className="rounded-pdp-panel bg-pdp-honey p-4 text-sm">
             <p className="text-base font-semibold">¡Listo, ya tienes tu tarjeta!</p>
