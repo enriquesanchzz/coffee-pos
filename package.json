@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "NODE_ENV=production node server.js",
+    "start": "node server.js",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "prisma:generate": "prisma generate",
@@ -14,7 +14,7 @@
     "prisma:seed": "prisma db seed",
     "prisma:seed-demo": "dotenv -e .env -- ts-node prisma/seed-demo.ts",
     "prisma:seed-lapso": "dotenv -e .env -- ts-node prisma/seed-lapso.ts",
-    "loyalty:convert": "dotenv -e .env -- ts-node -T -O '{\"module\":\"commonjs\",\"moduleResolution\":\"node\"}' prisma/convert-loyalty-points.ts",
+    "loyalty:convert": "dotenv -e .env -- tsx prisma/convert-loyalty-points.ts",
     "test:e2e": "playwright test",
     "test:unit": "tsx --test tests/unit/*.test.ts",
     "qa:archivar": "dotenv -e .env -- tsx scripts/archivar-datos-qa.ts"

@@ -62,11 +62,12 @@ export default defineConfig({
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1366, height: 900 } } }],
   webServer: {
-    command: `node e2e/prepare-db.mjs && PORT=${PORT} NODE_ENV=production node server.js`,
+    command: "node e2e/prepare-db.mjs && node server.js",
     url: `http://localhost:${PORT}`,
     reuseExistingServer: false,
     timeout: 240_000,
     env: {
+      PORT: String(PORT),
       DATABASE_URL: E2E_DATABASE_URL,
       PUBLIC_PORT: String(PUBLIC_PORT),
       WHATSAPP_API_BASE: `http://127.0.0.1:${WHATSAPP_MOCK_PORT}`,

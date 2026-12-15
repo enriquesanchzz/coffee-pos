@@ -15,6 +15,7 @@ en [`docs/adr-nomada-pos.md`](docs/adr-nomada-pos.md).
 | [`docs/adr-nomada-pos.md`](docs/adr-nomada-pos.md) | Decisiones de arquitectura (ADR-001) y stack tecnológico. |
 | [`docs/roadmap.md`](docs/roadmap.md) | Fases 0–5 del proyecto y qué incluye cada una. |
 | [`docs/pos-module.md`](docs/pos-module.md) | Cómo funciona el módulo POS ya construido: catálogo, carrito, venta, descuento de inventario. |
+| [`docs/servidor-windows.md`](docs/servidor-windows.md) | Cómo mover el servidor de la Mac a una PC con Windows (servicio, túnel, respaldo). |
 | [`docs/CONTINUE.md`](docs/CONTINUE.md) | Estado exacto del repo, qué falta, y cómo retomar el desarrollo. **Léelo primero si vas a seguir construyendo.** |
 
 ## Stack
