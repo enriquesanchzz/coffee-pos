@@ -9,7 +9,7 @@ import { ComprasLayout } from "@/components/compras/compras-layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApproveCountForm } from "@/components/compras/approve-count-form";
 import { physicalCountStatusLabels, unitLabels } from "@/components/compras/enum-labels";
-import { formatDateTime } from "@/lib/time";
+import { formatDate, formatDateTime } from "@/lib/time";
 import { orNotFound } from "@/lib/not-found";
 
 export const metadata: Metadata = { title: "Conteo físico" };
@@ -32,7 +32,12 @@ export default async function DetalleConteoPage({
     physicalCountStatusLabels[count.status as keyof typeof physicalCountStatusLabels] ?? count.status;
 
   return (
-    <AuthenticatedShell isAdmin employeeName={employee.name} contentClassName="overflow-hidden">
+    <AuthenticatedShell
+      isAdmin
+      employeeName={employee.name}
+      contentClassName="overflow-hidden"
+      crumb={`Conteo del ${formatDate(count.startedAt)}`}
+    >
       <ComprasLayout>
         <div className="mx-auto flex max-w-3xl flex-col gap-4 p-6">
           <div>

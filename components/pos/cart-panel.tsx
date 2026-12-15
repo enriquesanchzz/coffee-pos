@@ -399,6 +399,7 @@ export function CartPanel({
     try {
       await updateTabItemQuantity({ saleItemId, branchId, shiftId, employeeId, quantity: newQuantity, authorizingPin });
       onTabChanged();
+      notify(`${item.productName}: cantidad actualizada a ${newQuantity}.`);
       return true;
     } catch (err) {
       handleCorrectionError(err, item, newQuantity, authorizingPin);

@@ -20,6 +20,7 @@ import { piecesLabel, tintClass } from "@/lib/store-look";
 import { useStoreCart } from "./store-cart";
 import { DeliveryOption } from "./delivery-option";
 import { QuantityStepper } from "./quantity-stepper";
+import { StoreCrumbs } from "./store-crumbs";
 import { PdpAlert, PdpFieldError, PdpLabel, pdpInput, pdpPrimaryButton, pdpTextarea } from "./pdp-field";
 
 type VariantInfo = {
@@ -324,6 +325,10 @@ export function StoreCheckout({
   return (
     <div className="grid gap-5 pt-5 md:grid-cols-[1fr_minmax(0,26rem)] md:gap-8">
       <div className="flex flex-col gap-5">
+        <StoreCrumbs
+          className="-my-3"
+          items={[{ label: "Tienda", href: "/tienda" }, { label: "Carrito" }]}
+        />
         <div className="flex items-center gap-3">
           <Link
             href="/tienda"

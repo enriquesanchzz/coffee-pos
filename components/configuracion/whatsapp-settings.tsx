@@ -404,7 +404,7 @@ function TemplatesCard() {
 }
 
 function MessagesCard({ messages }: { messages: WhatsAppAdminState["messages"] }) {
-  const { error, isPending, run } = useAction();
+  const { error, setError, isPending, run } = useAction();
   return (
     <Card>
       <CardHeader>
@@ -438,7 +438,12 @@ function MessagesCard({ messages }: { messages: WhatsAppAdminState["messages"] }
                       onClick={() =>
                         run(async () => {
                           const result = await retryWhatsAppMessage({ messageId: m.id });
-                          return result.status === "FALLIDO" ? null : "Reintento enviado.";
+                          // Volvió a fallar: decirlo junto a la lista (antes no se avisaba nada).
+                          if (result.status === "FALLIDO") {
+                            setError(`No se pudo reenviar: ${result.error ?? "WhatsApp no respondió."}`);
+                            return null;
+                          }
+                          return "Reintento enviado.";
                         })
                       }
                     >

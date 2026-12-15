@@ -15,7 +15,7 @@ test("cliente: la última miga lleva su nombre y no es link", () => {
   ]);
   assert.deepEqual(buildCrumbs("/clientes/nuevo"), [
     { label: "Clientes", href: "/clientes" },
-    { label: "Nuevo", href: null },
+    { label: "Nuevo cliente", href: null },
   ]);
 });
 
@@ -30,4 +30,21 @@ test("ids sin nombre usan el nombre de la sección; rutas que no son página no 
     { label: "Administración", href: "/administracion" },
     { label: "Sitio web", href: null },
   ]);
+});
+
+test("nombres del menú, Negocio con migas y 'Nuevo' con su sección", () => {
+  assert.deepEqual(buildCrumbs("/configuracion"), [
+    { label: "Administración", href: "/administracion" },
+    { label: "Negocio", href: null },
+  ]);
+  assert.equal(buildCrumbs("/configuracion/caja")?.[1].label, "Caja y turnos");
+  assert.equal(buildCrumbs("/configuracion/costos")?.[1].label, "Costos y precios");
+  assert.equal(buildCrumbs("/compras/conteos/nuevo")?.[1].label, "Conteos físicos");
+  assert.deepEqual(
+    ["/compras/nueva", "/empleados/nuevo", "/compras/proveedores/nuevo", "/compras/conteos/nuevo", "/compras/transferencias/nueva"].map(
+      (p) => buildCrumbs(p)?.at(-1)?.label
+    ),
+    ["Nueva orden de compra", "Nuevo empleado", "Nuevo proveedor", "Nuevo conteo", "Nueva transferencia"]
+  );
+  assert.equal(buildCrumbs("/compras/ck1")?.[0].label, "Compras");
 });

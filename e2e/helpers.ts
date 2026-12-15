@@ -30,11 +30,14 @@ export async function loginAdmin(page: Page, email = "ana@nomada.cafe", password
 export async function addProduct(page: Page, name: string, options: string[] = []) {
   const search = page.getByLabel("Buscar en todo el menú");
   await search.fill(name);
+  // Lo agregado desde el diálogo también avisa "… agregado.": se marcan los
+  // avisos que ya estaban para no confundirlos con el de este toque.
+  await page.locator('[data-toast-placement="catalogo"]').evaluateAll((els) => els.forEach((el) => el.setAttribute("data-e2e-seen", "")));
   await page.locator(".aspect-square:visible").filter({ hasText: name }).first().click();
   const dialog = page.getByRole("dialog");
   // Productos de tienda de una sola presentación se agregan con un toque,
   // sin diálogo (lib/pos-quick.ts): basta con su aviso.
-  const quickToast = page.locator('[data-toast-placement="catalogo"]').filter({ hasText: "agregado" });
+  const quickToast = page.locator('[data-toast-placement="catalogo"]:not([data-e2e-seen])').filter({ hasText: "agregado" });
   await expect(dialog.or(quickToast).first()).toBeVisible();
   if (options.length === 0 && (await quickToast.count()) > 0 && !(await dialog.isVisible())) {
     await search.fill("");

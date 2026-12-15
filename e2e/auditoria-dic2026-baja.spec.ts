@@ -19,8 +19,11 @@ test.describe("Auditoría dic 2026 (baja)", () => {
     for (let i = 0; i < 2; i++) {
       await page.getByRole("button", { name: /^Quitar / }).first().click();
     }
+    // Agregar desde el diálogo también avisa (A5, 15/12/2026): el tope es 3
+    // y dos de ellos son los de "quitado".
     const toasts = page.locator('[data-toast-placement="catalogo"]');
-    await expect(toasts).toHaveCount(2);
+    await expect(toasts.filter({ hasText: "quitado." })).toHaveCount(2);
+    await expect(toasts).toHaveCount(3);
     const cobrar = await page.getByRole("button", { name: "Cobrar" }).boundingBox();
     const cuenta = await page.locator("#cuenta").boundingBox();
     for (const box of await toasts.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()))) {

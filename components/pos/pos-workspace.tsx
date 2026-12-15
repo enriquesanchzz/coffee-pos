@@ -16,7 +16,7 @@ import { OrderBar } from "./order-bar";
 import { SaleIdentifyDialog } from "./sale-identify-dialog";
 import { useBusinessSettings } from "@/components/layout/business-settings-context";
 import { useIsTabletUp } from "./use-is-tablet-up";
-import { useCartStore } from "./cart-store";
+import { lineSignature, useCartStore } from "./cart-store";
 import { variantLabel } from "@/lib/variant-label";
 import { isQuickAddProduct, isTypingTarget } from "@/lib/pos-quick";
 import { getTabDetail as getTabDetailAction, listOpenTabs as listOpenTabsAction, type OpenTabDetail } from "@/actions/pos";
@@ -219,6 +219,30 @@ export function PosWorkspace({
     );
   }
 
+  // Desde el diálogo (bebidas con tamaño, extras…): mismo aviso con
+  // "Deshacer" que el agregado directo; en el celular la cuenta está oculta
+  // y sin aviso no se sabía si entró (auditoría 15/12/2026, A5).
+  function addFromDialog(input: Parameters<typeof addLine>[0]) {
+    const before = useCartStore.getState().lines.reduce((n, l) => n + l.quantity, 0);
+    addLine(input);
+    if (useCartStore.getState().lines.reduce((n, l) => n + l.quantity, 0) === before) return;
+    const signature = lineSignature(input);
+    const genericVariant = /^[uú]nica$/i.test(input.variantName.trim());
+    const label = genericVariant || !input.variantName ? input.productName : `${input.productName} · ${input.variantName}`;
+    notify(
+      `${label} agregado.`,
+      "success",
+      {
+        label: "Deshacer",
+        onClick: () => {
+          const line = useCartStore.getState().lines.find((l) => lineSignature(l) === signature);
+          if (line) useCartStore.getState().decrementLine(line.lineId);
+        },
+      },
+      { placement: "catalogo" }
+    );
+  }
+
   // Tocar un producto (o Enter con un solo resultado): los de tienda con una
   // sola presentación se agregan directo; los demás abren el diálogo.
   function selectProduct(product: CatalogProduct) {
@@ -325,7 +349,7 @@ export function PosWorkspace({
     const cart = useCartStore.getState();
     if (cart.onlineOrder?.id === orderToLoad) return;
     if (cart.lines.length > 0 || cart.activeTabId) {
-      notify("Termina o deja en espera la cuenta actual antes de cobrar el pedido en línea.");
+      notify("Termina o deja en espera la cuenta actual antes de cobrar el pedido en línea.", "error");
       return;
     }
     loadOnlineOrderForPos({ employeeId: employee.id, orderId: orderToLoad })
@@ -344,7 +368,7 @@ export function PosWorkspace({
         orderCustomer.setDomicilioOrigen("WEB");
         notify(`Pedido ${order.folio} cargado en la cuenta.`);
       })
-      .catch((err) => notify(err instanceof Error ? err.message : "No se pudo cargar el pedido."));
+      .catch((err) => notify(err instanceof Error ? err.message : "No se pudo cargar el pedido.", "error"));
   }, [cartReady, orderToLoad, locked, employee.id, router, notify]);
 
   // Aviso del navegador antes de cerrar/recargar con una orden a medias.
@@ -608,7 +632,7 @@ export function PosWorkspace({
         open={productDialogOpen}
         onOpenChange={setProductDialogOpen}
         extraIngredientOptions={extraIngredientOptions}
-        onAdd={addLine}
+        onAdd={addFromDialog}
       />
 
       <OnlineOrdersPanel
