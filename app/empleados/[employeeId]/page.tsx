@@ -24,7 +24,7 @@ export default async function EditarEmpleadoPage({
   const [roles, employee] = await Promise.all([getRoles(), orNotFound(getEmployeeDetail(employeeId))]);
 
   return (
-    <AuthenticatedShell isAdmin employeeName={actor.name}>
+    <AuthenticatedShell isAdmin employeeName={actor.name} crumb={employee.name}>
       <EmployeeForm roles={roles} employee={employee} currentEmployeeId={actor.id} />
       <EmployeeBadgeCard employeeId={employee.id} employeeName={employee.name} hasBadge={employee.hasBadge} />
     </AuthenticatedShell>

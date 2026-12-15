@@ -227,7 +227,7 @@ export function StoreCheckout({
           : "Recoges en tienda"
         : `Envío a domicilio: ${address.trim()}`;
     return (
-      <div className="mx-auto flex max-w-xl flex-col gap-5 pt-2">
+      <div className="mx-auto flex max-w-xl flex-col gap-5 pt-5">
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -322,7 +322,7 @@ export function StoreCheckout({
   }
 
   return (
-    <div className="grid gap-5 pt-2 md:grid-cols-[1fr_minmax(0,26rem)] md:gap-8">
+    <div className="grid gap-5 pt-5 md:grid-cols-[1fr_minmax(0,26rem)] md:gap-8">
       <div className="flex flex-col gap-5">
         <div className="flex items-center gap-3">
           <Link

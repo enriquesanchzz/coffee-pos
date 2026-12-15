@@ -33,7 +33,8 @@
        los usan components/publico/store-*; el POS no cambia. Ver las reglas
        de contraste en docs/CONTINUE.md "Rediseño de la tienda". */
     --pdp-ink: #1A2B1E;
-    --pdp-bg: #F7F3ED;
+    /* Arena: más oscuro que las cajas blancas para que resalten. */
+    --pdp-bg: #EEE6D8;
     --pdp-honey: #E2AD5E;
     --pdp-caramel: #CA7B3C;
     --pdp-caramel-dark: #B16930;
@@ -44,7 +45,8 @@
     --pdp-tint-1: #F1D7C1;
     --pdp-tint-2: #F6E6C6;
     --pdp-tint-3: #DDE7D6;
-    --pdp-tint-4: #EDE3D3;
+    /* Gris azulado: el arena anterior se confundía con el fondo. */
+    --pdp-tint-4: #D8E2E7;
     --pdp-tint-5: #D3DFD5;
     --pdp-r-card: 24px;
     --pdp-r-panel: 22px;
@@ -119,6 +121,10 @@
   .pdp :focus-visible {
     outline: 2px solid var(--pdp-ink);
     outline-offset: 2px;
+  }
+  /* Zonas verde bosque (encabezado, pie, banner): contorno miel. */
+  .pdp .pdp-dark :focus-visible {
+    outline-color: var(--pdp-honey);
   }
   .pdp-scroll-x {
     scrollbar-width: none;

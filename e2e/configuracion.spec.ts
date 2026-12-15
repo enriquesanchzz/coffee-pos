@@ -215,8 +215,8 @@ test.describe.serial("Configuración del sistema", () => {
     expect(customer.discountCodes).toHaveLength(0);
 
     await page.goto(`/lealtad/${customer.loyaltyCard!.code}`);
-    await expect(page.getByText("Cafetería", { exact: true })).toBeVisible();
-    await expect(page.getByText("Pet Shop", { exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Tus puntos" }).getByText("Cafetería", { exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Tus puntos" }).getByText("Pet Shop", { exact: true })).toBeVisible();
     await expect(page.getByText("0 pts").first()).toBeVisible();
     await db.loyaltyTier.deleteMany({ where: { name: tierName } });
   });

@@ -6,7 +6,7 @@ export function StoreHero() {
   return (
     <section
       aria-labelledby="tienda-titulo"
-      className="relative mb-5 mt-2 overflow-hidden rounded-pdp-card bg-pdp-ink px-5 py-7 text-pdp-surface md:px-10 md:py-12"
+      className="pdp-dark relative mb-5 mt-5 overflow-hidden rounded-pdp-card bg-pdp-ink px-5 py-7 text-pdp-surface md:px-10 md:py-12"
     >
       <div className="relative z-10 max-w-[58%] md:max-w-[460px]">
         <p className="text-xs font-semibold uppercase tracking-[0.12em] text-pdp-honey">

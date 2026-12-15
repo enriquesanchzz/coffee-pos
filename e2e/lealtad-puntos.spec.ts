@@ -122,8 +122,8 @@ test.describe.serial("Lealtad por puntos", () => {
     await expect(page.getByText("10% en Cafetería")).toBeVisible();
     // Tarjetas separadas: un solo QR (el mismo código) con los dos saldos.
     await expect(page.locator('svg[shape-rendering="crispEdges"]')).toHaveCount(1);
-    await expect(page.getByText("Cafetería", { exact: true })).toBeVisible();
-    await expect(page.getByText("Pet Shop", { exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Tus puntos" }).getByText("Cafetería", { exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Tus puntos" }).getByText("Pet Shop", { exact: true })).toBeVisible();
     await expect(page.getByText("30 pts")).toBeVisible();
     await expect(page.getByText(couponCode)).toBeVisible();
   });

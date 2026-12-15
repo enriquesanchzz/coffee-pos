@@ -49,7 +49,7 @@ export default async function ContrasenaPage({ searchParams }: { searchParams: S
 
   return (
     <StoreShell settings={settings} wide={false}>
-      <div className="mb-6 mt-4">
+      <div className="mb-6 mt-6">
         <h1 className="text-[30px] font-semibold leading-tight tracking-[-0.5px]">Crea tu contraseña</h1>
         {state.ok && (
           <p className="mt-1 text-sm text-pdp-text-2">

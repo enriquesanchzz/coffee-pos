@@ -1,11 +1,11 @@
 import { Suspense } from "react";
 import { Sidebar } from "./sidebar";
 import { SessionBar } from "./session-bar";
-import { cn } from "@/lib/utils";
 import { getSessionAuthLevel, getSessionEmployeeId } from "@/lib/session";
 import { hasPermission } from "@/lib/permissions";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { OnlineOrdersProvider } from "./online-orders-context";
+import { ShellMain } from "./shell-main";
 
 // Reemplaza el `<div className="flex h-screen"><Sidebar />...` repetido
 // literal en las 8 páginas raíz — agrega la barra global de sesión abajo
@@ -18,6 +18,7 @@ export async function AuthenticatedShell({
   children,
   contentClassName,
   srTitle,
+  crumb,
 }: {
   isAdmin: boolean;
   employeeName: string;
@@ -26,6 +27,8 @@ export async function AuthenticatedShell({
   // h1 solo para lectores de pantalla en pantallas sin título visible
   // (POS, Caja, Reportes) — A11Y-06.
   srTitle?: string;
+  // Nombre para la última miga de pan (cliente, empleado, proveedor…).
+  crumb?: string | null;
 }) {
   // Con PIN (sin password) los módulos de Administración llevan candado:
   // el menú lateral los agrupa colapsados para no llenar la barra.
@@ -49,10 +52,9 @@ export async function AuthenticatedShell({
         <Suspense>
           <Sidebar isAdmin={isAdmin} passwordSession={passwordSession} />
         </Suspense>
-        <main id="contenido" tabIndex={-1} className={cn("min-w-0 flex-1 focus:outline-none", contentClassName ?? "overflow-y-auto")}>
-          {srTitle && <h1 className="sr-only">{srTitle}</h1>}
+        <ShellMain contentClassName={contentClassName} srTitle={srTitle} crumb={crumb}>
           {children}
-        </main>
+        </ShellMain>
       </div>
       <Suspense>
         <SessionBar employeeName={employeeName} isAdmin={isAdmin} />

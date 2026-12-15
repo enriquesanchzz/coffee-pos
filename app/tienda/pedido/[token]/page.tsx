@@ -32,7 +32,7 @@ export default async function TiendaPedidoPage({ params }: { params: Promise<{ t
 
   return (
     <StoreShell settings={settings} wide={false}>
-      <div className="flex flex-col gap-4 rounded-pdp-panel bg-pdp-surface p-6">
+      <div className="mt-5 flex flex-col gap-4 rounded-pdp-panel bg-pdp-surface p-6">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-pdp-text-2">Pedido {order.folio}</p>
           <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.3px]">

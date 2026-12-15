@@ -28,7 +28,7 @@ export default async function EditarProveedorPage({
   ]);
 
   return (
-    <AuthenticatedShell isAdmin employeeName={employee.name} contentClassName="overflow-hidden">
+    <AuthenticatedShell isAdmin employeeName={employee.name} contentClassName="overflow-hidden" crumb={supplier.name}>
       <ComprasLayout>
         <SupplierForm employeeId={employee.id} supplier={supplier} ingredientOptions={ingredientOptions} />
       </ComprasLayout>

@@ -139,12 +139,15 @@ export function LoginForm({ signupEnabled }: { signupEnabled: boolean }) {
         <p>Si ya abriste tu tarjeta en este celular, también puedes crearla desde ahí.</p>
       </div>
       {signupEnabled && (
-        <p className="text-center text-sm">
-          ¿Aún no tienes tarjeta?{" "}
-          <Link href="/registro" className="font-semibold underline underline-offset-2 hover:text-pdp-caramel-dark">
-            Crea tu tarjeta
+        <div className="flex flex-col items-center gap-2 text-center text-sm">
+          <p>¿Aún no tienes tarjeta?</p>
+          <Link
+            href="/registro"
+            className="inline-flex h-14 w-full items-center justify-center rounded-pdp-btn border-2 border-pdp-ink bg-pdp-surface px-5 text-base font-semibold text-pdp-ink hover:bg-pdp-bg"
+          >
+            Crear mi tarjeta
           </Link>
-        </p>
+        </div>
       )}
     </form>
   );

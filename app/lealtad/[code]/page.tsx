@@ -1,13 +1,16 @@
 import type { Metadata, Viewport } from "next";
+import Link from "next/link";
 import QRCode from "qrcode";
+import { PawPrint, ShoppingBag, Store, Ticket } from "lucide-react";
 import { getPublicLoyaltyCard } from "@/lib/loyalty";
+import { getLoyaltyInfo } from "@/lib/loyalty-info";
 import { orNotFound } from "@/lib/not-found";
 import { getBusinessSettings } from "@/lib/settings";
 import { getThemeSettings } from "@/lib/theme";
-import { PublicShell } from "@/components/publico/public-shell";
-import { InstallCardHint } from "@/components/publico/install-card-hint";
-import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { StoreShell } from "@/components/publico/store-shell";
+import { InstallCardHint } from "@/components/publico/install-card-hint";
+import { LoyaltyHowItWorks } from "@/components/publico/loyalty-how-it-works";
 
 // Manifiesto + ícono para "Agregar a pantalla de inicio" (lib/card-app.ts).
 export async function generateMetadata({ params }: { params: Promise<{ code: string }> }): Promise<Metadata> {
@@ -26,14 +29,15 @@ export async function generateViewport(): Promise<Viewport> {
   return { themeColor: color };
 }
 
-// Página pública (sin sesión — la única de la app) de la tarjeta de
-// lealtad de un cliente. El link se manda por WhatsApp al registrar al
-// cliente (ver checkout-dialog.tsx / componente de /clientes/nuevo).
-// No es un pase nativo de Apple/Google Wallet (eso requiere cuentas de
-// desarrollador que el negocio no tiene todavía, ver docs/CONTINUE.md)
-// — es una página web pensada para verse bien en el navegador del
-// celular, con el mismo código QR que ya se usa para buscar al cliente
-// en el checkout.
+const button = "inline-flex h-12 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold";
+const primaryButton = `${button} bg-pdp-ink text-pdp-surface`;
+const secondaryButton = `${button} border-2 border-pdp-ink bg-pdp-surface text-pdp-ink hover:bg-pdp-bg`;
+
+// Página pública (sin sesión) de la tarjeta de lealtad de un cliente, con
+// el diseño de la tienda: tarjeta verde con el QR (el mismo con el que caja
+// busca al cliente), puntos y nivel, cupones, accesos a la tienda y "Cómo
+// funciona". No es un pase de Apple/Google Wallet (ver docs/CONTINUE.md):
+// es una página para el celular que se puede poner en la pantalla de inicio.
 export default async function TarjetaLealtadPage({
   params,
   searchParams,
@@ -46,93 +50,134 @@ export default async function TarjetaLealtadPage({
   const justRegistered = (await searchParams).nuevo === "1";
   // Tarjeta inexistente -> 404 real (ver not-found.tsx de esta ruta).
   const [card, settings] = await Promise.all([orNotFound(getPublicLoyaltyCard(code)), getBusinessSettings()]);
-  const qrSvg = await QRCode.toString(card.code, { type: "svg", width: 180, margin: 1 });
+  const [qrSvg, info, account] = await Promise.all([
+    QRCode.toString(card.code, { type: "svg", width: 200, margin: 1 }),
+    getLoyaltyInfo(settings),
+    // Sin contraseña todavía: se le ofrece crearla desde aquí (lib/customer-account.ts).
+    prisma.loyaltyCard.findUnique({
+      where: { code: card.code },
+      select: { customer: { select: { passwordHash: true, phone: true } } },
+    }),
+  ]);
   const firstName = card.customerName.trim().split(" ")[0];
-  // Sin contraseña todavía: se le ofrece crearla desde aquí (lib/customer-account.ts).
-  const account = await prisma.loyaltyCard.findUnique({
-    where: { code: card.code },
-    select: { customer: { select: { passwordHash: true, phone: true } } },
-  });
   const canCreateAccount = !!account?.customer.phone && !account.customer.passwordHash;
 
   return (
-    <PublicShell settings={settings}>
-      {justRegistered && (
-        <div className="mb-4 rounded-xl border border-primary/30 bg-primary/10 p-4 text-sm">
-          <p className="font-semibold">¡Listo, ya tienes tu tarjeta!</p>
-          <p className="text-muted-foreground">
-            En caja te buscamos por tu teléfono o con este QR.
-          </p>
-        </div>
-      )}
-      <InstallCardHint code={card.code} highlight={justRegistered} />
-      <div className="w-full rounded-2xl border border-border bg-background p-6 shadow-sm">
-        <h1 className="mt-1 text-center text-xl font-semibold">Hola, {firstName}</h1>
-        <p className="text-center text-sm text-muted-foreground">Esta es tu tarjeta de lealtad</p>
+    <StoreShell settings={settings} wide={false}>
+      <div className="flex flex-col gap-4 pt-5">
+        {justRegistered && (
+          <div role="status" className="rounded-pdp-panel bg-pdp-honey p-4 text-sm">
+            <p className="text-base font-semibold">¡Listo, ya tienes tu tarjeta!</p>
+            <p>En caja te buscamos por tu teléfono o con este QR.</p>
+          </div>
+        )}
 
-        <div className="mt-6 flex justify-center" dangerouslySetInnerHTML={{ __html: qrSvg }} />
+        {/* La tarjeta: verde bosque con el QR sobre blanco. */}
+        <section
+          aria-labelledby="tarjeta-titulo"
+          className="pdp-dark relative overflow-hidden rounded-pdp-card bg-pdp-ink p-5 text-pdp-surface"
+        >
+          <PawPrint className="absolute -right-4 -top-4 h-28 w-28 text-pdp-honey opacity-20" strokeWidth={1.5} aria-hidden="true" />
+          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-pdp-honey">Tarjeta de lealtad</p>
+          <h1 id="tarjeta-titulo" className="mt-1 text-[28px] font-semibold leading-tight">
+            Hola, {firstName}
+          </h1>
+          <div className="mt-4 flex justify-center">
+            <div
+              role="img"
+              aria-label="Código QR de tu tarjeta"
+              className="rounded-[20px] bg-pdp-surface p-3"
+              dangerouslySetInnerHTML={{ __html: qrSvg }}
+            />
+          </div>
+          <p className="mt-3 text-center text-sm">Muéstralo en caja para juntar tus puntos.</p>
+        </section>
 
-        <div className="mt-6 flex flex-col gap-4">
+        {/* Puntos y nivel por programa. */}
+        <section aria-label="Tus puntos" className="flex flex-col gap-4 rounded-pdp-panel bg-pdp-surface p-4">
           {card.programs.map((p) => (
-            <div key={p.program} className="flex flex-col gap-1">
-              <div className="flex items-baseline justify-between">
-                <p className="text-sm font-medium">{card.programs.length > 1 ? p.label : "Tus puntos"}</p>
-                <p className="text-lg font-semibold">{p.points} pts</p>
+            <div key={p.program} className="flex flex-col gap-1.5">
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="text-sm font-semibold">{card.programs.length > 1 ? p.label : "Tus puntos"}</p>
+                <p className="text-2xl font-bold tabular-nums">
+                  {p.points} <span className="text-sm font-medium text-pdp-text-2">pts</span>
+                </p>
               </div>
               {p.nextTier ? (
                 <>
-                  <div className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
+                  <div className="h-2.5 overflow-hidden rounded-full bg-pdp-bg" aria-hidden>
                     <div
-                      className="h-full rounded-full bg-primary"
+                      className="h-full rounded-full bg-pdp-honey"
                       style={{ width: `${Math.min(100, (p.points / p.nextTier.pointsRequired) * 100)}%` }}
                     />
                   </div>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-xs text-pdp-text-2">
                     {p.tier ? `Nivel ${p.tier.name} · ` : ""}te faltan {p.nextTier.missing} pts para {p.nextTier.name}
                   </p>
                 </>
               ) : (
-                p.tier && <p className="text-xs text-muted-foreground">Nivel {p.tier.name} — ¡el más alto!</p>
+                p.tier && <p className="text-xs text-pdp-text-2">Nivel {p.tier.name}: ¡el más alto!</p>
               )}
-              {p.tier?.benefits && <p className="text-xs text-muted-foreground">{p.tier.benefits}</p>}
+              {p.tier?.benefits && <p className="text-xs text-pdp-text-2">{p.tier.benefits}</p>}
             </div>
           ))}
-        </div>
+        </section>
 
         {card.coupons.length > 0 && (
-          <div className="mt-6 flex flex-col gap-2 rounded-xl border border-primary/30 bg-primary/10 p-4 text-center">
-            <p className="text-sm font-semibold">🎉 Tus cupones</p>
-            {card.coupons.map((c) => (
-              <div key={c.code}>
-                <p className="text-sm">{c.label}</p>
-                <p className="font-mono text-sm font-semibold">{c.code}</p>
-              </div>
-            ))}
-            <p className="text-xs text-muted-foreground">Muéstralos en caja.</p>
-          </div>
+          <section aria-labelledby="cupones-titulo" className="flex flex-col gap-3 rounded-pdp-panel bg-pdp-tint-2 p-4">
+            <h2 id="cupones-titulo" className="flex items-center gap-2 text-base font-semibold">
+              <Ticket className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+              Tus cupones
+            </h2>
+            <ul className="flex flex-col gap-2">
+              {card.coupons.map((c) => (
+                <li key={c.code} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-[14px] bg-pdp-surface px-3 py-2 text-sm">
+                  <span>{c.label}</span>
+                  <span className="font-mono font-semibold">{c.code}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs">Muéstralos en caja.</p>
+          </section>
         )}
 
         {card.pendingWelcomePercent !== null && (
-          <div className="mt-6 flex flex-col gap-1 rounded-xl border border-dashed border-primary/50 p-4 text-center">
-            <p className="text-sm font-semibold">🎁 Cupón de bienvenida: {card.pendingWelcomePercent}%</p>
-            <p className="text-xs text-muted-foreground">
+          <div className="flex flex-col gap-1 rounded-pdp-panel border-2 border-dashed border-pdp-caramel bg-pdp-surface p-4 text-center">
+            <p className="text-sm font-semibold">Cupón de bienvenida: {card.pendingWelcomePercent}%</p>
+            <p className="text-xs text-pdp-text-2">
               Se activa en tu primera visita: muestra esta tarjeta en caja y confirmamos tu teléfono.
             </p>
           </div>
         )}
+
+        {/* Regresar a la tienda o al carrito. */}
+        {settings.onlineStoreEnabled && (
+          <div className="grid grid-cols-2 gap-3">
+            <Link href="/tienda" className={primaryButton}>
+              <Store className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+              Ir a la tienda
+            </Link>
+            <Link href="/tienda/carrito" className={secondaryButton}>
+              <ShoppingBag className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+              Mi carrito
+            </Link>
+          </div>
+        )}
+
+        <InstallCardHint code={card.code} highlight={justRegistered} />
+
+        {canCreateAccount && (
+          <div className="flex flex-col gap-2 rounded-pdp-panel bg-pdp-surface p-4 text-sm">
+            <p className="text-base font-semibold">Ve tu tarjeta desde cualquier celular</p>
+            <p className="text-pdp-text-2">Crea una contraseña y entra con tu teléfono, aunque cambies de celular.</p>
+            <Link href={`/cuenta/contrasena?tarjeta=${encodeURIComponent(card.code)}`} className={secondaryButton}>
+              Crear mi contraseña
+            </Link>
+          </div>
+        )}
+
+        <LoyaltyHowItWorks info={info} className="mt-2" />
       </div>
-      {canCreateAccount && (
-        <div className="mt-4 flex w-full flex-col gap-2 rounded-2xl border border-border bg-background p-4 text-sm">
-          <p className="font-semibold">Ve tu tarjeta desde cualquier celular</p>
-          <p className="text-muted-foreground">Crea una contraseña y entra con tu teléfono, aunque cambies de celular.</p>
-          <Link
-            href={`/cuenta/contrasena?tarjeta=${encodeURIComponent(card.code)}`}
-            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-4 font-medium text-primary-foreground"
-          >
-            Crear mi contraseña
-          </Link>
-        </div>
-      )}
-    </PublicShell>
+    </StoreShell>
   );
 }
