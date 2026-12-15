@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getBusinessSettings } from "@/lib/settings";
-import { PublicShell } from "@/components/publico/public-shell";
+import { StoreShell } from "@/components/publico/store-shell";
 import { PRIVACY_UPDATED } from "@/lib/legal";
 
 // Aviso de privacidad del registro en línea y la tienda (LFPDPPP). BORRADOR: el negocio
@@ -24,8 +24,8 @@ export default async function PrivacidadPage() {
   const contacto = canales.length > 1 ? `${canales.slice(0, -1).join(", ")} o ${canales.at(-1)}` : canales[0];
 
   return (
-    <PublicShell settings={settings}>
-      <article className="flex flex-col gap-4 rounded-2xl border border-border bg-background p-6 text-sm leading-relaxed shadow-sm">
+    <StoreShell settings={settings} wide={false}>
+      <article className="flex flex-col gap-4 mt-5 rounded-pdp-panel bg-pdp-surface p-6 text-sm leading-relaxed">
         <h1 className="text-xl font-semibold">Aviso de privacidad</h1>
 
         <p>
@@ -102,8 +102,8 @@ export default async function PrivacidadPage() {
 
         <h2 className="font-semibold">Cambios a este aviso</h2>
         <p>Cualquier cambio a este aviso de privacidad se publicará en esta misma página.</p>
-        <p className="text-xs text-muted-foreground">Última actualización: {PRIVACY_UPDATED}.</p>
+        <p className="text-xs text-pdp-text-2">Última actualización: {PRIVACY_UPDATED}.</p>
       </article>
-    </PublicShell>
+    </StoreShell>
   );
 }

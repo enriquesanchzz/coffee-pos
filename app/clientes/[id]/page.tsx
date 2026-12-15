@@ -37,7 +37,7 @@ export default async function DetalleClientePage({
   const [customer, allergenTags] = await Promise.all([orNotFound(getCustomerDetail(id)), getKnownAllergenTags()]);
 
   return (
-    <AuthenticatedShell isAdmin employeeName={employee.name}>
+    <AuthenticatedShell isAdmin employeeName={employee.name} crumb={customer.name}>
         <div className="mx-auto flex max-w-xl flex-col gap-4 p-6">
           <h1 className="text-lg font-semibold">{customer.name}</h1>
 

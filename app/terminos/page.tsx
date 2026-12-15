@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { getBusinessSettings } from "@/lib/settings";
 import { formatCurrency } from "@/lib/utils";
 import { TERMS_UPDATED } from "@/lib/legal";
-import { PublicShell } from "@/components/publico/public-shell";
+import { StoreShell } from "@/components/publico/store-shell";
 
 // Términos de compra, cambios y devoluciones de la tienda (decisión del
 // negocio: cambios dentro de 7 días; ropa de segunda mano sin cambios;
@@ -25,8 +25,8 @@ export default async function TerminosPage() {
     .join(" · ");
 
   return (
-    <PublicShell settings={settings}>
-      <article className="flex flex-col gap-4 rounded-2xl border border-border bg-background p-6 text-sm leading-relaxed shadow-sm">
+    <StoreShell settings={settings} wide={false}>
+      <article className="flex flex-col gap-4 mt-5 rounded-pdp-panel bg-pdp-surface p-6 text-sm leading-relaxed">
         <h1 className="text-xl font-semibold">Términos, cambios y devoluciones</h1>
         <p>
           Estas condiciones aplican a las compras en la tienda en línea de <strong>{settings.publicSiteName}</strong>
@@ -89,8 +89,8 @@ export default async function TerminosPage() {
           Nada de lo anterior limita tus derechos conforme a la Ley Federal de Protección al Consumidor. Si tienes una
           queja, escríbenos primero; también puedes acudir a la Procuraduría Federal del Consumidor (Profeco).
         </p>
-        <p className="text-xs text-muted-foreground">Última actualización: {TERMS_UPDATED}.</p>
+        <p className="text-xs text-pdp-text-2">Última actualización: {TERMS_UPDATED}.</p>
       </article>
-    </PublicShell>
+    </StoreShell>
   );
 }

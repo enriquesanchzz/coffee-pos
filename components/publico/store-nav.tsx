@@ -42,7 +42,7 @@ export function StoreNav({
               : "/cuenta/entrar"
         }
         aria-label="Mi tarjeta"
-        className="inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-full px-2 text-sm font-medium text-pdp-ink underline-offset-4 hover:text-pdp-caramel-dark hover:underline sm:px-3"
+        className="inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-full px-2 text-sm font-medium text-pdp-surface underline-offset-4 hover:text-pdp-honey hover:underline sm:px-3"
       >
         <IdCard className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
         <span className="hidden sm:inline">Mi tarjeta</span>

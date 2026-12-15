@@ -44,7 +44,7 @@ export function StoreProductView({ product, delivery }: { product: StoreProduct;
       <button
         type="button"
         onClick={goBack}
-        className="absolute left-0 top-5 z-10 inline-flex h-11 items-center gap-1 rounded-full border border-pdp-border bg-pdp-surface pl-2.5 pr-4 text-sm font-semibold text-pdp-ink hover:border-pdp-ink min-[900px]:static min-[900px]:mt-2"
+        className="absolute left-0 top-5 z-10 inline-flex h-11 items-center gap-1 rounded-full border border-pdp-border bg-pdp-surface pl-2.5 pr-4 text-sm font-semibold text-pdp-ink hover:border-pdp-ink min-[900px]:static min-[900px]:mt-5"
       >
         <ChevronLeft className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
         Seguir viendo

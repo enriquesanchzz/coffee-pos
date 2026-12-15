@@ -6,10 +6,9 @@ import { fontJost } from "@/lib/fonts";
 import { StoreNav } from "./store-nav";
 import { getSignedInCustomer } from "@/lib/customer-account";
 
-// Marco de la tienda en línea y del registro (rediseño visual de Pata de
-// Perro): encabezado con logo y carrito, contenido y pie en verde bosque.
-// Las demás páginas públicas (tarjeta, privacidad, términos) siguen en
-// PublicShell.
+// Marco de todas las páginas para clientes (tienda, registro, tarjeta,
+// cuenta, aviso y términos; rediseño visual de Pata de Perro): encabezado y
+// pie en verde bosque con logo, "Mi tarjeta" y carrito.
 export async function StoreShell({
   settings,
   children,
@@ -45,29 +44,32 @@ export async function StoreShell({
 
   return (
     <div className={cn("pdp flex min-h-screen flex-col", fontJost.variable)}>
-      <header className={cn("mx-auto w-full max-w-[1200px] items-center justify-between gap-3 px-5 py-3", hideHeader ? "hidden md:flex" : "flex")}>
-        <Link
-          href={settings.onlineStoreEnabled ? "/tienda" : "/registro"}
-          className="inline-flex min-h-11 min-w-0 items-center gap-2.5"
-        >
-          {settings.publicLogoUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={settings.publicLogoUrl}
-              alt={`Logo de ${settings.publicSiteName}`}
-              width={44}
-              height={44}
-              className="h-11 w-11 flex-shrink-0 rounded-xl bg-pdp-bg object-contain"
-            />
-          ) : null}
-          <span className="truncate text-[19px] font-bold text-pdp-ink">{settings.publicSiteName}</span>
-        </Link>
-        <StoreNav storeEnabled={settings.onlineStoreEnabled} signedIn={signedIn} />
+      {/* Verde bosque como el pie: le da contraste a la página clara. */}
+      <header className={cn("pdp-dark bg-pdp-ink text-pdp-surface", hideHeader && "hidden md:block")}>
+        <div className="mx-auto flex w-full max-w-[1200px] items-center justify-between gap-3 px-5 py-3">
+          <Link
+            href={settings.onlineStoreEnabled ? "/tienda" : "/registro"}
+            className="inline-flex min-h-11 min-w-0 items-center gap-2.5"
+          >
+            {settings.publicLogoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={settings.publicLogoUrl}
+                alt={`Logo de ${settings.publicSiteName}`}
+                width={44}
+                height={44}
+                className="h-11 w-11 flex-shrink-0 rounded-xl bg-pdp-bg object-contain"
+              />
+            ) : null}
+            <span className="truncate text-[19px] font-bold text-pdp-surface">{settings.publicSiteName}</span>
+          </Link>
+          <StoreNav storeEnabled={settings.onlineStoreEnabled} signedIn={signedIn} />
+        </div>
       </header>
 
       <main className={cn("mx-auto w-full flex-1 px-5", wide ? "max-w-[1200px]" : "max-w-md", mainClassName)}>{children}</main>
 
-      <footer className="mt-10 bg-pdp-ink px-5 py-8 text-pdp-bg">
+      <footer className="pdp-dark mt-10 bg-pdp-ink px-5 py-8 text-pdp-bg">
         <div className="mx-auto flex max-w-[1200px] flex-col items-center gap-1 text-center text-sm">
           <p className="text-base font-semibold">{settings.publicSiteName}</p>
           {address && (

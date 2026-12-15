@@ -65,7 +65,7 @@ export default async function VentaDetallePage({
   const ticketHref = sale.status === "ABIERTA" ? `/pos/cuenta/${sale.id}` : `/pos/ticket/${sale.id}`;
 
   return (
-    <AuthenticatedShell isAdmin employeeName={employee.name}>
+    <AuthenticatedShell isAdmin employeeName={employee.name} crumb={`Venta ${saleFolio(sale.id)}`}>
       <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4 sm:p-6">
         <Link href={backHref} className="text-sm text-muted-foreground hover:underline">
           ← Volver a ventas

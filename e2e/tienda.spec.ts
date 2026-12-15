@@ -143,7 +143,7 @@ test("en caja: marcar listo, cobrar y queda entregado", async ({ page }) => {
   await card.getByRole("button", { name: "Marcar listo para enviar" }).click();
   await expect.poll(async () => (await db.onlineOrder.findUniqueOrThrow({ where: { id: order.id } })).status).toBe("LISTO");
   const whatsapp = card.getByRole("link", { name: "Avisar que está listo" });
-  expect(decodeURIComponent((await whatsapp.getAttribute("href")) ?? "")).toContain(`va en camino`);
+  await expect.poll(async () => decodeURIComponent((await whatsapp.getAttribute("href")) ?? "")).toContain(`va en camino`);
 
   await card.getByRole("link", { name: "Cobrar en caja" }).click();
   await page.waitForURL(/\/pos$/);

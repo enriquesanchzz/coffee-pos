@@ -115,6 +115,7 @@ export function CustomerForm({
             whatsappOptIn: whatsappOptIn && !!phone.trim(),
           });
           setCreated(result);
+          notify("Cliente creado.");
         }
       } catch (err) {
         setError(err instanceof Error ? err.message : "No se pudo guardar el cliente.");
@@ -156,9 +157,14 @@ export function CustomerForm({
               No se capturó un teléfono válido — no se puede armar el link de WhatsApp.
             </p>
           )}
-          <Button variant="outline" onClick={() => router.push(`/clientes/${created.id}`)}>
-            Continuar
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => router.push(`/clientes/${created.id}`)}>
+              Ver ficha del cliente
+            </Button>
+            <Button variant="outline" onClick={() => router.push("/clientes")}>
+              Volver a Clientes
+            </Button>
+          </div>
         </CardContent>
       </Card>
     );

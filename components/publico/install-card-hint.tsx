@@ -89,51 +89,51 @@ export function InstallCardHint({ code, highlight = false }: { code: string; hig
   return (
     <div
       data-testid="instalar-tarjeta"
-      className="mb-4 rounded-xl border border-primary/30 bg-primary/10 p-4 text-sm"
+      className="rounded-pdp-panel bg-pdp-surface p-4 text-sm"
     >
       {installed ? (
         <p className="font-semibold">¡Listo! Ya tienes tu tarjeta en la pantalla de inicio.</p>
       ) : (
         <>
           <p className="font-semibold">📲 Ten tu tarjeta a la mano</p>
-          <p className="text-muted-foreground">
+          <p className="text-pdp-text-2">
             Agrégala a la pantalla de inicio de tu celular: queda como una app y abre directo en tu QR, aunque no
             tengas datos.
           </p>
           {platform === "ios" ? (
-            <ol className="mt-2 list-decimal pl-5 text-muted-foreground">
+            <ol className="mt-2 list-decimal pl-5 text-pdp-text-2">
               <li>
-                Toca <span className="font-medium text-foreground">Compartir</span> (el cuadro con la flecha ↑) en
+                Toca <span className="font-medium text-pdp-ink">Compartir</span> (el cuadro con la flecha ↑) en
                 Safari.
               </li>
               <li>
-                Elige <span className="font-medium text-foreground">Agregar a pantalla de inicio</span> y luego{" "}
-                <span className="font-medium text-foreground">Agregar</span>.
+                Elige <span className="font-medium text-pdp-ink">Agregar a pantalla de inicio</span> y luego{" "}
+                <span className="font-medium text-pdp-ink">Agregar</span>.
               </li>
             </ol>
           ) : prompt ? (
             <button
               type="button"
               onClick={install}
-              className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-primary px-4 font-medium text-primary-foreground"
+              className="mt-3 inline-flex min-h-11 items-center rounded-full bg-pdp-ink px-5 font-semibold text-pdp-surface"
             >
               Agregar a mi pantalla de inicio
             </button>
           ) : (
-            <ol className="mt-2 list-decimal pl-5 text-muted-foreground">
+            <ol className="mt-2 list-decimal pl-5 text-pdp-text-2">
               <li>
-                Toca el menú <span className="font-medium text-foreground">⋮</span> de tu navegador.
+                Toca el menú <span className="font-medium text-pdp-ink">⋮</span> de tu navegador.
               </li>
               <li>
-                Elige <span className="font-medium text-foreground">Agregar a pantalla de inicio</span> (o{" "}
-                <span className="font-medium text-foreground">Instalar app</span>).
+                Elige <span className="font-medium text-pdp-ink">Agregar a pantalla de inicio</span> (o{" "}
+                <span className="font-medium text-pdp-ink">Instalar app</span>).
               </li>
             </ol>
           )}
           <button
             type="button"
             onClick={dismiss}
-            className="mt-2 inline-flex min-h-11 items-center text-xs text-muted-foreground underline"
+            className="mt-2 inline-flex min-h-11 items-center text-xs text-pdp-text-2 underline"
           >
             Ahora no
           </button>
