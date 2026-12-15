@@ -4,13 +4,15 @@ import Link from "next/link";
 import { Minus, PawPrint, Plus } from "lucide-react";
 import type { StoreProduct } from "@/lib/online-store";
 import { cn, formatCurrency } from "@/lib/utils";
-import { categoryBadge, quickAddVariant, tintClass } from "@/lib/store-look";
+import { productBadge, quickAddVariant, tintClass } from "@/lib/store-look";
 import { useStoreCart } from "./store-cart";
 import { PillBadge } from "./pill-badge";
 import { FavoriteButton } from "./favorite-button";
 
 // Tarjeta del catálogo, toda en el color de su categoría: la foto (sin
-// filtros, sobre blanco) con la etiqueta de categoría y el corazón, nombre,
+// filtros, sobre blanco) con un solo dato rápido (segunda mano, talla,
+// oferta o sección: lib/store-look.ts productBadge) y el corazón, el nombre
+// en máximo 2 líneas (completo al pasar el dedo/ratón y en el detalle),
 // precio y abajo la acción:
 //   - una sola presentación con existencias: "Agregar al carrito"; ya en el
 //     carrito, − cantidad + (el + solo si hay más de una pieza);
@@ -60,12 +62,14 @@ export function ProductCard({
           </span>
         </Link>
         <PillBadge tone="plain" className={cn("pointer-events-none absolute left-2 top-2 max-w-[calc(100%-60px)] truncate", tint)}>
-          {categoryBadge(product.category)}
+          {productBadge(product)}
         </PillBadge>
         <FavoriteButton productId={product.id} productName={product.name} onToggled={onFavorite} className="absolute right-0 top-0" />
       </div>
       <Link href={href} className="mx-1 mt-2.5 block rounded-lg">
-        <p className="line-clamp-3 text-[15px] font-medium leading-[19px] text-pdp-ink">{product.name}</p>
+        <p className="line-clamp-2 min-h-[38px] break-words text-[15px] font-medium leading-[19px] text-pdp-ink" title={product.name}>
+          {product.name}
+        </p>
       </Link>
       <p className="mx-1 mt-1 text-[17px] font-bold tabular-nums text-pdp-ink">
         {prices.length > 1 && Math.max(...prices) !== min ? <span className="text-sm font-medium">Desde </span> : null}

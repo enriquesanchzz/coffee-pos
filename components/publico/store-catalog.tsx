@@ -9,18 +9,28 @@ import { matchesSearch } from "@/lib/search";
 import { cn, formatCurrency } from "@/lib/utils";
 import {
   activeFilterCount,
+  availableSections,
   cartTotal,
   catalogQueryString,
+  CONDITION_OPTIONS,
+  DEFAULT_SORT,
+  effectiveFilters,
   filterAndSortCatalog,
+  hasConditionMix,
+  inSection,
   NO_FILTERS,
   parseCatalogParams,
+  parseSection,
   piecesLabel,
+  sizesIn,
   SORT_OPTIONS,
   type CatalogFilters,
   type CatalogState,
+  type Condition,
   type SortValue,
   tintClass,
 } from "@/lib/store-look";
+import { ALL_SECTION_LABEL, SIZES, type SectionSlug, type Size } from "@/lib/store-taxonomy";
 import { CategoryChips } from "./category-chips";
 import { ProductCard } from "./product-card";
 import { useCartPrices } from "./use-cart-prices";
@@ -28,10 +38,12 @@ import { useStoreFavorites } from "./store-favorites";
 import { pdpPrimaryButton, pdpSecondaryButton } from "./pdp-field";
 
 const ALL = "__todas";
+type Pick<T extends string> = T | typeof ALL;
 
-// Cuadrícula de la tienda con búsqueda, categorías, favoritos, filtros y
-// orden (en el navegador: el catálogo de Pet Shop es chico). El estado se
-// refleja en la URL para que "volver" desde el detalle lo conserve.
+// Cuadrícula de la tienda con búsqueda, secciones (Todo, Ropa, Juguetes…,
+// lib/store-taxonomy.ts), favoritos, filtros (talla y condición solo donde
+// aplican) y orden (en el navegador: el catálogo de Pet Shop es chico). El
+// estado se refleja en la URL para que "volver" desde el detalle lo conserve.
 export function StoreCatalog({ products }: { products: StoreProduct[] }) {
   // De la URL real (no de props del servidor): al volver con "atrás" Next
   // reusa la página en caché, pero la URL sí trae los filtros.
@@ -46,39 +58,46 @@ export function StoreCatalog({ products }: { products: StoreProduct[] }) {
   const [announce, setAnnounce] = useState("");
   const favoriteIds = useStoreFavorites((s) => s.ids);
   const favorites = useMemo(() => new Set(favoriteIds), [favoriteIds]);
-  const categories = useMemo(() => [...new Set(products.map((p) => p.category))].sort(), [products]);
-  // El mismo color que las tarjetas de esa categoría.
-  const tintOf = useMemo(() => new Map(products.map((p) => [p.category, p.tint])), [products]);
+  // Solo las secciones con algo disponible llevan chip (sin pestañas vacías).
+  const sections = useMemo(() => availableSections(products), [products]);
   const panelId = useId();
 
-  const visible = filterAndSortCatalog(products, filters, sort, favorites, (p) =>
+  // Una sección que se quedó sin productos (link viejo) se ve como Todo; una
+  // talla o condición que no aplica a la sección actual se ignora.
+  const section = sections.some((s) => s.slug === filters.section) ? filters.section : null;
+  const applied = effectiveFilters(products, { ...filters, section });
+  const view = useMemo(() => products.filter((p) => inSection(p, section)), [products, section]);
+  const viewSizes = useMemo(() => sizesIn(view), [view]);
+  const showCondition = useMemo(() => hasConditionMix(view), [view]);
+
+  const visible = filterAndSortCatalog(products, applied, sort, favorites, (p) =>
     matchesSearch(query, p.name, p.category, p.description)
   );
-  const panelFilters = activeFilterCount({ ...filters, onlyFavorites: false });
+  const panelFilters = activeFilterCount({ ...applied, onlyFavorites: false });
   const countText = visible.length === 1 ? "1 producto" : `${visible.length} productos`;
 
-  // Una categoría elegida en el menú del encabezado estando ya en la
+  // Una sección elegida en el menú del encabezado estando ya en la
   // tienda llega por la URL sin volver a montar la página.
-  const urlCategory = searchParams.get("categoria")?.slice(0, 80) || null;
+  const urlSection = parseSection(searchParams.get("categoria"));
   useEffect(() => {
-    setFilters((f) => (f.category === urlCategory ? f : { ...f, category: urlCategory }));
-  }, [urlCategory]);
+    setFilters((f) => (f.section === urlSection ? f : { ...f, section: urlSection }));
+  }, [urlSection]);
 
+  const qs = catalogQueryString({ query, sort, filters: applied });
   useEffect(() => {
-    const qs = catalogQueryString({ query, sort, filters });
     if (qs !== window.location.search) {
       window.history.replaceState(window.history.state, "", `${window.location.pathname}${qs}`);
     }
-  }, [query, sort, filters]);
+  }, [qs]);
 
   const update = (patch: Partial<CatalogFilters>) => setFilters((f) => ({ ...f, ...patch }));
   const resetPanel = () => {
-    setFilters((f) => ({ ...NO_FILTERS, category: f.category, onlyFavorites: f.onlyFavorites }));
-    setSort("recomendados");
+    setFilters((f) => ({ ...NO_FILTERS, section: f.section, onlyFavorites: f.onlyFavorites }));
+    setSort(DEFAULT_SORT);
     setPriceKey((k) => k + 1);
   };
   const sortLabel = SORT_OPTIONS.find((o) => o.value === sort)?.label;
-  const anyFilter = !!query.trim() || panelFilters > 0 || filters.onlyFavorites || filters.category !== null;
+  const anyFilter = !!query.trim() || panelFilters > 0 || filters.onlyFavorites || section !== null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -103,14 +122,14 @@ export function StoreCatalog({ products }: { products: StoreProduct[] }) {
           />
         </div>
       </div>
-      {categories.length > 1 && (
-        <CategoryChips
+      {sections.length > 0 && (
+        <CategoryChips<Pick<SectionSlug>>
           options={[
-            { value: ALL, label: "Todo" },
-            ...categories.map((c) => ({ value: c, label: c, tint: tintClass(tintOf.get(c) ?? 0) })),
+            { value: ALL, label: ALL_SECTION_LABEL },
+            ...sections.map((s, i) => ({ value: s.slug, label: s.label, tint: tintClass(i) })),
           ]}
-          value={filters.category ?? ALL}
-          onChange={(c) => update({ category: c === ALL ? null : c })}
+          value={section ?? ALL}
+          onChange={(c) => update({ section: c === ALL ? null : c })}
         />
       )}
 
@@ -136,7 +155,7 @@ export function StoreCatalog({ products }: { products: StoreProduct[] }) {
           onClick={() => setPanelOpen((o) => !o)}
           className={cn(
             "inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-medium text-pdp-ink",
-            panelFilters > 0 || sort !== "recomendados"
+            panelFilters > 0 || sort !== DEFAULT_SORT
               ? "border-pdp-ink bg-pdp-honey"
               : "border-pdp-border bg-pdp-surface hover:border-pdp-ink"
           )}
@@ -155,6 +174,35 @@ export function StoreCatalog({ products }: { products: StoreProduct[] }) {
           <h2 className="text-sm font-semibold">Ordenar por</h2>
           <CategoryChips options={SORT_OPTIONS} value={sort} onChange={setSort} label="Ordenar por" scroll={false} />
         </div>
+        {/* Talla: solo si la vista tiene productos con talla (Ropa, Camas…). */}
+        {viewSizes.length > 0 && (
+          <div className="flex flex-col gap-2">
+            <h2 className="text-sm font-semibold">Talla</h2>
+            <CategoryChips<Pick<Size>>
+              options={[
+                { value: ALL, label: "Todas" },
+                ...SIZES.map((s) => ({ value: s, label: s, disabled: !viewSizes.includes(s) })),
+              ]}
+              value={applied.size ?? ALL}
+              onChange={(v) => update({ size: v === ALL ? null : v })}
+              label="Talla"
+              scroll={false}
+            />
+          </div>
+        )}
+        {/* Condición: solo con mezcla de nuevo y segunda mano. */}
+        {showCondition && (
+          <div className="flex flex-col gap-2">
+            <h2 className="text-sm font-semibold">Condición</h2>
+            <CategoryChips<Pick<Condition>>
+              options={[{ value: ALL, label: "Todos" }, ...CONDITION_OPTIONS]}
+              value={applied.condition ?? ALL}
+              onChange={(v) => update({ condition: v === ALL ? null : v })}
+              label="Condición"
+              scroll={false}
+            />
+          </div>
+        )}
         <fieldset>
           <legend className="mb-1 text-sm font-semibold">Disponibilidad</legend>
           <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
@@ -189,7 +237,7 @@ export function StoreCatalog({ products }: { products: StoreProduct[] }) {
 
       <p className="text-sm text-pdp-text-2" aria-live="polite">
         {countText}
-        {sort !== "recomendados" ? ` · ${sortLabel}` : ""}
+        {sort !== DEFAULT_SORT ? ` · ${sortLabel}` : ""}
       </p>
       {visible.length === 0 ? (
         <div className="flex flex-col items-center gap-3 py-10 text-center text-sm text-pdp-text-2">

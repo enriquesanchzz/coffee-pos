@@ -46,23 +46,29 @@ test.afterAll(async () => {
 });
 
 const names = (page: import("@playwright/test").Page) =>
-  page.getByTestId("tarjeta-producto").locator("p.line-clamp-3").allTextContents();
+  page.getByTestId("tarjeta-producto").locator("p.line-clamp-2").allTextContents();
+// Estos productos no caen en ninguna sección (solo en Todo): se aíslan con
+// la búsqueda.
+const ONLY_THESE = `${PUBLIC}/tienda?q=${STAMP}`;
 
 test("ordenar y filtrar el catálogo, y el estado queda en la URL", async ({ page }) => {
-  await page.goto(`${PUBLIC}/tienda?categoria=${encodeURIComponent(CATEGORY)}`);
+  await page.goto(ONLY_THESE);
   await page.getByRole("button", { name: "Filtrar y ordenar" }).click();
-  await page.getByRole("group", { name: "Ordenar por" }).getByRole("button", { name: "Precio: menor a mayor" }).click();
+  const sort = page.getByRole("group", { name: "Ordenar por" });
+  await expect(sort.getByRole("button")).toHaveText(["Destacados", "Menor precio", "Mayor precio"]);
+  await expect(sort.getByRole("button", { name: "Destacados" })).toHaveAttribute("aria-pressed", "true");
+  await sort.getByRole("button", { name: "Menor precio" }).click();
   // Los agotados van al final al ordenar por precio.
   await expect.poll(() => names(page)).toEqual([NAMES.b, NAMES.a, NAMES.c]);
-  await page.getByRole("group", { name: "Ordenar por" }).getByRole("button", { name: "Nombre: de la Z a la A" }).click();
-  await expect.poll(() => names(page)).toEqual([NAMES.c, NAMES.b, NAMES.a]);
+  await sort.getByRole("button", { name: "Mayor precio" }).click();
+  await expect.poll(() => names(page)).toEqual([NAMES.a, NAMES.b, NAMES.c]);
 
   await page.getByLabel("Ocultar agotados").check();
   await page.getByLabel("Desde").fill("100");
   await expect.poll(() => names(page)).toEqual([NAMES.a]);
   await expect(page.getByRole("button", { name: "Filtrar y ordenar (2)" })).toBeVisible();
   await page.getByRole("button", { name: "Ver 1 producto" }).click();
-  await expect(page).toHaveURL(/orden=nombre-desc/);
+  await expect(page).toHaveURL(/orden=precio-desc/);
   await expect(page).toHaveURL(/disponibles=1/);
 
   // Al volver del detalle, el catálogo queda igual.
@@ -77,7 +83,7 @@ test("ordenar y filtrar el catálogo, y el estado queda en la URL", async ({ pag
 });
 
 test("favoritos: se guardan en el navegador y se filtran", async ({ page }) => {
-  await page.goto(`${PUBLIC}/tienda?categoria=${encodeURIComponent(CATEGORY)}`);
+  await page.goto(ONLY_THESE);
   await page.getByRole("button", { name: "Favoritos", exact: true }).click();
   await expect(page.getByText("Aún no tienes favoritos.")).toBeVisible();
   await page.getByRole("button", { name: "Favoritos", exact: true }).click();
@@ -90,7 +96,7 @@ test("favoritos: se guardan en el navegador y se filtran", async ({ page }) => {
   // También desde el detalle, y sobrevive a recargar.
   await page.getByRole("link", { name: NAMES.c }).click();
   await page.getByRole("button", { name: `Guardar ${NAMES.c} en favoritos` }).click();
-  await page.goto(`${PUBLIC}/tienda?favoritos=1`);
+  await page.goto(`${ONLY_THESE}&favoritos=1`);
   await expect(page.getByRole("button", { name: "Favoritos (2)" })).toHaveAttribute("aria-pressed", "true");
   await expect.poll(async () => (await names(page)).sort()).toEqual([NAMES.b, NAMES.c].sort());
 
@@ -99,7 +105,7 @@ test("favoritos: se guardan en el navegador y se filtran", async ({ page }) => {
 });
 
 test("la tarjeta agrega al carrito y el + respeta las existencias", async ({ page }) => {
-  await page.goto(`${PUBLIC}/tienda?categoria=${encodeURIComponent(CATEGORY)}`);
+  await page.goto(ONLY_THESE);
   const arbol = page.getByTestId("tarjeta-producto").filter({ hasText: NAMES.a });
   await arbol.getByRole("button", { name: `Agregar al carrito: ${NAMES.a}` }).click();
   const control = arbol.getByRole("group", { name: `${NAMES.a} en tu carrito` });
