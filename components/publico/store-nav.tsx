@@ -7,6 +7,8 @@ import { useHydrateStoreCart } from "./store-cart";
 import { useHydrateStoreFavorites } from "./store-favorites";
 import { CARD_CODE_KEY } from "./install-card-hint";
 import { CartPill } from "./cart-pill";
+import { StoreMenu } from "./store-menu";
+import { useTrackStoreVisits } from "./back-button";
 
 // Acciones del encabezado de la tienda: "Mi tarjeta" (ícono en el celular,
 // texto en escritorio) y la píldora del carrito. Rehidrata el carrito del
@@ -14,12 +16,19 @@ import { CartPill } from "./cart-pill";
 export function StoreNav({
   storeEnabled = true,
   signedIn = false,
+  signupEnabled = false,
+  categories = [],
+  whatsapp = null,
 }: {
   storeEnabled?: boolean;
   // Sesión de la cuenta del cliente abierta (lib/customer-account.ts).
   signedIn?: boolean;
+  signupEnabled?: boolean;
+  categories?: string[];
+  whatsapp?: string | null;
 }) {
   useHydrateStoreCart();
+  useTrackStoreVisits();
   useHydrateStoreFavorites(signedIn);
   // "Mi tarjeta": con sesión, a la cuenta; si en este celular ya se abrió
   // una tarjeta, directo a ella; si no, a entrar (de ahí, al registro).
@@ -31,16 +40,12 @@ export function StoreNav({
     } catch {}
   }, []);
 
+  const cardHref = signedIn ? "/cuenta" : cardCode ? `/lealtad/${cardCode}` : "/cuenta/entrar";
+
   return (
     <nav aria-label="Tienda" className="flex items-center gap-1 sm:gap-3">
       <Link
-        href={
-          signedIn
-            ? "/cuenta"
-            : cardCode
-              ? `/lealtad/${cardCode}`
-              : "/cuenta/entrar"
-        }
+        href={cardHref}
         aria-label="Mi tarjeta"
         className="inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-full px-2 text-sm font-medium text-pdp-surface underline-offset-4 hover:text-pdp-honey hover:underline sm:px-3"
       >
@@ -48,6 +53,14 @@ export function StoreNav({
         <span className="hidden sm:inline">Mi tarjeta</span>
       </Link>
       {storeEnabled && <CartPill />}
+      <StoreMenu
+        storeEnabled={storeEnabled}
+        signupEnabled={signupEnabled}
+        signedIn={signedIn}
+        cardHref={cardHref}
+        categories={categories}
+        whatsapp={whatsapp}
+      />
     </nav>
   );
 }

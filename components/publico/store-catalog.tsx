@@ -57,6 +57,13 @@ export function StoreCatalog({ products }: { products: StoreProduct[] }) {
   const panelFilters = activeFilterCount({ ...filters, onlyFavorites: false });
   const countText = visible.length === 1 ? "1 producto" : `${visible.length} productos`;
 
+  // Una categoría elegida en el menú del encabezado estando ya en la
+  // tienda llega por la URL sin volver a montar la página.
+  const urlCategory = searchParams.get("categoria")?.slice(0, 80) || null;
+  useEffect(() => {
+    setFilters((f) => (f.category === urlCategory ? f : { ...f, category: urlCategory }));
+  }, [urlCategory]);
+
   useEffect(() => {
     const qs = catalogQueryString({ query, sort, filters });
     if (qs !== window.location.search) {

@@ -152,6 +152,16 @@ function toStoreProducts(
     }));
 }
 
+// Categorías con algo en la tienda, para el menú del encabezado.
+export async function getStoreCategoryNames(): Promise<string[]> {
+  const categories = await prisma.productCategory.findMany({
+    where: { businessUnit: "PET_SHOP", products: { some: STORE_PRODUCT_WHERE } },
+    select: { name: true },
+    orderBy: { name: "asc" },
+  });
+  return categories.map((c) => c.name);
+}
+
 export async function getStoreCatalog(): Promise<StoreProduct[]> {
   const products = await prisma.product.findMany({
     where: STORE_PRODUCT_WHERE,

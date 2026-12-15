@@ -5,6 +5,7 @@ import { displayAddress, mapsUrl } from "@/lib/store-text";
 import { fontJost } from "@/lib/fonts";
 import { StoreNav } from "./store-nav";
 import { getSignedInCustomer } from "@/lib/customer-account";
+import { getStoreCategoryNames } from "@/lib/online-store";
 
 // Marco de todas las páginas para clientes (tienda, registro, tarjeta,
 // cuenta, aviso y términos; rediseño visual de Pata de Perro): encabezado y
@@ -13,7 +14,6 @@ export async function StoreShell({
   settings,
   children,
   wide = true,
-  hideHeader = false,
   mainClassName,
 }: {
   settings: Pick<
@@ -31,12 +31,13 @@ export async function StoreShell({
   >;
   children: React.ReactNode;
   wide?: boolean;
-  // Detalle de producto: en el celular la galería ocupa todo el ancho con
-  // su propio botón de volver, así que el encabezado se oculta ahí.
-  hideHeader?: boolean;
   mainClassName?: string;
 }) {
-  const signedIn = (await getSignedInCustomer()) !== null;
+  const [customer, categories] = await Promise.all([
+    getSignedInCustomer(),
+    settings.onlineStoreEnabled ? getStoreCategoryNames() : Promise.resolve([]),
+  ]);
+  const signedIn = customer !== null;
   const address = settings.publicFullAddress ?? settings.address;
   const whatsappSource = settings.whatsappPhone ?? settings.phone;
   const whatsapp = whatsappSource ? toWhatsAppNumber(whatsappSource) : null;
@@ -45,7 +46,7 @@ export async function StoreShell({
   return (
     <div className={cn("pdp flex min-h-screen flex-col", fontJost.variable)}>
       {/* Verde bosque como el pie: le da contraste a la página clara. */}
-      <header className={cn("pdp-dark bg-pdp-ink text-pdp-surface", hideHeader && "hidden md:block")}>
+      <header className="pdp-dark bg-pdp-ink text-pdp-surface">
         <div className="mx-auto flex w-full max-w-[1200px] items-center justify-between gap-3 px-5 py-3">
           <Link
             href={settings.onlineStoreEnabled ? "/tienda" : "/registro"}
@@ -63,7 +64,13 @@ export async function StoreShell({
             ) : null}
             <span className="truncate text-[19px] font-bold text-pdp-surface">{settings.publicSiteName}</span>
           </Link>
-          <StoreNav storeEnabled={settings.onlineStoreEnabled} signedIn={signedIn} />
+          <StoreNav
+            storeEnabled={settings.onlineStoreEnabled}
+            signedIn={signedIn}
+            signupEnabled={settings.webSignupEnabled}
+            categories={categories}
+            whatsapp={whatsapp}
+          />
         </div>
       </header>
 
