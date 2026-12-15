@@ -33,7 +33,7 @@ export const WHATSAPP_TEMPLATES: Record<Exclude<WhatsAppMessageKind, "PRUEBA">, 
     category: "UTILIDAD",
     label: "Pedido listo para recoger",
     body: "Hola {{1}}, tu pedido {{2}} ya está listo para recoger en {{3}}. Total a pagar: {{4}}. Detalles en {{5}} por si los necesitas.",
-    example: ["Ana", "PDP-12345", "Melchor Ocampo 324", "$349.00", "https://patadeperro.club/tienda/pedido/abc123"],
+    example: ["Ana", "PDP-12345", "Calle y número de tu tienda", "$349.00", "https://patadeperro.club/tienda/pedido/abc123"],
   },
   PEDIDO_EN_CAMINO: {
     name: "pedido_en_camino",

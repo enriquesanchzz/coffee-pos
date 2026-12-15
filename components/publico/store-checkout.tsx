@@ -15,7 +15,7 @@ import {
   type FieldErrors,
 } from "@/lib/form-check";
 import { cn, formatCurrency } from "@/lib/utils";
-import { displayAddress, mapsUrl, onlyLeftLabel } from "@/lib/store-text";
+import { displayAddress, mapsUrl, onlyLeftLabel, paymentMethodsPhrase } from "@/lib/store-text";
 import { piecesLabel, tintClass } from "@/lib/store-look";
 import { useStoreCart } from "./store-cart";
 import { DeliveryOption } from "./delivery-option";
@@ -42,6 +42,8 @@ export type StoreCheckoutConfig = {
   deliveryArea: string | null;
   storeAddress: string | null;
   storeHours: string | null;
+  // Formas de pago al recibir (configuración de la tienda, Regla 0).
+  paymentMethods: string[];
 };
 
 // Carrito + datos del pedido. Precios y existencias se consultan al abrir
@@ -283,7 +285,14 @@ export function StoreCheckout({
               </li>
             ))}
           </ul>
-          <Totals subtotal={subtotal} shipping={shipping} fulfillment={fulfillment} freeDeliveryFrom={config.freeDeliveryFrom} />
+          <Totals
+            subtotal={subtotal}
+            shipping={shipping}
+            fulfillment={fulfillment}
+            deliveryFee={config.deliveryFee}
+            freeDeliveryFrom={config.freeDeliveryFrom}
+            paymentMethods={config.paymentMethods}
+          />
         </section>
 
         <label className="flex min-h-11 items-start gap-3 text-sm">
@@ -545,7 +554,14 @@ export function StoreCheckout({
 
         <div className="rounded-pdp-panel bg-pdp-surface p-4">
           <h2 className="sr-only">Resumen</h2>
-          <Totals subtotal={subtotal} shipping={shipping} fulfillment={fulfillment} freeDeliveryFrom={config.freeDeliveryFrom} />
+          <Totals
+            subtotal={subtotal}
+            shipping={shipping}
+            fulfillment={fulfillment}
+            deliveryFee={config.deliveryFee}
+            freeDeliveryFrom={config.freeDeliveryFrom}
+            paymentMethods={config.paymentMethods}
+          />
         </div>
 
         {errorBox}
@@ -572,13 +588,25 @@ function Totals({
   subtotal,
   shipping,
   fulfillment,
+  deliveryFee,
   freeDeliveryFrom,
+  paymentMethods,
 }: {
   subtotal: number;
   shipping: number;
   fulfillment: "RECOGER" | "ENVIO";
+  deliveryFee: number;
   freeDeliveryFrom: number | null;
+  paymentMethods: string[];
 }) {
+  const moment = fulfillment === "RECOGER" ? "al recoger" : "al recibir";
+  // Cuánto falta para el envío gratis (solo si el envío cuesta y hay umbral).
+  const freeShippingNote =
+    fulfillment === "ENVIO" && deliveryFee > 0 && freeDeliveryFrom !== null
+      ? subtotal >= freeDeliveryFrom
+        ? { done: true, text: "¡Tu envío es gratis!" }
+        : { done: false, text: `Te faltan ${formatCurrency(freeDeliveryFrom - subtotal)} para envío gratis.` }
+      : null;
   return (
     <div className="flex flex-col gap-2 text-sm">
       <dl className="flex flex-col gap-2">
@@ -591,16 +619,25 @@ function Totals({
           <dd className="font-medium tabular-nums">{shipping === 0 ? "Gratis" : formatCurrency(shipping)}</dd>
         </div>
         <div className="mt-1 flex items-baseline justify-between gap-3 border-t border-pdp-border pt-3">
-          <dt className="text-base font-semibold">Total a pagar al recibir</dt>
+          <dt className="text-base font-semibold">Total a pagar {moment}</dt>
           <dd className="text-[22px] font-bold tabular-nums">{formatCurrency(subtotal + shipping)}</dd>
         </div>
       </dl>
-      {fulfillment === "ENVIO" && shipping > 0 && freeDeliveryFrom !== null && (
-        <p className="text-xs text-pdp-text-2">Envío gratis desde {formatCurrency(freeDeliveryFrom)}.</p>
+      {freeShippingNote && (
+        <p
+          className={cn(
+            "rounded-[12px] px-3 py-2 text-sm font-medium",
+            freeShippingNote.done ? "bg-pdp-tint-3 text-pdp-ink" : "bg-pdp-bg text-pdp-ink"
+          )}
+        >
+          {freeShippingNote.text}
+        </p>
       )}
-      <p className="text-xs text-pdp-text-2">
-        Pagas {fulfillment === "RECOGER" ? "al recoger" : "al recibir"}: efectivo, tarjeta o transferencia.
-      </p>
+      {paymentMethods.length > 0 && (
+        <p className="text-xs text-pdp-text-2">
+          Pagas {moment}: {paymentMethodsPhrase(paymentMethods)}.
+        </p>
+      )}
     </div>
   );
 }

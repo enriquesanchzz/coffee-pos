@@ -54,8 +54,9 @@ test("ordenar y filtrar el catálogo, y el estado queda en la URL", async ({ pag
   await page.getByRole("group", { name: "Ordenar por" }).getByRole("button", { name: "Precio: menor a mayor" }).click();
   // Los agotados van al final al ordenar por precio.
   await expect.poll(() => names(page)).toEqual([NAMES.b, NAMES.a, NAMES.c]);
+  // También por nombre: la Cuerda agotada queda al final (auditoría 15/12/2026).
   await page.getByRole("group", { name: "Ordenar por" }).getByRole("button", { name: "Nombre: de la Z a la A" }).click();
-  await expect.poll(() => names(page)).toEqual([NAMES.c, NAMES.b, NAMES.a]);
+  await expect.poll(() => names(page)).toEqual([NAMES.b, NAMES.a, NAMES.c]);
 
   await page.getByLabel("Ocultar agotados").check();
   await page.getByLabel("Desde").fill("100");

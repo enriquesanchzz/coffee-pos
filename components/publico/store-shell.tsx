@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { BusinessSettings } from "@/lib/settings-shared";
 import { cn, toWhatsAppNumber } from "@/lib/utils";
-import { displayAddress, mapsUrl } from "@/lib/store-text";
+import { displayPhone, mapsUrl, openingHours, publicAddress } from "@/lib/store-text";
 import { fontJost } from "@/lib/fonts";
 import { StoreNav } from "./store-nav";
 import { getSignedInCustomer } from "@/lib/customer-account";
@@ -25,6 +25,10 @@ export async function StoreShell({
     | "publicFullAddress"
     | "publicEmail"
     | "publicHours"
+    | "publicCity"
+    | "publicHoursDays"
+    | "publicHoursOpen"
+    | "publicHoursClose"
     | "whatsappPhone"
     | "webSignupEnabled"
     | "onlineStoreEnabled"
@@ -38,9 +42,14 @@ export async function StoreShell({
     settings.onlineStoreEnabled ? getStoreCategoryNames() : Promise.resolve([]),
   ]);
   const signedIn = customer !== null;
-  const address = settings.publicFullAddress ?? settings.address;
+  // Todo del pie sale de la configuración (Regla 0): domicilio con ciudad,
+  // horario armado y cada número con su etiqueta.
+  const address = publicAddress(settings);
+  const hours = openingHours(settings);
   const whatsappSource = settings.whatsappPhone ?? settings.phone;
   const whatsapp = whatsappSource ? toWhatsAppNumber(whatsappSource) : null;
+  const sameNumber =
+    !!whatsappSource && !!settings.phone && whatsappSource.replace(/\D/g, "").endsWith(settings.phone.replace(/\D/g, "").slice(-10));
   const footerLink = "inline-flex min-h-11 items-center text-pdp-honey underline underline-offset-2";
 
   return (
@@ -81,20 +90,26 @@ export async function StoreShell({
           <p className="text-base font-semibold">{settings.publicSiteName}</p>
           {address && (
             <a href={mapsUrl(address)} target="_blank" rel="noopener noreferrer" className={footerLink}>
-              {displayAddress(address)}
+              {address}
             </a>
           )}
-          {settings.publicHours && <p>{settings.publicHours}</p>}
-          <p className="flex flex-wrap justify-center gap-x-4">
-            {whatsapp && (
-              <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noopener noreferrer" className={footerLink}>
-                WhatsApp
-              </a>
+          {hours && <p>{hours}</p>}
+          <p className="flex flex-wrap items-center justify-center gap-x-4">
+            {whatsapp && whatsappSource && (
+              <span>
+                {sameNumber ? "WhatsApp y teléfono" : "WhatsApp"}:{" "}
+                <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noopener noreferrer" className={footerLink}>
+                  {displayPhone(whatsappSource)}
+                </a>
+              </span>
             )}
-            {settings.phone && (
-              <a href={`tel:${settings.phone.replace(/\D/g, "")}`} className={footerLink}>
-                {settings.phone}
-              </a>
+            {settings.phone && !sameNumber && (
+              <span>
+                Teléfono:{" "}
+                <a href={`tel:${settings.phone.replace(/\D/g, "")}`} className={footerLink}>
+                  {displayPhone(settings.phone)}
+                </a>
+              </span>
             )}
             {settings.publicEmail && (
               <a href={`mailto:${settings.publicEmail}`} className={footerLink}>

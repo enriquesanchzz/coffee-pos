@@ -37,7 +37,7 @@ test.beforeAll(async () => {
     data: {
       onlineStoreEnabled: true,
       storePickupEnabled: true,
-      publicFullAddress: "Melchor Ocampo 324, Centro, 49000 Zapotlán el Grande, Jal.",
+      publicFullAddress: "Calle Ejemplo 10, Centro, 12345 Villa Ejemplo, Jal.",
       publicEmail: "hola@ejemplo.mx",
       publicHours: "Lun a sáb 9:00–20:00",
     },
@@ -120,7 +120,7 @@ test("ficha: descripción propia, JSON-LD, párrafos y sin decir cuántas hay", 
 
   // Pie: domicilio con mapa, horario, correo y términos.
   const footer = page.locator("footer");
-  await expect(footer.getByRole("link", { name: /Melchor Ocampo 324/ })).toHaveAttribute("href", /google\.com\/maps/);
+  await expect(footer.getByRole("link", { name: /Calle Ejemplo 10/ })).toHaveAttribute("href", /google\.com\/maps/);
   await expect(footer).toContainText("Lun a sáb 9:00–20:00");
   await expect(footer.getByRole("link", { name: "hola@ejemplo.mx" })).toBeVisible();
   await expect(footer.getByRole("link", { name: "Términos y cambios" })).toBeVisible();
@@ -156,7 +156,7 @@ test("el carrito limpia cantidades editadas a mano", async ({ page }) => {
   await expect(page.getByText("Solo queda 1.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Revisar pedido" })).toBeDisabled();
   // Recoger en tienda: domicilio completo con mapa y horario.
-  await expect(page.getByRole("region", { name: "¿Cómo lo quieres recibir?" }).getByRole("link", { name: /Melchor Ocampo 324, Centro/ })).toHaveAttribute("href", /google\.com\/maps/);
+  await expect(page.getByRole("region", { name: "¿Cómo lo quieres recibir?" }).getByRole("link", { name: /Calle Ejemplo 10, Centro/ })).toHaveAttribute("href", /google\.com\/maps/);
   await expect(page.getByText("Horario: Lun a sáb 9:00–20:00")).toBeVisible();
 });
 
@@ -167,7 +167,7 @@ test("el aviso de privacidad cubre pedidos, ARCO por correo y fecha", async ({ p
   await expect(article).toContainText("dirección de entrega");
   await expect(article).toContainText("al correo hola@ejemplo.mx");
   await expect(article).toContainText("identificación oficial");
-  await expect(article).toContainText("Melchor Ocampo 324, Centro, 49000");
+  await expect(article).toContainText("Calle Ejemplo 10, Centro, 12345");
   await expect(article).toContainText("Última actualización:");
 });
 

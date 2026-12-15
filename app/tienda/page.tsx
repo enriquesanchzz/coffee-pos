@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getBusinessSettings } from "@/lib/settings";
 import { getStoreCatalog } from "@/lib/online-store";
+import { fulfillmentPhrase } from "@/lib/store-text";
 import { absoluteUrl, publicSiteOrigin } from "@/lib/public-site";
 import { StoreShell } from "@/components/publico/store-shell";
 import { StoreCatalog } from "@/components/publico/store-catalog";
@@ -25,7 +26,7 @@ export async function generateMetadata(): Promise<Metadata> {
         ? categories[0]
         : `${categories.slice(0, -1).join(", ")} y ${categories.at(-1)!.toLowerCase()}`;
   const title = `Tienda · ${publicSiteName}`;
-  const description = `${what} en ${publicSiteName}. Pide en línea y recoge en tienda o te lo llevamos.`;
+  const description = `${what} en ${publicSiteName}. ${fulfillmentPhrase(settings)}`;
   const origin = publicSiteOrigin();
   return {
     title: { absolute: title },

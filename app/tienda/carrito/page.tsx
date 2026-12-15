@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getBusinessSettings } from "@/lib/settings";
 import { StoreShell } from "@/components/publico/store-shell";
 import { StoreCheckout } from "@/components/publico/store-checkout";
+import { openingHours, publicAddress } from "@/lib/store-text";
 import { getSignedInCustomer } from "@/lib/customer-account";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -24,8 +25,9 @@ export default async function TiendaCarritoPage() {
           deliveryFee: settings.storeDeliveryFee,
           freeDeliveryFrom: settings.storeFreeDeliveryFrom,
           deliveryArea: settings.storeDeliveryArea,
-          storeAddress: settings.publicFullAddress ?? settings.address,
-          storeHours: settings.publicHours,
+          storeAddress: publicAddress(settings),
+          storeHours: openingHours(settings),
+          paymentMethods: settings.storePaymentMethods,
         }}
         customer={me ? { name: me.name, phone: me.phone } : null}
       />

@@ -103,14 +103,20 @@ export function filterAndSortCatalog(
       inPriceRange(p, filters.minPrice, filters.maxPrice) &&
       matches(p)
   );
-  if (sort === "recomendados") return list;
-  // Orden estable; los agotados siempre al final al ordenar por precio.
+  // Orden estable. Los agotados siempre van al final, con cualquier orden
+  // (auditoría 15/12/2026). "Recomendados": destacados primero, luego los
+  // más recientes.
   return list
     .map((p, i) => ({ p, i }))
     .sort((a, b) => {
-      if (sort === "precio-asc" || sort === "precio-desc") {
-        const sold = Number(!isAvailable(a.p)) - Number(!isAvailable(b.p));
-        if (sold !== 0) return sold;
+      const sold = Number(!isAvailable(a.p)) - Number(!isAvailable(b.p));
+      if (sold !== 0) return sold;
+      if (sort === "recomendados") {
+        const featured = Number(b.p.featured) - Number(a.p.featured);
+        if (featured !== 0) return featured;
+        const recent = b.p.createdAt - a.p.createdAt;
+        if (recent !== 0) return recent;
+      } else if (sort === "precio-asc" || sort === "precio-desc") {
         const diff = minPrice(a.p) - minPrice(b.p);
         if (diff !== 0) return sort === "precio-asc" ? diff : -diff;
       } else {

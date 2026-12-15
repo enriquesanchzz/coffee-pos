@@ -89,6 +89,12 @@ export type BusinessSettings = {
   publicFullAddress: string | null;
   publicEmail: string | null;
   publicHours: string | null;
+  // Ciudad y horario estructurado (0 = domingo … 6 = sábado; "HH:MM").
+  // Los textos públicos salen de aquí (lib/store-text.ts), nunca fijos.
+  publicCity: string | null;
+  publicHoursDays: number[];
+  publicHoursOpen: string | null;
+  publicHoursClose: string | null;
   webSignupEnabled: boolean;
   // Tienda en línea (lib/online-store.ts).
   onlineStoreEnabled: boolean;
@@ -97,6 +103,8 @@ export type BusinessSettings = {
   storeDeliveryFee: number;
   storeFreeDeliveryFrom: number | null;
   storeDeliveryArea: string | null;
+  storePaymentMethods: PaymentMethod[];
+  storeReturnDays: number;
   // WhatsApp (Configuración → WhatsApp). whatsappPhone: el número al que
   // escriben los clientes (null = el teléfono del negocio). whatsappAuto*:
   // si la API de Meta está conectada y ese aviso sale solo; las
@@ -174,6 +182,10 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   publicFullAddress: null,
   publicEmail: null,
   publicHours: null,
+  publicCity: null,
+  publicHoursDays: [],
+  publicHoursOpen: null,
+  publicHoursClose: null,
   webSignupEnabled: true,
   onlineStoreEnabled: false,
   storePickupEnabled: true,
@@ -181,6 +193,8 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   storeDeliveryFee: 0,
   storeFreeDeliveryFrom: null,
   storeDeliveryArea: null,
+  storePaymentMethods: ["EFECTIVO", "TARJETA", "TRANSFERENCIA"],
+  storeReturnDays: 7,
   whatsappPhone: null,
   whatsappAutoCards: false,
   whatsappAutoOrders: false,

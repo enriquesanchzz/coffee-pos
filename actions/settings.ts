@@ -619,6 +619,10 @@ export const updatePublicSiteSettings = safeAction(async function updatePublicSi
   publicFullAddress: string;
   publicEmail: string;
   publicHours: string;
+  publicCity: string;
+  publicHoursDays: number[];
+  publicHoursOpen: string;
+  publicHoursClose: string;
   webSignupEnabled: boolean;
 }) {
   await requireConfigActor();
@@ -633,6 +637,17 @@ export const updatePublicSiteSettings = safeAction(async function updatePublicSi
   }
   const publicHours = input.publicHours.trim();
   if (publicHours.length > 200) throw new Error("El horario puede tener hasta 200 caracteres.");
+  const publicCity = input.publicCity.trim().replace(/\s+/g, " ");
+  if (publicCity.length > 80) throw new Error("La ciudad puede tener hasta 80 caracteres.");
+  const days = [...new Set(input.publicHoursDays)].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6).sort((a, b) => a - b);
+  const hhmm = /^([01]\d|2[0-3]):[0-5]\d$/;
+  const open = input.publicHoursOpen.trim();
+  const close = input.publicHoursClose.trim();
+  if (days.length > 0 || open || close) {
+    if (days.length === 0) throw new Error("Elige los días que abre la tienda.");
+    if (!hhmm.test(open) || !hhmm.test(close)) throw new Error("Escribe la hora de apertura y de cierre (HH:MM).");
+    if (open >= close) throw new Error("La hora de cierre debe ser después de la de apertura.");
+  }
 
   await prisma.branch.update({
     where: { id: DEFAULT_BRANCH_ID },
@@ -642,6 +657,10 @@ export const updatePublicSiteSettings = safeAction(async function updatePublicSi
       publicFullAddress: publicFullAddress || null,
       publicEmail: publicEmail || null,
       publicHours: publicHours || null,
+      publicCity: publicCity || null,
+      publicHoursDays: days,
+      publicHoursOpen: days.length > 0 ? open : null,
+      publicHoursClose: days.length > 0 ? close : null,
       webSignupEnabled: input.webSignupEnabled,
     },
   });
@@ -658,6 +677,8 @@ export const updateOnlineStoreSettings = safeAction(async function updateOnlineS
   storeDeliveryFee: number;
   storeFreeDeliveryFrom: number | null;
   storeDeliveryArea: string;
+  storePaymentMethods: PaymentMethod[];
+  storeReturnDays: number;
 }) {
   await requireConfigActor();
   if (input.onlineStoreEnabled && !input.storePickupEnabled && !input.storeDeliveryEnabled) {
@@ -668,6 +689,12 @@ export const updateOnlineStoreSettings = safeAction(async function updateOnlineS
     input.storeFreeDeliveryFrom === null ? null : money(input.storeFreeDeliveryFrom, "El envío gratis desde", 100000);
   const area = input.storeDeliveryArea.trim();
   if (area.length > 300) throw new Error("La zona de entrega puede tener hasta 300 caracteres.");
+  const payments = PAYMENT_METHODS.filter((m) => input.storePaymentMethods.includes(m));
+  if (payments.length === 0) throw new Error("Elige al menos una forma de pago para los pedidos en línea.");
+  const returnDays = input.storeReturnDays;
+  if (!Number.isInteger(returnDays) || returnDays < 0 || returnDays > 90) {
+    throw new Error("Los días para cambios deben ser un número entero de 0 a 90.");
+  }
 
   await prisma.$transaction(async (tx) => {
     await tx.branch.update({
@@ -679,6 +706,8 @@ export const updateOnlineStoreSettings = safeAction(async function updateOnlineS
         storeDeliveryFee: fee,
         storeFreeDeliveryFrom: freeFrom,
         storeDeliveryArea: area || null,
+        storePaymentMethods: payments,
+        storeReturnDays: returnDays,
       },
     });
     if (input.storeDeliveryEnabled) await syncDeliveryProduct(tx, fee);

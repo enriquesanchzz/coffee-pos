@@ -4,6 +4,7 @@ import { getCurrentEmployee, resolveRoleName } from "@/lib/session";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { countOrders, listOnlineOrders } from "@/lib/online-store";
 import { getBusinessSettings } from "@/lib/settings";
+import { payMomentPhrase } from "@/lib/store-text";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { SectionLayout, SectionLinksNav } from "@/components/layout/section-nav";
 import { OnlineOrdersBoard } from "@/components/pedidos/online-orders-board";
@@ -38,7 +39,11 @@ export default async function PedidosPage({ searchParams }: { searchParams: Prom
     <AuthenticatedShell isAdmin={isAdmin} employeeName={employee.name} contentClassName="overflow-hidden">
       <SectionLayout
         title="Pedidos en línea"
-        description={settings.onlineStoreEnabled ? "De la tienda de Pata de Perro. Se pagan al recoger o al entregar." : "La tienda en línea está cerrada (Administración → Sitio web)."}
+        description={
+          settings.onlineStoreEnabled
+            ? `De la tienda de ${settings.publicSiteName}. Se pagan ${payMomentPhrase(settings)}.`
+            : "La tienda en línea está cerrada (Administración → Sitio web)."
+        }
         nav={<SectionLinksNav label="Estado de los pedidos" sections={sections} active={`/pedidos?estado=${current.key}`} />}
       >
         <OnlineOrdersBoard

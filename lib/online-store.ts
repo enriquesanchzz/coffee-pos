@@ -67,6 +67,9 @@ export type StoreProduct = {
   category: string;
   // Color de su categoría (lib/store-look.ts tintClass).
   tint: number;
+  // "Recomendados": destacados primero y luego los más recientes.
+  featured: boolean;
+  createdAt: number;
   variants: StoreVariant[];
 };
 
@@ -143,6 +146,8 @@ function toStoreProducts(
       description: p.onlineDescription?.trim() || null,
       category: p.category.name,
       tint: tints.get(p.categoryId) ?? 0,
+      featured: p.featured,
+      createdAt: p.createdAt.getTime(),
       variants: p.variants.map((v) => ({
         id: v.id,
         name: v.name,

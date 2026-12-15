@@ -33,19 +33,22 @@ export function PetProductTools({ product, employeeId }: { product: RecipeOvervi
 
   // Tienda en línea.
   const [showOnline, setShowOnline] = useState(product.showOnline);
+  const [featured, setFeatured] = useState(product.featured);
   const [description, setDescription] = useState(product.onlineDescription ?? "");
   const savedPhotos = [product.imageUrl, ...product.imageUrls].filter((u): u is string => !!u);
   const savedPhotosKey = savedPhotos.join("|");
   const [photos, setPhotos] = useState(savedPhotos);
   useEffect(() => {
     setShowOnline(product.showOnline);
+    setFeatured(product.featured);
     setDescription(product.onlineDescription ?? "");
     setPhotos(savedPhotosKey ? savedPhotosKey.split("|") : []);
-  }, [product.id, product.showOnline, product.onlineDescription, savedPhotosKey]);
+  }, [product.id, product.showOnline, product.featured, product.onlineDescription, savedPhotosKey]);
   const [onlineError, setOnlineError] = useState<string | null>(null);
   const [isSavingOnline, startSavingOnline] = useTransition();
   const onlineChanged =
     showOnline !== product.showOnline ||
+    featured !== product.featured ||
     description.trim() !== (product.onlineDescription ?? "") ||
     photos.join("|") !== savedPhotosKey;
 
@@ -53,7 +56,7 @@ export function PetProductTools({ product, employeeId }: { product: RecipeOvervi
     setOnlineError(null);
     startSavingOnline(async () => {
       try {
-        await setProductOnlineInfo({ employeeId, productId: product.id, showOnline, onlineDescription: description, photos });
+        await setProductOnlineInfo({ employeeId, productId: product.id, showOnline, featured, onlineDescription: description, photos });
         notify("Fotos y descripción guardadas.");
         router.refresh();
       } catch (err) {
@@ -108,6 +111,15 @@ export function PetProductTools({ product, employeeId }: { product: RecipeOvervi
             <span>
               <span className="font-medium">Mostrar en la tienda en línea</span>
               <span className="block text-muted-foreground">Con sus fotos, precio y las piezas disponibles.</span>
+            </span>
+          </label>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-0.5" checked={featured} onChange={(e) => setFeatured(e.target.checked)} />
+            <span>
+              <span className="font-medium">Destacado</span>
+              <span className="block text-muted-foreground">
+                Sale primero en &quot;Recomendados&quot; de la tienda (mientras tenga piezas).
+              </span>
             </span>
           </label>
           {onlineError && <Alert variant="error">{onlineError}</Alert>}

@@ -17,7 +17,7 @@ import {
 import type { StoreProduct } from "../../lib/online-store";
 
 function product(variants: StoreProduct["variants"]): StoreProduct {
-  return { id: "p", name: "Pelota", imageUrl: null, images: [], description: null, category: "Juguetes", tint: 0, variants };
+  return { id: "p", name: "Pelota", imageUrl: null, images: [], description: null, category: "Juguetes", tint: 0, featured: false, createdAt: 0, variants };
 }
 
 test("cada categoría tiene su tinte y se repiten después de 5", () => {
@@ -61,11 +61,19 @@ test("total y piezas del carrito", () => {
   assert.equal(piecesLabel(3), "3 piezas");
 });
 
-function item(id: string, name: string, prices: [number, number][], category = "Juguetes"): StoreProduct {
+function item(
+  id: string,
+  name: string,
+  prices: [number, number][],
+  category = "Juguetes",
+  { featured = false, createdAt = 0 }: { featured?: boolean; createdAt?: number } = {}
+): StoreProduct {
   return {
     id,
     name,
     tint: 0,
+    featured,
+    createdAt,
     imageUrl: null,
     images: [],
     description: null,
@@ -74,18 +82,26 @@ function item(id: string, name: string, prices: [number, number][], category = "
   };
 }
 
+// a el más viejo, d el más nuevo; b destacado; c agotado.
 const CATALOG = [
-  item("a", "Pelota", [[129, 2]]),
-  item("b", "árbol rascador", [[450, 1]], "Accesorios"),
-  item("c", "Cuerda", [[89, 0]]),
-  item("d", "Collar", [[150, 3], [200, 0]], "Accesorios"),
+  item("a", "Pelota", [[129, 2]], "Juguetes", { createdAt: 1 }),
+  item("b", "árbol rascador", [[450, 1]], "Accesorios", { featured: true, createdAt: 2 }),
+  item("c", "Cuerda", [[89, 0]], "Juguetes", { createdAt: 3 }),
+  item("d", "Collar", [[150, 3], [200, 0]], "Accesorios", { createdAt: 4 }),
 ];
 
-test("ordenar por nombre ignora acentos y mayúsculas", () => {
+test("ordenar por nombre ignora acentos y mayúsculas, con los agotados al final", () => {
   const ids = (s: Parameters<typeof filterAndSortCatalog>[2]) => filterAndSortCatalog(CATALOG, NO_FILTERS, s, new Set()).map((p) => p.id);
-  assert.deepEqual(ids("nombre-asc"), ["b", "d", "c", "a"]);
-  assert.deepEqual(ids("nombre-desc"), ["a", "c", "d", "b"]);
-  assert.deepEqual(ids("recomendados"), ["a", "b", "c", "d"]);
+  assert.deepEqual(ids("nombre-asc"), ["b", "d", "a", "c"]);
+  assert.deepEqual(ids("nombre-desc"), ["a", "d", "b", "c"]);
+});
+
+test("recomendados: destacados, luego los más recientes y los agotados al final", () => {
+  const ids = filterAndSortCatalog(CATALOG, NO_FILTERS, "recomendados", new Set()).map((p) => p.id);
+  assert.deepEqual(ids, ["b", "d", "a", "c"]);
+  // Un agotado destacado y nuevo sigue yendo al final.
+  const soldFeatured = [...CATALOG, item("e", "Hueso", [[50, 0]], "Juguetes", { featured: true, createdAt: 9 })];
+  assert.deepEqual(filterAndSortCatalog(soldFeatured, NO_FILTERS, "recomendados", new Set()).map((p) => p.id), ["b", "d", "a", "e", "c"]);
 });
 
 test("ordenar por precio usa el menor y deja los agotados al final", () => {
@@ -98,8 +114,8 @@ test("filtros: categoría, disponibles, favoritos y rango de precio", () => {
   const run = (f: Partial<typeof NO_FILTERS>, favs: string[] = []) =>
     filterAndSortCatalog(CATALOG, { ...NO_FILTERS, ...f }, "recomendados", new Set(favs)).map((p) => p.id);
   assert.deepEqual(run({ category: "Accesorios" }), ["b", "d"]);
-  assert.deepEqual(run({ onlyAvailable: true }), ["a", "b", "d"]);
-  assert.deepEqual(run({ onlyFavorites: true }, ["c", "d"]), ["c", "d"]);
+  assert.deepEqual(run({ onlyAvailable: true }), ["b", "d", "a"]);
+  assert.deepEqual(run({ onlyFavorites: true }, ["c", "d"]), ["d", "c"]);
   // El collar entra por su opción de $200 aunque empiece en $150.
   assert.deepEqual(run({ minPrice: 180 }), ["b", "d"]);
   assert.deepEqual(run({ maxPrice: 130 }), ["a", "c"]);
