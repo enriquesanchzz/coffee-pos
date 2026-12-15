@@ -67,12 +67,16 @@ test("el menú lleva a una categoría, al carrito y a la tarjeta, y se cierra", 
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
 
-  // Categoría estando ya en la tienda: filtra sin recargar y cierra el menú.
+  // Sección estando ya en la tienda ("Collares…" cae en Paseo): filtra sin
+  // recargar y cierra el menú.
   await page.getByRole("button", { name: "Menú" }).click();
-  await menu.getByRole("link", { name: CATEGORY }).click();
+  await menu.getByRole("link", { name: "Paseo", exact: true }).click();
   await expect(menu).toBeHidden();
-  await expect(page).toHaveURL(/categoria=/);
-  await expect(page.getByText("1 producto", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/categoria=paseo/);
+  await expect(page.getByRole("group", { name: "Categoría" }).getByRole("button", { name: "Paseo" })).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  );
   await expect(page.getByRole("link", { name: new RegExp(NAME) }).first()).toBeVisible();
 });
 

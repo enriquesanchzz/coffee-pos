@@ -5,7 +5,7 @@ import { displayAddress, mapsUrl } from "@/lib/store-text";
 import { fontJost } from "@/lib/fonts";
 import { StoreNav } from "./store-nav";
 import { getSignedInCustomer } from "@/lib/customer-account";
-import { getStoreCategoryNames } from "@/lib/online-store";
+import { getStoreSections } from "@/lib/online-store";
 
 // Marco de todas las páginas para clientes (tienda, registro, tarjeta,
 // cuenta, aviso y términos; rediseño visual de Pata de Perro): encabezado y
@@ -35,7 +35,7 @@ export async function StoreShell({
 }) {
   const [customer, categories] = await Promise.all([
     getSignedInCustomer(),
-    settings.onlineStoreEnabled ? getStoreCategoryNames() : Promise.resolve([]),
+    settings.onlineStoreEnabled ? getStoreSections() : Promise.resolve([]),
   ]);
   const signedIn = customer !== null;
   const address = settings.publicFullAddress ?? settings.address;
