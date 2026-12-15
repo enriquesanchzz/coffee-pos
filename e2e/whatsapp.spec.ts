@@ -210,6 +210,16 @@ test("número sin WhatsApp: queda fallido y el pedido ofrece avisar a mano", asy
   const card = page.locator("li").filter({ hasText: folio });
   await expect(card.getByText(/no tiene WhatsApp/)).toBeVisible();
   await expect(card.getByRole("link", { name: "Avisar que lo recibimos" })).toBeVisible();
+
+  // Reintentar desde Configuración vuelve a fallar: ahora se dice en pantalla.
+  const failed = await db.whatsAppMessage.findFirstOrThrow({ where: { onlineOrder: { folio } } });
+  await loginAdmin(page);
+  await page.goto("/configuracion/whatsapp");
+  const item = page.locator("li").filter({ hasText: folio }).filter({ has: page.getByRole("button", { name: "Reintentar" }) });
+  await item.getByRole("button", { name: "Reintentar" }).click();
+  await expect(page.getByText(/^No se pudo reenviar: /)).toBeVisible();
+  await expect(page.getByText("Reintento enviado.")).toHaveCount(0);
+  expect((await db.whatsAppMessage.findUniqueOrThrow({ where: { id: failed.id } })).status).toBe("FALLIDO");
 });
 
 test("alta en Clientes con permiso de WhatsApp: le llega su bienvenida con cupón", async ({ page }) => {

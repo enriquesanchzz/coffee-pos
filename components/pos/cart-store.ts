@@ -77,7 +77,7 @@ function extraIngredientSignature(extras: CartExtraIngredient[]) {
 // Firma completa de una línea "idéntica" — una bebida con nota o extra
 // libre nunca se agrupa silenciosamente con una genérica que se ve igual
 // mas no lo es.
-function lineSignature(line: {
+export function lineSignature(line: {
   productVariantId: string;
   modifiers: CartModifier[];
   extraIngredients: CartExtraIngredient[];

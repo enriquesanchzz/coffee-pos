@@ -33,7 +33,12 @@ export default async function DetalleTransferenciaPage({
     transferStatusLabels[manifest.status as keyof typeof transferStatusLabels] ?? manifest.status;
 
   return (
-    <AuthenticatedShell isAdmin employeeName={employee.name} contentClassName="overflow-hidden">
+    <AuthenticatedShell
+      isAdmin
+      employeeName={employee.name}
+      contentClassName="overflow-hidden"
+      crumb={`${manifest.fromName} → ${manifest.toName}`}
+    >
       <ComprasLayout>
         <div className="mx-auto flex max-w-3xl flex-col gap-4 p-6">
           <div>

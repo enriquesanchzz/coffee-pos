@@ -42,7 +42,7 @@ export function ShellMain({
               {c.href ? (
                 <Link
                   href={c.href}
-                  className="inline-flex min-h-8 items-center rounded px-1 text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                  className="inline-flex min-h-11 items-center rounded px-1 text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
                 >
                   {c.label}
                 </Link>

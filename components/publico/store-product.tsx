@@ -12,6 +12,7 @@ import { useStoreCart } from "./store-cart";
 import { PillBadge } from "./pill-badge";
 import { QuantityStepper } from "./quantity-stepper";
 import { FavoriteButton } from "./favorite-button";
+import { StoreCrumbs } from "./store-crumbs";
 
 export type StoreProductDelivery = {
   pickupEnabled: boolean;
@@ -57,6 +58,14 @@ export function StoreProductView({ product, delivery }: { product: StoreProduct;
 
         {/* Información */}
         <div className="flex flex-col gap-4 px-5 pb-28 pt-6 min-[900px]:px-0 min-[900px]:pb-0 min-[900px]:pt-2">
+          <StoreCrumbs
+            className="-mb-2 -mt-3"
+            items={[
+              { label: "Tienda", href: "/tienda" },
+              { label: categoryBadge(product.category), href: `/tienda?${new URLSearchParams({ categoria: product.category })}` },
+              { label: product.name },
+            ]}
+          />
           <div className="flex flex-wrap gap-2">
             <PillBadge tone="plain" className={tintClass(product.tint)}>
             {categoryBadge(product.category)}
