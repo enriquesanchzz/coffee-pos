@@ -86,7 +86,13 @@ export function CollectionsManager({
                         {c.productIds.map((id) => nameOf.get(id) ?? "(producto borrado)").join(" · ")}
                       </p>
                     </div>
-                    <Button type="button" variant="outline" className="h-11" onClick={() => setEditing(c)}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-11"
+                      aria-label={`Editar ${c.name}`}
+                      onClick={() => setEditing(c)}
+                    >
                       Editar
                     </Button>
                   </CardContent>
@@ -128,6 +134,9 @@ function CollectionDialog({
   const [sortOrder, setSortOrder] = useState(String(collection?.sortOrder ?? 0));
   const [isActive, setIsActive] = useState(collection?.isActive ?? true);
   const [featured, setFeatured] = useState(collection?.featured ?? false);
+  const [bannerTitle, setBannerTitle] = useState(collection?.bannerTitle ?? "");
+  const [bannerText, setBannerText] = useState(collection?.bannerText ?? "");
+  const [bannerCta, setBannerCta] = useState(collection?.bannerCta ?? "");
   const [selected, setSelected] = useState<string[]>(collection?.productIds ?? []);
   const [query, setQuery] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -168,6 +177,9 @@ function CollectionDialog({
           sortOrder: Number(sortOrder || 0),
           isActive,
           featured,
+          bannerTitle,
+          bannerText,
+          bannerCta,
           productIds: selected,
         }),
       collection ? "Colección guardada." : "Colección creada."
@@ -234,9 +246,47 @@ function CollectionDialog({
           <input type="checkbox" className="mt-0.5" checked={featured} onChange={(e) => setFeatured(e.target.checked)} />
           <span>
             <span className="font-medium">Destacada</span>
-            <span className="block text-muted-foreground">Además del chip, una franja arriba del listado de la tienda.</span>
+            <span className="block text-muted-foreground">
+              Además del chip, la promociona el banner de la tienda (la primera destacada vigente).
+            </span>
           </span>
         </label>
+        {featured && (
+          <fieldset className="flex flex-col gap-3 rounded-md border border-border p-3">
+            <legend className="px-1 text-sm font-medium">Banner (opcional)</legend>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="collection-banner-title">Título</Label>
+              <Input
+                id="collection-banner-title"
+                maxLength={60}
+                placeholder={`Colección ${name.trim() || "…"}`}
+                value={bannerTitle}
+                onChange={(e) => setBannerTitle(e.target.value)}
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="collection-banner-text">Texto</Label>
+              <Input
+                id="collection-banner-text"
+                maxLength={120}
+                placeholder="ej. Suéteres y disfraces para las fiestas"
+                value={bannerText}
+                onChange={(e) => setBannerText(e.target.value)}
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="collection-banner-cta">Texto del botón</Label>
+              <Input
+                id="collection-banner-cta"
+                maxLength={30}
+                placeholder="Ver colección"
+                value={bannerCta}
+                onChange={(e) => setBannerCta(e.target.value)}
+              />
+              <span className="text-xs text-muted-foreground">Vacíos = los textos de ejemplo. El botón abre la colección.</span>
+            </div>
+          </fieldset>
+        )}
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1 text-sm font-medium">
             Productos ({selected.length})

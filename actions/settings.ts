@@ -681,6 +681,7 @@ export const updateOnlineStoreSettings = safeAction(async function updateOnlineS
   storePaymentMethods: PaymentMethod[];
   storeReturnDays: number;
   storeGiftMaxPrice: number | null;
+  storeLoyaltyText: string;
 }) {
   await requireConfigActor();
   if (input.onlineStoreEnabled && !input.storePickupEnabled && !input.storeDeliveryEnabled) {
@@ -699,6 +700,8 @@ export const updateOnlineStoreSettings = safeAction(async function updateOnlineS
   }
   const giftMax = input.storeGiftMaxPrice === null ? null : money(input.storeGiftMaxPrice, "El precio de Regalos", 100000);
   if (giftMax === 0) throw new Error("El precio de Regalos debe ser mayor a $0; déjalo vacío para no mostrarla.");
+  const loyaltyText = input.storeLoyaltyText.replace(/\s+/g, " ").trim();
+  if (loyaltyText.length > 80) throw new Error("El texto de la franja de lealtad puede tener hasta 80 caracteres.");
 
   await prisma.$transaction(async (tx) => {
     await tx.branch.update({
@@ -713,6 +716,7 @@ export const updateOnlineStoreSettings = safeAction(async function updateOnlineS
         storePaymentMethods: payments,
         storeReturnDays: returnDays,
         storeGiftMaxPrice: giftMax,
+        storeLoyaltyText: loyaltyText || null,
       },
     });
     if (input.storeDeliveryEnabled) await syncDeliveryProduct(tx, fee);

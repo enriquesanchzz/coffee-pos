@@ -10,8 +10,9 @@ import { CartPill } from "./cart-pill";
 import { StoreMenu } from "./store-menu";
 import { useTrackStoreVisits } from "./back-button";
 
-// Acciones del encabezado de la tienda: "Mi tarjeta" (ícono en el celular,
-// texto en escritorio) y la píldora del carrito. Rehidrata el carrito del
+// Acciones del encabezado de la tienda: "Mi tarjeta" (ícono con "Tarjeta"
+// debajo en el celular, texto al lado en escritorio) y la píldora del
+// carrito. Rehidrata el carrito del
 // navegador para toda la página.
 export function StoreNav({
   storeEnabled = true,
@@ -46,10 +47,11 @@ export function StoreNav({
     <nav aria-label="Tienda" className="flex items-center gap-1 sm:gap-3">
       <Link
         href={cardHref}
-        aria-label="Mi tarjeta"
-        className="inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-full px-2 text-sm font-medium text-pdp-surface underline-offset-4 hover:text-pdp-honey hover:underline sm:px-3"
+        aria-label="Mi tarjeta de puntos"
+        className="inline-flex h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-full px-1.5 text-pdp-surface underline-offset-4 hover:text-pdp-honey hover:underline sm:flex-row sm:gap-2 sm:px-3 sm:text-sm sm:font-medium"
       >
         <IdCard className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+        <span className="text-[10px] font-medium leading-none sm:hidden">Mi tarjeta</span>
         <span className="hidden sm:inline">Mi tarjeta</span>
       </Link>
       {storeEnabled && <CartPill />}

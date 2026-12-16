@@ -94,6 +94,7 @@ export async function getBusinessSettings(): Promise<BusinessSettings> {
     storeReturnDays: branch.storeReturnDays,
     storeGiftMaxPrice: branch.storeGiftMaxPrice?.toNumber() ?? null,
     storeSizeGuide: parseSizeGuide(branch.storeSizeGuide),
+    storeLoyaltyText: branch.storeLoyaltyText?.trim() || null,
     whatsappPhone: branch.whatsappPhone?.trim() || null,
     whatsappAutoCards: whatsappReady && !!whatsapp?.sendWelcome,
     whatsappAutoOrders: whatsappReady && !!whatsapp?.sendOrders,

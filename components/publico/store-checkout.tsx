@@ -1,5 +1,6 @@
 "use client";
 
+import { LoyaltyStrip, type LoyaltyStripData } from "./loyalty-strip";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -51,8 +52,11 @@ export type StoreCheckoutConfig = {
 export function StoreCheckout({
   config,
   customer = null,
+  loyalty = null,
 }: {
   config: StoreCheckoutConfig;
+  // Franja de lealtad (sin sesión y con texto configurado).
+  loyalty?: LoyaltyStripData | null;
   // Con sesión de la cuenta: su nombre y teléfono ya vienen escritos.
   customer?: { name: string; phone: string | null } | null;
 }) {
@@ -353,6 +357,7 @@ export function StoreCheckout({
             <p className="text-sm text-pdp-text-2">{piecesLabel(pieces)}</p>
           </div>
         </div>
+        <LoyaltyStrip data={loyalty} />
 
         <section aria-labelledby="entrega-titulo" className="flex flex-col gap-3 rounded-pdp-panel bg-pdp-surface p-4">
           <h2 id="entrega-titulo" className="text-base font-semibold">

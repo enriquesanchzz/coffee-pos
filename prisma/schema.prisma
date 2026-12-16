@@ -397,6 +397,9 @@ model Branch {
   // Tienda en línea: tabla de la Guía de tallas (/tienda/guia-de-tallas).
   // Lista de filas {size, neck, chest, back, weight}; vacía = sin guía.
   storeSizeGuide           Json?
+  // Tienda en línea: franja de lealtad bajo el buscador y en el carrito
+  // ("Gana puntos en cada compra"). Vacía = sin franja.
+  storeLoyaltyText         String?
   // WhatsApp de la tienda para que los clientes escriban (botón
   // "Escríbenos" de la tienda en línea). null = el teléfono del negocio.
   whatsappPhone            String?
@@ -811,18 +814,23 @@ enum ChewLevel {
 // Colecciones de la tienda en línea (ej. "Navidad"): agrupan productos de
 // cualquier categoría. Activa = isActive y dentro de las fechas (si hay).
 model Collection {
-  id        String              @id @default(cuid())
-  name      String
-  slug      String              @unique
-  startsAt  DateTime?
-  endsAt    DateTime?
-  sortOrder Int                 @default(0)
-  isActive  Boolean             @default(true)
-  // Destacada: chip al inicio de las categorías y franja arriba del listado.
-  featured  Boolean             @default(false)
-  createdAt DateTime            @default(now())
-  updatedAt DateTime            @updatedAt
-  products  CollectionProduct[]
+  id          String              @id @default(cuid())
+  name        String
+  slug        String              @unique
+  startsAt    DateTime?
+  endsAt      DateTime?
+  sortOrder   Int                 @default(0)
+  isActive    Boolean             @default(true)
+  // Destacada: chip al inicio de las categorías y el banner de la tienda.
+  featured    Boolean             @default(false)
+  // Banner de la tienda (cuando es la destacada): título, texto y botón.
+  // Vacíos = "Colección <nombre>" y "Ver colección".
+  bannerTitle String?
+  bannerText  String?
+  bannerCta   String?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  products    CollectionProduct[]
 
   @@map("collections")
 }

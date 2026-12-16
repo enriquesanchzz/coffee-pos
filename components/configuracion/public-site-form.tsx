@@ -212,6 +212,7 @@ export function OnlineStoreForm({ initial, siteUrl }: { initial: BusinessSetting
   const [payments, setPayments] = useSyncedState<PaymentMethod[]>(initial.storePaymentMethods);
   const [returnDays, setReturnDays] = useSyncedState(String(initial.storeReturnDays));
   const [giftMax, setGiftMax] = useSyncedState(initial.storeGiftMaxPrice === null ? "" : String(initial.storeGiftMaxPrice));
+  const [loyaltyText, setLoyaltyText] = useSyncedState(initial.storeLoyaltyText ?? "");
 
   return (
     <SettingsCard
@@ -242,6 +243,7 @@ export function OnlineStoreForm({ initial, siteUrl }: { initial: BusinessSetting
           storePaymentMethods: payments,
           storeReturnDays: Number(returnDays || 0),
           storeGiftMaxPrice: giftMax.trim() === "" ? null : Number(giftMax),
+          storeLoyaltyText: loyaltyText,
         })
       }
     >
@@ -364,6 +366,20 @@ export function OnlineStoreForm({ initial, siteUrl }: { initial: BusinessSetting
         <p className="text-xs text-muted-foreground">
           Chip en la tienda con los productos que cuestan hasta ese precio. Las demás colecciones se arman en Administración →
           Colecciones.
+        </p>
+      </div>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor="store-loyalty-text">Franja de lealtad (opcional)</Label>
+        <Input
+          id="store-loyalty-text"
+          maxLength={80}
+          placeholder="ej. Gana puntos en cada compra"
+          value={loyaltyText}
+          onChange={(e) => setLoyaltyText(e.target.value)}
+        />
+        <p className="text-xs text-muted-foreground">
+          Sale bajo el buscador de la tienda y en el carrito, con &quot;Crea tu tarjeta →&quot; si el registro en línea está
+          abierto. No se muestra a quien ya inició sesión. Vacío = sin franja.
         </p>
       </div>
     </SettingsCard>

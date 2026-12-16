@@ -110,6 +110,8 @@ export type BusinessSettings = {
   storeGiftMaxPrice: number | null;
   // Guía de tallas de la tienda (lib/store-sheet.ts); vacía = sin guía.
   storeSizeGuide: SizeGuideRow[];
+  // Franja de lealtad de la tienda; null = sin franja.
+  storeLoyaltyText: string | null;
   // WhatsApp (Configuración → WhatsApp). whatsappPhone: el número al que
   // escriben los clientes (null = el teléfono del negocio). whatsappAuto*:
   // si la API de Meta está conectada y ese aviso sale solo; las
@@ -202,6 +204,7 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   storeReturnDays: 7,
   storeGiftMaxPrice: null,
   storeSizeGuide: [],
+  storeLoyaltyText: null,
   whatsappPhone: null,
   whatsappAutoCards: false,
   whatsappAutoOrders: false,
