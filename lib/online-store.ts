@@ -268,7 +268,16 @@ export async function getStoreCategoryNames(): Promise<string[]> {
 
 // Colecciones vigentes con productos en la tienda, en su orden, más la
 // automática "Regalos por menos de $X" si está configurada.
-export type StoreCollection = { slug: string; name: string; featured: boolean; maxPrice: number | null };
+export type StoreCollection = {
+  slug: string;
+  name: string;
+  featured: boolean;
+  maxPrice: number | null;
+  // Banner de la tienda si es la destacada (null = textos por defecto).
+  bannerTitle: string | null;
+  bannerText: string | null;
+  bannerCta: string | null;
+};
 export const GIFT_COLLECTION_SLUG = "regalos";
 
 export function giftCollectionName(max: number) {
@@ -278,12 +287,26 @@ export function giftCollectionName(max: number) {
 export async function getStoreCollections(giftMaxPrice: number | null): Promise<StoreCollection[]> {
   const collections = await prisma.collection.findMany({
     where: { ...activeCollectionWhere(), products: { some: { product: STORE_PRODUCT_WHERE } } },
-    select: { slug: true, name: true, featured: true },
+    select: { slug: true, name: true, featured: true, bannerTitle: true, bannerText: true, bannerCta: true },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
   });
-  const list: StoreCollection[] = collections.map((c) => ({ ...c, maxPrice: null }));
+  const list: StoreCollection[] = collections.map((c) => ({
+    ...c,
+    maxPrice: null,
+    bannerTitle: c.bannerTitle?.trim() || null,
+    bannerText: c.bannerText?.trim() || null,
+    bannerCta: c.bannerCta?.trim() || null,
+  }));
   if (giftMaxPrice !== null && giftMaxPrice > 0 && !list.some((c) => c.slug === GIFT_COLLECTION_SLUG)) {
-    list.push({ slug: GIFT_COLLECTION_SLUG, name: giftCollectionName(giftMaxPrice), featured: false, maxPrice: giftMaxPrice });
+    list.push({
+      slug: GIFT_COLLECTION_SLUG,
+      name: giftCollectionName(giftMaxPrice),
+      featured: false,
+      maxPrice: giftMaxPrice,
+      bannerTitle: null,
+      bannerText: null,
+      bannerCta: null,
+    });
   }
   return list;
 }

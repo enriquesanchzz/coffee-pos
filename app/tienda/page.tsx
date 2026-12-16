@@ -7,6 +7,8 @@ import { absoluteUrl, publicSiteOrigin } from "@/lib/public-site";
 import { StoreShell } from "@/components/publico/store-shell";
 import { StoreCatalog } from "@/components/publico/store-catalog";
 import { StoreHero } from "@/components/publico/store-hero";
+import { loyaltyStripData } from "@/components/publico/loyalty-strip";
+import { getSignedInCustomer } from "@/lib/customer-account";
 
 function ogImages(url: string | null | undefined) {
   const abs = absoluteUrl(url);
@@ -47,15 +49,21 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function TiendaPage() {
   const settings = await getBusinessSettings();
   if (!settings.onlineStoreEnabled) redirect("/registro");
-  const [products, collections] = await Promise.all([getStoreCatalog(), getStoreCollections(settings.storeGiftMaxPrice)]);
+  const [products, collections, me] = await Promise.all([
+    getStoreCatalog(),
+    getStoreCollections(settings.storeGiftMaxPrice),
+    getSignedInCustomer(),
+  ]);
 
   return (
     <StoreShell settings={settings}>
-      <StoreHero />
       {products.length === 0 ? (
-        <p className="py-10 text-center text-sm text-pdp-text-2">Pronto tendremos productos aquí.</p>
+        <>
+          <StoreHero />
+          <p className="py-10 text-center text-sm text-pdp-text-2">Pronto tendremos productos aquí.</p>
+        </>
       ) : (
-        <StoreCatalog products={products} collections={collections} />
+        <StoreCatalog products={products} collections={collections} loyalty={loyaltyStripData(settings, me !== null)} />
       )}
     </StoreShell>
   );

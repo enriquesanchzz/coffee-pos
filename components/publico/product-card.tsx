@@ -66,7 +66,7 @@ export function ProductCard({
         {badge && (
           <PillBadge
             tone={badge === "Pieza única" ? "honey" : "plain"}
-            className={cn("pointer-events-none absolute left-2 top-2 max-w-[calc(100%-60px)]", badge !== "Pieza única" && tint)}
+            className={cn("pointer-events-none absolute left-2 top-2 max-w-[calc(100%-48px)] whitespace-nowrap", badge !== "Pieza única" && tint)}
           >
             {badge}
           </PillBadge>

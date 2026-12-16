@@ -5,6 +5,7 @@ import { StoreShell } from "@/components/publico/store-shell";
 import { StoreCheckout } from "@/components/publico/store-checkout";
 import { openingHours, publicAddress } from "@/lib/store-text";
 import { getSignedInCustomer } from "@/lib/customer-account";
+import { loyaltyStripData } from "@/components/publico/loyalty-strip";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { publicSiteName } = await getBusinessSettings();
@@ -30,6 +31,7 @@ export default async function TiendaCarritoPage() {
           paymentMethods: settings.storePaymentMethods,
         }}
         customer={me ? { name: me.name, phone: me.phone } : null}
+        loyalty={loyaltyStripData(settings, me !== null)}
       />
     </StoreShell>
   );

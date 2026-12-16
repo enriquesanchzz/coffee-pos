@@ -30,6 +30,10 @@ export type SaveCollectionInput = {
   sortOrder: number;
   isActive: boolean;
   featured: boolean;
+  // Banner de la tienda cuando es la destacada (vacíos = textos por defecto).
+  bannerTitle: string;
+  bannerText: string;
+  bannerCta: string;
   productIds: string[];
 };
 
@@ -50,6 +54,14 @@ export const saveCollection = safeAction(async function saveCollection(input: Sa
   if (!Number.isInteger(input.sortOrder) || input.sortOrder < 0 || input.sortOrder > 999) {
     throw new Error("El orden debe ser un número entero de 0 a 999.");
   }
+  const banner = (value: string, label: string, max: number) => {
+    const text = value.replace(/\s+/g, " ").trim();
+    if (text.length > max) throw new Error(`${label} del banner puede tener hasta ${max} caracteres.`);
+    return text || null;
+  };
+  const bannerTitle = banner(input.bannerTitle, "El título", 60);
+  const bannerText = banner(input.bannerText, "El texto", 120);
+  const bannerCta = banner(input.bannerCta, "El botón", 30);
   const productIds = [...new Set(input.productIds)].slice(0, 200);
   const found = await prisma.product.count({ where: { id: { in: productIds } } });
   if (found !== productIds.length) throw new Error("Algún producto ya no existe. Recarga la página.");
@@ -65,6 +77,9 @@ export const saveCollection = safeAction(async function saveCollection(input: Sa
     sortOrder: input.sortOrder,
     isActive: input.isActive,
     featured: input.featured,
+    bannerTitle,
+    bannerText,
+    bannerCta,
   };
   await prisma.$transaction(async (tx) => {
     const collection = input.id

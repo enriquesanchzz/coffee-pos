@@ -1,9 +1,11 @@
 "use client";
 
+import { LoyaltyStrip, type LoyaltyStripData } from "./loyalty-strip";
+import { hasCatCategory, StoreHero } from "./store-hero";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useMemo, useState } from "react";
-import { Heart, Search, SlidersHorizontal, Sparkles, X } from "lucide-react";
+import { Heart, Search, SlidersHorizontal, X } from "lucide-react";
 import type { StoreCollection, StoreProduct } from "@/lib/online-store";
 import { matchesSearch } from "@/lib/search";
 import { cn, formatCurrency } from "@/lib/utils";
@@ -50,7 +52,16 @@ const CATEGORY = "categoria:";
 // tamaño de perro solo donde aplican) y orden (en el navegador: el catálogo
 // de Pet Shop es chico). El estado se refleja en la URL para que "volver"
 // desde el detalle lo conserve.
-export function StoreCatalog({ products, collections = [] }: { products: StoreProduct[]; collections?: StoreCollection[] }) {
+export function StoreCatalog({
+  products,
+  collections = [],
+  loyalty = null,
+}: {
+  products: StoreProduct[];
+  collections?: StoreCollection[];
+  // Franja de lealtad bajo el buscador (sin sesión y con texto configurado).
+  loyalty?: LoyaltyStripData | null;
+}) {
   // De la URL real (no de props del servidor): al volver con "atrás" Next
   // reusa la página en caché, pero la URL sí trae los filtros.
   const searchParams = useSearchParams();
@@ -133,6 +144,20 @@ export function StoreCatalog({ products, collections = [] }: { products: StorePr
 
   return (
     <div className="flex flex-col gap-4">
+      {/* Banner: con una colección destacada (y sin otra elegida), la promociona. */}
+      <StoreHero
+        cats={hasCatCategory(categories)}
+        promo={
+          featuredCollection && !activeCollection
+            ? {
+                title: featuredCollection.bannerTitle ?? `Colección ${featuredCollection.name}`,
+                text: featuredCollection.bannerText,
+                cta: featuredCollection.bannerCta ?? "Ver colección",
+                onClick: () => chooseRow(COLLECTION + featuredCollection.slug),
+              }
+            : null
+        }
+      />
       {/* Fija arriba al bajar por el catálogo. */}
       <div className="sticky top-0 z-20 -mx-5 -my-2 bg-pdp-bg px-5 py-2">
         <div className="relative">
@@ -154,19 +179,7 @@ export function StoreCatalog({ products, collections = [] }: { products: StorePr
           />
         </div>
       </div>
-      {featuredCollection && !activeCollection && !category && !query.trim() && (
-        <button
-          type="button"
-          onClick={() => chooseRow(COLLECTION + featuredCollection.slug)}
-          className="flex min-h-12 items-center justify-between gap-3 rounded-pdp-panel bg-pdp-ink px-4 py-3 text-left text-pdp-surface"
-        >
-          <span className="flex min-w-0 items-center gap-2 text-base font-semibold">
-            <Sparkles className="h-5 w-5 flex-shrink-0 text-pdp-honey" strokeWidth={2} aria-hidden="true" />
-            <span className="min-w-0">Colección {featuredCollection.name}</span>
-          </span>
-          <span className="flex-shrink-0 text-sm font-medium text-pdp-honey">Ver colección →</span>
-        </button>
-      )}
+      <LoyaltyStrip data={loyalty} />
       {(categories.length > 1 || collections.length > 0) && (
         <CategoryChips
           label="Colecciones y categorías"
