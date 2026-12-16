@@ -2,26 +2,56 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   activeFilterCount,
+  availableCategories,
   cartTotal,
   catalogQueryString,
-  availableSections,
+  dogSizesIn,
   effectiveFilters,
   filterAndSortCatalog,
-  hasConditionMix,
   NO_FILTERS,
   parseCatalogParams,
   parseSort,
   piecesLabel,
   productBadge,
-  productSectionLink,
+  productCategoryLinks,
   quickAddVariant,
+  resolveCategory,
   sizesIn,
+  subcategoriesIn,
   tintClass,
 } from "../../lib/store-look";
-import type { StoreProduct } from "../../lib/online-store";
+import type { StoreCollection, StoreProduct } from "../../lib/online-store";
 
-function product(variants: StoreProduct["variants"]): StoreProduct {
-  return { id: "p", name: "Pelota", imageUrl: null, images: [], description: null, category: "Juguetes", tint: 0, featured: false, createdAt: 0, variants };
+// Sin "Ocultar agotados" (que viene prendido por defecto).
+const ALL_FILTERS = { ...NO_FILTERS, onlyAvailable: false };
+
+function item(
+  id: string,
+  name: string,
+  prices: [number, number][],
+  category = "Juguetes",
+  extra: Partial<StoreProduct> & { sizes?: (string | null)[] } = {}
+): StoreProduct {
+  const { sizes = [], ...rest } = extra;
+  return {
+    id,
+    name,
+    imageUrl: null,
+    images: [],
+    description: null,
+    category,
+    categoryShort: category,
+    subcategory: null,
+    tint: 0,
+    dogSizes: [],
+    collections: [],
+    secondHand: false,
+    featured: false,
+    sold: 0,
+    createdAt: 0,
+    variants: prices.map(([price, available], i) => ({ id: `${id}${i}`, name: `o${i}`, price, available, size: sizes[i] ?? null })),
+    ...rest,
+  };
 }
 
 test("cada categoría tiene su tinte y se repiten después de 5", () => {
@@ -32,19 +62,10 @@ test("cada categoría tiene su tinte y se repiten después de 5", () => {
   assert.equal(tintClass(-1), "bg-pdp-tint-4");
 });
 
-
 test("el + de la tarjeta solo con una presentación disponible", () => {
-  assert.equal(quickAddVariant(product([{ id: "v", name: "Única", price: 99, available: 2 }]))?.id, "v");
-  assert.equal(quickAddVariant(product([{ id: "v", name: "Única", price: 99, available: 0 }])), null);
-  assert.equal(
-    quickAddVariant(
-      product([
-        { id: "a", name: "Chica", price: 99, available: 2 },
-        { id: "b", name: "Grande", price: 129, available: 2 },
-      ])
-    ),
-    null
-  );
+  assert.equal(quickAddVariant(item("p", "Pelota", [[99, 2]]))?.id, "p0");
+  assert.equal(quickAddVariant(item("p", "Pelota", [[99, 0]])), null);
+  assert.equal(quickAddVariant(item("p", "Pelota", [[99, 2], [129, 2]])), null);
 });
 
 test("total y piezas del carrito", () => {
@@ -59,163 +80,148 @@ test("total y piezas del carrito", () => {
   assert.equal(piecesLabel(3), "3 piezas");
 });
 
-function item(
-  id: string,
-  name: string,
-  prices: [number, number][],
-  section: StoreProduct["section"] = "juguetes",
-  extra: Partial<StoreProduct> = {}
-): StoreProduct {
-  return {
-    id,
-    name,
-    tint: 0,
-    featured: false,
-    createdAt: 0,
-    imageUrl: null,
-    images: [],
-    description: null,
-    category: "Cat",
-    section,
-    variants: prices.map(([price, available], i) => ({ id: `${id}${i}`, name: `o${i}`, price, available })),
-    ...extra,
-  };
-}
+test("etiqueta de la tarjeta y migas: segunda mano, talla o nombre corto", () => {
+  const ropa = item("r", "Suéter", [[100, 1]], "Ropa de segunda mano", { categoryShort: "Segunda mano", subcategory: "Suéteres" });
+  assert.equal(productBadge({ ...ropa, secondHand: true, variants: [{ ...ropa.variants[0], size: "3" }] }), "Segunda mano");
+  assert.equal(productBadge(item("c", "Collar", [[100, 1], [120, 1]], "Accesorios", { sizes: ["M", "S"] })), "Tallas S–M");
+  assert.equal(productBadge(ropa), "Segunda mano");
+  assert.equal(productBadge(item("j", "Pelota", [[50, 1]])), "Juguetes");
+  assert.deepEqual(productCategoryLinks(ropa), [
+    { label: "Ropa de segunda mano", href: "/tienda?categoria=Ropa+de+segunda+mano" },
+    { label: "Suéteres", href: "/tienda?categoria=Ropa+de+segunda+mano&sub=Su%C3%A9teres" },
+  ]);
+});
 
 const CATALOG = [
   item("a", "Pelota", [[129, 2]]),
-  item("b", "árbol rascador", [[450, 1]], "paseo"),
+  item("b", "árbol rascador", [[450, 1]], "Accesorios"),
   item("c", "Cuerda", [[89, 0]]),
-  item("d", "Collar", [[150, 3], [200, 0]], "paseo"),
+  item("d", "Collar", [[150, 3], [200, 0]], "Accesorios"),
 ];
 
-test("destacados: disponibles, luego con foto, luego los que más se venden", () => {
+test("destacados: disponibles, marcados, con foto, más vendidos y más nuevos", () => {
   const list = [
-    item("agotado", "A", [[10, 0]], "juguetes", { imageUrl: "x", sold: 99 }),
-    item("sinfoto", "B", [[10, 1]], "juguetes", { sold: 50 }),
-    item("foto-poco", "C", [[10, 1]], "juguetes", { imageUrl: "x", sold: 1 }),
-    item("foto-mucho", "D", [[10, 1]], "juguetes", { imageUrl: "x", sold: 8 }),
+    item("agotado", "A", [[10, 0]], "Juguetes", { imageUrl: "x", sold: 99, featured: true }),
+    item("sinfoto", "B", [[10, 1]], "Juguetes", { sold: 50 }),
+    item("foto-poco", "C", [[10, 1]], "Juguetes", { imageUrl: "x", sold: 1 }),
+    item("foto-mucho", "D", [[10, 1]], "Juguetes", { imageUrl: "x", sold: 8 }),
+    item("marcado", "E", [[10, 1]], "Juguetes", { featured: true }),
+    item("nuevo", "F", [[10, 1]], "Juguetes", { imageUrl: "x", sold: 1, createdAt: 5 }),
   ];
   assert.deepEqual(
-    filterAndSortCatalog(list, NO_FILTERS, "destacados", new Set()).map((p) => p.id),
-    ["foto-mucho", "foto-poco", "sinfoto", "agotado"]
-  );
-  // La marca "Destacado" de Productos va antes que la foto y las ventas;
-  // a igualdad, lo más nuevo primero.
-  const marked = [
-    ...list,
-    item("marcado", "E", [[10, 1]], "juguetes", { featured: true }),
-    item("nuevo", "F", [[10, 1]], "juguetes", { imageUrl: "x", sold: 1, createdAt: 5 }),
-  ];
-  assert.deepEqual(
-    filterAndSortCatalog(marked, NO_FILTERS, "destacados", new Set()).map((p) => p.id),
+    filterAndSortCatalog(list, ALL_FILTERS, "destacados", new Set()).map((p) => p.id),
     ["marcado", "foto-mucho", "nuevo", "foto-poco", "sinfoto", "agotado"]
   );
 });
 
 test("ordenar por precio usa el menor y deja los agotados al final", () => {
-  const ids = (s: Parameters<typeof filterAndSortCatalog>[2]) => filterAndSortCatalog(CATALOG, NO_FILTERS, s, new Set()).map((p) => p.id);
+  const ids = (s: Parameters<typeof filterAndSortCatalog>[2]) =>
+    filterAndSortCatalog(CATALOG, ALL_FILTERS, s, new Set()).map((p) => p.id);
   assert.deepEqual(ids("precio-asc"), ["a", "d", "b", "c"]);
   assert.deepEqual(ids("precio-desc"), ["b", "d", "a", "c"]);
+  assert.equal(parseSort("precio-desc"), "precio-desc");
+  assert.equal(parseSort("nombre-asc"), "destacados");
 });
 
 test("filtros: categoría, disponibles, favoritos y rango de precio", () => {
   const run = (f: Partial<typeof NO_FILTERS>, favs: string[] = []) =>
-    filterAndSortCatalog(CATALOG, { ...NO_FILTERS, ...f }, "precio-desc", new Set(favs)).map((p) => p.id).sort();
-  assert.deepEqual(run({ section: "paseo" }), ["b", "d"]);
+    filterAndSortCatalog(CATALOG, { ...ALL_FILTERS, ...f }, "precio-desc", new Set(favs))
+      .map((p) => p.id)
+      .sort();
+  assert.deepEqual(run({ category: "Accesorios" }), ["b", "d"]);
   assert.deepEqual(run({ onlyAvailable: true }), ["a", "b", "d"]);
-  assert.deepEqual(run({ section: "ofertas" }), []);
   assert.deepEqual(run({ onlyFavorites: true }, ["c", "d"]), ["c", "d"]);
   // El collar entra por su opción de $200 aunque empiece en $150.
   assert.deepEqual(run({ minPrice: 180 }), ["b", "d"]);
   assert.deepEqual(run({ maxPrice: 130 }), ["a", "c"]);
-  assert.equal(activeFilterCount({ ...NO_FILTERS, section: "ropa", size: "M", onlyAvailable: true, maxPrice: 5 }), 3);
-  assert.equal(parseSort("precio-desc"), "precio-desc");
-  assert.equal(parseSort("<script>"), "destacados");
-  // Órdenes que ya no existen (links viejos) vuelven a Destacados.
-  assert.equal(parseSort("recomendados"), "destacados");
-  assert.equal(parseSort("nombre-asc"), "destacados");
+  // "Ocultar agotados" prendido es lo normal: no cuenta; apagado sí.
+  assert.equal(activeFilterCount(NO_FILTERS), 0);
+  assert.equal(activeFilterCount({ ...NO_FILTERS, category: "x", maxPrice: 5 }), 1);
+  assert.equal(activeFilterCount({ ...NO_FILTERS, onlyAvailable: false, size: "2" }), 2);
+});
+
+test("categorías: solo con algo disponible, y los links viejos se acomodan", () => {
+  assert.deepEqual(availableCategories(CATALOG), ["Accesorios", "Juguetes"]);
+  const names = ["Juguetes", "Ropa de segunda mano"];
+  assert.equal(resolveCategory("ropa", names), "Ropa de segunda mano");
+  assert.equal(resolveCategory("JUGUETES", names), "Juguetes");
+  assert.equal(resolveCategory("Ropa de Segunda Mano", names), "Ropa de segunda mano");
+  assert.equal(resolveCategory("camas", names), "camas");
+  assert.equal(resolveCategory(null, names), null);
 });
 
 test("filtros en la URL: ida y vuelta, y basura fuera", () => {
   const state = parseCatalogParams({
     q: "pelota",
-    categoria: "ropa",
-    talla: "m",
+    categoria: "Ropa",
+    sub: "Vestidos",
+    talla: "3",
     condicion: "segunda-mano",
+    perro: "mini,enorme,CHICO",
     orden: "precio-asc",
-    disponibles: "1",
+    disponibles: "0",
     min: "50",
     max: "abc",
   });
   assert.deepEqual(state.filters, {
-    section: "ropa",
-    size: "M",
+    category: "Ropa",
+    subcategory: "Vestidos",
+    collection: null,
+    size: "3",
     condition: "segunda-mano",
-    onlyAvailable: true,
+    dogSizes: ["MINI", "CHICO"],
+    onlyAvailable: false,
     onlyFavorites: false,
     minPrice: 50,
     maxPrice: null,
   });
-  assert.equal(catalogQueryString(state), "?q=pelota&categoria=ropa&talla=M&condicion=segunda-mano&orden=precio-asc&disponibles=1&min=50");
+  assert.equal(
+    catalogQueryString(state),
+    "?q=pelota&categoria=Ropa&sub=Vestidos&talla=3&condicion=segunda-mano&perro=mini%2Cchico&orden=precio-asc&disponibles=0&min=50"
+  );
+  // Sin nada: agotados ocultos y URL limpia.
+  assert.equal(parseCatalogParams({}).filters.onlyAvailable, true);
   assert.equal(catalogQueryString(parseCatalogParams({})), "");
   assert.equal(parseCatalogParams({ orden: ["precio-desc", "x"] }).sort, "precio-desc");
-  // Links viejos con el nombre de una categoría del sistema caen en su sección.
-  assert.equal(parseCatalogParams({ categoria: "Ropa de segunda mano" }).filters.section, "ropa");
-  assert.equal(parseCatalogParams({ categoria: "Liquidación" }).filters.section, "ofertas");
-  assert.equal(parseCatalogParams({ categoria: "Otra cosa" }).filters.section, null);
-  assert.equal(parseCatalogParams({ talla: "XXXL", condicion: "rota" }).filters.size, null);
+  assert.equal(parseCatalogParams({ condicion: "<x>" }).filters.condition, null);
+  // Subcategoría sin categoría no aplica; colección y categoría no van juntas.
+  assert.equal(parseCatalogParams({ sub: "Vestidos" }).filters.subcategory, null);
+  assert.equal(parseCatalogParams({ categoria: "Ropa", coleccion: "navidad" }).filters.collection, null);
+  assert.equal(catalogQueryString(parseCatalogParams({ coleccion: "navidad" })), "?coleccion=navidad");
 });
 
-const sized = (id: string, section: StoreProduct["section"], sizes: ("XS" | "S" | "M" | "L" | "XL" | null)[], extra: Partial<StoreProduct> = {}) => ({
-  ...item(id, id, sizes.map(() => [100, 1] as [number, number]), section, extra),
-  variants: sizes.map((size, i) => ({ id: `${id}${i}`, name: size ?? "Única", price: 100, available: 1, size })),
-});
-
-test("secciones vacías no tienen chip; Ofertas se suma a la sección", () => {
+test("subcategorías, tallas, condición, tamaño de perro y colecciones", () => {
   const list = [
-    sized("sueter", "ropa", ["S", "M"]),
-    sized("cama", "camas", ["L"]),
-    { ...item("jabon", "jabon", [[50, 0]], "limpieza") },
-    item("pelota", "pelota", [[30, 2]], "juguetes", { onSale: true }),
-    item("otro", "otro", [[30, 2]], null),
+    item("v1", "Vestido rojo", [[200, 1]], "Ropa", { subcategory: "Vestidos", sizes: ["3"], collections: ["navidad"], secondHand: true }),
+    item("v2", "Vestido azul", [[180, 1]], "Ropa", { subcategory: "Vestidos", sizes: ["XL"] }),
+    item("s1", "Suéter", [[150, 1]], "Ropa", { subcategory: "Suéteres y sudaderas", sizes: ["10"] }),
+    item("s2", "Sudadera", [[90, 0]], "Ropa", { subcategory: "Suéteres y sudaderas", sizes: ["2"] }),
+    item("s3", "Chaleco", [[90, 0]], "Ropa", { subcategory: "Chalecos", sizes: ["4"] }),
+    item("j1", "Pelota", [[60, 1]], "Juguetes", { dogSizes: ["MINI", "CHICO"] }),
+    item("j2", "Cuerda", [[300, 1]], "Juguetes", { dogSizes: ["GRANDE"], collections: ["navidad"] }),
   ];
-  assert.deepEqual(
-    availableSections(list).map((s) => s.label),
-    ["Ropa", "Juguetes", "Camas", "Ofertas"]
-  );
-  assert.deepEqual(availableSections([]), []);
-});
-
-test("talla y condición solo donde aplican", () => {
-  const list = [
-    sized("sueter", "ropa", ["S", "M"]),
-    sized("usado", "ropa", ["XL"], { secondHand: true }),
-    sized("cama", "camas", ["L"]),
-    item("spray", "spray", [[80, 3]], "limpieza"),
-  ];
-  assert.deepEqual(sizesIn(list.filter((p) => p.section === "ropa")), ["S", "M", "XL"]);
-  assert.deepEqual(sizesIn(list.filter((p) => p.section === "limpieza")), []);
-  assert.equal(hasConditionMix(list.filter((p) => p.section === "ropa")), true);
-  assert.equal(hasConditionMix(list.filter((p) => p.section === "camas")), false);
-
-  const run = (f: Partial<typeof NO_FILTERS>) =>
-    filterAndSortCatalog(list, effectiveFilters(list, { ...NO_FILTERS, ...f }), "destacados", new Set()).map((p) => p.id);
-  assert.deepEqual(run({ section: "ropa", size: "M" }), ["sueter"]);
-  assert.deepEqual(run({ section: "ropa", condition: "segunda-mano" }), ["usado"]);
-  assert.deepEqual(run({ section: "ropa", condition: "nuevo" }), ["sueter"]);
-  // En Limpieza la talla elegida antes no aplica: se ignora.
-  assert.deepEqual(run({ section: "limpieza", size: "M" }), ["spray"]);
-  assert.equal(effectiveFilters(list, { ...NO_FILTERS, section: "camas", condition: "nuevo" }).condition, null);
-});
-
-test("dato rápido de la tarjeta y enlace a su sección", () => {
-  assert.equal(productBadge(sized("u", "ropa", ["M"], { secondHand: true })), "Segunda mano");
-  assert.equal(productBadge(sized("t", "ropa", ["S", "L", "M"])), "Tallas S–L");
-  assert.equal(productBadge(sized("c", "camas", ["L"])), "Talla L");
-  assert.equal(productBadge(item("o", "o", [[1, 1]], "juguetes", { onSale: true })), "Oferta");
-  assert.equal(productBadge(item("j", "j", [[1, 1]], "juguetes")), "Juguetes");
-  assert.equal(productBadge(item("x", "x", [[1, 1]], null)), "Cat");
-  assert.deepEqual(productSectionLink(item("j", "j", [[1, 1]], "juguetes")), { label: "Juguetes", href: "/tienda?categoria=juguetes" });
-  assert.deepEqual(productSectionLink(item("x", "x", [[1, 1]], null)), { label: "Todo", href: "/tienda" });
+  const ids = (f: Partial<typeof NO_FILTERS>, collections: StoreCollection[] = []) =>
+    filterAndSortCatalog(list, { ...NO_FILTERS, ...f }, "precio-asc", new Set(), () => true, collections).map((p) => p.id);
+  // Chalecos solo tiene un agotado: sin chip.
+  assert.deepEqual(subcategoriesIn(list, "Ropa"), ["Suéteres y sudaderas", "Vestidos"]);
+  assert.deepEqual(subcategoriesIn(list, "Juguetes"), []);
+  assert.deepEqual(sizesIn(list), ["2", "3", "4", "10", "XL"]);
+  assert.deepEqual(dogSizesIn(list), ["MINI", "CHICO", "GRANDE"]);
+  // Agotados ocultos por defecto.
+  assert.deepEqual(ids({ category: "Ropa", subcategory: "Suéteres y sudaderas" }), ["s1"]);
+  assert.deepEqual(ids({ category: "Ropa", subcategory: "Suéteres y sudaderas", onlyAvailable: false }), ["s1", "s2"]);
+  assert.deepEqual(ids({ size: "XL" }), ["v2"]);
+  assert.deepEqual(ids({ condition: "segunda-mano" }), ["v1"]);
+  assert.deepEqual(ids({ dogSizes: ["CHICO", "GRANDE"] }), ["j1", "j2"]);
+  // En Juguetes no hay tallas ni mezcla de condición: esos filtros no aplican.
+  const applied = effectiveFilters(list, { ...NO_FILTERS, category: "Juguetes", size: "XL", condition: "nuevo", dogSizes: ["GRANDE"] });
+  assert.equal(applied.size, null);
+  assert.equal(applied.condition, null);
+  assert.deepEqual(applied.dogSizes, ["GRANDE"]);
+  const navidad: StoreCollection = { slug: "navidad", name: "Navidad", featured: true, maxPrice: null };
+  const regalos: StoreCollection = { slug: "regalos", name: "Regalos por menos de $100", featured: false, maxPrice: 100 };
+  assert.deepEqual(ids({ collection: "navidad" }, [navidad, regalos]), ["v1", "j2"]);
+  assert.deepEqual(ids({ collection: "regalos" }, [navidad, regalos]), ["j1"]);
+  // Una colección que ya terminó (no viene en la lista) no filtra.
+  assert.equal(ids({ collection: "verano" }, [navidad]).length, 5);
 });

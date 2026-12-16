@@ -41,6 +41,7 @@ export function publicSettings(settings: BusinessSettings): BusinessSettings {
     storeDeliveryArea: settings.storeDeliveryArea,
     storePaymentMethods: settings.storePaymentMethods,
     storeReturnDays: settings.storeReturnDays,
+    storeGiftMaxPrice: settings.storeGiftMaxPrice,
     paymentMethods: settings.paymentMethods,
     whatsappPhone: settings.whatsappPhone,
   };

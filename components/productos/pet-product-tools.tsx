@@ -15,6 +15,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 
+import { DOG_SIZES, type DogSizeValue } from "@/lib/store-look";
+
 const setProductTracksExpiration = withActionErrors(setProductTracksExpirationAction);
 const setProductOnlineInfo = withActionErrors(setProductOnlineInfoAction);
 
@@ -34,6 +36,8 @@ export function PetProductTools({ product, employeeId }: { product: RecipeOvervi
   // Tienda en línea.
   const [showOnline, setShowOnline] = useState(product.showOnline);
   const [featured, setFeatured] = useState(product.featured);
+  const [dogSizes, setDogSizes] = useState<DogSizeValue[]>(product.dogSizes);
+  const savedDogSizes = product.dogSizes.join(",");
   const [description, setDescription] = useState(product.onlineDescription ?? "");
   const savedPhotos = [product.imageUrl, ...product.imageUrls].filter((u): u is string => !!u);
   const savedPhotosKey = savedPhotos.join("|");
@@ -41,14 +45,16 @@ export function PetProductTools({ product, employeeId }: { product: RecipeOvervi
   useEffect(() => {
     setShowOnline(product.showOnline);
     setFeatured(product.featured);
+    setDogSizes(savedDogSizes ? (savedDogSizes.split(",") as DogSizeValue[]) : []);
     setDescription(product.onlineDescription ?? "");
     setPhotos(savedPhotosKey ? savedPhotosKey.split("|") : []);
-  }, [product.id, product.showOnline, product.featured, product.onlineDescription, savedPhotosKey]);
+  }, [product.id, product.showOnline, product.featured, savedDogSizes, product.onlineDescription, savedPhotosKey]);
   const [onlineError, setOnlineError] = useState<string | null>(null);
   const [isSavingOnline, startSavingOnline] = useTransition();
   const onlineChanged =
     showOnline !== product.showOnline ||
     featured !== product.featured ||
+    DOG_SIZES.filter((d) => dogSizes.includes(d.value)).map((d) => d.value).join(",") !== savedDogSizes ||
     description.trim() !== (product.onlineDescription ?? "") ||
     photos.join("|") !== savedPhotosKey;
 
@@ -56,7 +62,15 @@ export function PetProductTools({ product, employeeId }: { product: RecipeOvervi
     setOnlineError(null);
     startSavingOnline(async () => {
       try {
-        await setProductOnlineInfo({ employeeId, productId: product.id, showOnline, featured, onlineDescription: description, photos });
+        await setProductOnlineInfo({
+          employeeId,
+          productId: product.id,
+          showOnline,
+          featured,
+          dogSizes,
+          onlineDescription: description,
+          photos,
+        });
         notify("Fotos y descripción guardadas.");
         router.refresh();
       } catch (err) {
@@ -122,6 +136,24 @@ export function PetProductTools({ product, employeeId }: { product: RecipeOvervi
               </span>
             </span>
           </label>
+          <fieldset className="flex flex-col gap-1 text-sm">
+            <legend className="font-medium">Tamaño de perro (opcional)</legend>
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+              {DOG_SIZES.map((d) => (
+                <label key={d.value} className="flex min-h-9 items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={dogSizes.includes(d.value)}
+                    onChange={(e) =>
+                      setDogSizes((list) => (e.target.checked ? [...list, d.value] : list.filter((x) => x !== d.value)))
+                    }
+                  />
+                  {d.label}
+                </label>
+              ))}
+            </div>
+            <span className="text-muted-foreground">Para el filtro &quot;Tamaño de perro&quot; de la tienda.</span>
+          </fieldset>
           {onlineError && <Alert variant="error">{onlineError}</Alert>}
           <Button type="button" className="h-11 w-fit" disabled={!onlineChanged || isSavingOnline} onClick={saveOnline}>
             {isSavingOnline ? "Guardando…" : "Guardar fotos y descripción"}

@@ -171,10 +171,10 @@ test.describe("Migas de pan en la tienda", () => {
     await expect(nav.getByRole("link", { name: "Tienda" })).toHaveAttribute("href", "/tienda");
     await expect(nav.locator('[aria-current="page"]')).toHaveText(NAME);
 
-    // La sección de la tienda ("Pelota…" cae en Juguetes) lleva al catálogo ya filtrado.
+    // La categoría lleva a la tienda ya filtrada.
     await page.getByRole("button", { name: "Agregar al carrito" }).click();
-    await nav.getByRole("link", { name: "Juguetes" }).click();
-    await page.waitForURL(/\/tienda\?categoria=juguetes/);
+    await nav.getByRole("link", { name: CATEGORY }).click();
+    await page.waitForURL(/\/tienda\?categoria=/);
     await expect(page.getByRole("link", { name: new RegExp(NAME) }).first()).toBeVisible();
 
     await page.goto(`${PUBLIC}/tienda/carrito`);

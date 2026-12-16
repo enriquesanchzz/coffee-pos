@@ -679,6 +679,7 @@ export const updateOnlineStoreSettings = safeAction(async function updateOnlineS
   storeDeliveryArea: string;
   storePaymentMethods: PaymentMethod[];
   storeReturnDays: number;
+  storeGiftMaxPrice: number | null;
 }) {
   await requireConfigActor();
   if (input.onlineStoreEnabled && !input.storePickupEnabled && !input.storeDeliveryEnabled) {
@@ -695,6 +696,8 @@ export const updateOnlineStoreSettings = safeAction(async function updateOnlineS
   if (!Number.isInteger(returnDays) || returnDays < 0 || returnDays > 90) {
     throw new Error("Los días para cambios deben ser un número entero de 0 a 90.");
   }
+  const giftMax = input.storeGiftMaxPrice === null ? null : money(input.storeGiftMaxPrice, "El precio de Regalos", 100000);
+  if (giftMax === 0) throw new Error("El precio de Regalos debe ser mayor a $0; déjalo vacío para no mostrarla.");
 
   await prisma.$transaction(async (tx) => {
     await tx.branch.update({
@@ -708,6 +711,7 @@ export const updateOnlineStoreSettings = safeAction(async function updateOnlineS
         storeDeliveryArea: area || null,
         storePaymentMethods: payments,
         storeReturnDays: returnDays,
+        storeGiftMaxPrice: giftMax,
       },
     });
     if (input.storeDeliveryEnabled) await syncDeliveryProduct(tx, fee);

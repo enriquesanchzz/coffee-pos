@@ -211,6 +211,7 @@ export function OnlineStoreForm({ initial, siteUrl }: { initial: BusinessSetting
   const [area, setArea] = useSyncedState(initial.storeDeliveryArea ?? "");
   const [payments, setPayments] = useSyncedState<PaymentMethod[]>(initial.storePaymentMethods);
   const [returnDays, setReturnDays] = useSyncedState(String(initial.storeReturnDays));
+  const [giftMax, setGiftMax] = useSyncedState(initial.storeGiftMaxPrice === null ? "" : String(initial.storeGiftMaxPrice));
 
   return (
     <SettingsCard
@@ -240,6 +241,7 @@ export function OnlineStoreForm({ initial, siteUrl }: { initial: BusinessSetting
           storeDeliveryArea: area,
           storePaymentMethods: payments,
           storeReturnDays: Number(returnDays || 0),
+          storeGiftMaxPrice: giftMax.trim() === "" ? null : Number(giftMax),
         })
       }
     >
@@ -346,6 +348,23 @@ export function OnlineStoreForm({ initial, siteUrl }: { initial: BusinessSetting
           onChange={(e) => setReturnDays(e.target.value)}
         />
         <p className="text-xs text-muted-foreground">Días naturales para cambiar un producto o reportar un defecto (términos).</p>
+      </div>
+      <div className="flex flex-col gap-1 sm:max-w-xs">
+        <Label htmlFor="store-gift-max">Colección “Regalos por menos de…” ($)</Label>
+        <Input
+          id="store-gift-max"
+          type="number"
+          inputMode="decimal"
+          min="1"
+          step="1"
+          placeholder="Vacío = no se muestra"
+          value={giftMax}
+          onChange={(e) => setGiftMax(e.target.value)}
+        />
+        <p className="text-xs text-muted-foreground">
+          Chip en la tienda con los productos que cuestan hasta ese precio. Las demás colecciones se arman en Administración →
+          Colecciones.
+        </p>
       </div>
     </SettingsCard>
   );

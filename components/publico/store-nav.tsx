@@ -24,7 +24,7 @@ export function StoreNav({
   // Sesión de la cuenta del cliente abierta (lib/customer-account.ts).
   signedIn?: boolean;
   signupEnabled?: boolean;
-  categories?: { slug: string; label: string }[];
+  categories?: string[];
   whatsapp?: string | null;
 }) {
   useHydrateStoreCart();

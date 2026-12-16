@@ -648,6 +648,8 @@ export type UpdateProductCategoryInput = {
   parentId?: string;
   // Solo cuenta en categorías raíz: una subcategoría hereda la de su padre.
   businessUnit?: string;
+  // Etiqueta corta de la tienda en línea (tarjeta). Vacío = el nombre.
+  shortName?: string;
 };
 
 // Primera UI real para editar una categoría ya existente (antes solo se
@@ -660,6 +662,8 @@ export const updateProductCategory = safeAction(async function updateProductCate
   if (!name) {
     throw new Error("El nombre de la categoría es obligatorio.");
   }
+  const shortName = input.shortName?.trim();
+  if (shortName && shortName.length > 24) throw new Error("El nombre corto puede tener hasta 24 caracteres.");
   if (input.parentId === input.categoryId) {
     throw new Error("Una categoría no puede ser su propia categoría padre.");
   }
@@ -685,7 +689,13 @@ export const updateProductCategory = safeAction(async function updateProductCate
   await prisma.$transaction([
     prisma.productCategory.update({
       where: { id: input.categoryId },
-      data: { name, icon: input.icon || null, parentId: input.parentId || null, businessUnit },
+      data: {
+        name,
+        icon: input.icon || null,
+        parentId: input.parentId || null,
+        businessUnit,
+        ...(input.shortName !== undefined ? { shortName: shortName || null } : {}),
+      },
     }),
     prisma.productCategory.updateMany({ where: { parentId: input.categoryId }, data: { businessUnit } }),
   ]);
@@ -694,6 +704,7 @@ export const updateProductCategory = safeAction(async function updateProductCate
   await ensurePetStockItems();
   revalidatePath("/productos");
   revalidatePath("/pos");
+  revalidatePath("/tienda", "layout");
 });
 
 // Vista de producto (tabla con todas sus variantes): precio y si está

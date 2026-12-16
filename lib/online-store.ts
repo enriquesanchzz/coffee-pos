@@ -1,22 +1,12 @@
 import "server-only";
 import type { WhatsAppMessageView } from "./whatsapp-templates";
 import { headers } from "next/headers";
-import { Prisma, type OnlineOrderFulfillment } from "@prisma/client";
+import { Prisma, type DogSize, type OnlineOrderFulfillment } from "@prisma/client";
 import { prisma } from "./prisma";
 import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID } from "./constants";
 import { normalizePhoneMx } from "./validation";
 import { generateWelcomeCouponCode } from "./welcome-coupon";
-import {
-  classifySection,
-  isOnSale,
-  isSecondHand,
-  parseSize,
-  SIZED_SECTIONS,
-  type BaseSection,
-  type SectionSlug,
-  type Size,
-} from "./store-taxonomy";
-import { availableSections } from "./store-look";
+import { isSecondHand, normalizeSize } from "./store-taxonomy";
 
 // Tienda en línea de Pata de Perro (patadeperro.club/tienda). Solo Pet Shop
 // de reventa (productos con su propio inventario, lib/pet-stock.ts). Se paga
@@ -67,8 +57,8 @@ export async function syncDeliveryProduct(db: Db, fee: number) {
 
 // --- Catálogo ------------------------------------------------------------
 
-// size: talla XS…XL de la presentación (solo en secciones con talla).
-export type StoreVariant = { id: string; name: string; price: number; available: number; size?: Size | null };
+// size: talla de la variante (ropa), para el filtro "Talla".
+export type StoreVariant = { id: string; name: string; price: number; available: number; size: string | null };
 export type StoreProduct = {
   id: string;
   name: string;
@@ -76,23 +66,30 @@ export type StoreProduct = {
   // Galería completa (la principal primero).
   images: string[];
   description: string | null;
+  // Categoría principal (la raíz) con su nombre completo; la etiqueta de la
+  // tarjeta usa categoryShort (ProductCategory.shortName o el nombre).
   category: string;
-  // Color de su categoría (lib/store-look.ts tintClass).
+  categoryShort: string;
+  // Subcategoría (categoría hija) o null si el producto cuelga de la raíz.
+  subcategory: string | null;
+  // Color de su categoría principal (lib/store-look.ts tintClass).
   tint: number;
-  // "Recomendados": destacados primero y luego los más recientes.
+  // Tamaño de perro (filtro): MINI, CHICO, MEDIANO, GRANDE.
+  dogSizes: DogSize[];
+  // Colecciones manuales vigentes a las que pertenece (slugs).
+  collections: string[];
+  // Segunda mano (filtro Condición), por el nombre de la categoría, de su
+  // categoría padre o del producto (lib/store-taxonomy.ts).
+  secondHand: boolean;
+  // Orden "Destacados": marcado como Destacado en Productos, piezas
+  // vendidas en los últimos 60 días y fecha de alta.
   featured: boolean;
+  sold: number;
   createdAt: number;
-  // Taxonomía de la tienda (lib/store-taxonomy.ts): sección (null = solo
-  // en Todo), si va también en Ofertas y si es de segunda mano.
-  section?: BaseSection | null;
-  onSale?: boolean;
-  secondHand?: boolean;
-  // Piezas vendidas en los últimos 60 días (orden "Destacados").
-  sold?: number;
   variants: StoreVariant[];
 };
 
-const STORE_PRODUCT_WHERE = {
+export const STORE_PRODUCT_WHERE = {
   isActive: true,
   showOnline: true,
   type: "REVENTA_DIRECTA",
@@ -123,13 +120,35 @@ async function reservedByVariant(db: Db, variantIds: string[], excludeOrderId?: 
 // Cada categoría con productos en la tienda tiene su color, en orden de
 // alta (el id cuid crece con el tiempo): una categoría nueva toma el
 // siguiente color sin cambiar el de las demás.
+// Las subcategorías llevan el color de su categoría principal.
 async function categoryTints(): Promise<Map<string, number>> {
   const categories = await prisma.productCategory.findMany({
-    where: { businessUnit: "PET_SHOP", products: { some: STORE_PRODUCT_WHERE } },
-    select: { id: true },
+    where: {
+      businessUnit: "PET_SHOP",
+      OR: [{ products: { some: STORE_PRODUCT_WHERE } }, { children: { some: { products: { some: STORE_PRODUCT_WHERE } } } }],
+    },
+    select: { id: true, parentId: true },
     orderBy: { id: "asc" },
   });
-  return new Map(categories.map((c, i) => [c.id, i]));
+  const tints = new Map(categories.filter((c) => !c.parentId).map((c, i) => [c.id, i]));
+  for (const c of categories) if (c.parentId) tints.set(c.id, tints.get(c.parentId) ?? 0);
+  return tints;
+}
+
+// Colecciones manuales vigentes: activas y dentro de sus fechas (si tienen).
+function activeCollectionWhere(now = new Date()) {
+  return {
+    isActive: true,
+    AND: [{ OR: [{ startsAt: null }, { startsAt: { lte: now } }] }, { OR: [{ endsAt: null }, { endsAt: { gte: now } }] }],
+  } satisfies Prisma.CollectionWhereInput;
+}
+
+function storeProductInclude() {
+  return {
+    category: { include: { parent: true } },
+    variants: { where: STORE_VARIANT_WHERE, orderBy: { price: "asc" } },
+    collections: { where: { collection: activeCollectionWhere() }, select: { collection: { select: { slug: true } } } },
+  } satisfies Prisma.ProductInclude;
 }
 
 async function availableByVariant(db: Db, variants: { id: string; stockItemId: string | null }[]) {
@@ -174,63 +193,88 @@ async function soldByProduct(variantIds: string[]): Promise<Map<string, number>>
   return sold;
 }
 
-const STORE_PRODUCT_INCLUDE = {
-  category: { include: { parent: { select: { name: true } } } },
-  variants: { where: STORE_VARIANT_WHERE, orderBy: { price: "asc" } },
-} satisfies Prisma.ProductInclude;
-
 function toStoreProducts(
-  products: Prisma.ProductGetPayload<{ include: typeof STORE_PRODUCT_INCLUDE }>[],
+  products: Prisma.ProductGetPayload<{ include: ReturnType<typeof storeProductInclude> }>[],
   available: Map<string, number>,
   tints: Map<string, number>,
   sold: Map<string, number> = new Map()
 ): StoreProduct[] {
   return products
     .filter((p) => p.variants.length > 0)
-    .map((p) => {
-      const parentCategory = p.category.parent?.name ?? null;
-      const section = classifySection({ category: p.category.name, parentCategory, name: p.name });
-      const sized = section !== null && SIZED_SECTIONS.includes(section);
-      return {
-        id: p.id,
-        name: p.name,
-        imageUrl: p.imageUrl,
-        images: [p.imageUrl, ...p.imageUrls].filter((u): u is string => !!u),
-        description: p.onlineDescription?.trim() || null,
-        category: p.category.name,
-        tint: tints.get(p.categoryId) ?? 0,
-        section,
-        onSale: isOnSale(p.category.name, parentCategory, p.name),
-        secondHand: isSecondHand(p.category.name, parentCategory, p.name),
-        sold: sold.get(p.id) ?? 0,
-        featured: p.featured,
-        createdAt: p.createdAt.getTime(),
-        variants: p.variants.map((v) => ({
-          id: v.id,
-          name: v.name,
-          price: v.price.toNumber(),
-          available: available.get(v.id) ?? 0,
-          size: sized ? parseSize(v.size, v.name) : null,
-        })),
-      };
-    });
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      imageUrl: p.imageUrl,
+      images: [p.imageUrl, ...p.imageUrls].filter((u): u is string => !!u),
+      description: p.onlineDescription?.trim() || null,
+      category: (p.category.parent ?? p.category).name,
+      categoryShort: (p.category.parent ?? p.category).shortName?.trim() || (p.category.parent ?? p.category).name,
+      subcategory: p.category.parent ? p.category.name : null,
+      tint: tints.get(p.categoryId) ?? 0,
+      dogSizes: p.dogSizes,
+      collections: p.collections.map((c) => c.collection.slug),
+      secondHand: isSecondHand(p.category.name, p.category.parent?.name, p.name),
+      featured: p.featured,
+      sold: sold.get(p.id) ?? 0,
+      createdAt: p.createdAt.getTime(),
+      variants: p.variants.map((v) => ({
+        id: v.id,
+        name: v.name,
+        price: v.price.toNumber(),
+        available: available.get(v.id) ?? 0,
+        size: normalizeSize(v.size),
+      })),
+    }));
 }
 
-export async function getStoreSections(): Promise<{ slug: SectionSlug; label: string }[]> {
-  return availableSections(await getStoreCatalog({ withRotation: false }));
+// Categorías principales con algo en la tienda (directo o en una
+// subcategoría), para el menú del encabezado.
+export async function getStoreCategoryNames(): Promise<string[]> {
+  const categories = await prisma.productCategory.findMany({
+    where: {
+      businessUnit: "PET_SHOP",
+      parentId: null,
+      OR: [{ products: { some: STORE_PRODUCT_WHERE } }, { children: { some: { products: { some: STORE_PRODUCT_WHERE } } } }],
+    },
+    select: { name: true },
+    orderBy: { name: "asc" },
+  });
+  return categories.map((c) => c.name);
 }
 
-export async function getStoreCatalog({ withRotation = true }: { withRotation?: boolean } = {}): Promise<StoreProduct[]> {
+// Colecciones vigentes con productos en la tienda, en su orden, más la
+// automática "Regalos por menos de $X" si está configurada.
+export type StoreCollection = { slug: string; name: string; featured: boolean; maxPrice: number | null };
+export const GIFT_COLLECTION_SLUG = "regalos";
+
+export function giftCollectionName(max: number) {
+  return `Regalos por menos de $${Number.isInteger(max) ? max : max.toFixed(2)}`;
+}
+
+export async function getStoreCollections(giftMaxPrice: number | null): Promise<StoreCollection[]> {
+  const collections = await prisma.collection.findMany({
+    where: { ...activeCollectionWhere(), products: { some: { product: STORE_PRODUCT_WHERE } } },
+    select: { slug: true, name: true, featured: true },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+  });
+  const list: StoreCollection[] = collections.map((c) => ({ ...c, maxPrice: null }));
+  if (giftMaxPrice !== null && giftMaxPrice > 0 && !list.some((c) => c.slug === GIFT_COLLECTION_SLUG)) {
+    list.push({ slug: GIFT_COLLECTION_SLUG, name: giftCollectionName(giftMaxPrice), featured: false, maxPrice: giftMaxPrice });
+  }
+  return list;
+}
+
+export async function getStoreCatalog(): Promise<StoreProduct[]> {
   const products = await prisma.product.findMany({
     where: STORE_PRODUCT_WHERE,
-    include: STORE_PRODUCT_INCLUDE,
+    include: storeProductInclude(),
     orderBy: { name: "asc" },
   });
   const variants = products.flatMap((p) => p.variants);
   const [available, tints, sold] = await Promise.all([
     availableByVariant(prisma, variants),
     categoryTints(),
-    withRotation ? soldByProduct(variants.map((v) => v.id)) : Promise.resolve(new Map<string, number>()),
+    soldByProduct(variants.map((v) => v.id)),
   ]);
   return toStoreProducts(products, available, tints, sold);
 }
@@ -238,7 +282,7 @@ export async function getStoreCatalog({ withRotation = true }: { withRotation?: 
 export async function getStoreProduct(productId: string): Promise<StoreProduct | null> {
   const product = await prisma.product.findFirst({
     where: { id: productId, ...STORE_PRODUCT_WHERE },
-    include: STORE_PRODUCT_INCLUDE,
+    include: storeProductInclude(),
   });
   if (!product) return null;
   const [available, tints] = await Promise.all([availableByVariant(prisma, product.variants), categoryTints()]);

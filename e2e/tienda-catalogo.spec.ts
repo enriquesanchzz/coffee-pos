@@ -47,13 +47,18 @@ test.afterAll(async () => {
 
 const names = (page: import("@playwright/test").Page) =>
   page.getByTestId("tarjeta-producto").locator("p.line-clamp-2").allTextContents();
-// Estos productos no caen en ninguna sección (solo en Todo): se aíslan con
-// la búsqueda.
-const ONLY_THESE = `${PUBLIC}/tienda?q=${STAMP}`;
+// Solo los productos de esta prueba (su categoría), con los agotados
+// visibles (vienen ocultos por defecto).
+const ONLY_THESE = `${PUBLIC}/tienda?categoria=${encodeURIComponent(CATEGORY)}&disponibles=0`;
 
 test("ordenar y filtrar el catálogo, y el estado queda en la URL", async ({ page }) => {
-  await page.goto(ONLY_THESE);
+  // Por defecto los agotados no se ven (la Cuerda).
+  await page.goto(`${PUBLIC}/tienda?categoria=${encodeURIComponent(CATEGORY)}`);
+  await expect.poll(() => names(page)).toEqual([NAMES.a, NAMES.b]);
   await page.getByRole("button", { name: "Filtrar y ordenar" }).click();
+  await expect(page.getByLabel("Ocultar agotados")).toBeChecked();
+  await page.getByLabel("Ocultar agotados").uncheck();
+  await expect(page).toHaveURL(/disponibles=0/);
   const sort = page.getByRole("group", { name: "Ordenar por" });
   await expect(sort.getByRole("button")).toHaveText(["Destacados", "Menor precio", "Mayor precio"]);
   await expect(sort.getByRole("button", { name: "Destacados" })).toHaveAttribute("aria-pressed", "true");
@@ -66,10 +71,11 @@ test("ordenar y filtrar el catálogo, y el estado queda en la URL", async ({ pag
   await page.getByLabel("Ocultar agotados").check();
   await page.getByLabel("Desde").fill("100");
   await expect.poll(() => names(page)).toEqual([NAMES.a]);
-  await expect(page.getByRole("button", { name: "Filtrar y ordenar (2)" })).toBeVisible();
+  // Ocultar agotados es lo normal: solo cuenta el precio.
+  await expect(page.getByRole("button", { name: "Filtrar y ordenar (1)" })).toBeVisible();
   await page.getByRole("button", { name: "Ver 1 producto" }).click();
   await expect(page).toHaveURL(/orden=precio-desc/);
-  await expect(page).toHaveURL(/disponibles=1/);
+  await expect(page).not.toHaveURL(/disponibles/);
 
   // Al volver del detalle, el catálogo queda igual.
   await page.getByRole("link", { name: NAMES.a }).click();
@@ -77,9 +83,10 @@ test("ordenar y filtrar el catálogo, y el estado queda en la URL", async ({ pag
   await page.goBack();
   await expect.poll(() => names(page)).toEqual([NAMES.a]);
 
-  await page.getByRole("button", { name: "Filtrar y ordenar (2)" }).click();
+  await page.getByRole("button", { name: "Filtrar y ordenar (1)" }).click();
   await page.getByRole("button", { name: "Quitar filtros" }).click();
-  await expect.poll(() => names(page)).toEqual([NAMES.a, NAMES.b, NAMES.c]);
+  // Destacados (lo más nuevo primero) y la Cuerda agotada, oculta.
+  await expect.poll(() => names(page)).toEqual([NAMES.a, NAMES.b]);
 });
 
 test("favoritos: se guardan en el navegador y se filtran", async ({ page }) => {
