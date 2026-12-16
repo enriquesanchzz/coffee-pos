@@ -488,6 +488,7 @@ function EditCategoryDialog({
   onSaved: () => void;
 }) {
   const [name, setName] = useState(category.name);
+  const [shortName, setShortName] = useState(categories.find((c) => c.id === category.id)?.shortName ?? "");
   const [icon, setIcon] = useState<string | null>(category.icon);
   const [parentId, setParentId] = useState(category.parentId ?? "");
   const [businessUnit, setBusinessUnit] = useState<BusinessUnit>(
@@ -511,6 +512,7 @@ function EditCategoryDialog({
           icon: icon || undefined,
           parentId: parentId || undefined,
           businessUnit,
+          shortName,
         });
         onSaved();
         notify("Categoría actualizada.");
@@ -527,6 +529,21 @@ function EditCategoryDialog({
           <Label htmlFor="edit-category-name">Nombre</Label>
           <Input id="edit-category-name" value={name} onChange={(e) => setName(e.target.value)} />
         </div>
+        {(parentUnit ?? businessUnit) === "PET_SHOP" && !parentId && (
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="edit-category-short">Nombre corto en la tienda (opcional)</Label>
+            <Input
+              id="edit-category-short"
+              maxLength={24}
+              value={shortName}
+              placeholder={name}
+              onChange={(e) => setShortName(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              Para la etiqueta de las tarjetas (ej. &quot;Segunda mano&quot;). En filtros y menú sale el nombre completo.
+            </p>
+          </div>
+        )}
         <CategoryIconPicker value={icon} onChange={setIcon} />
         <div className="flex flex-col gap-1">
           <Label htmlFor="edit-category-parent">Categoría padre (opcional)</Label>

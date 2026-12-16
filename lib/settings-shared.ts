@@ -105,6 +105,8 @@ export type BusinessSettings = {
   storeDeliveryArea: string | null;
   storePaymentMethods: PaymentMethod[];
   storeReturnDays: number;
+  // Colección automática "Regalos por menos de $X"; null = apagada.
+  storeGiftMaxPrice: number | null;
   // WhatsApp (Configuración → WhatsApp). whatsappPhone: el número al que
   // escriben los clientes (null = el teléfono del negocio). whatsappAuto*:
   // si la API de Meta está conectada y ese aviso sale solo; las
@@ -195,6 +197,7 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   storeDeliveryArea: null,
   storePaymentMethods: ["EFECTIVO", "TARJETA", "TRANSFERENCIA"],
   storeReturnDays: 7,
+  storeGiftMaxPrice: null,
   whatsappPhone: null,
   whatsappAutoCards: false,
   whatsappAutoOrders: false,

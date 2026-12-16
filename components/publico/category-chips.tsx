@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-// Chips de la tienda (categorías, orden, talla, condición). En el celular
+// Chips de la tienda (colecciones, categorías, subcategorías, orden,
+// talla, condición). En el celular
 // la fila de categorías se desliza de lado: mientras haya más chips fuera
 // de la vista, ese borde se desvanece y muestra una flecha (que también
 // desliza al tocarla), para que se note que hay más opciones.
@@ -14,15 +15,21 @@ export function CategoryChips<T extends string>({
   onChange,
   label = "Categoría",
   scroll = true,
+  size = "md",
 }: {
   // tint: color de la categoría (clase bg-pdp-tint-N) cuando no está elegida.
   // disabled: se ve pero no se puede elegir (ej. una talla sin productos).
-  options: readonly { value: T; label: string; tint?: string; disabled?: boolean }[];
+  // highlight: colección (fondo miel y destello) para distinguirla de las
+  // categorías.
+  options: readonly { value: T; label: string; tint?: string; disabled?: boolean; highlight?: boolean }[];
   value: T;
   onChange: (value: T) => void;
   label?: string;
   // Fila con scroll horizontal en el celular; false = se acomodan en varias.
   scroll?: boolean;
+  // sm: segunda fila (subcategorías), más discreta; el área táctil sigue
+  // siendo de 44px.
+  size?: "md" | "sm";
 }) {
   const row = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState({ left: false, right: false });
@@ -77,15 +84,21 @@ export function CategoryChips<T extends string>({
             disabled={o.disabled && !active}
             onClick={() => onChange(o.value)}
             className={cn(
-              "inline-flex min-h-11 flex-shrink-0 items-center whitespace-nowrap rounded-full border px-4 text-sm font-medium",
+              "inline-flex min-h-11 flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border text-sm font-medium",
               "disabled:cursor-not-allowed disabled:border-dashed disabled:opacity-40",
+              size === "sm" ? "px-3.5" : "px-4",
               active
                 ? "border-pdp-ink bg-pdp-ink text-pdp-surface"
-                : o.tint
-                  ? cn("border-transparent text-pdp-ink enabled:hover:border-pdp-ink", o.tint)
-                  : "border-pdp-border bg-pdp-surface text-pdp-ink enabled:hover:border-pdp-ink"
+                : o.highlight
+                  ? "border-pdp-ink bg-pdp-honey text-pdp-ink"
+                  : o.tint
+                    ? cn("border-transparent text-pdp-ink enabled:hover:border-pdp-ink", o.tint)
+                    : size === "sm"
+                      ? "border-pdp-border bg-transparent text-pdp-ink enabled:hover:border-pdp-ink"
+                      : "border-pdp-border bg-pdp-surface text-pdp-ink enabled:hover:border-pdp-ink"
             )}
           >
+            {o.highlight && <Sparkles className="h-4 w-4" strokeWidth={2} aria-hidden="true" />}
             {o.label}
           </button>
         );
@@ -98,7 +111,7 @@ export function CategoryChips<T extends string>({
   const arrow =
     "pointer-events-auto inline-flex h-8 w-8 items-center justify-center rounded-full border border-pdp-border bg-pdp-surface text-pdp-ink shadow-sm";
   return (
-    <div className="relative" data-testid="fila-categorias" data-more-left={more.left} data-more-right={more.right}>
+    <div className={cn("relative", size === "sm" && "-mt-2")} data-testid="fila-categorias" data-more-left={more.left} data-more-right={more.right}>
       {chips}
       {/* Flechas solo para el dedo/ratón: con teclado se recorre con Tab. */}
       {more.left && (

@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronRight, PawPrint, Store, Truck } from "lucide-react"
 import type { StoreProduct } from "@/lib/online-store";
 import { cn, formatCurrency } from "@/lib/utils";
 import { descriptionBlocks } from "@/lib/store-text";
-import { productBadge, productSectionLink, tintClass } from "@/lib/store-look";
+import { productCategoryLinks, tintClass } from "@/lib/store-look";
 import { useStoreCart } from "./store-cart";
 import { PillBadge } from "./pill-badge";
 import { QuantityStepper } from "./quantity-stepper";
@@ -60,14 +60,14 @@ export function StoreProductView({ product, delivery }: { product: StoreProduct;
             className="-mb-2 -mt-3"
             items={[
               { label: "Tienda", href: "/tienda" },
-              productSectionLink(product),
+              ...productCategoryLinks(product),
               { label: product.name },
             ]}
           />
           <div className="flex flex-wrap gap-2">
             <PillBadge tone="plain" className={tintClass(product.tint)}>
-            {productBadge(product)}
-          </PillBadge>
+              {product.subcategory ?? product.categoryShort}
+            </PillBadge>
             {showVariantChip && <PillBadge>{variant.name}</PillBadge>}
           </div>
           <div>

@@ -392,6 +392,8 @@ model Branch {
   storePaymentMethods      PaymentMethod[]   @default([EFECTIVO, TARJETA, TRANSFERENCIA])
   // Días naturales para cambios y para reportar defectos (Términos).
   storeReturnDays          Int               @default(7)
+  // Colección automática "Regalos por menos de $X" (null = apagada).
+  storeGiftMaxPrice        Decimal?          @db.Decimal(10, 2)
   // WhatsApp de la tienda para que los clientes escriban (botón
   // "Escríbenos" de la tienda en línea). null = el teléfono del negocio.
   whatsappPhone            String?
@@ -705,6 +707,8 @@ model UnitConversion {
 model ProductCategory {
   id           String            @id @default(cuid())
   name         String            @unique // ej. "Café caliente", "Café frío", "Sin café", "Cafe de expendio"
+  // Nombre corto para etiquetas chicas (tarjeta de la tienda); null = name.
+  shortName    String?
   // Nombre de ícono Lucide (ej. "Coffee", "Snowflake") — validado contra
   // una lista fija en components/productos/category-icon-picker.tsx, no
   // cualquier string. null = sin ícono (fallback visual genérico).
@@ -755,6 +759,8 @@ model Product {
   showOnline        Boolean         @default(true)
   // Tienda en línea: "Recomendados" pone primero los destacados.
   featured          Boolean         @default(false)
+  // Tienda en línea: para qué tamaño de perro es (filtro "Tamaño de perro").
+  dogSizes          DogSize[]       @default([])
   onlineDescription String?
   // Fotos adicionales (galería de la tienda en línea); la principal sigue
   // en imageUrl (POS, tarjetas de producto).
@@ -767,8 +773,46 @@ model Product {
   branchProducts BranchProduct[]
   comboItems     ComboItem[]
   reminders      CustomerReminder[]
+  collections    CollectionProduct[]
 
   @@map("products")
+}
+
+enum DogSize {
+  MINI
+  CHICO
+  MEDIANO
+  GRANDE
+}
+
+// Colecciones de la tienda en línea (ej. "Navidad"): agrupan productos de
+// cualquier categoría. Activa = isActive y dentro de las fechas (si hay).
+model Collection {
+  id        String              @id @default(cuid())
+  name      String
+  slug      String              @unique
+  startsAt  DateTime?
+  endsAt    DateTime?
+  sortOrder Int                 @default(0)
+  isActive  Boolean             @default(true)
+  // Destacada: chip al inicio de las categorías y franja arriba del listado.
+  featured  Boolean             @default(false)
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+  products  CollectionProduct[]
+
+  @@map("collections")
+}
+
+model CollectionProduct {
+  collectionId String
+  collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  productId    String
+  product      Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  sortOrder    Int        @default(0)
+
+  @@id([collectionId, productId])
+  @@map("collection_products")
 }
 
 // Tamaño / variante — cada variante tiene su propia receta independiente.

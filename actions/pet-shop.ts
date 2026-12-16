@@ -4,7 +4,8 @@ import { normalizeProductPhotos } from "@/lib/validation";
 
 import { safeAction } from "@/lib/safe-action";
 import { revalidatePath } from "next/cache";
-import { Prisma } from "@prisma/client";
+import { Prisma, type DogSize } from "@prisma/client";
+import { DOG_SIZES } from "@/lib/store-look";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { assertSessionEmployee } from "@/lib/session";
@@ -81,6 +82,8 @@ export const setProductOnlineInfo = safeAction(async function setProductOnlineIn
   productId: string;
   showOnline: boolean;
   featured: boolean;
+  // Tamaño de perro (filtro de la tienda).
+  dogSizes: DogSize[];
   onlineDescription: string;
   // Galería: la primera es la principal (también la del POS).
   photos: string[];
@@ -91,7 +94,13 @@ export const setProductOnlineInfo = safeAction(async function setProductOnlineIn
   const photos = normalizeProductPhotos(input.photos);
   await prisma.product.update({
     where: { id: input.productId },
-    data: { showOnline: input.showOnline, featured: input.featured, onlineDescription: description || null, ...photos },
+    data: {
+      showOnline: input.showOnline,
+      featured: input.featured,
+      dogSizes: DOG_SIZES.map((d) => d.value).filter((d) => input.dogSizes.includes(d)),
+      onlineDescription: description || null,
+      ...photos,
+    },
   });
   revalidatePath("/pos");
   refresh();

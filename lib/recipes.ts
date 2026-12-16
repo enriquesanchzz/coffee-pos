@@ -1,4 +1,4 @@
-import { Prisma, type BusinessUnit, type ProductType, type VariantTemperature } from "@prisma/client";
+import { Prisma, type BusinessUnit, type DogSize, type ProductType, type VariantTemperature } from "@prisma/client";
 import { prisma } from "./prisma";
 import { getVariantStockInfo, type VariantStockInfo } from "./pet-stock";
 import { DEFAULT_BRANCH_ID } from "./constants";
@@ -14,6 +14,8 @@ export type ProductCategoryOption = {
   parentId: string | null;
   parentName: string | null;
   businessUnit: BusinessUnit;
+  // Etiqueta corta de la tienda (tarjeta); null = el nombre.
+  shortName: string | null;
 };
 
 export type ProductBasicInfo = { id: string; name: string; type: ProductType; categoryName: string };
@@ -40,6 +42,7 @@ export async function getProductCategories(): Promise<ProductCategoryOption[]> {
     parentId: c.parentId,
     parentName: c.parent?.name ?? null,
     businessUnit: c.businessUnit,
+    shortName: c.shortName,
   }));
 }
 
@@ -167,6 +170,7 @@ export type RecipeOverviewProduct = {
   // Tienda en línea (lib/online-store.ts).
   showOnline: boolean;
   featured: boolean;
+  dogSizes: DogSize[];
   onlineDescription: string | null;
   // Fotos adicionales (la principal es imageUrl).
   imageUrls: string[];
@@ -218,6 +222,7 @@ export async function getRecipeOverview(): Promise<RecipeOverviewProduct[]> {
     tracksExpiration: product.tracksExpiration,
     showOnline: product.showOnline,
     featured: product.featured,
+    dogSizes: product.dogSizes,
     onlineDescription: product.onlineDescription,
     imageUrls: product.imageUrls,
     variants: product.variants.map((variant) => ({

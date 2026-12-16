@@ -157,7 +157,8 @@ test("el carrito dice cuánto falta para el envío gratis y cuándo ya es gratis
 });
 
 test("recomendados: destacada, luego la más reciente y la agotada al final", async ({ page }) => {
-  await page.goto(`${PUBLIC}/tienda?categoria=${encodeURIComponent(CATEGORY)}`);
+  // Con los agotados visibles (vienen ocultos por defecto desde la Fase 2).
+  await page.goto(`${PUBLIC}/tienda?categoria=${encodeURIComponent(CATEGORY)}&disponibles=0`);
   const names = page.locator('a[href^="/tienda/producto/"]').filter({ hasText: "R0" });
   await expect(names).toHaveCount(3);
   const order = await names.evaluateAll((els) => els.map((el) => el.getAttribute("href")));

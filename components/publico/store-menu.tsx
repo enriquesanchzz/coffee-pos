@@ -21,8 +21,7 @@ export function StoreMenu({
   signupEnabled: boolean;
   signedIn: boolean;
   cardHref: string;
-  // Secciones de la tienda con algo disponible (lib/store-look.ts availableSections).
-  categories: { slug: string; label: string }[];
+  categories: string[];
   whatsapp: string | null;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -91,9 +90,9 @@ export function StoreMenu({
                 {categories.length > 0 && (
                   <ul aria-label="Categorías" className="mb-1 ml-8 flex flex-col">
                     {categories.map((c) => (
-                      <li key={c.slug}>
-                        <Link href={`/tienda?categoria=${c.slug}`} className={small}>
-                          {c.label}
+                      <li key={c}>
+                        <Link href={`/tienda?${new URLSearchParams({ categoria: c })}`} className={small}>
+                          {c}
                         </Link>
                       </li>
                     ))}

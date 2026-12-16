@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getBusinessSettings } from "@/lib/settings";
-import { getStoreCatalog } from "@/lib/online-store";
+import { getStoreCatalog, getStoreCollections } from "@/lib/online-store";
 import { fulfillmentPhrase } from "@/lib/store-text";
 import { absoluteUrl, publicSiteOrigin } from "@/lib/public-site";
 import { StoreShell } from "@/components/publico/store-shell";
@@ -47,7 +47,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function TiendaPage() {
   const settings = await getBusinessSettings();
   if (!settings.onlineStoreEnabled) redirect("/registro");
-  const products = await getStoreCatalog();
+  const [products, collections] = await Promise.all([getStoreCatalog(), getStoreCollections(settings.storeGiftMaxPrice)]);
 
   return (
     <StoreShell settings={settings}>
@@ -55,7 +55,7 @@ export default async function TiendaPage() {
       {products.length === 0 ? (
         <p className="py-10 text-center text-sm text-pdp-text-2">Pronto tendremos productos aquí.</p>
       ) : (
-        <StoreCatalog products={products} />
+        <StoreCatalog products={products} collections={collections} />
       )}
     </StoreShell>
   );

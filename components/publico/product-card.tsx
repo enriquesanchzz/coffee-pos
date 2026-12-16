@@ -10,9 +10,9 @@ import { PillBadge } from "./pill-badge";
 import { FavoriteButton } from "./favorite-button";
 
 // Tarjeta del catálogo, toda en el color de su categoría: la foto (sin
-// filtros, sobre blanco) con un solo dato rápido (segunda mano, talla,
-// oferta o sección: lib/store-look.ts productBadge) y el corazón, el nombre
-// en máximo 2 líneas (completo al pasar el dedo/ratón y en el detalle),
+// filtros, sobre blanco) con un solo dato rápido (segunda mano, talla o
+// categoría: lib/store-look.ts productBadge) y el corazón, el nombre en
+// máximo 2 líneas (completo al pasar el dedo/ratón y en el detalle),
 // precio y abajo la acción:
 //   - una sola presentación con existencias: "Agregar al carrito"; ya en el
 //     carrito, − cantidad + (el + solo si hay más de una pieza);
