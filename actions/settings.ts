@@ -10,7 +10,8 @@ import { validateThemeSettings, type ThemeSettings } from "@/lib/theme";
 import { setAppTimeZone } from "@/lib/time";
 import { normalizePhoneMx, normalizeRfc, normalizeImageUrl } from "@/lib/validation";
 import { DEFAULT_SETTINGS, isValidTimeZone, type ShortagePolicy, type TaxMode } from "@/lib/settings-shared";
-import type { LoyaltyEarnMethod, LoyaltyProgram, LoyaltyRewardType, PaymentMethod, Prisma } from "@prisma/client";
+import { Prisma, type LoyaltyEarnMethod, type LoyaltyProgram, type LoyaltyRewardType, type PaymentMethod } from "@prisma/client";
+import { parseSizeGuide, SIZE_GUIDE_MAX_ROWS, type SizeGuideRow } from "@/lib/store-sheet";
 import { earnRuleProblem } from "@/lib/loyalty-earn";
 import { activePrograms, loadLoyaltyConfig, lockLoyaltyConfig, syncAllPermanentDiscounts } from "@/lib/loyalty-points";
 import { issueDueBirthdayCoupons } from "@/lib/birthdays";
@@ -715,6 +716,21 @@ export const updateOnlineStoreSettings = safeAction(async function updateOnlineS
       },
     });
     if (input.storeDeliveryEnabled) await syncDeliveryProduct(tx, fee);
+  });
+  revalidatePath("/", "layout");
+});
+
+// Guía de tallas de la tienda (/tienda, ficha de cada prenda): tabla libre
+// de talla, cuello, pecho, lomo y peso. Vacía = la tienda no la muestra.
+export const updateStoreSizeGuide = safeAction(async function updateStoreSizeGuide(input: { rows: SizeGuideRow[] }) {
+  await requireConfigActor();
+  if (input.rows.length > SIZE_GUIDE_MAX_ROWS) throw new Error(`La guía puede tener hasta ${SIZE_GUIDE_MAX_ROWS} tallas.`);
+  const filled = input.rows.filter((r) => [r.size, r.neck, r.chest, r.back, r.weight].some((c) => String(c ?? "").trim()));
+  if (filled.some((r) => !String(r.size ?? "").trim())) throw new Error("Cada fila de la guía necesita su talla.");
+  const rows = parseSizeGuide(filled);
+  await prisma.branch.update({
+    where: { id: DEFAULT_BRANCH_ID },
+    data: { storeSizeGuide: rows.length ? rows : Prisma.DbNull },
   });
   revalidatePath("/", "layout");
 });

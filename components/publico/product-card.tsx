@@ -4,16 +4,16 @@ import Link from "next/link";
 import { Minus, PawPrint, Plus } from "lucide-react";
 import type { StoreProduct } from "@/lib/online-store";
 import { cn, formatCurrency } from "@/lib/utils";
-import { productBadge, quickAddVariant, tintClass } from "@/lib/store-look";
+import { productBadge, productMeta, quickAddVariant, tintClass } from "@/lib/store-look";
 import { useStoreCart } from "./store-cart";
 import { PillBadge } from "./pill-badge";
 import { FavoriteButton } from "./favorite-button";
 
 // Tarjeta del catálogo, toda en el color de su categoría: la foto (sin
-// filtros, sobre blanco) con un solo dato rápido (segunda mano, talla o
-// categoría: lib/store-look.ts productBadge) y el corazón, el nombre en
-// máximo 2 líneas (completo al pasar el dedo/ratón y en el detalle),
-// precio y abajo la acción:
+// filtros, sobre blanco) con "Pieza única" o "Segunda mano" si aplica
+// (lib/store-look.ts productBadge) y el corazón; debajo, tipo y talla
+// completos (productMeta), el nombre en máximo 2 líneas (completo al pasar
+// el dedo/ratón y en el detalle), precio y abajo la acción:
 //   - una sola presentación con existencias: "Agregar al carrito"; ya en el
 //     carrito, − cantidad + (el + solo si hay más de una pieza);
 //   - varias presentaciones: "Ver opciones" (se elige en el detalle);
@@ -40,6 +40,8 @@ export function ProductCard({
   const prices = product.variants.map((v) => v.price);
   const min = Math.min(...prices);
   const tint = tintClass(product.tint);
+  const badge = productBadge(product);
+  const meta = productMeta(product);
 
   return (
     <li className={cn("flex flex-col rounded-pdp-card p-2 pb-2.5", tint)} data-testid="tarjeta-producto">
@@ -61,12 +63,18 @@ export function ProductCard({
             )}
           </span>
         </Link>
-        <PillBadge tone="plain" className={cn("pointer-events-none absolute left-2 top-2 max-w-[calc(100%-60px)] truncate", tint)}>
-          {productBadge(product)}
-        </PillBadge>
+        {badge && (
+          <PillBadge
+            tone={badge === "Pieza única" ? "honey" : "plain"}
+            className={cn("pointer-events-none absolute left-2 top-2 max-w-[calc(100%-60px)]", badge !== "Pieza única" && tint)}
+          >
+            {badge}
+          </PillBadge>
+        )}
         <FavoriteButton productId={product.id} productName={product.name} onToggled={onFavorite} className="absolute right-0 top-0" />
       </div>
-      <Link href={href} className="mx-1 mt-2.5 block rounded-lg">
+      {meta && <p className="mx-1 mt-2 break-words text-[13px] leading-4 text-pdp-text-2">{meta}</p>}
+      <Link href={href} className={cn("mx-1 block rounded-lg", meta ? "mt-1" : "mt-2.5")}>
         <p className="line-clamp-2 min-h-[38px] break-words text-[15px] font-medium leading-[19px] text-pdp-ink" title={product.name}>
           {product.name}
         </p>

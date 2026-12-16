@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { loadConfigurationPage } from "@/lib/config-page";
 import { ConfigSectionPage } from "@/components/configuracion/config-section-page";
 import { OnlineStoreForm, PublicSiteForm } from "@/components/configuracion/public-site-form";
+import { SizeGuideForm } from "@/components/configuracion/size-guide-form";
 
 export const metadata: Metadata = { title: "Configuración · Sitio web" };
 
@@ -17,6 +18,7 @@ export default async function ConfiguracionSitioWebPage() {
     >
       <PublicSiteForm initial={settings} siteUrl={siteUrl} />
       <OnlineStoreForm initial={settings} siteUrl={siteUrl} />
+      <SizeGuideForm initial={settings} />
     </ConfigSectionPage>
   );
 }

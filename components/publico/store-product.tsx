@@ -13,6 +13,8 @@ import { QuantityStepper } from "./quantity-stepper";
 import { FavoriteButton } from "./favorite-button";
 import { StoreCrumbs } from "./store-crumbs";
 import { BackButton } from "./back-button";
+import { ProductSheet } from "./product-sheet";
+import type { SizeGuideRow } from "@/lib/store-sheet";
 
 // Todo desde la configuración (Regla 0): formas de entrega encendidas,
 // costo, envío gratis y zona.
@@ -27,7 +29,15 @@ export type StoreProductDelivery = {
   payMoment: string;
 };
 
-export function StoreProductView({ product, delivery }: { product: StoreProduct; delivery: StoreProductDelivery }) {
+export function StoreProductView({
+  product,
+  delivery,
+  sizeGuide,
+}: {
+  product: StoreProduct;
+  delivery: StoreProductDelivery;
+  sizeGuide: SizeGuideRow[];
+}) {
   const firstAvailable = product.variants.find((v) => v.available > 0) ?? product.variants[0];
   const [variantId, setVariantId] = useState(firstAvailable.id);
   const [quantity, setQuantity] = useState(1);
@@ -83,16 +93,8 @@ export function StoreProductView({ product, delivery }: { product: StoreProduct;
               <span className="text-sm text-pdp-text-2">MXN · pagas {delivery.payMoment}</span>
             </p>
           </div>
-          {product.description && (
-            <div className="flex flex-col gap-2 text-[15px] leading-relaxed">
-              {descriptionBlocks(product.description).map((b, i) => (
-                <p key={i}>
-                  {b.heading && <strong className="font-semibold">{b.heading}: </strong>}
-                  {b.body}
-                </p>
-              ))}
-            </div>
-          )}
+          <ProductSheet product={product} variant={variant} sizeGuide={sizeGuide} />
+          {product.description && <ProductDescription text={product.description} />}
 
           {product.variants.length > 1 && (
             <div role="group" aria-label="Opción" className="flex flex-wrap gap-2">
@@ -198,6 +200,50 @@ export function StoreProductView({ product, delivery }: { product: StoreProduct;
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+// Descripción: en el celular, si es larga, se ve el principio con
+// "Ver más"; en escritorio, completa.
+const LONG_DESCRIPTION = 320;
+function ProductDescription({ text }: { text: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const long = text.length > LONG_DESCRIPTION;
+  const collapsed = long && !expanded;
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <div
+        id="descripcion-producto"
+        className={cn(
+          "relative flex flex-col gap-2 text-[15px] leading-relaxed",
+          collapsed && "max-[899px]:max-h-[8.5rem] max-[899px]:overflow-hidden"
+        )}
+      >
+        {descriptionBlocks(text).map((b, i) => (
+          <p key={i}>
+            {b.heading && <strong className="font-semibold">{b.heading}: </strong>}
+            {b.body}
+          </p>
+        ))}
+        {collapsed && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-pdp-bg to-transparent min-[900px]:hidden"
+          />
+        )}
+      </div>
+      {long && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls="descripcion-producto"
+          onClick={() => setExpanded((e) => !e)}
+          className="-ml-1 inline-flex min-h-11 items-center px-1 text-[15px] font-semibold text-pdp-ink underline underline-offset-4 min-[900px]:hidden"
+        >
+          {expanded ? "Ver menos" : "Ver más"}
+        </button>
+      )}
     </div>
   );
 }
