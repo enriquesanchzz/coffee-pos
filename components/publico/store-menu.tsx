@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { IdCard, Menu, MessageCircle, ShoppingBag, Store, UserPlus, X } from "lucide-react";
-import { categoryBadge } from "@/lib/store-look";
 import { cn } from "@/lib/utils";
 
 // Menú del encabezado de la tienda (☰): tienda y sus categorías, carrito,
@@ -22,7 +21,8 @@ export function StoreMenu({
   signupEnabled: boolean;
   signedIn: boolean;
   cardHref: string;
-  categories: string[];
+  // Secciones de la tienda con algo disponible (lib/store-look.ts availableSections).
+  categories: { slug: string; label: string }[];
   whatsapp: string | null;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -38,14 +38,6 @@ export function StoreMenu({
     "flex min-h-12 items-center gap-3 rounded-[14px] px-3 text-base font-medium text-pdp-ink hover:bg-pdp-bg focus-visible:bg-pdp-bg";
   const small = "flex min-h-11 items-center rounded-[14px] px-3 text-sm text-pdp-text-2 hover:bg-pdp-bg hover:text-pdp-ink";
 
-  // Varias categorías de segunda mano se muestran como una sola etiqueta.
-  const seen = new Set<string>();
-  const categoryLinks = categories.filter((c) => {
-    const label = categoryBadge(c);
-    if (seen.has(label)) return false;
-    seen.add(label);
-    return true;
-  });
 
   return (
     <>
@@ -96,12 +88,12 @@ export function StoreMenu({
                   <Store className="h-5 w-5 text-pdp-caramel-dark" strokeWidth={2} aria-hidden="true" />
                   Tienda
                 </Link>
-                {categoryLinks.length > 0 && (
+                {categories.length > 0 && (
                   <ul aria-label="Categorías" className="mb-1 ml-8 flex flex-col">
-                    {categoryLinks.map((c) => (
-                      <li key={c}>
-                        <Link href={`/tienda?${new URLSearchParams({ categoria: c })}`} className={small}>
-                          {categoryBadge(c)}
+                    {categories.map((c) => (
+                      <li key={c.slug}>
+                        <Link href={`/tienda?categoria=${c.slug}`} className={small}>
+                          {c.label}
                         </Link>
                       </li>
                     ))}
