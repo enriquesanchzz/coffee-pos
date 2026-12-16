@@ -4,8 +4,21 @@ import { normalizeProductPhotos } from "@/lib/validation";
 
 import { safeAction } from "@/lib/safe-action";
 import { revalidatePath } from "next/cache";
-import { Prisma, type DogSize } from "@prisma/client";
+import { Prisma, type ChewLevel, type DogSize, type ItemCondition } from "@prisma/client";
 import { DOG_SIZES } from "@/lib/store-look";
+import {
+  BREED_LENGTH,
+  BREEDS_MAX,
+  CHEW_LEVELS,
+  cleanList,
+  CONDITION_NOTE_LENGTH,
+  hasCents,
+  ITEM_CONDITIONS,
+  KEY_POINT_LENGTH,
+  KEY_POINTS_MAX,
+  parseMeasure,
+  validateWeights,
+} from "@/lib/store-sheet";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { assertSessionEmployee } from "@/lib/session";
@@ -87,24 +100,87 @@ export const setProductOnlineInfo = safeAction(async function setProductOnlineIn
   onlineDescription: string;
   // Galería: la primera es la principal (también la del POS).
   photos: string[];
+  // Ficha de la tienda (lib/store-sheet.ts).
+  condition: ItemCondition | null;
+  conditionNote: string;
+  breedExamples: string[];
+  chewLevel: ChewLevel | null;
+  keyPoints: string[];
+  // Medidas de la prenda por variante (texto del formulario; vacío = sin dato).
+  measures: {
+    variantId: string;
+    neckCm: string;
+    chestCm: string;
+    backCm: string;
+    weightMinKg: string;
+    weightMaxKg: string;
+  }[];
 }) {
   await requireProductAdmin(input.employeeId);
   const description = input.onlineDescription.trim();
   if (description.length > 1000) throw new Error("La descripción puede tener hasta 1000 caracteres.");
   const photos = normalizeProductPhotos(input.photos);
-  await prisma.product.update({
-    where: { id: input.productId },
-    data: {
-      showOnline: input.showOnline,
-      featured: input.featured,
-      dogSizes: DOG_SIZES.map((d) => d.value).filter((d) => input.dogSizes.includes(d)),
-      onlineDescription: description || null,
-      ...photos,
-    },
+  const condition = ITEM_CONDITIONS.find((c) => c.value === input.condition)?.value ?? null;
+  const chewLevel = CHEW_LEVELS.find((c) => c.value === input.chewLevel)?.value ?? null;
+  const conditionNote = input.conditionNote.replace(/\s+/g, " ").trim();
+  if (conditionNote.length > CONDITION_NOTE_LENGTH) {
+    throw new Error(`La nota del estado puede tener hasta ${CONDITION_NOTE_LENGTH} caracteres.`);
+  }
+  const measures = input.measures.map((m) => {
+    const row = {
+      variantId: m.variantId,
+      neckCm: parseMeasure(m.neckCm, "Cuello", 200),
+      chestCm: parseMeasure(m.chestCm, "Pecho", 250),
+      backCm: parseMeasure(m.backCm, "Lomo", 200),
+      weightMinKg: parseMeasure(m.weightMinKg, "Peso mínimo", 150),
+      weightMaxKg: parseMeasure(m.weightMaxKg, "Peso máximo", 150),
+    };
+    validateWeights(row.weightMinKg, row.weightMaxKg);
+    return row;
+  });
+  await prisma.$transaction(async (tx) => {
+    await tx.product.update({
+      where: { id: input.productId },
+      data: {
+        showOnline: input.showOnline,
+        featured: input.featured,
+        dogSizes: DOG_SIZES.map((d) => d.value).filter((d) => input.dogSizes.includes(d)),
+        onlineDescription: description || null,
+        ...photos,
+        condition,
+        conditionNote: conditionNote || null,
+        breedExamples: cleanList(input.breedExamples, BREEDS_MAX, BREED_LENGTH),
+        chewLevel,
+        keyPoints: cleanList(input.keyPoints, KEY_POINTS_MAX, KEY_POINT_LENGTH),
+      },
+    });
+    for (const { variantId, ...data } of measures) {
+      // Solo variantes de este producto.
+      await tx.productVariant.updateMany({ where: { id: variantId, productId: input.productId }, data });
+    }
   });
   revalidatePath("/pos");
   refresh();
-  revalidatePath("/tienda");
+  revalidatePath("/tienda", "layout");
+});
+
+// Precio con centavos (ej. $228.81): lo redondea al peso más cercano. La
+// tienda muestra el precio tal cual se cobra; Productos avisa y ofrece esto.
+export const roundVariantPrice = safeAction(async function roundVariantPrice(input: {
+  employeeId: string;
+  variantId: string;
+}) {
+  await assertSessionEmployee(input.employeeId);
+  await requirePermission(input.employeeId, DEFAULT_BRANCH_ID, "RECETA_MODIFICAR");
+  await requireAdminRole(input.employeeId, DEFAULT_BRANCH_ID);
+  const variant = await prisma.productVariant.findUniqueOrThrow({ where: { id: input.variantId }, select: { price: true } });
+  const price = variant.price.toNumber();
+  if (!hasCents(price)) return { price };
+  const rounded = Math.max(1, Math.round(price));
+  await prisma.productVariant.update({ where: { id: input.variantId }, data: { price: rounded } });
+  refresh();
+  revalidatePath("/tienda", "layout");
+  return { price: rounded };
 });
 
 // Entrada rápida de mercancía sin orden de compra (las órdenes siguen en

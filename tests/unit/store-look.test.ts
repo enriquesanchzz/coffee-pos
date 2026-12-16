@@ -14,6 +14,7 @@ import {
   piecesLabel,
   productBadge,
   productCategoryLinks,
+  productMeta,
   quickAddVariant,
   resolveCategory,
   sizesIn,
@@ -49,7 +50,23 @@ function item(
     featured: false,
     sold: 0,
     createdAt: 0,
-    variants: prices.map(([price, available], i) => ({ id: `${id}${i}`, name: `o${i}`, price, available, size: sizes[i] ?? null })),
+    condition: null,
+    conditionNote: null,
+    breedExamples: [],
+    chewLevel: null,
+    keyPoints: [],
+    variants: prices.map(([price, available], i) => ({
+      id: `${id}${i}`,
+      name: `o${i}`,
+      price,
+      available,
+      size: sizes[i] ?? null,
+      neckCm: null,
+      chestCm: null,
+      backCm: null,
+      weightMinKg: null,
+      weightMaxKg: null,
+    })),
     ...rest,
   };
 }
@@ -80,12 +97,22 @@ test("total y piezas del carrito", () => {
   assert.equal(piecesLabel(3), "3 piezas");
 });
 
-test("etiqueta de la tarjeta y migas: segunda mano, talla o nombre corto", () => {
+test("tarjeta: pieza única, segunda mano, categoría y talla; migas", () => {
   const ropa = item("r", "Suéter", [[100, 1]], "Ropa de segunda mano", { categoryShort: "Segunda mano", subcategory: "Suéteres" });
-  assert.equal(productBadge({ ...ropa, secondHand: true, variants: [{ ...ropa.variants[0], size: "3" }] }), "Segunda mano");
-  assert.equal(productBadge(item("c", "Collar", [[100, 1], [120, 1]], "Accesorios", { sizes: ["M", "S"] })), "Tallas S–M");
-  assert.equal(productBadge(ropa), "Segunda mano");
-  assert.equal(productBadge(item("j", "Pelota", [[50, 1]])), "Juguetes");
+  const usado = { ...ropa, secondHand: true, variants: [{ ...ropa.variants[0], size: "3" }] };
+  assert.equal(productBadge(usado), "Pieza única");
+  assert.equal(productMeta(usado), "Suéteres · Talla 3");
+  // Dos piezas (o ya agotada): segunda mano, sin "Pieza única".
+  assert.equal(productBadge({ ...usado, variants: [{ ...usado.variants[0], available: 2 }] }), "Segunda mano");
+  assert.equal(productBadge({ ...usado, variants: [{ ...usado.variants[0], available: 0 }] }), "Segunda mano");
+  // Sin subcategoría: el nombre corto, salvo que repita la etiqueta.
+  const sinSub = { ...usado, subcategory: null, variants: [{ ...usado.variants[0], available: 2 }] };
+  assert.equal(productMeta(sinSub), "Talla 3");
+  const collar = item("c", "Collar", [[100, 1], [120, 1]], "Accesorios", { sizes: ["M", "S"] });
+  assert.equal(productBadge(collar), null);
+  assert.equal(productMeta(collar), "Accesorios · Tallas S–M");
+  assert.equal(productBadge(ropa), null);
+  assert.equal(productMeta(item("j", "Pelota", [[50, 1]])), "Juguetes");
   assert.deepEqual(productCategoryLinks(ropa), [
     { label: "Ropa de segunda mano", href: "/tienda?categoria=Ropa+de+segunda+mano" },
     { label: "Suéteres", href: "/tienda?categoria=Ropa+de+segunda+mano&sub=Su%C3%A9teres" },

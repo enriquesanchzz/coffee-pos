@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { RecipeOverviewProduct } from "@/lib/recipes";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,9 +9,21 @@ import { Alert } from "@/components/ui/alert";
 import { useToast } from "@/components/ui/toast";
 import { withActionErrors } from "@/lib/action-result";
 import {
+  roundVariantPrice as roundVariantPriceAction,
   setProductOnlineInfo as setProductOnlineInfoAction,
   setProductTracksExpiration as setProductTracksExpirationAction,
 } from "@/actions/pet-shop";
+import { Input } from "@/components/ui/input";
+import { formatCurrency } from "@/lib/utils";
+import {
+  CHEW_LEVELS,
+  CONDITION_NOTE_LENGTH,
+  hasCents,
+  ITEM_CONDITIONS,
+  KEY_POINTS_MAX,
+  type ChewLevelValue,
+  type ItemConditionValue,
+} from "@/lib/store-sheet";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 
@@ -19,6 +31,41 @@ import { DOG_SIZES, type DogSizeValue } from "@/lib/store-look";
 
 const setProductTracksExpiration = withActionErrors(setProductTracksExpirationAction);
 const setProductOnlineInfo = withActionErrors(setProductOnlineInfoAction);
+const roundVariantPrice = withActionErrors(roundVariantPriceAction);
+
+const MEASURE_FIELDS = [
+  { key: "neckCm", label: "Cuello", unit: "cm" },
+  { key: "chestCm", label: "Pecho", unit: "cm" },
+  { key: "backCm", label: "Lomo", unit: "cm" },
+  { key: "weightMinKg", label: "Peso mín.", unit: "kg" },
+  { key: "weightMaxKg", label: "Peso máx.", unit: "kg" },
+] as const;
+type MeasureKey = (typeof MEASURE_FIELDS)[number]["key"];
+type MeasureDraft = { variantId: string } & Record<MeasureKey, string>;
+
+// Ficha de la tienda tal como está guardada, en forma de formulario.
+function sheetFromProduct(product: RecipeOverviewProduct) {
+  return {
+    condition: (product.condition ?? "") as ItemConditionValue | "",
+    conditionNote: product.conditionNote ?? "",
+    breeds: product.breedExamples.join(", "),
+    chewLevel: (product.chewLevel ?? "") as ChewLevelValue | "",
+    keyPoints: product.keyPoints.join("\n"),
+    measures: product.variants
+      .filter((v) => v.isActive)
+      .map(
+        (v): MeasureDraft => ({
+          variantId: v.id,
+          neckCm: v.neckCm === null ? "" : String(v.neckCm),
+          chestCm: v.chestCm === null ? "" : String(v.chestCm),
+          backCm: v.backCm === null ? "" : String(v.backCm),
+          weightMinKg: v.weightMinKg === null ? "" : String(v.weightMinKg),
+          weightMaxKg: v.weightMaxKg === null ? "" : String(v.weightMaxKg),
+        })
+      ),
+  };
+}
+type SheetDraft = ReturnType<typeof sheetFromProduct>;
 
 // Producto de Pet Shop (reventa): fotos, descripción y si se muestra en la
 // tienda en línea; si es comestible (pide caducidad). Las etiquetas se
@@ -49,6 +96,18 @@ export function PetProductTools({ product, employeeId }: { product: RecipeOvervi
     setDescription(product.onlineDescription ?? "");
     setPhotos(savedPhotosKey ? savedPhotosKey.split("|") : []);
   }, [product.id, product.showOnline, product.featured, savedDogSizes, product.onlineDescription, savedPhotosKey]);
+  // Ficha (ropa: estado, razas y medidas; juguetes: mordida y puntos clave).
+  const savedSheet = useMemo(() => sheetFromProduct(product), [product]);
+  const savedSheetKey = JSON.stringify(savedSheet);
+  const [sheet, setSheet] = useState<SheetDraft>(savedSheet);
+  useEffect(() => setSheet(JSON.parse(savedSheetKey) as SheetDraft), [savedSheetKey]);
+  const setSheetField = <K extends keyof SheetDraft>(key: K, value: SheetDraft[K]) => setSheet((s) => ({ ...s, [key]: value }));
+  const setMeasure = (variantId: string, key: MeasureKey, value: string) =>
+    setSheet((s) => ({ ...s, measures: s.measures.map((m) => (m.variantId === variantId ? { ...m, [key]: value } : m)) }));
+  const keyPointLines = sheet.keyPoints.split("\n").filter((l) => l.trim()).length;
+  const [rounding, startRounding] = useTransition();
+  const centsVariants = product.variants.filter((v) => v.isActive && hasCents(v.price));
+
   const [onlineError, setOnlineError] = useState<string | null>(null);
   const [isSavingOnline, startSavingOnline] = useTransition();
   const onlineChanged =
@@ -56,7 +115,8 @@ export function PetProductTools({ product, employeeId }: { product: RecipeOvervi
     featured !== product.featured ||
     DOG_SIZES.filter((d) => dogSizes.includes(d.value)).map((d) => d.value).join(",") !== savedDogSizes ||
     description.trim() !== (product.onlineDescription ?? "") ||
-    photos.join("|") !== savedPhotosKey;
+    photos.join("|") !== savedPhotosKey ||
+    JSON.stringify(sheet) !== savedSheetKey;
 
   function saveOnline() {
     setOnlineError(null);
@@ -70,11 +130,30 @@ export function PetProductTools({ product, employeeId }: { product: RecipeOvervi
           dogSizes,
           onlineDescription: description,
           photos,
+          condition: sheet.condition || null,
+          conditionNote: sheet.conditionNote,
+          breedExamples: sheet.breeds.split(","),
+          chewLevel: sheet.chewLevel || null,
+          keyPoints: sheet.keyPoints.split("\n"),
+          measures: sheet.measures,
         });
-        notify("Fotos y descripción guardadas.");
+        notify("Tienda en línea guardada.");
         router.refresh();
       } catch (err) {
         setOnlineError(err instanceof Error ? err.message : "No se pudo guardar.");
+      }
+    });
+  }
+
+  function round(variantId: string) {
+    setOnlineError(null);
+    startRounding(async () => {
+      try {
+        const { price } = await roundVariantPrice({ employeeId, variantId });
+        notify(`Precio redondeado a ${formatCurrency(price)}.`);
+        router.refresh();
+      } catch (err) {
+        setOnlineError(err instanceof Error ? err.message : "No se pudo redondear.");
       }
     });
   }
@@ -154,9 +233,156 @@ export function PetProductTools({ product, employeeId }: { product: RecipeOvervi
             </div>
             <span className="text-muted-foreground">Para el filtro &quot;Tamaño de perro&quot; de la tienda.</span>
           </fieldset>
+          <fieldset className="flex flex-col gap-3 border-t border-border pt-3 text-sm">
+            <legend className="sr-only">Ficha en la tienda</legend>
+            <div>
+              <p className="font-medium">Ficha en la tienda (opcional)</p>
+              <p className="text-muted-foreground">
+                Sale arriba de la descripción. Llena lo que aplique: lo vacío no se muestra.
+              </p>
+            </div>
+            <p className="font-medium">Ropa</p>
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
+              <div className="flex flex-col gap-1">
+                <Label htmlFor={`condition-${product.id}`}>Estado</Label>
+                <select
+                  id={`condition-${product.id}`}
+                  value={sheet.condition}
+                  onChange={(e) => setSheetField("condition", e.target.value as ItemConditionValue | "")}
+                  className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+                >
+                  <option value="">Sin indicar</option>
+                  {ITEM_CONDITIONS.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor={`condition-note-${product.id}`}>Nota del estado</Label>
+                <Input
+                  id={`condition-note-${product.id}`}
+                  maxLength={CONDITION_NOTE_LENGTH}
+                  placeholder="ej. Detalle pequeño en el puño izquierdo"
+                  value={sheet.conditionNote}
+                  onChange={(e) => setSheetField("conditionNote", e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor={`breeds-${product.id}`}>Razas de ejemplo</Label>
+              <Input
+                id={`breeds-${product.id}`}
+                placeholder="Separadas por coma, ej. Chihuahua, Pug"
+                value={sheet.breeds}
+                onChange={(e) => setSheetField("breeds", e.target.value)}
+              />
+            </div>
+            {sheet.measures.length > 0 && (
+              <div className="flex flex-col gap-1">
+                <p className="font-medium">Medidas de la prenda y peso del perro</p>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[34rem] text-sm">
+                    <thead>
+                      <tr className="text-left text-muted-foreground">
+                        <th scope="col" className="py-1 pr-2 font-medium">
+                          Opción
+                        </th>
+                        {MEASURE_FIELDS.map((f) => (
+                          <th key={f.key} scope="col" className="px-1 py-1 font-medium">
+                            {f.label} ({f.unit})
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sheet.measures.map((m) => {
+                        const variant = product.variants.find((v) => v.id === m.variantId);
+                        const label = variant ? `${variant.name}${variant.size ? ` · ${variant.size}` : ""}` : "";
+                        return (
+                          <tr key={m.variantId}>
+                            <th scope="row" className="max-w-[10rem] truncate py-1 pr-2 text-left font-normal">
+                              {label}
+                            </th>
+                            {MEASURE_FIELDS.map((f) => (
+                              <td key={f.key} className="px-1 py-1">
+                                <Input
+                                  aria-label={`${f.label} (${f.unit}) de ${label}`}
+                                  inputMode="decimal"
+                                  className="h-9 w-20"
+                                  value={m[f.key]}
+                                  onChange={(e) => setMeasure(m.variantId, f.key, e.target.value)}
+                                />
+                              </td>
+                            ))}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <span className="text-muted-foreground">
+                  La talla se captura en cada opción. Cuello, pecho y lomo de la prenda en cm; peso recomendado del perro en kg.
+                </span>
+              </div>
+            )}
+            <p className="font-medium">Juguetes y accesorios</p>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor={`chew-${product.id}`}>Nivel de mordida</Label>
+              <select
+                id={`chew-${product.id}`}
+                value={sheet.chewLevel}
+                onChange={(e) => setSheetField("chewLevel", e.target.value as ChewLevelValue | "")}
+                className="h-10 w-fit rounded-md border border-input bg-background px-3 text-sm"
+              >
+                <option value="">Sin indicar</option>
+                {CHEW_LEVELS.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label} — {c.hint.toLowerCase()}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor={`key-points-${product.id}`}>Puntos clave</Label>
+              <textarea
+                id={`key-points-${product.id}`}
+                rows={4}
+                value={sheet.keyPoints}
+                onChange={(e) => setSheetField("keyPoints", e.target.value)}
+                placeholder={"Uno por renglón, ej.\nMadera natural libre de BPA\nAyuda a limpiar los dientes"}
+                className="rounded-md border border-input bg-background px-3 py-2 text-sm"
+              />
+              <span className={keyPointLines > KEY_POINTS_MAX ? "text-destructive" : "text-muted-foreground"}>
+                Hasta {KEY_POINTS_MAX}, uno por renglón
+                {keyPointLines > KEY_POINTS_MAX ? `: se guardan los primeros ${KEY_POINTS_MAX}.` : "."}
+              </span>
+            </div>
+          </fieldset>
+          {centsVariants.length > 0 && (
+            <Alert variant="warning">
+              <span className="block">
+                {centsVariants.length === 1 ? "Este precio tiene" : "Estos precios tienen"} centavos; en la tienda se ve y se
+                cobra tal cual.
+              </span>
+              <span className="mt-2 flex flex-col gap-2">
+                {centsVariants.map((v) => (
+                  <span key={v.id} className="flex flex-wrap items-center gap-2">
+                    <span>
+                      {v.name}: <span className="tabular-nums">{formatCurrency(v.price)}</span>
+                    </span>
+                    <Button type="button" variant="outline" size="sm" disabled={rounding} onClick={() => round(v.id)}>
+                      Redondear a {formatCurrency(Math.max(1, Math.round(v.price)))}
+                    </Button>
+                  </span>
+                ))}
+              </span>
+            </Alert>
+          )}
           {onlineError && <Alert variant="error">{onlineError}</Alert>}
           <Button type="button" className="h-11 w-fit" disabled={!onlineChanged || isSavingOnline} onClick={saveOnline}>
-            {isSavingOnline ? "Guardando…" : "Guardar fotos y descripción"}
+            {isSavingOnline ? "Guardando…" : "Guardar tienda en línea"}
           </Button>
         </CardContent>
       </Card>

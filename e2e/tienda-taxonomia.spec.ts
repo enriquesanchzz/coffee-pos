@@ -103,7 +103,7 @@ test("Ropa: talla y condición filtran; en Limpieza no hay talla", async ({ page
   await expect.poll(async () => (await names(page)).sort()).toEqual([NAMES.chamarra, NAMES.sueter, NAMES.vestido].sort());
 
   // Dato rápido de la tarjeta: condición o talla (normalizada).
-  await expect(page.getByTestId("tarjeta-producto").filter({ hasText: NAMES.chamarra })).toContainText("Segunda mano");
+  await expect(page.getByTestId("tarjeta-producto").filter({ hasText: NAMES.chamarra })).toContainText("Pieza única");
   await expect(page.getByTestId("tarjeta-producto").filter({ hasText: NAMES.sueter })).toContainText("Tallas S–M");
   await expect(page.getByTestId("tarjeta-producto").filter({ hasText: NAMES.vestido })).toContainText("Talla L");
 

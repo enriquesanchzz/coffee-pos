@@ -1,3 +1,4 @@
+import { isUniquePiece } from "./store-sheet";
 import type { StoreCollection, StoreProduct, StoreVariant } from "./online-store";
 import { compareSizes, normalizeText, sizesLabel } from "./store-taxonomy";
 
@@ -19,11 +20,21 @@ export function productSizes(product: StoreProduct): string[] {
   return [...new Set(product.variants.map((v) => v.size).filter((s): s is string => !!s))].sort(compareSizes);
 }
 
-// Dato rápido de la tarjeta (una sola etiqueta, corta): "Segunda mano", si
-// no la talla, si no el nombre corto de su categoría.
-export function productBadge(product: StoreProduct): string {
+// Etiqueta sobre la foto de la tarjeta: "Pieza única" (segunda mano con
+// una sola pieza), "Segunda mano", o nada.
+export function productBadge(product: StoreProduct): string | null {
+  if (isUniquePiece(product)) return "Pieza única";
   if (product.secondHand) return "Segunda mano";
-  return sizesLabel(productSizes(product)) ?? product.categoryShort;
+  return null;
+}
+
+// Línea de la tarjeta bajo la foto (completa, puede ocupar 2 renglones):
+// subcategoría o nombre corto de la categoría, y la talla.
+// "Suéteres y sudaderas · Talla 3", "Juguetes", "Accesorios · Tallas S–M".
+export function productMeta(product: StoreProduct): string {
+  const badge = productBadge(product);
+  const kind = product.subcategory ?? product.categoryShort;
+  return [kind === badge ? null : kind, sizesLabel(productSizes(product))].filter(Boolean).join(" · ");
 }
 
 function categoryHref(category: string, subcategory?: string | null) {

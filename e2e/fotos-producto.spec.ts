@@ -71,7 +71,7 @@ test("varias fotos y descripción en la ficha, y la galería en la tienda", asyn
   await expect(page.getByRole("img", { name: "Foto principal" })).toBeVisible();
   await expect(page.getByRole("img", { name: "Foto 2" })).toBeVisible();
   await page.getByLabel("Descripción (opcional)").fill("Mordedera de hule natural.");
-  await page.getByRole("button", { name: "Guardar fotos y descripción" }).click();
+  await page.getByRole("button", { name: "Guardar tienda en línea" }).click();
   await expect
     .poll(async () => (await db.product.findUniqueOrThrow({ where: { id: product.id } })).imageUrls.length)
     .toBe(1);
@@ -80,10 +80,10 @@ test("varias fotos y descripción en la ficha, y la galería en la tienda", asyn
   expect(saved.onlineDescription).toBe("Mordedera de hule natural.");
 
   // La segunda pasa a ser la principal (después de que la ficha se recarga).
-  await expect(page.getByRole("button", { name: "Guardar fotos y descripción" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Guardar tienda en línea" })).toBeDisabled();
   await page.waitForLoadState("networkidle");
   await page.getByRole("button", { name: "Hacer principal la foto 2" }).click();
-  await page.getByRole("button", { name: "Guardar fotos y descripción" }).click();
+  await page.getByRole("button", { name: "Guardar tienda en línea" }).click();
   await expect
     .poll(async () => (await db.product.findUniqueOrThrow({ where: { id: product.id } })).imageUrl)
     .toBe(saved.imageUrls[0]);

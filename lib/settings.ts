@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "./prisma";
 import { DEFAULT_BRANCH_ID } from "./constants";
 import { setAppTimeZone } from "./time";
+import { parseSizeGuide } from "./store-sheet";
 import {
   DEFAULT_SETTINGS,
   isValidTimeZone,
@@ -92,6 +93,7 @@ export async function getBusinessSettings(): Promise<BusinessSettings> {
     storePaymentMethods: branch.storePaymentMethods?.length ? branch.storePaymentMethods : d.storePaymentMethods,
     storeReturnDays: branch.storeReturnDays,
     storeGiftMaxPrice: branch.storeGiftMaxPrice?.toNumber() ?? null,
+    storeSizeGuide: parseSizeGuide(branch.storeSizeGuide),
     whatsappPhone: branch.whatsappPhone?.trim() || null,
     whatsappAutoCards: whatsappReady && !!whatsapp?.sendWelcome,
     whatsappAutoOrders: whatsappReady && !!whatsapp?.sendOrders,

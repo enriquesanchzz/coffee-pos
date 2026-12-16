@@ -1,12 +1,13 @@
 import "server-only";
 import type { WhatsAppMessageView } from "./whatsapp-templates";
 import { headers } from "next/headers";
-import { Prisma, type DogSize, type OnlineOrderFulfillment } from "@prisma/client";
+import { Prisma, type ChewLevel, type DogSize, type ItemCondition, type OnlineOrderFulfillment } from "@prisma/client";
 import { prisma } from "./prisma";
 import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID } from "./constants";
 import { normalizePhoneMx } from "./validation";
 import { generateWelcomeCouponCode } from "./welcome-coupon";
 import { isSecondHand, normalizeSize } from "./store-taxonomy";
+import { type GarmentMeasures } from "./store-sheet";
 
 // Tienda en línea de Pata de Perro (patadeperro.club/tienda). Solo Pet Shop
 // de reventa (productos con su propio inventario, lib/pet-stock.ts). Se paga
@@ -58,7 +59,13 @@ export async function syncDeliveryProduct(db: Db, fee: number) {
 // --- Catálogo ------------------------------------------------------------
 
 // size: talla de la variante (ropa), para el filtro "Talla".
-export type StoreVariant = { id: string; name: string; price: number; available: number; size: string | null };
+export type StoreVariant = {
+  id: string;
+  name: string;
+  price: number;
+  available: number;
+  size: string | null;
+} & GarmentMeasures;
 export type StoreProduct = {
   id: string;
   name: string;
@@ -86,6 +93,13 @@ export type StoreProduct = {
   featured: boolean;
   sold: number;
   createdAt: number;
+  // Ficha (lib/store-sheet.ts): estado de la pieza, razas de ejemplo, nivel
+  // de mordida y puntos clave. Vacíos = no se muestran.
+  condition: ItemCondition | null;
+  conditionNote: string | null;
+  breedExamples: string[];
+  chewLevel: ChewLevel | null;
+  keyPoints: string[];
   variants: StoreVariant[];
 };
 
@@ -217,12 +231,22 @@ function toStoreProducts(
       featured: p.featured,
       sold: sold.get(p.id) ?? 0,
       createdAt: p.createdAt.getTime(),
+      condition: p.condition,
+      conditionNote: p.conditionNote?.trim() || null,
+      breedExamples: p.breedExamples,
+      chewLevel: p.chewLevel,
+      keyPoints: p.keyPoints,
       variants: p.variants.map((v) => ({
         id: v.id,
         name: v.name,
         price: v.price.toNumber(),
         available: available.get(v.id) ?? 0,
         size: normalizeSize(v.size),
+        neckCm: v.neckCm?.toNumber() ?? null,
+        chestCm: v.chestCm?.toNumber() ?? null,
+        backCm: v.backCm?.toNumber() ?? null,
+        weightMinKg: v.weightMinKg?.toNumber() ?? null,
+        weightMaxKg: v.weightMaxKg?.toNumber() ?? null,
       })),
     }));
 }

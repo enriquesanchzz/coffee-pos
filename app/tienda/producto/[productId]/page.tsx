@@ -76,6 +76,7 @@ export default async function TiendaProductoPage({ params }: { params: Promise<{
           deliveryArea: settings.storeDeliveryArea,
           payMoment: payMomentPhrase(settings),
         }}
+        sizeGuide={settings.storeSizeGuide}
       />
     </StoreShell>
   );

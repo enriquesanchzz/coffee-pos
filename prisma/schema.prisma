@@ -394,6 +394,9 @@ model Branch {
   storeReturnDays          Int               @default(7)
   // Colección automática "Regalos por menos de $X" (null = apagada).
   storeGiftMaxPrice        Decimal?          @db.Decimal(10, 2)
+  // Tienda en línea: tabla de la Guía de tallas (/tienda/guia-de-tallas).
+  // Lista de filas {size, neck, chest, back, weight}; vacía = sin guía.
+  storeSizeGuide           Json?
   // WhatsApp de la tienda para que los clientes escriban (botón
   // "Escríbenos" de la tienda en línea). null = el teléfono del negocio.
   whatsappPhone            String?
@@ -761,6 +764,14 @@ model Product {
   featured          Boolean         @default(false)
   // Tienda en línea: para qué tamaño de perro es (filtro "Tamaño de perro").
   dogSizes          DogSize[]       @default([])
+  // Tienda en línea, ficha: estado de la pieza (ropa de segunda mano) y nota.
+  condition         ItemCondition?
+  conditionNote     String?
+  // Ropa: razas de ejemplo a las que les queda ("Chihuahua", "Pug").
+  breedExamples     String[]        @default([])
+  // Juguetes y accesorios: nivel de mordida y 3-4 puntos clave.
+  chewLevel         ChewLevel?
+  keyPoints         String[]        @default([])
   onlineDescription String?
   // Fotos adicionales (galería de la tienda en línea); la principal sigue
   // en imageUrl (POS, tarjetas de producto).
@@ -783,6 +794,18 @@ enum DogSize {
   CHICO
   MEDIANO
   GRANDE
+}
+
+enum ItemCondition {
+  LIKE_NEW
+  VERY_GOOD
+  GOOD
+}
+
+enum ChewLevel {
+  SOFT
+  MODERATE
+  STRONG
 }
 
 // Colecciones de la tienda en línea (ej. "Navidad"): agrupan productos de
@@ -838,6 +861,13 @@ model ProductVariant {
   size        String?
   color       String?
   note        String?
+  // Ropa (tienda en línea): medidas de la prenda en cm y peso recomendado
+  // del perro en kg. Van en la variante porque cada talla mide distinto.
+  neckCm      Decimal?            @db.Decimal(5, 1)
+  chestCm     Decimal?            @db.Decimal(5, 1)
+  backCm      Decimal?            @db.Decimal(5, 1)
+  weightMinKg Decimal?            @db.Decimal(5, 1)
+  weightMaxKg Decimal?            @db.Decimal(5, 1)
 
   // Costo de producción calculado en el momento en que se fijó/revisó
   // `price` por última vez. Se compara contra el costo actual calculado de

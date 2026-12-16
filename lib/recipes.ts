@@ -1,4 +1,13 @@
-import { Prisma, type BusinessUnit, type DogSize, type ProductType, type VariantTemperature } from "@prisma/client";
+import {
+  Prisma,
+  type BusinessUnit,
+  type ChewLevel,
+  type DogSize,
+  type ItemCondition,
+  type ProductType,
+  type VariantTemperature,
+} from "@prisma/client";
+import type { GarmentMeasures } from "./store-sheet";
 import { prisma } from "./prisma";
 import { getVariantStockInfo, type VariantStockInfo } from "./pet-stock";
 import { DEFAULT_BRANCH_ID } from "./constants";
@@ -154,7 +163,7 @@ export type RecipeOverviewVariant = {
   // Pet Shop de reventa: existencias propias (null si no lleva inventario
   // propio, p. ej. bebidas con receta).
   stock: VariantStockInfo | null;
-};
+} & GarmentMeasures;
 
 export type RecipeOverviewProduct = {
   id: string;
@@ -171,6 +180,12 @@ export type RecipeOverviewProduct = {
   showOnline: boolean;
   featured: boolean;
   dogSizes: DogSize[];
+  // Ficha de la tienda (lib/store-sheet.ts).
+  condition: ItemCondition | null;
+  conditionNote: string | null;
+  breedExamples: string[];
+  chewLevel: ChewLevel | null;
+  keyPoints: string[];
   onlineDescription: string | null;
   // Fotos adicionales (la principal es imageUrl).
   imageUrls: string[];
@@ -223,6 +238,11 @@ export async function getRecipeOverview(): Promise<RecipeOverviewProduct[]> {
     showOnline: product.showOnline,
     featured: product.featured,
     dogSizes: product.dogSizes,
+    condition: product.condition,
+    conditionNote: product.conditionNote,
+    breedExamples: product.breedExamples,
+    chewLevel: product.chewLevel,
+    keyPoints: product.keyPoints,
     onlineDescription: product.onlineDescription,
     imageUrls: product.imageUrls,
     variants: product.variants.map((variant) => ({
@@ -237,6 +257,11 @@ export async function getRecipeOverview(): Promise<RecipeOverviewProduct[]> {
       color: variant.color,
       note: variant.note,
       barcode: variant.barcode,
+      neckCm: variant.neckCm?.toNumber() ?? null,
+      chestCm: variant.chestCm?.toNumber() ?? null,
+      backCm: variant.backCm?.toNumber() ?? null,
+      weightMinKg: variant.weightMinKg?.toNumber() ?? null,
+      weightMaxKg: variant.weightMaxKg?.toNumber() ?? null,
       stock: variant.stockItemId ? stockInfo.get(variant.stockItemId) ?? { onHand: 0, lots: [] } : null,
     })),
   }));

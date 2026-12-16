@@ -1,4 +1,5 @@
 import type { LoyaltyEarnMethod, LoyaltyMode, PaymentMethod } from "@prisma/client";
+import type { SizeGuideRow } from "./store-sheet";
 
 // Ajustes del sistema que antes estaban fijos en el código. Viven como
 // columnas de Branch (sucursal única, DEFAULT_BRANCH_ID); lib/settings.ts
@@ -107,6 +108,8 @@ export type BusinessSettings = {
   storeReturnDays: number;
   // Colección automática "Regalos por menos de $X"; null = apagada.
   storeGiftMaxPrice: number | null;
+  // Guía de tallas de la tienda (lib/store-sheet.ts); vacía = sin guía.
+  storeSizeGuide: SizeGuideRow[];
   // WhatsApp (Configuración → WhatsApp). whatsappPhone: el número al que
   // escriben los clientes (null = el teléfono del negocio). whatsappAuto*:
   // si la API de Meta está conectada y ese aviso sale solo; las
@@ -198,6 +201,7 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   storePaymentMethods: ["EFECTIVO", "TARJETA", "TRANSFERENCIA"],
   storeReturnDays: 7,
   storeGiftMaxPrice: null,
+  storeSizeGuide: [],
   whatsappPhone: null,
   whatsappAutoCards: false,
   whatsappAutoOrders: false,
