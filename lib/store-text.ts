@@ -10,7 +10,7 @@ export function mapsUrl(address: string): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
 }
 
-// Domicilio en mayúsculas sostenidas ("MELCHOR OCAMPO 324") a tipo título.
+// Domicilio en mayúsculas sostenidas ("AV JUAREZ 10") a tipo título.
 // Si ya trae minúsculas se respeta tal cual.
 export function displayAddress(address: string): string {
   if (address !== address.toUpperCase()) return address;
@@ -47,4 +47,92 @@ export function metaDescription(text: string | null, fallback: string): string {
   if (!flat) return fallback;
   if (flat.length <= 155) return flat;
   return `${flat.slice(0, 152).replace(/\s+\S*$/, "")}…`;
+}
+
+// ── Regla 0: textos del negocio armados desde la configuración ──────────
+// Nada de domicilios, horarios, formas de entrega o de pago escritos a mano
+// en componentes, metadatos o textos legales (auditoría 15/12/2026).
+
+type AddressSettings = { publicFullAddress: string | null; address: string | null; publicCity: string | null };
+
+// Domicilio con ciudad: "Av. Juárez 10, Ciudad Ejemplo". Si el
+// domicilio completo ya trae la ciudad, no se repite.
+export function publicAddress(s: AddressSettings): string | null {
+  const base = s.publicFullAddress ?? s.address;
+  if (!base) return null;
+  const pretty = displayAddress(base);
+  const city = s.publicCity?.trim();
+  if (!city || pretty.toLowerCase().includes(city.toLowerCase())) return pretty;
+  return `${pretty}, ${city}`;
+}
+
+const DAY_NAMES = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+
+// [1,2,3,4,5,6] → "Lunes a sábado"; [1,3,5] → "Lunes, miércoles y viernes";
+// [0..6] → "Todos los días". La semana empieza en lunes.
+export function formatDays(days: number[]): string {
+  const set = new Set(days.filter((d) => d >= 0 && d <= 6));
+  if (set.size === 7) return "Todos los días";
+  const order = [1, 2, 3, 4, 5, 6, 0].filter((d) => set.has(d));
+  const runs: number[][] = [];
+  for (const d of order) {
+    const last = runs[runs.length - 1];
+    const prev = last?.[last.length - 1];
+    if (last && prev !== undefined && (prev + 1) % 7 === d && !(prev === 0)) last.push(d);
+    else runs.push([d]);
+  }
+  // Tres o más seguidos: "lunes a sábado"; si no, cada día por separado.
+  const parts = runs.flatMap((r) => (r.length >= 3 ? [`${DAY_NAMES[r[0]]} a ${DAY_NAMES[r[r.length - 1]]}`] : r.map((d) => DAY_NAMES[d])));
+  const text = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} y ${parts[parts.length - 1]}` : parts[0] ?? "";
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+// "09:00" → "9:00".
+const shortTime = (t: string) => t.replace(/^0(\d)/, "$1");
+
+type HoursSettings = {
+  publicHoursDays: number[];
+  publicHoursOpen: string | null;
+  publicHoursClose: string | null;
+  publicHours: string | null;
+};
+
+// "Lunes a sábado · 9:00 a 21:00". Sin horario estructurado, el texto libre.
+export function openingHours(s: HoursSettings): string | null {
+  if (s.publicHoursDays.length > 0 && s.publicHoursOpen && s.publicHoursClose) {
+    return `${formatDays(s.publicHoursDays)} · ${shortTime(s.publicHoursOpen)} a ${shortTime(s.publicHoursClose)}`;
+  }
+  return s.publicHours;
+}
+
+type FulfillmentSettings = { storePickupEnabled: boolean; storeDeliveryEnabled: boolean };
+
+// Frase para metadatos: solo menciona las formas de entrega encendidas.
+export function fulfillmentPhrase(s: FulfillmentSettings): string {
+  if (s.storePickupEnabled && s.storeDeliveryEnabled) return "Pide en línea y recoge en tienda o te lo llevamos.";
+  if (s.storeDeliveryEnabled) return "Pide en línea y te lo llevamos a domicilio.";
+  if (s.storePickupEnabled) return "Pide en línea y recoge en tienda.";
+  return "Pide en línea.";
+}
+
+// "al recibir" / "al recoger" / "al recoger o al recibir".
+export function payMomentPhrase(s: FulfillmentSettings): string {
+  if (s.storePickupEnabled && s.storeDeliveryEnabled) return "al recoger o al recibir";
+  return s.storePickupEnabled ? "al recoger" : "al recibir";
+}
+
+const PAYMENT_WORDS: Record<string, string> = { EFECTIVO: "efectivo", TARJETA: "tarjeta", TRANSFERENCIA: "transferencia" };
+
+// ["EFECTIVO","TARJETA","TRANSFERENCIA"] → "efectivo, tarjeta o transferencia".
+export function paymentMethodsPhrase(methods: string[]): string {
+  const words = methods.map((m) => PAYMENT_WORDS[m] ?? m.toLowerCase());
+  if (words.length <= 1) return words[0] ?? "";
+  return `${words.slice(0, -1).join(", ")} o ${words[words.length - 1]}`;
+}
+
+// "3331112222" → "333 111 2222" (10 dígitos de México); otro largo, tal cual.
+export function displayPhone(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  const local = digits.length === 12 && digits.startsWith("52") ? digits.slice(2) : digits;
+  return local.length === 10 ? `${local.slice(0, 3)} ${local.slice(3, 6)} ${local.slice(6)}` : phone;
 }

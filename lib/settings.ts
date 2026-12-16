@@ -12,6 +12,7 @@ import {
 
 const SHORTAGE_POLICIES: ShortagePolicy[] = ["CONFIRMAR", "GERENTE", "BLOQUEAR"];
 const TAX_MODES: TaxMode[] = ["NINGUNO", "INCLUIDO"];
+const isHHMM = (v: string | null): v is string => !!v && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 
 // Ajustes de la sucursal con los defaults aplicados — lo único que debe
 // leer el resto del código (no las columnas de Branch directo).
@@ -77,6 +78,10 @@ export async function getBusinessSettings(): Promise<BusinessSettings> {
     publicFullAddress: branch.publicFullAddress?.trim() || null,
     publicEmail: branch.publicEmail?.trim() || null,
     publicHours: branch.publicHours?.trim() || null,
+    publicCity: branch.publicCity?.trim() || null,
+    publicHoursDays: [...new Set(branch.publicHoursDays.filter((d) => d >= 0 && d <= 6))].sort((a, b) => a - b),
+    publicHoursOpen: isHHMM(branch.publicHoursOpen) ? branch.publicHoursOpen : null,
+    publicHoursClose: isHHMM(branch.publicHoursClose) ? branch.publicHoursClose : null,
     webSignupEnabled: branch.webSignupEnabled,
     onlineStoreEnabled: branch.onlineStoreEnabled,
     storePickupEnabled: branch.storePickupEnabled,
@@ -84,6 +89,8 @@ export async function getBusinessSettings(): Promise<BusinessSettings> {
     storeDeliveryFee: branch.storeDeliveryFee.toNumber(),
     storeFreeDeliveryFrom: branch.storeFreeDeliveryFrom?.toNumber() ?? null,
     storeDeliveryArea: branch.storeDeliveryArea?.trim() || null,
+    storePaymentMethods: branch.storePaymentMethods?.length ? branch.storePaymentMethods : d.storePaymentMethods,
+    storeReturnDays: branch.storeReturnDays,
     whatsappPhone: branch.whatsappPhone?.trim() || null,
     whatsappAutoCards: whatsappReady && !!whatsapp?.sendWelcome,
     whatsappAutoOrders: whatsappReady && !!whatsapp?.sendOrders,

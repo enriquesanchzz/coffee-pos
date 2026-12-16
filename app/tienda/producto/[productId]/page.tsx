@@ -4,7 +4,7 @@ import { getBusinessSettings } from "@/lib/settings";
 import { getStoreProduct } from "@/lib/online-store";
 import { orNotFound } from "@/lib/not-found";
 import { absoluteUrl, publicSiteOrigin } from "@/lib/public-site";
-import { metaDescription } from "@/lib/store-text";
+import { fulfillmentPhrase, metaDescription, payMomentPhrase, publicAddress } from "@/lib/store-text";
 import { formatCurrency } from "@/lib/utils";
 import { StoreShell } from "@/components/publico/store-shell";
 import { StoreProductView } from "@/components/publico/store-product";
@@ -13,13 +13,14 @@ import { StoreProductView } from "@/components/publico/store-product";
 // "Punto de venta para …" del POS, y así salía en Google y en WhatsApp).
 export async function generateMetadata({ params }: { params: Promise<{ productId: string }> }): Promise<Metadata> {
   const { productId } = await params;
-  const [{ publicSiteName }, product] = await Promise.all([getBusinessSettings(), getStoreProduct(productId)]);
+  const [settings, product] = await Promise.all([getBusinessSettings(), getStoreProduct(productId)]);
+  const { publicSiteName } = settings;
   if (!product) return { title: { absolute: publicSiteName } };
   const title = `${product.name} · ${publicSiteName}`;
   const minPrice = Math.min(...product.variants.map((v) => v.price));
   const description = metaDescription(
     product.description,
-    `${product.name} en ${publicSiteName}: ${formatCurrency(minPrice)}. Pide en línea y recoge en tienda o te lo llevamos.`
+    `${product.name} en ${publicSiteName}: ${formatCurrency(minPrice)}. ${fulfillmentPhrase(settings)}`
   );
   const url = absoluteUrl(`/tienda/producto/${product.id}`);
   const image = absoluteUrl(product.imageUrl);
@@ -69,7 +70,11 @@ export default async function TiendaProductoPage({ params }: { params: Promise<{
         delivery={{
           pickupEnabled: settings.storePickupEnabled,
           deliveryEnabled: settings.storeDeliveryEnabled,
-          storeAddress: settings.publicFullAddress ?? settings.address,
+          storeAddress: publicAddress(settings),
+          deliveryFee: settings.storeDeliveryFee,
+          freeDeliveryFrom: settings.storeFreeDeliveryFrom,
+          deliveryArea: settings.storeDeliveryArea,
+          payMoment: payMomentPhrase(settings),
         }}
       />
     </StoreShell>

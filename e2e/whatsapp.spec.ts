@@ -69,7 +69,7 @@ test("Configuración → WhatsApp: conectar sin mandar el token al navegador y p
   // Las plantillas para copiarlas en Meta.
   await expect(page.getByText("pedido_recibido", { exact: true })).toBeVisible();
 
-  await page.getByLabel("WhatsApp de la tienda (10 dígitos)").fill("358 102 1003");
+  await page.getByLabel("WhatsApp de la tienda (10 dígitos)").fill("333 111 2222");
   await page.getByLabel("Mandar WhatsApp automáticos").check();
   await page.getByLabel("Phone Number ID").fill(PHONE_NUMBER_ID);
   await page.getByLabel("WhatsApp Business Account ID").fill("123456789012345");
@@ -82,7 +82,7 @@ test("Configuración → WhatsApp: conectar sin mandar el token al navegador y p
 
   const config = await db.whatsAppConfig.findUniqueOrThrow({ where: { branchId: BRANCH } });
   expect(config).toMatchObject({ enabled: true, phoneNumberId: PHONE_NUMBER_ID, accessToken: TOKEN, appSecret: APP_SECRET, sendReminders: true });
-  expect((await db.branch.findUniqueOrThrow({ where: { id: BRANCH } })).whatsappPhone).toBe("3581021003");
+  expect((await db.branch.findUniqueOrThrow({ where: { id: BRANCH } })).whatsappPhone).toBe("3331112222");
 
   // Ni el token ni la clave llegan al navegador, en ninguna pantalla.
   for (const path of ["/configuracion/whatsapp", "/pos", "/clientes"]) {
@@ -144,7 +144,7 @@ test("pedido en línea: recibido y listo salen solos; el cliente escribe al núm
 
   // "Escríbenos" lleva al WhatsApp de la tienda.
   await page.goto(`${PUBLIC}/tienda/pedido/${publicToken}`);
-  await expect(page.getByRole("link", { name: "Escríbenos por WhatsApp" })).toHaveAttribute("href", /wa\.me\/523581021003/);
+  await expect(page.getByRole("link", { name: "Escríbenos por WhatsApp" })).toHaveAttribute("href", /wa\.me\/523331112222/);
 
   await loginPin(page, PIN.luis);
   await page.goto("/pedidos");

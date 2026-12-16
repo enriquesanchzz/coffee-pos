@@ -80,6 +80,7 @@ export const setProductOnlineInfo = safeAction(async function setProductOnlineIn
   employeeId: string;
   productId: string;
   showOnline: boolean;
+  featured: boolean;
   onlineDescription: string;
   // Galería: la primera es la principal (también la del POS).
   photos: string[];
@@ -90,7 +91,7 @@ export const setProductOnlineInfo = safeAction(async function setProductOnlineIn
   const photos = normalizeProductPhotos(input.photos);
   await prisma.product.update({
     where: { id: input.productId },
-    data: { showOnline: input.showOnline, onlineDescription: description || null, ...photos },
+    data: { showOnline: input.showOnline, featured: input.featured, onlineDescription: description || null, ...photos },
   });
   revalidatePath("/pos");
   refresh();

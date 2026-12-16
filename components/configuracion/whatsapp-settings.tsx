@@ -117,7 +117,7 @@ export function WhatsAppSettings({ state }: { state: WhatsAppAdminState }) {
           <Input
             id="whatsapp-phone"
             inputMode="tel"
-            placeholder={state.businessPhone ?? "ej. 3581021003"}
+            placeholder={state.businessPhone ?? "10 dígitos"}
             value={whatsappPhone}
             onChange={(e) => setWhatsappPhone(e.target.value)}
           />

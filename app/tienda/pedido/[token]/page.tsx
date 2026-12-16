@@ -8,7 +8,7 @@ import { formatDateTime } from "@/lib/time";
 import { pdpSecondaryButton } from "@/components/publico/pdp-field";
 import { StoreShell } from "@/components/publico/store-shell";
 import { cn } from "@/lib/utils";
-import { displayAddress, mapsUrl } from "@/lib/store-text";
+import { displayAddress, mapsUrl, openingHours, publicAddress } from "@/lib/store-text";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { publicSiteName } = await getBusinessSettings();
@@ -26,7 +26,8 @@ export default async function TiendaPedidoPage({ params }: { params: Promise<{ t
     { label: pickup ? "Recogido" : "Entregado", done: order.status === "ENTREGADO" },
   ];
   const contactPhone = settings.whatsappPhone ?? settings.phone;
-  const storeAddress = settings.publicFullAddress ?? settings.address;
+  const storeAddress = publicAddress(settings);
+  const storeHours = openingHours(settings);
   const storeWhatsApp = contactPhone ? toWhatsAppNumber(contactPhone) : null;
   const firstName = order.name.split(" ")[0];
 
@@ -101,7 +102,7 @@ export default async function TiendaPedidoPage({ params }: { params: Promise<{ t
               ) : null}{" "}
               y pagas ahí. Te avisamos por WhatsApp cuando esté listo.
             </p>
-            {settings.publicHours && <p className="text-pdp-text-2">Horario: {settings.publicHours}</p>}
+            {storeHours && <p className="text-pdp-text-2">Horario: {storeHours}</p>}
           </div>
         ) : (
           <p className="text-sm">Te lo llevamos a: {order.address}. Pagas al recibir.</p>

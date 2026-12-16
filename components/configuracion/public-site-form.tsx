@@ -8,7 +8,21 @@ import {
   updatePublicSiteSettings as updatePublicSiteSettingsAction,
 } from "@/actions/settings";
 import { withActionErrors } from "@/lib/action-result";
-import { DEFAULT_PUBLIC_SITE_NAME, type BusinessSettings } from "@/lib/settings-shared";
+import { DEFAULT_PUBLIC_SITE_NAME, PAYMENT_METHOD_LABELS, type BusinessSettings } from "@/lib/settings-shared";
+import { openingHours } from "@/lib/store-text";
+import type { PaymentMethod } from "@prisma/client";
+
+// Lunes primero, como se lee en el horario ("Lunes a sábado").
+const WEEK = [
+  { day: 1, short: "L", name: "lunes" },
+  { day: 2, short: "M", name: "martes" },
+  { day: 3, short: "M", name: "miércoles" },
+  { day: 4, short: "J", name: "jueves" },
+  { day: 5, short: "V", name: "viernes" },
+  { day: 6, short: "S", name: "sábado" },
+  { day: 0, short: "D", name: "domingo" },
+];
+const STORE_PAYMENTS: PaymentMethod[] = ["EFECTIVO", "TARJETA", "TRANSFERENCIA"];
 import { SettingsCard, useSyncedState } from "./settings-card";
 
 const updatePublicSiteSettings = withActionErrors(updatePublicSiteSettingsAction);
@@ -21,6 +35,11 @@ export function PublicSiteForm({ initial, siteUrl }: { initial: BusinessSettings
   const [fullAddress, setFullAddress] = useSyncedState(initial.publicFullAddress ?? "");
   const [email, setEmail] = useSyncedState(initial.publicEmail ?? "");
   const [hours, setHours] = useSyncedState(initial.publicHours ?? "");
+  const [city, setCity] = useSyncedState(initial.publicCity ?? "");
+  const [days, setDays] = useSyncedState<number[]>(initial.publicHoursDays);
+  const [open, setOpen] = useSyncedState(initial.publicHoursOpen ?? "");
+  const [close, setClose] = useSyncedState(initial.publicHoursClose ?? "");
+  const preview = openingHours({ publicHoursDays: days, publicHoursOpen: open || null, publicHoursClose: close || null, publicHours: hours.trim() || null });
 
   return (
     <SettingsCard
@@ -48,6 +67,10 @@ export function PublicSiteForm({ initial, siteUrl }: { initial: BusinessSettings
           publicFullAddress: fullAddress,
           publicEmail: email,
           publicHours: hours,
+          publicCity: city,
+          publicHoursDays: days,
+          publicHoursOpen: open,
+          publicHoursClose: close,
           webSignupEnabled: signupEnabled,
         })
       }
@@ -85,6 +108,55 @@ export function PublicSiteForm({ initial, siteUrl }: { initial: BusinessSettings
           link al mapa).
         </p>
       </div>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor="public-city">Ciudad</Label>
+        <Input
+          id="public-city"
+          maxLength={80}
+          autoComplete="off"
+          placeholder="ej. Ciudad, Estado"
+          value={city}
+          onChange={(e) => setCity(e.target.value)}
+        />
+        <p className="text-xs text-muted-foreground">Se agrega al domicilio en el pie de la tienda si no la trae.</p>
+      </div>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 text-sm font-medium">Horario</legend>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Días que abre">
+          {WEEK.map((d) => {
+            const on = days.includes(d.day);
+            return (
+              <button
+                key={d.day}
+                type="button"
+                aria-pressed={on}
+                aria-label={d.name}
+                onClick={() => setDays(on ? days.filter((x) => x !== d.day) : [...days, d.day])}
+                className={
+                  on
+                    ? "h-10 w-10 rounded-full bg-primary text-sm font-semibold text-primary-foreground"
+                    : "h-10 w-10 rounded-full border border-border text-sm hover:bg-muted"
+                }
+              >
+                {d.short}
+              </button>
+            );
+          })}
+        </div>
+        <div className="grid grid-cols-2 gap-4 sm:max-w-xs">
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="public-open">Abre</Label>
+            <Input id="public-open" type="time" value={open} onChange={(e) => setOpen(e.target.value)} />
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="public-close">Cierra</Label>
+            <Input id="public-close" type="time" value={close} onChange={(e) => setClose(e.target.value)} />
+          </div>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          {preview ? <>Así se ve en la tienda: <span className="font-medium text-foreground">{preview}</span></> : "Sin horario."}
+        </p>
+      </fieldset>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-1">
           <Label htmlFor="public-email">Correo de contacto</Label>
@@ -100,12 +172,12 @@ export function PublicSiteForm({ initial, siteUrl }: { initial: BusinessSettings
           <p className="text-xs text-muted-foreground">Para derechos ARCO y aclaraciones.</p>
         </div>
         <div className="flex flex-col gap-1">
-          <Label htmlFor="public-hours">Horario</Label>
+          <Label htmlFor="public-hours">Horario en texto (opcional)</Label>
           <Input
             id="public-hours"
             maxLength={200}
             autoComplete="off"
-            placeholder="Lun a sáb 9:00–20:00"
+            placeholder="Solo si no eliges días arriba"
             value={hours}
             onChange={(e) => setHours(e.target.value)}
           />
@@ -137,6 +209,8 @@ export function OnlineStoreForm({ initial, siteUrl }: { initial: BusinessSetting
   const [fee, setFee] = useSyncedState(String(initial.storeDeliveryFee));
   const [freeFrom, setFreeFrom] = useSyncedState(initial.storeFreeDeliveryFrom === null ? "" : String(initial.storeFreeDeliveryFrom));
   const [area, setArea] = useSyncedState(initial.storeDeliveryArea ?? "");
+  const [payments, setPayments] = useSyncedState<PaymentMethod[]>(initial.storePaymentMethods);
+  const [returnDays, setReturnDays] = useSyncedState(String(initial.storeReturnDays));
 
   return (
     <SettingsCard
@@ -153,7 +227,7 @@ export function OnlineStoreForm({ initial, siteUrl }: { initial: BusinessSetting
               </a>
             </>
           ) : null}
-          . Se paga al recoger o al entregar; los pedidos llegan a Pedidos en línea.
+          . No se cobra en línea; los pedidos llegan a Pedidos en línea.
         </>
       }
       onSave={() =>
@@ -164,6 +238,8 @@ export function OnlineStoreForm({ initial, siteUrl }: { initial: BusinessSetting
           storeDeliveryFee: Number(fee || 0),
           storeFreeDeliveryFrom: freeFrom.trim() === "" ? null : Number(freeFrom),
           storeDeliveryArea: area,
+          storePaymentMethods: payments,
+          storeReturnDays: Number(returnDays || 0),
         })
       }
     >
@@ -241,6 +317,36 @@ export function OnlineStoreForm({ initial, siteUrl }: { initial: BusinessSetting
           </div>
         </>
       )}
+      <fieldset className="flex flex-col gap-2 text-sm">
+        <legend className="mb-1 font-medium">Formas de pago al recibir</legend>
+        <div className="flex flex-wrap gap-4">
+          {STORE_PAYMENTS.map((m) => (
+            <label key={m} className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={payments.includes(m)}
+                onChange={(e) => setPayments(e.target.checked ? [...payments, m] : payments.filter((x) => x !== m))}
+              />
+              {PAYMENT_METHOD_LABELS[m]}
+            </label>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground">Salen en el carrito y en los términos.</p>
+      </fieldset>
+      <div className="flex flex-col gap-1 sm:max-w-xs">
+        <Label htmlFor="store-return-days">Días para cambios</Label>
+        <Input
+          id="store-return-days"
+          type="number"
+          inputMode="numeric"
+          min="0"
+          max="90"
+          step="1"
+          value={returnDays}
+          onChange={(e) => setReturnDays(e.target.value)}
+        />
+        <p className="text-xs text-muted-foreground">Días naturales para cambiar un producto o reportar un defecto (términos).</p>
+      </div>
     </SettingsCard>
   );
 }

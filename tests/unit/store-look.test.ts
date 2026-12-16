@@ -21,7 +21,7 @@ import {
 import type { StoreProduct } from "../../lib/online-store";
 
 function product(variants: StoreProduct["variants"]): StoreProduct {
-  return { id: "p", name: "Pelota", imageUrl: null, images: [], description: null, category: "Juguetes", tint: 0, variants };
+  return { id: "p", name: "Pelota", imageUrl: null, images: [], description: null, category: "Juguetes", tint: 0, featured: false, createdAt: 0, variants };
 }
 
 test("cada categoría tiene su tinte y se repiten después de 5", () => {
@@ -70,6 +70,8 @@ function item(
     id,
     name,
     tint: 0,
+    featured: false,
+    createdAt: 0,
     imageUrl: null,
     images: [],
     description: null,
@@ -97,6 +99,17 @@ test("destacados: disponibles, luego con foto, luego los que más se venden", ()
   assert.deepEqual(
     filterAndSortCatalog(list, NO_FILTERS, "destacados", new Set()).map((p) => p.id),
     ["foto-mucho", "foto-poco", "sinfoto", "agotado"]
+  );
+  // La marca "Destacado" de Productos va antes que la foto y las ventas;
+  // a igualdad, lo más nuevo primero.
+  const marked = [
+    ...list,
+    item("marcado", "E", [[10, 1]], "juguetes", { featured: true }),
+    item("nuevo", "F", [[10, 1]], "juguetes", { imageUrl: "x", sold: 1, createdAt: 5 }),
+  ];
+  assert.deepEqual(
+    filterAndSortCatalog(marked, NO_FILTERS, "destacados", new Set()).map((p) => p.id),
+    ["marcado", "foto-mucho", "nuevo", "foto-poco", "sinfoto", "agotado"]
   );
 });
 

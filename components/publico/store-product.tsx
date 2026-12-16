@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, PawPrint, Store, Truck } from "lucide-react";
 import type { StoreProduct } from "@/lib/online-store";
 import { cn, formatCurrency } from "@/lib/utils";
-import { descriptionBlocks, displayAddress } from "@/lib/store-text";
+import { descriptionBlocks } from "@/lib/store-text";
 import { productBadge, productSectionLink, tintClass } from "@/lib/store-look";
 import { useStoreCart } from "./store-cart";
 import { PillBadge } from "./pill-badge";
@@ -14,10 +14,17 @@ import { FavoriteButton } from "./favorite-button";
 import { StoreCrumbs } from "./store-crumbs";
 import { BackButton } from "./back-button";
 
+// Todo desde la configuración (Regla 0): formas de entrega encendidas,
+// costo, envío gratis y zona.
 export type StoreProductDelivery = {
   pickupEnabled: boolean;
   deliveryEnabled: boolean;
   storeAddress: string | null;
+  deliveryFee: number;
+  freeDeliveryFrom: number | null;
+  deliveryArea: string | null;
+  // "al recibir" / "al recoger" (payMomentPhrase).
+  payMoment: string;
 };
 
 export function StoreProductView({ product, delivery }: { product: StoreProduct; delivery: StoreProductDelivery }) {
@@ -73,7 +80,7 @@ export function StoreProductView({ product, delivery }: { product: StoreProduct;
             </p>
             <p className="mt-2 flex flex-wrap items-baseline gap-x-2">
               <span className="text-[28px] font-bold tabular-nums">{formatCurrency(variant.price)}</span>
-              <span className="text-sm text-pdp-text-2">MXN · pagas al recibir</span>
+              <span className="text-sm text-pdp-text-2">MXN · pagas {delivery.payMoment}</span>
             </p>
           </div>
           {product.description && (
@@ -119,14 +126,32 @@ export function StoreProductView({ product, delivery }: { product: StoreProduct;
                 <div className="flex flex-col gap-1 rounded-[18px] bg-pdp-surface p-3">
                   <Store className="h-5 w-5 text-pdp-caramel-dark" strokeWidth={2} aria-hidden="true" />
                   <p className="text-sm font-semibold">Recoge en tienda</p>
-                  {delivery.storeAddress && <p className="text-sm text-pdp-text-2">{displayAddress(delivery.storeAddress)}</p>}
+                  {delivery.storeAddress && <p className="text-sm text-pdp-text-2">{delivery.storeAddress}</p>}
                 </div>
               )}
               {delivery.deliveryEnabled && (
                 <div className="flex flex-col gap-1 rounded-[18px] bg-pdp-surface p-3">
                   <Truck className="h-5 w-5 text-pdp-caramel-dark" strokeWidth={2} aria-hidden="true" />
                   <p className="text-sm font-semibold">A domicilio</p>
-                  <p className="text-sm text-pdp-text-2">Te lo llevamos</p>
+                  <p className="text-sm text-pdp-text-2">
+                    {delivery.deliveryArea ? `Te lo llevamos en ${delivery.deliveryArea}` : "Te lo llevamos"}
+                  </p>
+                  <p className="text-sm">
+                    {delivery.deliveryFee > 0 ? (
+                      <>
+                        Envío <span className="font-semibold tabular-nums">{formatCurrency(delivery.deliveryFee)}</span>
+                        {delivery.freeDeliveryFrom !== null && (
+                          <>
+                            {" "}
+                            · Gratis desde{" "}
+                            <span className="font-semibold tabular-nums">{formatCurrency(delivery.freeDeliveryFrom)}</span>
+                          </>
+                        )}
+                      </>
+                    ) : (
+                      <span className="font-semibold">Envío gratis</span>
+                    )}
+                  </p>
                 </div>
               )}
             </div>

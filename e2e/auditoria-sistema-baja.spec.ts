@@ -92,10 +92,10 @@ test("S11 Negocio avisa si falta el domicilio completo", async ({ page }) => {
     await expect(page.getByTestId("falta-domicilio-completo")).toBeVisible();
     await expect(page.getByLabel("Dirección corta (ticket)")).toHaveAttribute("aria-describedby", "business-address-hint");
 
-    await db.branch.update({ where: { id: branch.id }, data: { publicFullAddress: "Melchor Ocampo 324, Centro, 44100 Guadalajara, Jal." } });
+    await db.branch.update({ where: { id: branch.id }, data: { publicFullAddress: "Calle Ejemplo 10, Centro, 12345 Villa Ejemplo, Jal." } });
     await page.reload();
     await expect(page.getByTestId("falta-domicilio-completo")).toHaveCount(0);
-    await expect(page.getByText(/usan el domicilio completo: Melchor Ocampo 324, Centro/)).toBeVisible();
+    await expect(page.getByText(/usan el domicilio completo: Calle Ejemplo 10, Centro/)).toBeVisible();
   } finally {
     await db.branch.update({ where: { id: branch.id }, data: { publicFullAddress: previous } });
   }

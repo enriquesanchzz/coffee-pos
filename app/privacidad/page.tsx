@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getBusinessSettings } from "@/lib/settings";
 import { StoreShell } from "@/components/publico/store-shell";
+import { publicAddress } from "@/lib/store-text";
 import { PRIVACY_UPDATED } from "@/lib/legal";
 
 // Aviso de privacidad del registro en línea y la tienda (LFPDPPP). BORRADOR: el negocio
@@ -15,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function PrivacidadPage() {
   const settings = await getBusinessSettings();
   const responsable = settings.razonSocial ?? settings.publicSiteName;
-  const domicilio = settings.publicFullAddress ?? settings.address;
+  const domicilio = publicAddress(settings);
   const canales = [
     settings.publicEmail && `al correo ${settings.publicEmail}`,
     settings.phone && `al teléfono ${settings.phone}`,

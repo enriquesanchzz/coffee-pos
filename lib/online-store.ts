@@ -79,6 +79,9 @@ export type StoreProduct = {
   category: string;
   // Color de su categoría (lib/store-look.ts tintClass).
   tint: number;
+  // "Recomendados": destacados primero y luego los más recientes.
+  featured: boolean;
+  createdAt: number;
   // Taxonomía de la tienda (lib/store-taxonomy.ts): sección (null = solo
   // en Todo), si va también en Ofertas y si es de segunda mano.
   section?: BaseSection | null;
@@ -200,6 +203,8 @@ function toStoreProducts(
         onSale: isOnSale(p.category.name, parentCategory, p.name),
         secondHand: isSecondHand(p.category.name, parentCategory, p.name),
         sold: sold.get(p.id) ?? 0,
+        featured: p.featured,
+        createdAt: p.createdAt.getTime(),
         variants: p.variants.map((v) => ({
           id: v.id,
           name: v.name,

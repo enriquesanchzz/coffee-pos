@@ -370,6 +370,13 @@ model Branch {
   publicFullAddress        String? // calle, número, colonia, CP, municipio y estado
   publicEmail              String? // correo de contacto y de derechos ARCO
   publicHours              String? // ej. "Lun a sáb 9:00–20:00 · Dom 10:00–15:00"
+  // Ciudad y horario estructurado (Regla 0 de la tienda, 15/12/2026): el
+  // pie y los textos se arman de aquí. publicHoursDays: 0 = domingo … 6 =
+  // sábado; publicHoursOpen/Close "HH:MM". Sin días se usa publicHours.
+  publicCity               String?
+  publicHoursDays          Int[]             @default([])
+  publicHoursOpen          String?
+  publicHoursClose         String?
   webSignupEnabled         Boolean           @default(true)
   // Tienda en línea (patadeperro.club/tienda, ver lib/online-store.ts).
   // Cerrada por defecto: se abre en Administración → Sitio web.
@@ -381,6 +388,10 @@ model Branch {
   storeFreeDeliveryFrom    Decimal?          @db.Decimal(10, 2)
   // Texto libre: colonias o zona que cubre el envío local.
   storeDeliveryArea        String?
+  // Formas de pago al recibir un pedido en línea (pueden diferir del POS).
+  storePaymentMethods      PaymentMethod[]   @default([EFECTIVO, TARJETA, TRANSFERENCIA])
+  // Días naturales para cambios y para reportar defectos (Términos).
+  storeReturnDays          Int               @default(7)
   // WhatsApp de la tienda para que los clientes escriban (botón
   // "Escríbenos" de la tienda en línea). null = el teléfono del negocio.
   whatsappPhone            String?
@@ -742,6 +753,8 @@ model Product {
   tracksExpiration  Boolean         @default(false)
   // Tienda en línea (solo Pet Shop de reventa): si se muestra y su texto.
   showOnline        Boolean         @default(true)
+  // Tienda en línea: "Recomendados" pone primero los destacados.
+  featured          Boolean         @default(false)
   onlineDescription String?
   // Fotos adicionales (galería de la tienda en línea); la principal sigue
   // en imageUrl (POS, tarjetas de producto).

@@ -164,10 +164,10 @@ function inPriceRange(product: StoreProduct, min: number | null, max: number | n
 
 const byName = new Intl.Collator("es-MX", { sensitivity: "base", numeric: true });
 
-// Destacados: primero lo disponible, luego lo que tiene foto, luego lo que
-// más se vende (piezas de los últimos 60 días); empates, por nombre.
-function featuredScore(p: StoreProduct): [number, number, number] {
-  return [isAvailable(p) ? 0 : 1, p.imageUrl ? 0 : 1, -(p.sold ?? 0)];
+// Destacados: con existencias, marcados como Destacado en Productos, con
+// foto, más vendidos y, al final, los más nuevos.
+function featuredScore(p: StoreProduct): number[] {
+  return [isAvailable(p) ? 0 : 1, p.featured ? 0 : 1, p.imageUrl ? 0 : 1, -(p.sold ?? 0), -p.createdAt];
 }
 
 export function filterAndSortCatalog(
