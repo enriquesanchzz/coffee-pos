@@ -1,5 +1,6 @@
 import { after, NextResponse } from "next/server";
 import { notifyOrderWhatsApp } from "@/lib/whatsapp-notify";
+import { notifyOrderSlack } from "@/lib/slack";
 import { OrderError, placeOnlineOrder, type PlaceOrderInput } from "@/lib/online-store";
 import { syncAppTimeZone } from "@/lib/settings";
 
@@ -23,9 +24,10 @@ export async function POST(request: Request) {
   try {
     await syncAppTimeZone();
     const { id, publicToken, folio } = await placeOnlineOrder(input);
-    // El WhatsApp de "recibimos tu pedido" sale después de responder, para
-    // que el cliente no espere a Meta.
+    // El WhatsApp de "recibimos tu pedido" y el aviso al canal de Slack salen
+    // después de responder, para que el cliente no espere a Meta ni a Slack.
     after(() => notifyOrderWhatsApp(id, "RECIBIDO").catch((err) => console.error("[whatsapp] pedido recibido", err)));
+    after(() => notifyOrderSlack(id).catch((err) => console.error("[slack] pedido nuevo", err)));
     return NextResponse.json({ ok: true, publicToken, folio });
   } catch (err) {
     if (err instanceof OrderError) {
