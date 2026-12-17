@@ -21,15 +21,18 @@ export function LoyaltyHowItWorks({ info, className }: { info: LoyaltyInfo; clas
         <ul className="flex flex-col gap-2">
           {info.earn.map((e) => (
             <li key={e.business}>
-              <span className="font-semibold">{e.business}:</span> {e.rule}. <span className="text-pdp-text-2">{e.example}</span>
+              {info.multiBusiness && <span className="font-semibold">{e.business}: </span>}
+              {e.rule}. <span className="text-pdp-text-2">{e.example}</span>
             </li>
           ))}
         </ul>
-        <p className="text-pdp-text-2">
-          {info.shared
-            ? "Los puntos de la cafetería y del Pet Shop se suman en un solo saldo."
-            : "Cada negocio lleva sus propios puntos, con la misma tarjeta y el mismo QR."}
-        </p>
+        {info.multiBusiness && (
+          <p className="text-pdp-text-2">
+            {info.shared
+              ? "Los puntos de la cafetería y del Pet Shop se suman en un solo saldo."
+              : "Cada negocio lleva sus propios puntos, con la misma tarjeta y el mismo QR."}
+          </p>
+        )}
       </Step>
 
       {info.ladders.length > 0 && (

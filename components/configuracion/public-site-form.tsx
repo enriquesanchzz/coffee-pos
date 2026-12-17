@@ -10,7 +10,12 @@ import {
 import { withActionErrors } from "@/lib/action-result";
 import { DEFAULT_PUBLIC_SITE_NAME, PAYMENT_METHOD_LABELS, type BusinessSettings } from "@/lib/settings-shared";
 import { openingHours } from "@/lib/store-text";
-import type { PaymentMethod } from "@prisma/client";
+import type { BusinessUnit, PaymentMethod } from "@prisma/client";
+
+const PUBLIC_UNITS: { value: BusinessUnit; label: string }[] = [
+  { value: "CAFE", label: "Cafetería" },
+  { value: "PET_SHOP", label: "Pet Shop" },
+];
 
 // Lunes primero, como se lee en el horario ("Lunes a sábado").
 const WEEK = [
@@ -32,6 +37,7 @@ export function PublicSiteForm({ initial, siteUrl }: { initial: BusinessSettings
   const [name, setName] = useSyncedState(initial.publicSiteName);
   const [logoUrl, setLogoUrl] = useSyncedState(initial.publicLogoUrl ?? "");
   const [signupEnabled, setSignupEnabled] = useSyncedState(initial.webSignupEnabled);
+  const [units, setUnits] = useSyncedState<BusinessUnit[]>(initial.publicBusinessUnits);
   const [fullAddress, setFullAddress] = useSyncedState(initial.publicFullAddress ?? "");
   const [email, setEmail] = useSyncedState(initial.publicEmail ?? "");
   const [hours, setHours] = useSyncedState(initial.publicHours ?? "");
@@ -72,6 +78,7 @@ export function PublicSiteForm({ initial, siteUrl }: { initial: BusinessSettings
           publicHoursOpen: open,
           publicHoursClose: close,
           webSignupEnabled: signupEnabled,
+          publicBusinessUnits: units,
         })
       }
     >
@@ -198,6 +205,27 @@ export function PublicSiteForm({ initial, siteUrl }: { initial: BusinessSettings
           </span>
         </span>
       </label>
+      <fieldset className="flex flex-col gap-2 text-sm">
+        <legend className="mb-1 font-medium">Negocios visibles para los clientes</legend>
+        <div className="flex flex-wrap gap-4">
+          {PUBLIC_UNITS.map((u) => (
+            <label key={u.value} className="flex min-h-9 items-center gap-2">
+              <input
+                type="checkbox"
+                checked={units.includes(u.value)}
+                onChange={(e) => setUnits(e.target.checked ? [...units, u.value] : units.filter((x) => x !== u.value))}
+              />
+              {u.label}
+            </label>
+          ))}
+        </div>
+        <p className="text-muted-foreground">
+          Uno apagado (p. ej. la Cafetería antes de abrir) no aparece en la tarjeta de lealtad ni en el registro: ni sus
+          puntos, ni sus niveles, ni sus cupones. El cupón de cumpleaños que sería suyo se da en el otro negocio. En caja no
+          cambia nada.
+        </p>
+        {units.length === 0 && <p className="text-destructive">Deja al menos un negocio visible.</p>}
+      </fieldset>
     </SettingsCard>
   );
 }

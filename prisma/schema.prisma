@@ -400,6 +400,10 @@ model Branch {
   // Tienda en línea: franja de lealtad bajo el buscador y en el carrito
   // ("Gana puntos en cada compra"). Vacía = sin franja.
   storeLoyaltyText         String?
+  // Negocios que ve el cliente (tarjeta, registro, "Cómo funciona"): uno
+  // apagado no muestra sus puntos, reglas, niveles ni cupones, y los cupones
+  // de cumpleaños que serían suyos se dan en el otro (lib/public-business.ts).
+  publicBusinessUnits      BusinessUnit[]    @default([CAFE, PET_SHOP])
   // WhatsApp de la tienda para que los clientes escriban (botón
   // "Escríbenos" de la tienda en línea). null = el teléfono del negocio.
   whatsappPhone            String?

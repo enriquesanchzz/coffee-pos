@@ -1,4 +1,4 @@
-import type { LoyaltyEarnMethod, LoyaltyMode, PaymentMethod } from "@prisma/client";
+import type { BusinessUnit, LoyaltyEarnMethod, LoyaltyMode, PaymentMethod } from "@prisma/client";
 import type { SizeGuideRow } from "./store-sheet";
 
 // Ajustes del sistema que antes estaban fijos en el código. Viven como
@@ -112,6 +112,8 @@ export type BusinessSettings = {
   storeSizeGuide: SizeGuideRow[];
   // Franja de lealtad de la tienda; null = sin franja.
   storeLoyaltyText: string | null;
+  // Negocios que ve el cliente (lib/public-business.ts); nunca vacía.
+  publicBusinessUnits: BusinessUnit[];
   // WhatsApp (Configuración → WhatsApp). whatsappPhone: el número al que
   // escriben los clientes (null = el teléfono del negocio). whatsappAuto*:
   // si la API de Meta está conectada y ese aviso sale solo; las
@@ -205,6 +207,7 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   storeGiftMaxPrice: null,
   storeSizeGuide: [],
   storeLoyaltyText: null,
+  publicBusinessUnits: ["CAFE", "PET_SHOP"],
   whatsappPhone: null,
   whatsappAutoCards: false,
   whatsappAutoOrders: false,

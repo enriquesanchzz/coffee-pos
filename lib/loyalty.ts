@@ -1,3 +1,5 @@
+import type { BusinessUnit } from "@prisma/client";
+import { BUSINESS_UNITS, isProgramVisible, isUnitVisible } from "./public-business";
 import { prisma } from "./prisma";
 import { getLoyaltySummary, type LoyaltyProgramSummary } from "./loyalty-points";
 import { couponLabel, COUPON_LABEL_INCLUDE } from "./coupon-label";
@@ -18,7 +20,12 @@ export type PublicLoyaltyCard = {
 // nombre, puntos y nivel por programa y los cupones vigentes. Nada de
 // teléfono/email/historial de compras (eso vive en getCustomerDetail, de
 // uso exclusivo del staff).
-export async function getPublicLoyaltyCard(code: string): Promise<PublicLoyaltyCard | null> {
+// visibleUnits: negocios que ve el cliente (lib/public-business.ts); los
+// puntos y cupones de uno oculto no salen.
+export async function getPublicLoyaltyCard(
+  code: string,
+  visibleUnits: readonly BusinessUnit[] = BUSINESS_UNITS
+): Promise<PublicLoyaltyCard | null> {
   const card = await prisma.loyaltyCard.findUnique({
     where: { code },
     include: { customer: true },
@@ -49,8 +56,10 @@ export async function getPublicLoyaltyCard(code: string): Promise<PublicLoyaltyC
   return {
     customerName: card.customer.name,
     code: card.code!,
-    programs,
-    coupons: coupons.map((c) => ({ code: c.code, label: couponLabel(c) })),
+    programs: programs.filter((p) => isProgramVisible(p.program, visibleUnits)),
+    coupons: coupons
+      .filter((c) => isUnitVisible(c.businessUnit, visibleUnits))
+      .map((c) => ({ code: c.code, label: couponLabel(c) })),
     pendingWelcomePercent: pendingWelcome ? pendingWelcome.value.toNumber() : null,
   };
 }
