@@ -27,7 +27,7 @@ export function BirthdaySettingsForm({ initial }: { initial: BusinessSettings })
   return (
     <SettingsCard
       title="Cupones de cumpleaños"
-      description="El día de su cumpleaños, el cliente recibe un cupón personal para Cafetería y cada una de sus mascotas uno para Pet Shop (a nombre del dueño). Aparecen en caja al seleccionar al cliente y en Clientes → Cumpleaños, para felicitarlo por WhatsApp."
+      description="El día de su cumpleaños, el cliente recibe un cupón personal para Cafetería y cada una de sus mascotas uno para Pet Shop (a nombre del dueño); si uno de los negocios está oculto para los clientes (Sitio web), el cupón se da en el otro. Aparecen en caja al seleccionar al cliente y en Clientes → Cumpleaños, para felicitarlo por WhatsApp."
       onSave={() =>
         updateBirthdaySettings({
           birthdayCustomerPercent: numberOrNaN(customerPercent),

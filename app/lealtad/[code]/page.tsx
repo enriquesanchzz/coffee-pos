@@ -50,7 +50,9 @@ export default async function TarjetaLealtadPage({
   const { code } = await params;
   const justRegistered = (await searchParams).nuevo === "1";
   // Tarjeta inexistente -> 404 real (ver not-found.tsx de esta ruta).
-  const [card, settings] = await Promise.all([orNotFound(getPublicLoyaltyCard(code)), getBusinessSettings()]);
+  const settings = await getBusinessSettings();
+  // Solo los negocios que ve el cliente (Configuración → Sitio web).
+  const card = await orNotFound(getPublicLoyaltyCard(code, settings.publicBusinessUnits));
   const [qrSvg, info, account] = await Promise.all([
     QRCode.toString(card.code, { type: "svg", width: 200, margin: 1 }),
     getLoyaltyInfo(settings),

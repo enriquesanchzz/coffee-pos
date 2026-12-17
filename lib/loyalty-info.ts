@@ -1,17 +1,21 @@
-import type { LoyaltyProgram, LoyaltyRewardType } from "@prisma/client";
+import type { BusinessUnit, LoyaltyProgram, LoyaltyRewardType } from "@prisma/client";
+import { isProgramVisible, normalizePublicUnits } from "./public-business";
 import { prisma } from "./prisma";
 import { activePrograms, loadLoyaltyConfig, PROGRAM_LABELS } from "./loyalty-points";
 import { earnRuleLabel, pointsFor, type EarnRule } from "./loyalty-earn";
 
 // "Cómo funciona tu tarjeta" para el cliente (registro y tarjeta): sale de
 // la configuración real (Configuración → Lealtad), así que no promete nada
-// que no esté configurado. Solo datos públicos: reglas, niveles y premios.
+// que no esté configurado. Solo datos públicos: reglas, niveles y premios,
+// y solo de los negocios que ve el cliente (lib/public-business.ts).
 
 export type LoyaltyInfo = {
   // Cómo se ganan puntos en cada negocio, con un ejemplo de $200.
   earn: { business: string; rule: string; example: string }[];
   // Un solo saldo para los dos negocios (modo "puntos globales").
   shared: boolean;
+  // El cliente ve los dos negocios (si no, no se habla de "cada negocio").
+  multiBusiness: boolean;
   // Niveles por programa (uno solo en modo global).
   ladders: { label: string | null; tiers: { name: string; points: number; reward: string | null }[] }[];
   // Al llegar al último nivel se vuelve a empezar (y se ganan otra vez).
@@ -49,9 +53,11 @@ export async function getLoyaltyInfo(settings: {
   welcomeCouponPercent: number;
   birthdayCustomerPercent: number;
   birthdayPetPercent: number;
+  publicBusinessUnits: readonly BusinessUnit[];
 }): Promise<LoyaltyInfo> {
+  const visible = normalizePublicUnits(settings.publicBusinessUnits);
   const config = await loadLoyaltyConfig(prisma);
-  const programs = activePrograms(config.mode);
+  const programs = activePrograms(config.mode).filter((p) => isProgramVisible(p, visible));
   const tiers = await prisma.loyaltyTier.findMany({
     where: { program: { in: programs } },
     select: {
@@ -66,17 +72,19 @@ export async function getLoyaltyInfo(settings: {
     orderBy: { pointsRequired: "asc" },
   });
   const shared = config.mode === "GLOBAL";
-  const scopeOf = (program: LoyaltyProgram) => (shared ? "" : ` en ${PROGRAM_LABELS[program]}`);
+  const scopeOf = (program: LoyaltyProgram) => (shared || visible.length < 2 ? "" : ` en ${PROGRAM_LABELS[program]}`);
 
   return {
-    earn: [
-      { business: "Cafetería", rule: earnRuleLabel(config.earn.CAFE), example: exampleText(config.earn.CAFE) },
-      { business: "Pet Shop", rule: earnRuleLabel(config.earn.PET_SHOP), example: exampleText(config.earn.PET_SHOP) },
-    ],
+    earn: visible.map((unit) => ({
+      business: PROGRAM_LABELS[unit],
+      rule: earnRuleLabel(config.earn[unit]),
+      example: exampleText(config.earn[unit]),
+    })),
     shared,
+    multiBusiness: visible.length > 1,
     ladders: programs
       .map((program) => ({
-        label: shared ? null : PROGRAM_LABELS[program],
+        label: shared || visible.length < 2 ? null : PROGRAM_LABELS[program],
         tiers: tiers
           .filter((t) => t.program === program)
           .map((t) => {

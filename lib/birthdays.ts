@@ -6,10 +6,13 @@ import { isValidTimeZone } from "./settings-shared";
 import { rewardCode } from "./loyalty-points";
 import { birthdayInYear, birthMonthDay } from "./birthday-dates";
 import { couponLabel, COUPON_LABEL_INCLUDE } from "./coupon-label";
+import { birthdayCouponUnit, normalizePublicUnits } from "./public-business";
 
 // Cupones de cumpleaños (CRM-05): el cliente recibe un % en Cafetería y
 // cada mascota un % en Pet Shop (a nombre de su dueño), válidos desde el
-// día del cumpleaños durante N días (Configuración → Lealtad).
+// día del cumpleaños durante N días (Configuración → Lealtad). Si ese
+// negocio está oculto para los clientes (Configuración → Sitio web), el
+// cupón se da en el otro (lib/public-business.ts birthdayCouponUnit).
 //
 // issueDueBirthdayCoupons corre al arrancar el servidor y cada hora
 // (instrumentation.ts). Es idempotente: BirthdayGrant guarda uno por
@@ -24,12 +27,21 @@ export type BirthdayConfig = {
   petPercent: number;
   validDays: number;
   leadDays: number;
+  // Negocios que ve el cliente.
+  visibleUnits: BusinessUnit[];
 };
 
 async function loadBirthdayConfig(): Promise<BirthdayConfig | null> {
   const branch = await prisma.branch.findUnique({
     where: { id: DEFAULT_BRANCH_ID },
-    select: { timeZone: true, birthdayCustomerPercent: true, birthdayPetPercent: true, birthdayCouponValidDays: true, birthdayLeadDays: true },
+    select: {
+      timeZone: true,
+      birthdayCustomerPercent: true,
+      birthdayPetPercent: true,
+      birthdayCouponValidDays: true,
+      birthdayLeadDays: true,
+      publicBusinessUnits: true,
+    },
   });
   if (!branch) return null;
   // "Hoy" es el de la sucursal (lib/time.ts), también fuera de una petición.
@@ -39,6 +51,7 @@ async function loadBirthdayConfig(): Promise<BirthdayConfig | null> {
     petPercent: branch.birthdayPetPercent,
     validDays: Math.max(1, branch.birthdayCouponValidDays),
     leadDays: Math.max(0, branch.birthdayLeadDays),
+    visibleUnits: normalizePublicUnits(branch.publicBusinessUnits),
   };
 }
 
@@ -149,7 +162,7 @@ export async function issueDueBirthdayCoupons(now: Date = new Date()): Promise<n
         birthDate: c.birthDate,
         birthDateSetAt: c.birthDateSetAt,
         percent: config.customerPercent,
-        businessUnit: "CAFE",
+        businessUnit: birthdayCouponUnit("CAFE", config.visibleUnits),
       });
     }
     if (config.petPercent > 0) {
@@ -161,7 +174,7 @@ export async function issueDueBirthdayCoupons(now: Date = new Date()): Promise<n
           birthDate: pet.birthDate!,
           birthDateSetAt: pet.birthDateSetAt,
           percent: config.petPercent,
-          businessUnit: "PET_SHOP",
+          businessUnit: birthdayCouponUnit("PET_SHOP", config.visibleUnits),
         });
       }
     }

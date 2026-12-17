@@ -10,8 +10,9 @@ import { validateThemeSettings, type ThemeSettings } from "@/lib/theme";
 import { setAppTimeZone } from "@/lib/time";
 import { normalizePhoneMx, normalizeRfc, normalizeImageUrl } from "@/lib/validation";
 import { DEFAULT_SETTINGS, isValidTimeZone, type ShortagePolicy, type TaxMode } from "@/lib/settings-shared";
-import { Prisma, type LoyaltyEarnMethod, type LoyaltyProgram, type LoyaltyRewardType, type PaymentMethod } from "@prisma/client";
+import { Prisma, type BusinessUnit, type LoyaltyEarnMethod, type LoyaltyProgram, type LoyaltyRewardType, type PaymentMethod } from "@prisma/client";
 import { parseSizeGuide, SIZE_GUIDE_MAX_ROWS, type SizeGuideRow } from "@/lib/store-sheet";
+import { BUSINESS_UNITS } from "@/lib/public-business";
 import { earnRuleProblem } from "@/lib/loyalty-earn";
 import { activePrograms, loadLoyaltyConfig, lockLoyaltyConfig, syncAllPermanentDiscounts } from "@/lib/loyalty-points";
 import { issueDueBirthdayCoupons } from "@/lib/birthdays";
@@ -625,6 +626,7 @@ export const updatePublicSiteSettings = safeAction(async function updatePublicSi
   publicHoursOpen: string;
   publicHoursClose: string;
   webSignupEnabled: boolean;
+  publicBusinessUnits: BusinessUnit[];
 }) {
   await requireConfigActor();
   const publicSiteName = input.publicSiteName.trim();
@@ -650,6 +652,10 @@ export const updatePublicSiteSettings = safeAction(async function updatePublicSi
     if (open >= close) throw new Error("La hora de cierre debe ser después de la de apertura.");
   }
 
+  // Al menos un negocio a la vista del cliente.
+  const units = BUSINESS_UNITS.filter((u) => input.publicBusinessUnits.includes(u));
+  if (units.length === 0) throw new Error("Deja al menos un negocio visible para los clientes.");
+
   await prisma.branch.update({
     where: { id: DEFAULT_BRANCH_ID },
     data: {
@@ -663,6 +669,7 @@ export const updatePublicSiteSettings = safeAction(async function updatePublicSi
       publicHoursOpen: days.length > 0 ? open : null,
       publicHoursClose: days.length > 0 ? close : null,
       webSignupEnabled: input.webSignupEnabled,
+      publicBusinessUnits: units,
     },
   });
   revalidatePath("/", "layout");
