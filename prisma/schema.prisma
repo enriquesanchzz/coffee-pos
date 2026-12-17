@@ -2064,3 +2064,20 @@ model CustomerPasswordLink {
   @@index([customerId])
   @@map("customer_password_links")
 }
+
+// ── Slack (avisos internos) ──────────────────────────────────────────
+// Ver lib/slack.ts. Un Incoming Webhook manda un mensaje al canal elegido
+// cuando entra un pedido en línea. La URL es secreta: NUNCA se manda al
+// navegador (no forma parte de BusinessSettings).
+model SlackConfig {
+  branchId    String    @id
+  enabled     Boolean   @default(false)
+  webhookUrl  String?
+  // Último aviso enviado o fallido, para verlo en Configuración → Slack.
+  lastSentAt  DateTime?
+  lastError   String?
+  lastErrorAt DateTime?
+  updatedAt   DateTime  @updatedAt
+
+  @@map("slack_config")
+}
