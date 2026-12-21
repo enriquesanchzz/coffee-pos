@@ -35,7 +35,9 @@ test.describe("QA-004 carrito persistente", () => {
   test("el carrito sobrevive a una recarga y se descarta al cambiar de empleado", async ({ page }) => {
     await loginPin(page, PIN.ana);
     await addProduct(page, "Latte", ["Chico", "Caliente"]);
-    page.on("dialog", (d) => d.accept());
+    // Aviso de "salir con la orden a medias": aceptarlo puede chocar con la
+    // navegación ya en curso (Not attached to an active page).
+    page.on("dialog", (d) => void d.accept().catch(() => {}));
     await page.reload();
     await expect(page.getByText("Latte · Chico")).toBeVisible();
 
