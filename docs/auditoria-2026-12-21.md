@@ -29,7 +29,7 @@ plataforma (base de datos, dependencias, pruebas, CI). Rama
 | Pruebas unitarias | ✅ 120/120 |
 | e2e | ⚠️ 253/260 — las 7 fallas eran de la infraestructura de pruebas, no de la app (ver M5) |
 | Server Actions | ✅ todas validan sesión + permiso; las que reciben `employeeId` lo comparan con la sesión |
-| `npm audit --omit=dev` | ⚠️ 7 avisos, todos en herramientas de build (ver M6) |
+| `npm audit --omit=dev` | ⚠️ 7 avisos, todos en herramientas de build (ver M6); quedan 6 que piden versión mayor |
 
 ## Hallazgos y estado
 
@@ -127,8 +127,12 @@ construir, no en lo que sirve la app a clientes:
   ofrece npm es Next 16 (cambio mayor): se recomienda planearlo aparte.
 - `prisma` CLI → `@prisma/config` → `effect`/`deepmerge-ts`, y `semver`.
 
-Aplicado: `next` al último parche de la 15.5 y `npm audit fix` sin cambios
-mayores (ver el commit de dependencias).
+Aplicado: `next` y `eslint-config-next` 15.5.29 → 15.5.31 (último parche de
+la 15.5) y `npm audit fix` sin cambios mayores (`semver` y otras
+transitivas). Lo que queda pide versiones mayores: Next 16 (`postcss`) y
+Prisma 7 (Prisma 6.19.3, la última 6.x, fija `effect` 3.21.0). Ambas
+afectan solo al build y la CLI; se recomienda planear esas migraciones por
+separado.
 
 ## Pruebas agregadas
 
@@ -148,7 +152,7 @@ mayores (ver el commit de dependencias).
 | 2 | Revisión de seguridad, dinero, tienda y plataforma | ✅ |
 | 3 | Prioridad alta: A1, A2, A3 | ✅ |
 | 4 | Prioridad media: M1–M6 | ✅ |
-| 5 | Pruebas unitarias y e2e de cada corrección; suite completa | ✅ |
+| 5 | Pruebas unitarias y e2e de cada corrección; suite completa 274/274 | ✅ |
 | 6 | Decisiones del negocio: R1–R7 | ⏳ pendiente del dueño |
 
 **Al desplegar**: `npx prisma migrate deploy` (crea los índices; en tablas
