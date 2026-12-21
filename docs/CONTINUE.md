@@ -3227,6 +3227,28 @@ Auditoría del 11/12/2026. No toca la base de datos.
   - corte contando billetes en un turno propio de 26 h, que la prueba aparta
     y restaura.
 
+## Auditoría integral 21/12/2026 (rama `claude/friendly-goldberg-u883pq`)
+
+Detalle completo en [`docs/auditoria-2026-12-21.md`](auditoria-2026-12-21.md).
+
+- `resolveSaleItems(tx, items, { strict, onlineOrderId })`: `strict` para
+  líneas nuevas (variante/producto activos, modificadores de esa variante);
+  sin `strict` solo para recalcular líneas ya guardadas
+  (`computeTabItemConsumption`).
+- Pedido en línea en caja: precio del pedido si el actual es mayor
+  (`lib/online-order-price.ts`); `previewSaleTotal` y `previewDiscountCode`
+  reciben `onlineOrderId` para mostrar lo mismo que se cobra.
+- `findShortages` descuenta las piezas apartadas por pedidos NUEVO/LISTO
+  (`reservedPiecesByVariant`), salvo las del pedido que se cobra.
+- El cobro muestra el error del cálculo previo en vez de quedarse en
+  "Calculando…".
+- Migración `20261222100000_indices_auditoria` (índices de ventas,
+  movimientos de inventario y caja, turnos).
+- `playwright.config.ts` fija `process.env.DATABASE_URL` a la base de
+  prueba; CI corre la suite e2e (job `e2e`).
+- Pruebas: `tests/unit/auditoria-2026-12-21.test.ts`,
+  `e2e/auditoria-2026-12-21.spec.ts`.
+
 ## Cuentas de clientes (tienda en línea)
 
 - Teléfono + contraseña (`lib/customer-account.ts`). Cookie propia `pdp_cliente` (iron-session, 180 días), separada de la de empleados; `customers.sessionVersion` va en la cookie y sube al cambiar la contraseña (cierra las demás sesiones).
