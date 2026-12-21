@@ -131,6 +131,12 @@ async function reservedByVariant(db: Db, variantIds: string[], excludeOrderId?: 
   return new Map(rows.map((r) => [r.productVariantId, r._sum.quantity ?? 0]));
 }
 
+// Para la caja (actions/pos.ts findShortages): las piezas apartadas no se
+// venden en mostrador. excludeOrderId = el pedido que se está cobrando.
+export async function reservedPiecesByVariant(db: Db, variantIds: string[], excludeOrderId?: string) {
+  return reservedByVariant(db, variantIds, excludeOrderId);
+}
+
 // Cada categoría con productos en la tienda tiene su color, en orden de
 // alta (el id cuid crece con el tiempo): una categoría nueva toma el
 // siguiente color sin cambiar el de las demás.

@@ -35,6 +35,7 @@ import { useOrderCustomerStore } from "./order-customer-store";
 import { suggestedCashAmounts } from "@/lib/cash-count";
 import { withActionErrors, NetworkError } from "@/lib/action-result";
 import { randomId } from "@/lib/id";
+import { describePieceShortage } from "@/lib/stock";
 
 // Ver lib/action-result.ts: convierte {__actionError} de vuelta en Error.
 const createSale = withActionErrors(createSaleAction);
@@ -199,6 +200,10 @@ export function CheckoutForm({
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [isPreviewLoading, setIsPreviewLoading] = useState(false);
+  // El servidor rechazó la cuenta al calcularla (producto dado de baja,
+  // falta un vaso o una conversión…): sin esto el botón se quedaba en
+  // "Calculando…" sin decir por qué (auditoría 21/12/2026).
+  const [previewError, setPreviewError] = useState<string | null>(null);
 
   useEffect(() => {
     if (lines.length === 0) {
@@ -210,7 +215,8 @@ export function CheckoutForm({
     }
     let cancelled = false;
     setIsPreviewLoading(true);
-    previewSaleTotal(employeeId, lines.map(cartLineToSaleItemInput))
+    setPreviewError(null);
+    previewSaleTotal(employeeId, lines.map(cartLineToSaleItemInput), onlineOrder?.id)
       .then(
         ({
           subtotal: serverSubtotal,
@@ -228,10 +234,14 @@ export function CheckoutForm({
           }
         }
       )
-      .catch(() => {
+      .catch((err) => {
         if (!cancelled) {
           setVerifiedSubtotal(null);
           setVerifiedDiscountableSubtotal(null);
+          // Sin red no es un error de la cuenta: el aviso de conexión ya lo dice.
+          if (!(err instanceof NetworkError)) {
+            setPreviewError(err instanceof Error ? err.message : "No se pudo calcular el total de la cuenta.");
+          }
         }
       })
       .finally(() => {
@@ -241,7 +251,7 @@ export function CheckoutForm({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lines, employeeId, open]);
+  }, [lines, employeeId, open, onlineOrder?.id]);
 
   const [discountMode, setDiscountMode] = useState<DiscountMode>("NINGUNO");
   const [codeInput, setCodeInput] = useState("");
@@ -264,6 +274,7 @@ export function CheckoutForm({
       customerId: selectedCustomer?.id,
       items: lines.map(cartLineToSaleItemInput),
       tabId: activeTabId ?? undefined,
+      onlineOrderId: onlineOrder?.id,
     })
       .then(({ amount }) => {
         if (!cancelled) {
@@ -282,7 +293,7 @@ export function CheckoutForm({
     };
     // activeTabSummary: quitar o ajustar algo ya registrado en la cuenta
     // retomada cambia el descuento aunque el carrito no se mueva.
-  }, [discountMode, resolvedCode, lines, activeTabId, activeTabSummary, selectedCustomer?.id, employeeId]);
+  }, [discountMode, resolvedCode, lines, activeTabId, activeTabSummary, selectedCustomer?.id, employeeId, onlineOrder?.id]);
 
   // Cupones personales del cliente seleccionado (bienvenida, recompensas
   // de nivel): se ofrecen para aplicarlos con un toque.
@@ -720,7 +731,9 @@ export function CheckoutForm({
   const needsShortageConfirm = hasUnconfirmedShortage && canOverrideShortage;
   const confirmLabel = isPending
     ? "Cobrando…"
-    : isPreviewLoading || verifiedSubtotal === null
+    : previewError && !isPreviewLoading
+      ? "No se puede cobrar"
+      : isPreviewLoading || verifiedSubtotal === null
       ? "Calculando…"
       : missingCashCents > 0
         ? `Faltan ${formatCurrency(missingCashCents / 100)}`
@@ -1383,6 +1396,7 @@ export function CheckoutForm({
       <div className="sticky bottom-0 -mx-4 -mb-4 flex flex-col gap-3 border-t border-border bg-background p-4">
         {/* Zona F junto a la acción: errores, sin conexión y faltantes de
             insumo siempre a la vista del botón que los resuelve. */}
+        {previewError && !isPreviewLoading && <Alert variant="error">{previewError}</Alert>}
         {error && <Alert variant="error">{error}</Alert>}
         {offlineRetry && (
           <Alert variant="warning">Sin conexión. La venta se envía sola al volver; no la cobres otra vez.</Alert>
@@ -1393,7 +1407,7 @@ export function CheckoutForm({
               <TriangleAlert className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
               <span>
                 <span className="font-semibold">Insumos insuficientes según el inventario: </span>
-                {shortages.map((s) => `${s.name}: faltan ${s.missing} ${s.unit}`).join(" · ")}.{" "}
+                {shortages.map((s) => (s.pieces ? describePieceShortage(s.pieces) : `${s.name}: faltan ${s.missing} ${s.unit}`)).join(" · ")}.{" "}
                 {shortages.some((s) => s.pieces)
                   ? "Las piezas de Pet Shop no se pueden vender de más: quita las que sobran."
                   : canOverrideShortage

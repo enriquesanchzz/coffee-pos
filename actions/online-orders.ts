@@ -96,9 +96,10 @@ export type OnlineOrderForPos = {
   customer: CustomerOption | null;
 };
 
-// "Cobrar en caja": lo que el POS carga en la comanda. El precio es el
-// actual de cada variante (el servidor siempre cobra ese); el envío entra
-// como el producto "Envío a domicilio" si el pedido lo lleva.
+// "Cobrar en caja": lo que el POS carga en la comanda. El precio es el del
+// pedido o el actual si bajó (createSale cobra lo mismo, ver
+// lib/online-order-price.ts); el envío entra como el producto "Envío a
+// domicilio" si el pedido lo lleva, con la tarifa del pedido.
 export const loadOnlineOrderForPos = safeAction(async function loadOnlineOrderForPos(input: {
   employeeId: string;
   orderId: string;
@@ -120,7 +121,7 @@ export const loadOnlineOrderForPos = safeAction(async function loadOnlineOrderFo
       productName: item.productName,
       variantName: item.variantName,
       imageUrl: v?.product.imageUrl ?? null,
-      unitBasePrice: v ? v.price.toNumber() : item.unitPrice.toNumber(),
+      unitBasePrice: v ? Math.min(v.price.toNumber(), item.unitPrice.toNumber()) : item.unitPrice.toNumber(),
       quantity: item.quantity,
     };
   });
@@ -131,7 +132,7 @@ export const loadOnlineOrderForPos = safeAction(async function loadOnlineOrderFo
       productName: delivery.product.name,
       variantName: delivery.name,
       imageUrl: null,
-      unitBasePrice: delivery.price.toNumber(),
+      unitBasePrice: Math.min(delivery.price.toNumber(), order.deliveryFee.toNumber()),
       quantity: 1,
     });
   }
