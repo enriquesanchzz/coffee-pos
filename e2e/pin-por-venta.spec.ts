@@ -47,7 +47,10 @@ test.describe.serial("PIN por venta", () => {
     await page.waitForURL("**/pos");
     await expect(page.getByText("Atendiendo:").locator("xpath=..")).toContainText("Luis");
 
-    // Una tarjeta desconocida no entra.
+    // Una tarjeta desconocida no entra. (Fuera del POS antes de borrar la
+    // cookie: si no, el POS detecta la sesión vencida y su propia
+    // redirección cancelaba el goto con ERR_ABORTED.)
+    await page.goto("about:blank");
     await page.context().clearCookies();
     await page.goto("/");
     await page.fill("#pin", "E-NOEXISTE99");

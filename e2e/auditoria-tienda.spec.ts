@@ -172,7 +172,13 @@ test("el aviso de privacidad cubre pedidos, ARCO por correo y fecha", async ({ p
 });
 
 test("'Mi tarjeta' abre la tarjeta guardada en el celular", async ({ page }) => {
-  const card = await db.loyaltyCard.findFirstOrThrow({ where: { code: { not: null } } });
+  // Con su propio cliente: en una base de prueba recién creada puede no
+  // haber ninguna tarjeta todavía.
+  const { loyaltyCard: card } = await db.customer.create({
+    data: { name: `Mi tarjeta ${STAMP}`, phone: `34${STAMP}`, loyaltyCard: { create: {} } },
+    select: { loyaltyCard: { select: { code: true } } },
+  });
+  if (!card?.code) throw new Error("La tarjeta de prueba no tiene código.");
   await page.goto(`${PUBLIC}/registro`);
   await expect(page.getByTestId("tarjeta-existente")).toContainText("¿Ya tienes tarjeta?");
   await page.goto(`${PUBLIC}/lealtad/${card.code}`);
