@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { applyWebhookPayload, getWhatsAppConfig, verifyWebhookSignature } from "@/lib/whatsapp";
 
@@ -10,10 +11,19 @@ import { applyWebhookPayload, getWhatsAppConfig, verifyWebhookSignature } from "
 export const dynamic = "force-dynamic";
 const MAX_BODY_BYTES = 256_000;
 
+function sameToken(given: string | null, expected: string | null | undefined) {
+  if (!given || !expected?.trim()) return false;
+  const a = Buffer.from(given);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const config = await getWhatsAppConfig();
-  if (params.get("hub.mode") === "subscribe" && params.get("hub.verify_token") === config.verifyToken) {
+  // Token vacío en Configuración = nadie puede suscribir (antes un token
+  // vacío coincidía con un hub.verify_token vacío).
+  if (params.get("hub.mode") === "subscribe" && sameToken(params.get("hub.verify_token"), config.verifyToken)) {
     return new NextResponse(params.get("hub.challenge") ?? "", { status: 200, headers: { "Content-Type": "text/plain" } });
   }
   return new NextResponse("No autorizado", { status: 403 });
