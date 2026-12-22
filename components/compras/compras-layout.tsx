@@ -11,7 +11,7 @@ export function ComprasLayout({ children }: { children: React.ReactNode }) {
   return (
     <SectionLayout
       title="Compras"
-      description="Órdenes de compra, proveedores, transferencias y conteos físicos."
+      description="Órdenes de compra, proveedores, transferencias, conteos físicos y gastos."
       nav={<SectionLinksNav label="Secciones de Compras" sections={COMPRAS_SECTIONS} />}
     >
       {children}

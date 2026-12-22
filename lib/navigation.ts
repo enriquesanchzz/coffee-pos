@@ -45,6 +45,7 @@ export const COMPRAS_SECTIONS: NavChild[] = [
   { href: "/compras/proveedores", label: "Proveedores" },
   { href: "/compras/transferencias", label: "Transferencias" },
   { href: "/compras/conteos", label: "Conteos físicos" },
+  { href: "/compras/gastos", label: "Gastos" },
 ];
 
 export const REPORTES_SECTIONS: NavChild[] = [

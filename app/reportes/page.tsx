@@ -11,6 +11,7 @@ import {
   resolveDateRange,
 } from "@/lib/reports";
 import { getProductCategories } from "@/lib/recipes";
+import { getExpenses } from "@/lib/expenses";
 import { getCustomerDemographics } from "@/lib/customers";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { SectionLayout, SectionLinksNav } from "@/components/layout/section-nav";
@@ -86,7 +87,12 @@ export default async function ReportesPage({
             </p>
           )}
           {requestedView === "utilidad" && (
-            <UtilidadReport report={await getProfitReport(from, to)} fromStr={fromStr} toStr={toStr} />
+            <UtilidadReport
+              report={await getProfitReport(from, to)}
+              expenses={(await getExpenses(fromStr, toStr)).totals}
+              fromStr={fromStr}
+              toStr={toStr}
+            />
           )}
 
           {requestedView === "recetas" && (

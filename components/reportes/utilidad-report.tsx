@@ -1,15 +1,55 @@
+import Link from "next/link";
 import type { ProfitReport } from "@/lib/reports";
+import type { ExpenseTotals } from "@/lib/expenses";
+import { EXPENSE_CATEGORY_LABELS, monthRange, netProfit, shiftMonth } from "@/lib/expense-shared";
+import { zonedDateKey } from "@/lib/time";
+import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DateRangePicker } from "./date-range-picker";
 import { TriangleAlert } from "lucide-react";
 import { formatCurrency, pluralize } from "@/lib/utils";
 
-export function UtilidadReport({ report, fromStr, toStr }: { report: ProfitReport; fromStr: string; toStr: string }) {
+export function UtilidadReport({
+  report,
+  expenses,
+  fromStr,
+  toStr,
+}: {
+  report: ProfitReport;
+  expenses: ExpenseTotals;
+  fromStr: string;
+  toStr: string;
+}) {
+  // Utilidad neta = margen de lo vendido con costo − gastos de operación.
+  const net = netProfit({ revenue: report.costedRevenue, cogs: report.cogs, expenses: expenses.total });
+  // Los gastos son mensuales (renta, sueldos): atajos a meses completos.
+  const today = zonedDateKey(new Date());
+  const thisMonth = monthRange(today.slice(0, 7));
+  const lastMonth = monthRange(shiftMonth(today.slice(0, 7), -1));
+  const shortcuts = [
+    { label: "Este mes", from: thisMonth.from, to: today },
+    { label: "Mes pasado", from: lastMonth.from, to: lastMonth.to },
+  ];
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Utilidad</h2>
-        <DateRangePicker from={fromStr} to={toStr} view="utilidad" />
+        <div className="flex flex-wrap items-end gap-2">
+          {shortcuts.map((r) => (
+            <Link
+              key={r.label}
+              href={`/reportes?view=utilidad&from=${r.from}&to=${r.to}`}
+              aria-current={r.from === fromStr && r.to === toStr ? "page" : undefined}
+              className={buttonVariants({
+                variant: r.from === fromStr && r.to === toStr ? "default" : "outline",
+                size: "sm",
+              })}
+            >
+              {r.label}
+            </Link>
+          ))}
+          <DateRangePicker key={`${fromStr}-${toStr}`} from={fromStr} to={toStr} view="utilidad" />
+        </div>
       </div>
 
       <Card>
@@ -36,6 +76,57 @@ export function UtilidadReport({ report, fromStr, toStr }: { report: ProfitRepor
               <p className="text-xs text-muted-foreground">sobre {formatCurrency(report.costedRevenue)} con costo</p>
             )}
           </div>
+        </CardContent>
+      </Card>
+
+      <Card data-testid="utilidad-neta">
+        <CardHeader>
+          <CardTitle as="h3">Utilidad neta</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3 text-sm">
+          <dl className="flex flex-col gap-1">
+            <div className="flex justify-between">
+              <dt>Margen de lo vendido</dt>
+              <dd className="tabular-nums">{formatCurrency(net.grossProfit)}</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt>
+                Gastos de operación{" "}
+                <Link href="/compras/gastos" className="text-xs text-primary underline-offset-2 hover:underline">
+                  (ver gastos)
+                </Link>
+              </dt>
+              <dd className="tabular-nums" data-testid="utilidad-gastos">
+                −{formatCurrency(expenses.total)}
+              </dd>
+            </div>
+            <div className="flex justify-between border-t border-border pt-1 text-base font-semibold">
+              <dt>Utilidad neta</dt>
+              <dd className={net.netProfit < 0 ? "text-destructive tabular-nums" : "tabular-nums"} data-testid="utilidad-neta-monto">
+                {formatCurrency(net.netProfit)}
+              </dd>
+            </div>
+          </dl>
+          {report.costedRevenue > 0 && (
+            <p className="-mt-2 text-right text-xs text-muted-foreground">{net.netMarginPct.toFixed(1)}% de los ingresos con costo</p>
+          )}
+          {expenses.byCategory.length > 0 ? (
+            <div className="flex flex-wrap gap-2 text-xs">
+              {expenses.byCategory.map((c) => (
+                <span key={c.category} className="rounded-md bg-muted px-2 py-1">
+                  {EXPENSE_CATEGORY_LABELS[c.category]}: {formatCurrency(c.total)}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              Sin gastos en este periodo. Regístralos en{" "}
+              <Link href="/compras/gastos" className="text-primary underline-offset-2 hover:underline">
+                Compras → Gastos
+              </Link>{" "}
+              (renta, sueldos, servicios…).
+            </p>
+          )}
         </CardContent>
       </Card>
 

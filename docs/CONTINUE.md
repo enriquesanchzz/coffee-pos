@@ -3319,3 +3319,20 @@ Detalle en [`docs/devoluciones.md`](devoluciones.md).
   de `lib/theme.ts` (`COLOR_PALETTES`/`FONT_FAMILIES`/`FONT_SIZES`) y a
   `lib/fonts.ts` si es tipografía — nunca aceptar un string libre desde
   el cliente para estas claves.
+
+## Gastos y utilidad neta (22/12/2026)
+
+Detalle en [`docs/gastos.md`](gastos.md).
+
+- Compras → Gastos (`/compras/gastos`, solo ADMINISTRADOR) por mes, con
+  gastos fijos que se copian al mes siguiente sin duplicar.
+- Un retiro de caja puede marcarse como gasto (`actions/cash.ts`,
+  `expenseCategory`), y un gasto de la pantalla puede "salir de la caja"
+  (crea el retiro del turno abierto).
+- Reportes → Utilidad muestra la utilidad neta (margen − gastos del
+  periodo) y atajos "Este mes" / "Mes pasado".
+- Devoluciones: el PIN que autoriza ahora requiere `DEVOLUCION_REALIZAR`
+  (gerente y administrador), no `VENTA_CANCELAR`.
+- Migración: `20261222140000_gastos`.
+- Pendiente: utilidad neta por negocio (Cafetería / Pet Shop). El gasto ya
+  guarda `businessUnit`, pero los ingresos del reporte no se separan aún.

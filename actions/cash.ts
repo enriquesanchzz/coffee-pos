@@ -2,7 +2,9 @@
 
 import { safeAction } from "@/lib/safe-action";
 import { revalidatePath } from "next/cache";
-import { CashMovementType } from "@prisma/client";
+import { CashMovementType, ExpenseCategory } from "@prisma/client";
+import { zonedDateKey } from "@/lib/time";
+import { dateKeyToDb } from "@/lib/expense-shared";
 import { prisma } from "@/lib/prisma";
 import { assertSessionEmployee } from "@/lib/session";
 import { requirePermission } from "@/lib/permissions";
@@ -17,6 +19,9 @@ export type CreateCashMovementInput = {
   type: CashMovementType;
   amount: number;
   reason: string;
+  // Retiro que es un gasto del negocio (compra de hielo, garrafón…): se
+  // registra también en Compras → Gastos con esta categoría.
+  expenseCategory?: ExpenseCategory;
 };
 
 export const createCashMovement = safeAction(async function createCashMovement(input: CreateCashMovementInput) {
@@ -45,14 +50,36 @@ export const createCashMovement = safeAction(async function createCashMovement(i
 
   await requirePermission(input.employeeId, shift.branchId, "CAJA_CHICA_MODIFICAR");
 
-  await prisma.cashMovement.create({
-    data: {
-      shiftId: input.shiftId,
-      employeeId: input.employeeId,
-      type: input.type,
-      amount: Math.round(input.amount * 100) / 100,
-      reason,
-    },
+  if (input.expenseCategory !== undefined) {
+    if (input.type !== "RETIRO") throw new Error("Solo un retiro puede ser un gasto.");
+    if (!Object.values(ExpenseCategory).includes(input.expenseCategory)) throw new Error("Categoría de gasto inválida.");
+  }
+  const amount = Math.round(input.amount * 100) / 100;
+
+  await prisma.$transaction(async (tx) => {
+    const movement = await tx.cashMovement.create({
+      data: {
+        shiftId: input.shiftId,
+        employeeId: input.employeeId,
+        type: input.type,
+        amount,
+        reason,
+      },
+    });
+    if (input.expenseCategory) {
+      await tx.expense.create({
+        data: {
+          branchId: shift.branchId,
+          date: dateKeyToDb(zonedDateKey(new Date())),
+          category: input.expenseCategory,
+          description: reason,
+          amount,
+          paymentMethod: "EFECTIVO",
+          createdById: input.employeeId,
+          cashMovementId: movement.id,
+        },
+      });
+    }
   });
 
   revalidatePath("/pos");
