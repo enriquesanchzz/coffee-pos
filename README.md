@@ -16,6 +16,7 @@ en [`docs/adr-nomada-pos.md`](docs/adr-nomada-pos.md).
 | [`docs/roadmap.md`](docs/roadmap.md) | Fases 0–5 del proyecto y qué incluye cada una. |
 | [`docs/pos-module.md`](docs/pos-module.md) | Cómo funciona el módulo POS ya construido: catálogo, carrito, venta, descuento de inventario. |
 | [`docs/auditoria-2026-12-21.md`](docs/auditoria-2026-12-21.md) | Auditoría integral (tienda, POS, plataforma): hallazgos, correcciones y decisiones pendientes. |
+| [`docs/devoluciones.md`](docs/devoluciones.md) | Devoluciones y cambios en caja: reembolso, vales de saldo a favor, merma, corte y reportes. |
 | [`docs/CONTINUE.md`](docs/CONTINUE.md) | Estado exacto del repo, qué falta, y cómo retomar el desarrollo. **Léelo primero si vas a seguir construyendo.** |
 
 ## Stack

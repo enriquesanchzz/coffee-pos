@@ -16,6 +16,15 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { VoidSaleButton } from "@/components/ventas/void-sale-button";
+import { getSaleForReturn } from "@/lib/returns";
+import type { PaymentMethod } from "@prisma/client";
+
+const REFUND_LABELS: Record<PaymentMethod, string> = {
+  EFECTIVO: "en efectivo",
+  TARJETA: "a tarjeta",
+  TRANSFERENCIA: "por transferencia",
+  VALE: "en vale",
+};
 
 export const metadata: Metadata = { title: "Detalle de venta" };
 
@@ -43,7 +52,7 @@ export default async function VentaDetallePage({
   const exists = await prisma.sale.findFirst({ where: { id: saleId, branchId: DEFAULT_BRANCH_ID }, select: { id: true } });
   if (!exists) notFound();
 
-  const [sale, extras, voids] = await Promise.all([
+  const [sale, extras, voids, returnInfo] = await Promise.all([
     getSaleReceiptDetail(saleId),
     getSaleAdminExtras(saleId),
     // Productos quitados/reducidos de la cuenta antes de cobrar (ver
@@ -53,7 +62,9 @@ export default async function VentaDetallePage({
       orderBy: { createdAt: "asc" },
       include: { employee: { select: { name: true } }, authorizedBy: { select: { name: true } } },
     }),
+    getSaleForReturn(prisma, saleId),
   ]);
+  const returns = returnInfo?.returns ?? [];
 
   // Regresa al listado con los mismos filtros y página.
   const back = new URLSearchParams();
@@ -88,7 +99,12 @@ export default async function VentaDetallePage({
           <Link href={ticketHref} target="_blank" className={buttonVariants({ variant: "outline" })}>
             {sale.status === "ABIERTA" ? "Imprimir pre-cuenta" : "Imprimir ticket"}
           </Link>
-          {canVoid && sale.status !== "CANCELADA" && (
+          {sale.status === "COMPLETADA" && (
+            <Link href={`/caja/devolucion?venta=${sale.id}`} className={buttonVariants({ variant: "outline" })}>
+              Devolución o cambio
+            </Link>
+          )}
+          {canVoid && sale.status !== "CANCELADA" && returns.length === 0 && (
             <VoidSaleButton
               sale={{
                 id: sale.id,
@@ -109,7 +125,8 @@ export default async function VentaDetallePage({
         </div>
         {!extras.shiftOpen && sale.status === "COMPLETADA" && (
           <p className="text-xs text-muted-foreground">
-            Esta venta es de un turno ya cerrado: no se puede anular porque el corte ya se entregó.
+            Esta venta es de un turno ya cerrado: no se puede anular porque el corte ya se entregó. Si el cliente regresa
+            algo, usa &ldquo;Devolución o cambio&rdquo;.
           </p>
         )}
 
@@ -196,6 +213,29 @@ export default async function VentaDetallePage({
                   </li>
                 ))}
               </ul>
+            </CardContent>
+          </Card>
+        )}
+
+        {returns.length > 0 && (
+          <Card className="border-warning/50" data-testid="devoluciones-venta">
+            <CardContent className="flex flex-col gap-2 pt-4 text-sm">
+              <h2 className="font-medium">Devoluciones</h2>
+              {returns.map((r) => (
+                <div key={r.id} className="flex justify-between gap-4">
+                  <div className="min-w-0">
+                    <p>{r.items.map((i) => `${i.quantity} × ${i.description}${i.restock ? "" : " (merma)"}`).join(", ")}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {formatDateTime(r.createdAt)} · {r.employeeName} · autorizó {r.authorizedByName} · {r.reason}
+                      {r.voucherCode && ` · vale ${r.voucherCode}`}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-right">
+                    − {formatCurrency(r.refundAmount)}
+                    <span className="block text-xs text-muted-foreground">{REFUND_LABELS[r.refundMethod]}</span>
+                  </span>
+                </div>
+              ))}
             </CardContent>
           </Card>
         )}

@@ -68,6 +68,9 @@ export type SalesMetrics = {
   byMethod: Record<PaymentMethod, number>;
   cancelledCount: number;
   cancelledTotal: number;
+  // Devoluciones de las ventas cobradas del filtro (en la fecha de la venta).
+  returnedCount: number;
+  returnedTotal: number;
   openCount: number;
   openTotal: number;
 };
@@ -128,7 +131,7 @@ export async function getSalesPage(f: SalesFilters): Promise<{
   const base = baseWhere(f);
   const listWhere: Prisma.SaleWhereInput = { ...base, ...(f.status ? { status: f.status } : {}) };
 
-  const [sales, totalRows, completed, cancelled, open, byMethodRows] = await Promise.all([
+  const [sales, totalRows, completed, cancelled, open, byMethodRows, returned] = await Promise.all([
     prisma.sale.findMany({
       where: listWhere,
       orderBy: { createdAt: "desc" },
@@ -154,9 +157,14 @@ export async function getSalesPage(f: SalesFilters): Promise<{
       where: { sale: { ...base, status: "COMPLETADA" } },
       _sum: { amount: true },
     }),
+    prisma.saleReturn.aggregate({
+      where: { sale: { ...base, status: "COMPLETADA" } },
+      _count: true,
+      _sum: { refundAmount: true },
+    }),
   ]);
 
-  const byMethod: Record<PaymentMethod, number> = { EFECTIVO: 0, TARJETA: 0, TRANSFERENCIA: 0 };
+  const byMethod: Record<PaymentMethod, number> = { EFECTIVO: 0, TARJETA: 0, TRANSFERENCIA: 0, VALE: 0 };
   for (const row of byMethodRows) byMethod[row.method] = row._sum.amount?.toNumber() ?? 0;
 
   const completedTotal = completed._sum.total?.toNumber() ?? 0;
@@ -186,6 +194,8 @@ export async function getSalesPage(f: SalesFilters): Promise<{
       byMethod,
       cancelledCount: cancelled._count,
       cancelledTotal: cancelled._sum.total?.toNumber() ?? 0,
+      returnedCount: returned._count,
+      returnedTotal: returned._sum.refundAmount?.toNumber() ?? 0,
       openCount: open._count,
       openTotal: open._sum.total?.toNumber() ?? 0,
     },
@@ -233,7 +243,7 @@ export async function getSalesForExport(f: SalesFilters): Promise<{ rows: SalesE
   return {
     truncated,
     rows: sales.slice(0, SALES_EXPORT_LIMIT).map((s) => {
-      const byMethod: Record<PaymentMethod, number> = { EFECTIVO: 0, TARJETA: 0, TRANSFERENCIA: 0 };
+      const byMethod: Record<PaymentMethod, number> = { EFECTIVO: 0, TARJETA: 0, TRANSFERENCIA: 0, VALE: 0 };
       for (const p of s.payments) byMethod[p.method] += p.amount.toNumber();
       return {
         folio: saleFolio(s.id),

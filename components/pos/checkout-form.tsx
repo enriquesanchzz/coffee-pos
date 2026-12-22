@@ -22,6 +22,7 @@ import {
   type AppliedPromotion,
   type OpenTabDetail,
   type StockShortage,
+  lookupVoucher as lookupVoucherAction,
 } from "@/actions/pos";
 import {
   findDiscountCodeByCode as findDiscountCodeByCodeAction,
@@ -45,6 +46,7 @@ const findDiscountCodeByCode = withActionErrors(findDiscountCodeByCodeAction);
 const listCustomerCoupons = withActionErrors(listCustomerCouponsAction);
 const previewDiscountCode = withActionErrors(previewDiscountCodeAction);
 const updateCustomer = withActionErrors(updateCustomerAction);
+const lookupVoucher = withActionErrors(lookupVoucherAction);
 
 
 const discountModes = [
@@ -356,6 +358,27 @@ export function CheckoutForm({
     setSplitRows(null);
   }, [accountSignature]);
   const [isPending, startTransition] = useTransition();
+  // Vale de saldo a favor (devoluciones, ver lib/vouchers.ts).
+  const [voucher, setVoucher] = useState<{ code: string; balance: number } | null>(null);
+  const [voucherOpen, setVoucherOpen] = useState(false);
+  const [voucherInput, setVoucherInput] = useState("");
+  const [voucherError, setVoucherError] = useState<string | null>(null);
+  const [voucherLoading, setVoucherLoading] = useState(false);
+  async function applyVoucher() {
+    setVoucherError(null);
+    setVoucherLoading(true);
+    try {
+      setVoucher(await lookupVoucher({ employeeId, code: voucherInput }));
+      setVoucherInput("");
+      setVoucherOpen(false);
+      // Los pagos divididos ya capturados eran sobre el total sin vale.
+      setSplitRows(null);
+    } catch (err) {
+      setVoucherError(err instanceof Error ? err.message : "No se pudo validar el vale.");
+    } finally {
+      setVoucherLoading(false);
+    }
+  }
 
   const rawSubtotal = (verifiedSubtotal ?? subtotal()) + (activeTabBaseTotal ?? 0);
   // Base del descuento: lo "descontable" de esta ronda + lo ya acumulado
@@ -372,6 +395,11 @@ export function CheckoutForm({
         : 0;
   const total = Math.max(0, Math.round((rawSubtotal - discountPreview) * 100) / 100);
   const totalCents = Math.round(total * 100);
+  // Vale de saldo a favor (devoluciones): paga parte o todo el total, nunca
+  // la propina. Lo demás se cobra como siempre (dueTotal).
+  const voucherApplied = voucher ? Math.min(Math.round(voucher.balance * 100), totalCents) / 100 : 0;
+  const dueTotal = Math.round((total - voucherApplied) * 100) / 100;
+  const dueCents = Math.round(dueTotal * 100);
 
   // Pago dividido: cada renglón es "la parte" de una persona (sin propina)
   // más su propia propina — las partes suman el total de la cuenta y las
@@ -396,7 +424,7 @@ export function CheckoutForm({
       : tipMode === "MONTO"
         ? Math.max(0, Math.round((Number(tipCustom) || 0) * 100) / 100)
         : 0;
-  const totalToCollect = Math.round((total + tipValue) * 100) / 100;
+  const totalToCollect = Math.round((dueTotal + tipValue) * 100) / 100;
   // Propina mayor al umbral (por defecto, la mitad de la cuenta): casi
   // siempre es un error de captura (ej. 100000 en vez de 100) — se pide
   // confirmarla (QA-028). Umbral en Configuración → Cobro. En pago
@@ -415,7 +443,7 @@ export function CheckoutForm({
   const splitHasNegative = (splitRows ?? []).some((r) => isNegativeAmount(r.amount) || isNegativeAmount(r.received));
   const totalToCollectCents = Math.round(totalToCollect * 100);
   const splitAssignedCents = (splitRows ?? []).reduce((sum, row) => sum + splitRowBaseCents(row), 0);
-  const splitRemainingCents = totalCents - splitAssignedCents;
+  const splitRemainingCents = dueCents - splitAssignedCents;
   // Cambio de un renglón en efectivo (sobre su parte + su propina): null si
   // no aplica (otro método o no se capturó lo recibido), negativo si lo
   // recibido no alcanza.
@@ -470,7 +498,7 @@ export function CheckoutForm({
     // La propina pasa a capturarse por persona.
     setTipMode("NINGUNA");
     setTipCustom("");
-    setSplitRows([newSplitRow(total > 0 ? total.toFixed(2) : "", method)]);
+    setSplitRows([newSplitRow(dueTotal > 0 ? dueTotal.toFixed(2) : "", method)]);
   }
   function cancelSplitPayment() {
     setSplitRows(null);
@@ -485,8 +513,8 @@ export function CheckoutForm({
   const [equalParts, setEqualParts] = useState("2");
   function splitEqually() {
     const n = Math.max(1, Math.min(50, Math.floor(Number(equalParts) || 0)));
-    const base = Math.floor(totalCents / n);
-    const extra = totalCents - base * n;
+    const base = Math.floor(dueCents / n);
+    const extra = dueCents - base * n;
     setSplitRows((prev) =>
       Array.from({ length: n }, (_, i) => {
         // Conserva método/propina de los renglones que ya existían.
@@ -560,19 +588,30 @@ export function CheckoutForm({
           });
         }
 
-        const payments = isSplit
-          ? splitRows!.map((row) => ({
-              method: row.method,
-              amount: splitRowTotalCents(row) / 100,
-              tipAmount: splitRowTipCents(row) / 100,
-            }))
-          : [
-              {
-                method,
-                amount: totalToCollect,
-                note: method === "TRANSFERENCIA" ? transferNote.trim() || undefined : undefined,
-              },
-            ];
+        const voucherPayments =
+          voucher && voucherApplied > 0
+            ? [{ method: "VALE" as PaymentMethod, amount: voucherApplied, tipAmount: 0, voucherCode: voucher.code }]
+            : [];
+        const payments = [
+          ...voucherPayments,
+          ...(isSplit
+            ? splitRows!.map((row) => ({
+                method: row.method,
+                amount: splitRowTotalCents(row) / 100,
+                tipAmount: splitRowTipCents(row) / 100,
+              }))
+            : totalToCollect > 0 || voucherPayments.length === 0
+              ? [
+                  {
+                    method,
+                    amount: totalToCollect,
+                    // Con vale son dos pagos: la propina se indica por renglón.
+                    ...(voucherPayments.length > 0 ? { tipAmount: tipValue } : {}),
+                    note: method === "TRANSFERENCIA" ? transferNote.trim() || undefined : undefined,
+                  },
+                ]
+              : []),
+        ];
         const discountCodeId = discountMode === "CODIGO" ? resolvedCode?.id : undefined;
         const manualDiscount =
           discountMode === "MANUAL"
@@ -630,7 +669,7 @@ export function CheckoutForm({
         }
         const receipt: SaleReceipt = {
           saleId,
-          total: totalToCollect,
+          total: Math.round((totalToCollect + voucherApplied) * 100) / 100,
           payments,
           cashReceived: isSplit
             ? splitCashRows.length > 0
@@ -654,6 +693,8 @@ export function CheckoutForm({
         setDiscountMode("NINGUNO");
         resetDiscountState();
         setTransferNote("");
+        setVoucher(null);
+        setVoucherOpen(false);
         setTipMode("NINGUNA");
         setTipCustom("");
         setConfirmHighTip(false);
@@ -706,7 +747,7 @@ export function CheckoutForm({
         splitRows!.some((r) => !(Number(r.amount) > 0)) ||
         splitRemainingCents !== 0 ||
         splitHasInsufficientCash
-      : method === "EFECTIVO" && (cashReceived === "" || cashReceivedCents < totalToCollectCents));
+      : method === "EFECTIVO" && totalToCollectCents > 0 && (cashReceived === "" || cashReceivedCents < totalToCollectCents));
 
   // Enter confirma el cobro en cuanto el formulario ya es válido — salvo
   // dentro de un <textarea> (ahí Enter es un salto de línea) o mientras se
@@ -723,7 +764,7 @@ export function CheckoutForm({
   // Sin efectivo capturado también "faltan": el botón explica por qué
   // está deshabilitado en vez de invitar a cobrar.
   const missingCashCents =
-    !isSplit && method === "EFECTIVO" && !cashReceivedNegative
+    !isSplit && method === "EFECTIVO" && !cashReceivedNegative && totalToCollectCents > 0
       ? totalToCollectCents - (cashReceived === "" ? 0 : cashReceivedCents)
       : 0;
   // Faltantes de insumo: el botón mismo pide la confirmación (zona F/G).
@@ -741,9 +782,11 @@ export function CheckoutForm({
           ? "No se puede cobrar"
           : needsShortageConfirm
             ? `Cobrar ${formatCurrency(totalToCollect)} de todos modos`
-            : isSplit
-              ? `Cobrar ${formatCurrency(totalToCollect)} en ${splitRows!.length} ${splitRows!.length === 1 ? "pago" : "pagos"}`
-              : `Cobrar ${formatCurrency(totalToCollect)} ${methodPhrase}`;
+            : voucherApplied > 0 && totalToCollect === 0
+              ? `Cobrar ${formatCurrency(voucherApplied)} con el vale`
+              : isSplit
+                ? `Cobrar ${formatCurrency(totalToCollect)} en ${splitRows!.length} ${splitRows!.length === 1 ? "pago" : "pagos"}${voucherApplied > 0 ? " + vale" : ""}`
+                : `Cobrar ${formatCurrency(totalToCollect)} ${methodPhrase}${voucherApplied > 0 ? " + vale" : ""}`;
 
   // Zona A: de qué cuenta se trata.
   const ORDER_CONTEXT: Record<string, string> = { CONSUMO_LOCAL: "Mesa", PARA_LLEVAR: "Para llevar", DOMICILIO: "A domicilio" };
@@ -1089,6 +1132,56 @@ export function CheckoutForm({
               ? `Confirmo propinas de más del ${settings.highTipThresholdPercent}% de la parte de alguien`
               : `Confirmo una propina de ${formatCurrency(tipValue)} (más del ${settings.highTipThresholdPercent}% de la cuenta)`}
           </label>
+        )}
+      </div>
+
+      <div className="rounded-md border border-border px-3 py-2" data-testid="vale-checkout">
+        {voucher ? (
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <span>
+              Vale <span className="font-mono">{voucher.code}</span> paga{" "}
+              <span className="font-semibold">{formatCurrency(voucherApplied)}</span>
+              <span className="text-muted-foreground"> (saldo {formatCurrency(voucher.balance)})</span>
+            </span>
+            <Button type="button" variant="ghost" className="h-11" onClick={() => setVoucher(null)}>
+              Quitar
+            </Button>
+          </div>
+        ) : voucherOpen ? (
+          <div className="flex flex-col gap-1">
+            <div className="flex items-end gap-2">
+              <div className="flex flex-1 flex-col gap-1">
+                <Label htmlFor="checkout-voucher">Código del vale</Label>
+                <Input
+                  id="checkout-voucher"
+                  value={voucherInput}
+                  autoComplete="off"
+                  className="font-mono uppercase"
+                  placeholder="VALE-XXXXXX"
+                  onChange={(e) => setVoucherInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      void applyVoucher();
+                    }
+                  }}
+                />
+              </div>
+              <Button type="button" variant="outline" className="h-11" disabled={voucherLoading || !voucherInput.trim()} onClick={() => void applyVoucher()}>
+                Aplicar
+              </Button>
+            </div>
+            {voucherError && <p className="text-sm text-destructive">{voucherError}</p>}
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="min-h-11 w-full text-left text-sm font-medium hover:underline"
+            onClick={() => setVoucherOpen(true)}
+          >
+            ¿Paga con un vale de saldo a favor?
+          </button>
         )}
       </div>
 

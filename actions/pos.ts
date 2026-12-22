@@ -37,6 +37,10 @@ import { AUTHORIZATION_REQUIRED_PREFIX, TAB_FREE_CORRECTION_MINUTES } from "@/li
 import { BUSINESS_UNIT_LABELS } from "@/lib/business-unit";
 import { variantLabel } from "@/lib/coupon-label";
 import { CUSTOMER_OPTION_INCLUDE, toCustomerOption, type CustomerOption } from "@/lib/customers";
+import { issueVoucher, normalizeVoucherCode, redeemVoucherPayments, restoreVoucherPayments } from "@/lib/vouchers";
+import { findSaleIdByFolio, getSaleForReturn, type SaleForReturn } from "@/lib/returns";
+import { computeReturnRefund } from "@/lib/return-math";
+import { saleFolio } from "@/lib/folio";
 import { awardSalePoints, getSaleLoyaltySummary, lockCustomer, revertSalePoints, withdrawReleasedCouponIfUnearned, type SaleLoyaltySummary } from "@/lib/loyalty-points";
 
 export type CreateSaleExtraIngredientInput = {
@@ -106,7 +110,23 @@ export type PaymentInput = {
   // Propina que dejó quien pagó este renglón (pago dividido: cada quien la
   // suya). Si no se manda, con un solo pago la propina de la venta es suya.
   tipAmount?: number;
+  // method = VALE: código del vale de saldo a favor (ver lib/vouchers.ts).
+  voucherCode?: string;
 };
+
+// Renglones de pago listos para guardar: propina repartida y, los de VALE,
+// cobrados del saldo de su vale (lib/vouchers.ts).
+async function persistablePayments(tx: Prisma.TransactionClient, payments: PaymentInput[], saleTip: Prisma.Decimal) {
+  const resolved = resolvePaymentTips(payments, saleTip);
+  const voucherIds = await redeemVoucherPayments(tx, resolved);
+  return resolved.map((p, i) => ({
+    method: p.method,
+    amount: p.amount,
+    tipAmount: p.tipAmount,
+    note: p.method === "VALE" ? normalizeVoucherCode(p.voucherCode ?? "") : p.note?.trim() || null,
+    voucherId: voucherIds[i],
+  }));
+}
 
 // Reparte la propina de la venta entre los pagos (ver SalePayment.tipAmount)
 // — así el corte puede separar propinas en efectivo vs tarjeta/transferencia.
@@ -979,7 +999,8 @@ async function assertPaymentMethodsEnabled(payments: PaymentInput[]) {
     }
   }
   const { paymentMethods } = await getBusinessSettings();
-  const disabled = payments.find((p) => !paymentMethods.includes(p.method));
+  // VALE no se configura: se acepta siempre que traiga un vale válido.
+  const disabled = payments.find((p) => p.method !== "VALE" && !paymentMethods.includes(p.method));
   if (disabled) {
     throw new Error(`El método de pago ${PAYMENT_METHOD_LABELS[disabled.method]} está desactivado en Configuración.`);
   }
@@ -1318,14 +1339,7 @@ export const createSale = safeAction(async function createSale(input: CreateSale
         taxAmount,
         clientRequestId: input.clientRequestId || null,
         ...(manualDiscountData ? { manualDiscount: { create: manualDiscountData } } : {}),
-        payments: {
-          create: resolvePaymentTips(input.payments, tipAmount).map((p) => ({
-            method: p.method,
-            amount: p.amount,
-            tipAmount: p.tipAmount,
-            note: p.note?.trim() || null,
-          })),
-        },
+        payments: { create: await persistablePayments(tx, input.payments, tipAmount) },
       },
     });
 
@@ -1740,14 +1754,7 @@ export const closeTab = safeAction(async function closeTab(input: CloseTabInput)
         customerId,
         discountCodeId: input.discountCodeId || null,
         ...(manualDiscountData ? { manualDiscount: { create: manualDiscountData } } : {}),
-        payments: {
-          create: resolvePaymentTips(input.payments, tipAmount).map((p) => ({
-            method: p.method,
-            amount: p.amount,
-            tipAmount: p.tipAmount,
-            note: p.note?.trim() || null,
-          })),
-        },
+        payments: { create: await persistablePayments(tx, input.payments, tipAmount) },
       },
     });
 
@@ -2224,6 +2231,11 @@ export const cancelSale = safeAction(async function cancelSale(input: CancelSale
     if (sale.shiftId !== input.shiftId || sale.shift.status !== "ABIERTO") {
       throw new Error("Solo se pueden anular ventas del turno abierto.");
     }
+    // Una devolución ya regresó dinero e inventario de parte de la venta:
+    // anularla encima lo haría dos veces.
+    if ((await tx.saleReturn.count({ where: { saleId: sale.id } })) > 0) {
+      throw new Error("Esta venta ya tiene devoluciones: no se puede anular. Haz la devolución de lo que falta.");
+    }
 
     // Se reclama la anulación antes de regresar inventario y puntos: dos
     // anulaciones a la vez (o un cobro a la mitad) no la aplican doble.
@@ -2294,9 +2306,233 @@ export const cancelSale = safeAction(async function cancelSale(input: CancelSale
     if (sale.discountCodeId) {
       await withdrawReleasedCouponIfUnearned(tx, sale.discountCodeId);
     }
+    await restoreVoucherPayments(tx, sale.id);
   });
 
   revalidatePath("/pos");
   revalidatePath("/caja");
 });
 
+
+// -----------------------------------------------------------------------
+// Devoluciones y cambios (SaleReturn). Una venta cobrada sigue COMPLETADA;
+// la devolución registra qué piezas regresaron, cuánto se reembolsó y cómo.
+// -----------------------------------------------------------------------
+
+// Pantalla de devolución: buscar la venta por el folio del ticket.
+export const findSaleForReturn = safeAction(async function findSaleForReturn(input: {
+  employeeId: string;
+  folio: string;
+}): Promise<SaleForReturn> {
+  await assertSessionEmployee(input.employeeId);
+  const { storeReturnDays } = await getBusinessSettings();
+  const since = new Date(Date.now() - returnWindowMs(storeReturnDays));
+  const saleId = await findSaleIdByFolio(prisma, DEFAULT_BRANCH_ID, input.folio, since);
+  if (!saleId) {
+    throw new Error(
+      `No hay una venta con el folio ${input.folio.trim().toUpperCase()} en los últimos ${Math.max(storeReturnDays, 1)} días.`
+    );
+  }
+  const sale = await getSaleForReturn(prisma, saleId);
+  if (!sale) throw new Error("La venta no existe.");
+  return sale;
+});
+
+// Saldo de un vale, para cobrarlo en el POS.
+export const lookupVoucher = safeAction(async function lookupVoucher(input: { employeeId: string; code: string }) {
+  await assertSessionEmployee(input.employeeId);
+  const code = normalizeVoucherCode(input.code);
+  const voucher = code ? await prisma.voucher.findUnique({ where: { code } }) : null;
+  if (!voucher) throw new Error(code ? `El vale ${code} no existe.` : "Captura el código del vale.");
+  if (voucher.expiresAt && voucher.expiresAt < new Date()) throw new Error(`El vale ${code} ya venció.`);
+  if (voucher.balance.lessThanOrEqualTo(0)) throw new Error(`El vale ${code} ya se usó completo.`);
+  return { code: voucher.code, balance: voucher.balance.toNumber() };
+});
+
+// Días de cambio de Configuración (storeReturnDays, términos). 0 = solo el
+// mismo día (24 h).
+function returnWindowMs(days: number) {
+  return Math.max(days, 1) * 24 * 60 * 60 * 1000;
+}
+
+export type CreateSaleReturnInput = {
+  saleId: string;
+  branchId: string;
+  shiftId: string;
+  employeeId: string;
+  authorizingPin: string;
+  reason: string;
+  refundMethod: PaymentMethod;
+  items: { saleItemId: string; quantity: number; restock: boolean }[];
+};
+
+// Devolución o cambio de piezas de una venta cobrada, dentro de los días de
+// cambio. Exige motivo y PIN de alguien con VENTA_CANCELAR (como anular).
+//   - Reembolso: su parte de lo cobrado (lib/return-math.ts). En efectivo
+//     sale de la caja del turno abierto como RETIRO ligado; con VALE se emite
+//     un vale de saldo a favor para el cambio (se cobra como forma de pago).
+//   - Inventario: lo que vuelve en buen estado regresa al inventario; lo
+//     dañado se registra como MERMA (el inventario no cambia: ya había salido).
+//   - Si con esta devolución ya no queda nada de la venta, se quitan sus
+//     puntos de lealtad y su cupón personal vuelve a quedar disponible, igual
+//     que al anular.
+export const createSaleReturn = safeAction(async function createSaleReturn(input: CreateSaleReturnInput) {
+  await assertSessionEmployee(input.employeeId);
+  const reason = (input.reason ?? "").trim();
+  if (!reason) throw new Error("Captura el motivo de la devolución.");
+  if (reason.length > 200) throw new Error("El motivo es muy largo (máximo 200 caracteres).");
+  if (!Object.values(PaymentMethod).includes(input.refundMethod)) throw new Error("Elige cómo se regresa el dinero.");
+  if (!Array.isArray(input.items)) throw new Error("Elige al menos una pieza para devolver.");
+  const authorizer = await findEmployeeByPin((input.authorizingPin ?? "").trim());
+  if (!authorizer) throw new Error("PIN de autorización incorrecto.");
+  await requireCancelAuthorizer(authorizer.id, input.branchId);
+  const { storeReturnDays } = await getBusinessSettings();
+
+  const result = await prisma.$transaction(async (tx) => {
+    // Una devolución a la vez por venta: dos cajas no reembolsan dos veces
+    // las mismas piezas.
+    await tx.$queryRaw`SELECT id FROM sales WHERE id = ${input.saleId} FOR UPDATE`;
+    const sale = await tx.sale.findUnique({ where: { id: input.saleId } });
+    if (!sale || sale.branchId !== input.branchId) throw new Error("La venta no existe.");
+    if (sale.status !== "COMPLETADA") {
+      throw new Error(sale.status === "CANCELADA" ? "La venta está anulada." : "La cuenta sigue abierta: corrígela antes de cobrar.");
+    }
+    if (Date.now() - sale.createdAt.getTime() > returnWindowMs(storeReturnDays)) {
+      throw new Error(`Esta venta pasó los ${Math.max(storeReturnDays, 1)} días de cambio de la tienda.`);
+    }
+    const shift = await tx.shift.findUnique({ where: { id: input.shiftId } });
+    if (!shift || shift.branchId !== input.branchId || shift.status !== "ABIERTO") {
+      throw new Error("Abre un turno de caja para hacer la devolución.");
+    }
+
+    const detail = await getSaleForReturn(tx, sale.id);
+    if (!detail) throw new Error("La venta no existe.");
+    const blocked = input.items.find((line) => {
+      const item = detail.items.find((i) => i.id === line.saleItemId);
+      return line.quantity > 0 && item?.notReturnable === "SEGUNDA_MANO";
+    });
+    if (blocked) throw new Error("La ropa de segunda mano no tiene cambios ni devoluciones (términos de la tienda).");
+
+    const refund = computeReturnRefund({
+      saleTotal: detail.total,
+      saleSubtotal: detail.subtotal,
+      alreadyRefunded: detail.alreadyRefunded,
+      items: detail.items,
+      request: input.items,
+    });
+    const restockById = new Map(input.items.map((line) => [line.saleItemId, line.restock !== false]));
+    const refundAmount = new Prisma.Decimal(refund.total);
+    if (input.refundMethod === "VALE" && refundAmount.isZero()) {
+      throw new Error("No hay dinero por regresar: no hace falta un vale.");
+    }
+
+    const saleReturn = await tx.saleReturn.create({
+      data: {
+        saleId: sale.id,
+        branchId: sale.branchId,
+        shiftId: shift.id,
+        employeeId: input.employeeId,
+        authorizedById: authorizer.id,
+        reason,
+        refundMethod: input.refundMethod,
+        refundAmount,
+        items: {
+          create: refund.lines.map((line) => ({
+            saleItemId: line.saleItemId,
+            quantity: line.quantity,
+            amount: line.amount,
+            restock: restockById.get(line.saleItemId) ?? true,
+          })),
+        },
+      },
+    });
+
+    if (input.refundMethod === "EFECTIVO" && refundAmount.greaterThan(0)) {
+      await tx.cashMovement.create({
+        data: {
+          shiftId: shift.id,
+          type: "RETIRO",
+          amount: refundAmount,
+          reason: `Devolución venta ${saleFolio(sale.id)}`,
+          employeeId: input.employeeId,
+          saleReturnId: saleReturn.id,
+        },
+      });
+    }
+    const voucher =
+      input.refundMethod === "VALE"
+        ? await issueVoucher(tx, { amount: refundAmount, saleReturnId: saleReturn.id, customerId: sale.customerId })
+        : null;
+
+    // Mismo orden de bloqueo que closeTab y cancelSale: venta → cliente →
+    // inventario.
+    if (refund.completesSale) {
+      if (sale.customerId) {
+        await lockCustomer(tx, sale.customerId);
+        await revertSalePoints(tx, sale.id, sale.customerId);
+      }
+      if (sale.discountCodeId) {
+        const code = await tx.discountCode.findUnique({ where: { id: sale.discountCodeId } });
+        if (code?.customerId && code.usedAt && !code.isReusable) {
+          await tx.discountCode.update({ where: { id: code.id }, data: { usedAt: null } });
+        }
+        await withdrawReleasedCouponIfUnearned(tx, sale.discountCodeId);
+      }
+    }
+
+    // Inventario: lo que consume hoy la receta de cada pieza (ver
+    // computeTabItemConsumption) vuelve a entrar; si está dañado, sale de
+    // nuevo como merma.
+    const items = await tx.saleItem.findMany({
+      where: { id: { in: refund.lines.map((l) => l.saleItemId) } },
+      include: { modifiers: true },
+    });
+    for (const line of refund.lines) {
+      const item = items.find((i) => i.id === line.saleItemId);
+      if (!item) continue;
+      const reconstructed = await reconstructTabItem(tx, item);
+      if (!reconstructed) continue;
+      const consumption = await computeTabItemConsumption(tx, reconstructed, line.quantity);
+      const restock = restockById.get(line.saleItemId) ?? true;
+      for (const [ingredientId, quantity] of consumption.entries()) {
+        if (quantity.isZero()) continue;
+        const ingredient = await tx.ingredient.findUniqueOrThrow({ where: { id: ingredientId } });
+        const base = {
+          ingredientId,
+          stockLocationId: DEFAULT_STOCK_LOCATION_ID,
+          unit: ingredient.baseUnit,
+          branchId: sale.branchId,
+          employeeId: input.employeeId,
+          shiftId: shift.id,
+          relatedSaleItemId: item.id,
+        };
+        await tx.inventoryMovement.create({
+          data: { ...base, type: "VENTA", quantity, notes: `Devolución venta ${sale.id}` },
+        });
+        if (restock) {
+          await tx.inventoryStock.upsert({
+            where: { ingredientId_stockLocationId: { ingredientId, stockLocationId: DEFAULT_STOCK_LOCATION_ID } },
+            update: { quantity: { increment: quantity } },
+            create: { ingredientId, stockLocationId: DEFAULT_STOCK_LOCATION_ID, quantity },
+          });
+        } else {
+          await tx.inventoryMovement.create({
+            data: { ...base, type: "MERMA", quantity: quantity.negated(), notes: `Merma por devolución venta ${sale.id}` },
+          });
+        }
+      }
+    }
+
+    return {
+      id: saleReturn.id,
+      refundAmount: refund.total,
+      refundMethod: input.refundMethod,
+      voucherCode: voucher?.code ?? null,
+      completesSale: refund.completesSale,
+    };
+  });
+
+  revalidatePath("/caja");
+  revalidatePath(`/ventas/${input.saleId}`);
+  return result;
+});

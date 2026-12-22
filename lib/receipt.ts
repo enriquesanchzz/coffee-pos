@@ -1,6 +1,7 @@
 import type { PaymentMethod, SaleOrderType, SaleStatus, ShiftType } from "@prisma/client";
 import { variantLabel } from "./variant-label";
 import { prisma } from "./prisma";
+import { getShiftReturnsSummary } from "./shift-returns";
 import { unitLabel } from "./utils";
 
 // Datos para los tickets imprimibles (venta, apertura y cierre de caja) —
@@ -112,6 +113,10 @@ export type ShiftTicketData = {
   paymentsByMethod: Record<PaymentMethod, number>;
   retirosTotal: number;
   ingresosTotal: number;
+  // Devoluciones del turno (ver lib/shift-returns.ts).
+  refundsByMethod: Record<PaymentMethod, number>;
+  refundsTotal: number;
+  returnsCount: number;
 };
 
 export async function getShiftTicketData(shiftId: string): Promise<ShiftTicketData> {
@@ -130,12 +135,13 @@ export async function getShiftTicketData(shiftId: string): Promise<ShiftTicketDa
       where: { sale: { shiftId, status: "COMPLETADA" } },
       _sum: { amount: true, tipAmount: true },
     }),
-    prisma.cashMovement.aggregate({ where: { shiftId, type: "RETIRO" }, _sum: { amount: true } }),
+    prisma.cashMovement.aggregate({ where: { shiftId, type: "RETIRO", saleReturnId: null }, _sum: { amount: true } }),
     prisma.cashMovement.aggregate({ where: { shiftId, type: "INGRESO" }, _sum: { amount: true } }),
   ]);
 
-  const paymentsByMethod: Record<PaymentMethod, number> = { EFECTIVO: 0, TARJETA: 0, TRANSFERENCIA: 0 };
-  const tipsByMethod: Record<PaymentMethod, number> = { EFECTIVO: 0, TARJETA: 0, TRANSFERENCIA: 0 };
+  const returns = await getShiftReturnsSummary(prisma, shiftId);
+  const paymentsByMethod: Record<PaymentMethod, number> = { EFECTIVO: 0, TARJETA: 0, TRANSFERENCIA: 0, VALE: 0 };
+  const tipsByMethod: Record<PaymentMethod, number> = { EFECTIVO: 0, TARJETA: 0, TRANSFERENCIA: 0, VALE: 0 };
   for (const row of paymentsByMethodRows) {
     paymentsByMethod[row.method] = row._sum.amount?.toNumber() ?? 0;
     tipsByMethod[row.method] = row._sum.tipAmount?.toNumber() ?? 0;
@@ -162,5 +168,6 @@ export async function getShiftTicketData(shiftId: string): Promise<ShiftTicketDa
     paymentsByMethod,
     retirosTotal: retiros._sum.amount?.toNumber() ?? 0,
     ingresosTotal: ingresos._sum.amount?.toNumber() ?? 0,
+    ...returns,
   };
 }

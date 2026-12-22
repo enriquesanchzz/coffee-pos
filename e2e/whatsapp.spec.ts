@@ -3,6 +3,7 @@ import { createServer, type Server } from "node:http";
 import { expect, test } from "@playwright/test";
 import { db, loginAdmin, loginPin, PIN } from "./helpers";
 import { PUBLIC_PORT, WHATSAPP_MOCK_PORT } from "../playwright.config";
+import { zonedDateKey } from "../lib/time";
 
 // WhatsApp automático (lib/whatsapp.ts) contra un simulador de la Cloud API
 // de Meta: configuración, avisos de pedidos, bienvenida, envío diario
@@ -256,9 +257,11 @@ test("envío diario: recordatorio y cumpleaños solo a quien aceptó, sin repeti
     include: { variants: true },
   });
   const longAgo = new Date(Date.now() - 400 * 86_400_000);
-  const today = new Date();
-  // Hoy en la zona de la Mac (la de la sucursal), no en UTC.
-  const birthday = new Date(Date.UTC(today.getFullYear() - 30, today.getMonth(), today.getDate(), 12));
+  // Hoy en la zona de la sucursal, no en la del equipo que corre la prueba:
+  // en CI (UTC) entre medianoche UTC y la de México ya era "mañana" y el
+  // cumpleaños no salía.
+  const [year, month, day] = zonedDateKey(new Date()).split("-").map(Number);
+  const birthday = new Date(Date.UTC(year - 30, month - 1, day, 12));
   const make = (name: string, suffix: string, optIn: boolean, birthDate: Date | null = null) =>
     db.customer.create({
       data: {

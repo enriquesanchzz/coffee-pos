@@ -2,6 +2,7 @@ import "server-only";
 import { Prisma, type BusinessUnit, type PaymentMethod, type VariantTemperature } from "@prisma/client";
 import { netByUnit, BUSINESS_UNITS } from "./business-unit";
 import { prisma } from "./prisma";
+import { netOfReturns } from "./return-math";
 import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID } from "./constants";
 import { calculateRecipeVersionCost } from "./recipe-cost";
 import { buildProfitReport, type ProfitReport, type ProfitSaleInput } from "./profit";
@@ -58,6 +59,7 @@ export async function getProfitReport(from: Date, to: Date): Promise<ProfitRepor
           modifiers: { include: { modifierOption: true } },
         },
       },
+      returns: { select: { refundAmount: true, refundMethod: true, items: { select: { saleItemId: true, quantity: true } } } },
     },
   });
 
@@ -75,8 +77,18 @@ export async function getProfitReport(from: Date, to: Date): Promise<ProfitRepor
 
   const inputs: ProfitSaleInput[] = [];
   for (const sale of sales) {
+    // Sin lo devuelto (ver netOfReturns): piezas, importe, total e IVA.
+    const net = netOfReturns(
+      { total: sale.total.toNumber(), items: sale.items.map((item) => ({ id: item.id, quantity: item.quantity, lineTotal: item.lineTotal.toNumber() })) },
+      sale.returns.map((r) => ({ refundAmount: r.refundAmount.toNumber(), items: r.items }))
+    );
+    if (net.fullyReturned) continue;
+    const netById = new Map(net.items.map((i) => [i.id, i]));
     const items: ProfitSaleInput["items"] = [];
-    for (const item of sale.items) {
+    for (const rawItem of sale.items) {
+      const netItem = netById.get(rawItem.id)!;
+      if (netItem.netQuantity === 0) continue;
+      const item = { ...rawItem, quantity: netItem.netQuantity };
       let unitCost: Prisma.Decimal | null = null;
       if (item.recipeVersionId) {
         let recipeCost = recipeCostCache.get(item.recipeVersionId);
@@ -108,14 +120,16 @@ export async function getProfitReport(from: Date, to: Date): Promise<ProfitRepor
         productName: item.productVariant?.product.name ?? item.combo?.name ?? "Combo",
         variantName: item.productVariant?.name ?? "",
         quantity: item.quantity,
-        lineTotal: item.lineTotal.toNumber(),
+        lineTotal: netItem.netLineTotal,
         cost,
       });
     }
+    const returnedLines = net.items.reduce((sum, i) => sum + (i.lineTotal - i.netLineTotal), 0);
+    const total = sale.total.toNumber();
     inputs.push({
-      subtotal: sale.subtotal.toNumber(),
-      total: sale.total.toNumber(),
-      taxAmount: sale.taxAmount.toNumber(),
+      subtotal: Math.round((sale.subtotal.toNumber() - returnedLines) * 100) / 100,
+      total: net.total,
+      taxAmount: total > 0 ? Math.round(((sale.taxAmount.toNumber() * net.total) / total) * 100) / 100 : 0,
       items,
     });
   }
@@ -353,11 +367,12 @@ export type StatsReport = {
 };
 
 export async function getStatsReport(from: Date, to: Date): Promise<StatsReport> {
-  const sales = await prisma.sale.findMany({
+  const rawSales = await prisma.sale.findMany({
     where: { branchId: DEFAULT_BRANCH_ID, status: "COMPLETADA", createdAt: { gte: from, lte: to } },
     include: {
       discountCode: { select: { businessUnit: true, productVariantId: true } },
       payments: { select: { method: true, amount: true, tipAmount: true } },
+      returns: { select: { refundAmount: true, refundMethod: true, items: { select: { saleItemId: true, quantity: true } } } },
       items: {
         include: { productVariant: { include: { product: { include: { category: { select: { businessUnit: true } } } } } } },
       },
@@ -365,8 +380,19 @@ export async function getStatsReport(from: Date, to: Date): Promise<StatsReport>
     orderBy: { createdAt: "asc" },
   });
 
+  // Devoluciones: restan en la fecha de la venta original (ver netOfReturns);
+  // una venta devuelta completa ya no cuenta como ticket.
+  const sales = rawSales
+    .map((sale) => {
+      const net = netOfReturns(
+        { total: sale.total.toNumber(), items: sale.items.map((item) => ({ ...item, id: item.id, quantity: item.quantity, lineTotal: item.lineTotal.toNumber() })) },
+        sale.returns.map((r) => ({ refundAmount: r.refundAmount.toNumber(), items: r.items }))
+      );
+      return { ...sale, netTotal: net.total, fullyReturned: net.fullyReturned, netItems: net.items };
+    })
+    .filter((sale) => !sale.fullyReturned);
   const totalSales = sales.length;
-  const totalRevenue = sales.reduce((sum, sale) => sum + sale.total.toNumber(), 0);
+  const totalRevenue = sales.reduce((sum, sale) => sum + sale.netTotal, 0);
   const averageTicket = totalSales === 0 ? 0 : totalRevenue / totalSales;
 
   const byVariant = new Map<string, TopProductStat>();
@@ -381,13 +407,15 @@ export async function getStatsReport(from: Date, to: Date): Promise<StatsReport>
   let mixedTickets = 0;
 
   for (const sale of sales) {
-    const unitLines = sale.items.map((item) => ({
-      unit: item.productVariant?.product.category.businessUnit ?? ("CAFE" as const),
-      amount: item.lineTotal.toNumber(),
-      productVariantId: item.productVariantId,
-      discountable: item.comboId === null && item.lineTotal.equals(item.unitPrice.mul(item.quantity)),
-    }));
-    const split = netByUnit(unitLines, sale.total.toNumber(), sale.discountCode);
+    const unitLines = sale.netItems
+      .filter((item) => item.netQuantity > 0)
+      .map((item) => ({
+        unit: item.productVariant?.product.category.businessUnit ?? ("CAFE" as const),
+        amount: item.netLineTotal,
+        productVariantId: item.productVariantId,
+        discountable: item.comboId === null && item.lineTotal === item.unitPrice.mul(item.quantity).toNumber(),
+      }));
+    const split = netByUnit(unitLines, sale.netTotal, sale.discountCode);
     const touched = new Set(unitLines.map((l) => l.unit));
     for (const unit of BUSINESS_UNITS) {
       byUnit[unit].revenue += split[unit];
@@ -398,18 +426,18 @@ export async function getStatsReport(from: Date, to: Date): Promise<StatsReport>
     const day = zonedDateKey(sale.createdAt);
     const dayEntry = byDay.get(day) ?? { salesCount: 0, revenue: 0 };
     dayEntry.salesCount += 1;
-    dayEntry.revenue += sale.total.toNumber();
+    dayEntry.revenue += sale.netTotal;
     byDay.set(day, dayEntry);
 
     const hour = zonedClock(sale.createdAt).hour;
     const hourEntry = byHour.get(hour) ?? { salesCount: 0, revenue: 0 };
     hourEntry.salesCount += 1;
-    hourEntry.revenue += sale.total.toNumber();
+    hourEntry.revenue += sale.netTotal;
     byHour.set(hour, hourEntry);
 
     const channelEntry = byChannel.get(sale.orderType) ?? { salesCount: 0, revenue: 0 };
     channelEntry.salesCount += 1;
-    channelEntry.revenue += sale.total.toNumber();
+    channelEntry.revenue += sale.netTotal;
     byChannel.set(sale.orderType, channelEntry);
 
     for (const payment of sale.payments) {
@@ -418,9 +446,16 @@ export async function getStatsReport(from: Date, to: Date): Promise<StatsReport>
       methodEntry.payments += 1;
       byMethod.set(payment.method, methodEntry);
     }
+    // Lo reembolsado sale del método con que se regresó (así la suma por
+    // método sigue cuadrando con totalRevenue).
+    for (const r of sale.returns) {
+      const methodEntry = byMethod.get(r.refundMethod) ?? { revenue: 0, payments: 0 };
+      methodEntry.revenue -= r.refundAmount.toNumber();
+      byMethod.set(r.refundMethod, methodEntry);
+    }
 
-    for (const item of sale.items) {
-      if (!item.productVariantId || !item.productVariant) continue;
+    for (const item of sale.netItems) {
+      if (!item.productVariantId || !item.productVariant || item.netQuantity === 0) continue;
       const entry = byVariant.get(item.productVariantId) ?? {
         productVariantId: item.productVariantId,
         productName: item.productVariant.product.name,
@@ -428,8 +463,8 @@ export async function getStatsReport(from: Date, to: Date): Promise<StatsReport>
         quantitySold: 0,
         revenue: 0,
       };
-      entry.quantitySold += item.quantity;
-      entry.revenue += item.lineTotal.toNumber();
+      entry.quantitySold += item.netQuantity;
+      entry.revenue += item.netLineTotal;
       byVariant.set(item.productVariantId, entry);
     }
   }
@@ -457,7 +492,7 @@ export async function getStatsReport(from: Date, to: Date): Promise<StatsReport>
       id: sale.id,
       createdAt: sale.createdAt.toISOString(),
       orderType: sale.orderType,
-      total: sale.total.toNumber(),
+      total: sale.netTotal,
     }))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 

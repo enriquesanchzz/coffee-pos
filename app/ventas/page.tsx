@@ -34,7 +34,7 @@ const ORDER_TYPE_LABELS: Record<SaleOrderType, string> = {
   PARA_LLEVAR: "Para llevar",
   DOMICILIO: "A domicilio",
 };
-const METHODS: PaymentMethod[] = ["EFECTIVO", "TARJETA", "TRANSFERENCIA"];
+const METHODS: PaymentMethod[] = ["EFECTIVO", "TARJETA", "TRANSFERENCIA", "VALE"];
 
 export default async function VentasPage({ searchParams }: { searchParams: Promise<SalesSearchParams> }) {
   const employee = await requireAdminPage("/ventas");
@@ -147,7 +147,7 @@ export default async function VentasPage({ searchParams }: { searchParams: Promi
           </CardContent>
         </Card>
 
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-7">
           <Metric label="Cobrado" value={formatCurrency(metrics.completedTotal)} hint={pluralize(metrics.completedCount, "venta")} />
           <Metric label="Ticket promedio" value={formatCurrency(metrics.averageTicket)} />
           <Metric label="Propinas" value={formatCurrency(metrics.tipsTotal)} hint="no cuentan como venta" />
@@ -156,6 +156,11 @@ export default async function VentasPage({ searchParams }: { searchParams: Promi
             label="Canceladas"
             value={formatCurrency(metrics.cancelledTotal)}
             hint={pluralize(metrics.cancelledCount, "venta")}
+          />
+          <Metric
+            label="Devoluciones"
+            value={formatCurrency(metrics.returnedTotal)}
+            hint={`${pluralize(metrics.returnedCount, "devolución", "devoluciones")} · neto ${formatCurrency(metrics.completedTotal - metrics.returnedTotal)}`}
           />
           <Metric label="En espera" value={formatCurrency(metrics.openTotal)} hint={pluralize(metrics.openCount, "cuenta")} />
         </div>
