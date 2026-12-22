@@ -26,7 +26,12 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   EFECTIVO: "Efectivo",
   TARJETA: "Tarjeta",
   TRANSFERENCIA: "Transferencia",
+  VALE: "Vale",
 };
+
+// Métodos que se pueden activar en Configuración → Cobro y en la tienda en
+// línea. VALE no: solo se cobra con el código de un vale (ver Voucher).
+export const CONFIGURABLE_PAYMENT_METHODS: PaymentMethod[] = ["EFECTIVO", "TARJETA", "TRANSFERENCIA"];
 
 export type BusinessSettings = {
   businessName: string;

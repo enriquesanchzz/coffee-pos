@@ -151,6 +151,9 @@ enum PaymentMethod {
   EFECTIVO
   TARJETA
   TRANSFERENCIA
+  // Vale de saldo a favor (ver Voucher): solo se cobra en caja con el código
+  // del vale; nunca es un método configurable ni de la tienda en línea.
+  VALE
 }
 
 enum CashMovementType {
@@ -1168,6 +1171,8 @@ model Employee {
   transfersReceived         TransferManifest[]  @relation("TransferReceivedBy")
   saleItemVoids             SaleItemVoid[]      @relation("SaleItemVoidBy")
   saleItemVoidsAuthorized   SaleItemVoid[]      @relation("SaleItemVoidAuthorizedBy")
+  saleReturns               SaleReturn[]        @relation("SaleReturnBy")
+  saleReturnsAuthorized     SaleReturn[]        @relation("SaleReturnAuthorizedBy")
 
   @@map("employees")
 }
@@ -1476,21 +1481,26 @@ model Shift {
   sales              Sale[]
   cashMovements      CashMovement[]
   inventoryMovements InventoryMovement[]
+  saleReturns        SaleReturn[]
 
   @@index([branchId, status])
   @@map("shifts")
 }
 
 model CashMovement {
-  id         String           @id @default(cuid())
-  shiftId    String
-  shift      Shift            @relation(fields: [shiftId], references: [id])
-  type       CashMovementType
-  amount     Decimal          @db.Decimal(10, 2)
-  reason     String // ej. "compra de hielo"
-  employeeId String
-  employee   Employee         @relation(fields: [employeeId], references: [id])
-  createdAt  DateTime         @default(now())
+  id           String           @id @default(cuid())
+  shiftId      String
+  shift        Shift            @relation(fields: [shiftId], references: [id])
+  type         CashMovementType
+  amount       Decimal          @db.Decimal(10, 2)
+  reason       String // ej. "compra de hielo"
+  employeeId   String
+  employee     Employee         @relation(fields: [employeeId], references: [id])
+  createdAt    DateTime         @default(now())
+  // Reembolso en efectivo de una devolución: sale de la caja como RETIRO
+  // del turno en que se hizo, así el efectivo esperado del corte cuadra.
+  saleReturnId String?          @unique
+  saleReturn   SaleReturn?      @relation(fields: [saleReturnId], references: [id])
 
   @@index([shiftId])
   @@map("cash_movements")
@@ -1635,6 +1645,7 @@ model Customer {
   passwordLinks    CustomerPasswordLink[]
   sales            Sale[]
   discountCodes    DiscountCode[]
+  vouchers         Voucher[]
   loyaltyBalances  LoyaltyBalance[]
   loyaltyEntries   LoyaltyPointsEntry[]
   tierGrants       LoyaltyTierGrant[]
@@ -1800,6 +1811,7 @@ model Sale {
   loyaltyEntries LoyaltyPointsEntry[]
   tierGrants     LoyaltyTierGrant[]
   itemVoids      SaleItemVoid[]
+  returns        SaleReturn[]
   // Pedido de la tienda en línea que se cobró con esta venta.
   onlineOrder    OnlineOrder?
 
@@ -1835,10 +1847,83 @@ model SaleItem {
   modifiers             SaleItemModifier[]
   ingredientAdjustments SaleItemIngredientAdjustment[]
   inventoryMovements    InventoryMovement[]
+  returnItems           SaleReturnItem[]
 
   @@index([saleId])
   @@index([productVariantId])
   @@map("sale_items")
+}
+
+// Devolución o cambio de productos de una venta ya cobrada (actions/returns.ts).
+// La venta sigue COMPLETADA; la devolución resta en reportes y su
+// reembolso sale del turno en que se hizo (efectivo = RETIRO ligado).
+// Exige motivo y PIN de alguien con VENTA_CANCELAR, y solo dentro de los
+// días de cambio de la configuración (storeReturnDays).
+model SaleReturn {
+  id             String        @id @default(cuid())
+  saleId         String
+  sale           Sale          @relation(fields: [saleId], references: [id])
+  branchId       String
+  shiftId        String
+  shift          Shift         @relation(fields: [shiftId], references: [id])
+  employeeId     String
+  employee       Employee      @relation("SaleReturnBy", fields: [employeeId], references: [id])
+  authorizedById String
+  authorizedBy   Employee      @relation("SaleReturnAuthorizedBy", fields: [authorizedById], references: [id])
+  reason         String
+  // Cómo se le regresó el dinero: EFECTIVO/TARJETA/TRANSFERENCIA, o VALE
+  // (saldo a favor para un cambio: ver Voucher).
+  refundMethod   PaymentMethod
+  refundAmount   Decimal       @db.Decimal(10, 2)
+  createdAt      DateTime      @default(now())
+
+  items        SaleReturnItem[]
+  cashMovement CashMovement?
+  voucher      Voucher?
+
+  @@index([saleId])
+  @@index([shiftId])
+  @@index([branchId, createdAt])
+  @@map("sale_returns")
+}
+
+model SaleReturnItem {
+  id         String     @id @default(cuid())
+  returnId   String
+  saleReturn SaleReturn @relation(fields: [returnId], references: [id])
+  saleItemId String
+  saleItem   SaleItem   @relation(fields: [saleItemId], references: [id])
+  quantity   Int
+  // Lo que se reembolsa por estas piezas (su parte del total cobrado, ya
+  // con el descuento de la venta repartido).
+  amount     Decimal    @db.Decimal(10, 2)
+  // true = regresa al inventario (buen estado); false = se da de baja como
+  // merma (dañada o ya consumida).
+  restock    Boolean
+
+  @@index([returnId])
+  @@index([saleItemId])
+  @@map("sale_return_items")
+}
+
+// Vale de saldo a favor: lo emite una devolución (cambio por otro producto)
+// y se cobra en caja como forma de pago VALE. Se gasta por partes: balance
+// baja con cada cobro y sube si ese cobro se anula.
+model Voucher {
+  id           String      @id @default(cuid())
+  code         String      @unique
+  amount       Decimal     @db.Decimal(10, 2)
+  balance      Decimal     @db.Decimal(10, 2)
+  saleReturnId String?     @unique
+  saleReturn   SaleReturn? @relation(fields: [saleReturnId], references: [id])
+  customerId   String?
+  customer     Customer?   @relation(fields: [customerId], references: [id])
+  expiresAt    DateTime?
+  createdAt    DateTime    @default(now())
+
+  payments SalePayment[]
+
+  @@map("vouchers")
 }
 
 // Bitácora de productos quitados (o con cantidad reducida) de una cuenta
@@ -1906,6 +1991,10 @@ model SalePayment {
   // transferencia (las que hay que pagar al personal en efectivo).
   tipAmount Decimal       @default(0) @db.Decimal(10, 2)
   note      String? // ej. banco/referencia cuando method = TRANSFERENCIA
+  // method = VALE: el vale con que se pagó (se le regresa el saldo si la
+  // venta se anula).
+  voucherId String?
+  voucher   Voucher?      @relation(fields: [voucherId], references: [id])
 
   @@index([saleId])
   @@map("sale_payments")

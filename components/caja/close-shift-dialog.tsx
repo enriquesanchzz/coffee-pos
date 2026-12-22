@@ -1,5 +1,6 @@
 "use client";
 
+import type { PaymentMethod } from "@prisma/client";
 import { useBusinessSettings } from "@/components/layout/business-settings-context";
 import { Alert } from "@/components/ui/alert";
 import { useEffect, useState, useTransition } from "react";
@@ -18,17 +19,27 @@ import { hoursSince } from "@/lib/time";
 
 // Ver lib/action-result.ts: convierte {__actionError} de vuelta en Error.
 const closeShift = withActionErrors(closeShiftAction);
+
+const REFUND_LABELS: Record<PaymentMethod, string> = {
+  EFECTIVO: "Reembolsado en efectivo",
+  TARJETA: "Reembolsado a tarjeta",
+  TRANSFERENCIA: "Reembolsado por transferencia",
+  VALE: "En vales para cambio",
+};
 const previewShiftClose = withActionErrors(previewShiftCloseAction);
 
 type Preview = {
   openingCash: number;
   salesTotal: number;
   tipsTotal: number;
-  tipsByMethod: Record<"EFECTIVO" | "TARJETA" | "TRANSFERENCIA", number>;
+  tipsByMethod: Record<PaymentMethod, number>;
   cashSalesTotal: number;
-  paymentsByMethod: Record<"EFECTIVO" | "TARJETA" | "TRANSFERENCIA", number>;
+  paymentsByMethod: Record<PaymentMethod, number>;
   retirosTotal: number;
   ingresosTotal: number;
+  refundsByMethod: Record<PaymentMethod, number>;
+  refundsTotal: number;
+  returnsCount: number;
   expectedCash: number;
 };
 
@@ -293,6 +304,27 @@ export function CloseShiftDialog({
               <span className="text-muted-foreground">Transferencia</span>
               <span>{formatCurrency(preview.paymentsByMethod.TRANSFERENCIA)}</span>
             </div>
+            {preview.paymentsByMethod.VALE > 0 && (
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Vales de saldo a favor</span>
+                <span>{formatCurrency(preview.paymentsByMethod.VALE)}</span>
+              </div>
+            )}
+            {preview.returnsCount > 0 && (
+              <>
+                <p className="mt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Devoluciones ({preview.returnsCount})
+                </p>
+                {(["EFECTIVO", "TARJETA", "TRANSFERENCIA", "VALE"] as const)
+                  .filter((m) => preview.refundsByMethod[m] > 0)
+                  .map((m) => (
+                    <div key={m} className="flex justify-between">
+                      <span className="text-muted-foreground">{REFUND_LABELS[m]}</span>
+                      <span>-{formatCurrency(preview.refundsByMethod[m])}</span>
+                    </div>
+                  ))}
+              </>
+            )}
             <p className="mt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Efectivo en caja</p>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Retiros</span>
@@ -301,6 +333,12 @@ export function CloseShiftDialog({
                 {formatCurrency(preview.retirosTotal)}
               </span>
             </div>
+            {preview.refundsByMethod.EFECTIVO > 0 && (
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Devoluciones en efectivo</span>
+                <span>-{formatCurrency(preview.refundsByMethod.EFECTIVO)}</span>
+              </div>
+            )}
             <div className="flex justify-between">
               <span className="text-muted-foreground">Ingresos</span>
               <span>{formatCurrency(preview.ingresosTotal)}</span>

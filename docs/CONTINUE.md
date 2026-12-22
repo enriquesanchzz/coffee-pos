@@ -3249,6 +3249,29 @@ Detalle completo en [`docs/auditoria-2026-12-21.md`](auditoria-2026-12-21.md).
 - Pruebas: `tests/unit/auditoria-2026-12-21.test.ts`,
   `e2e/auditoria-2026-12-21.spec.ts`.
 
+## Devoluciones y cambios en caja (22/12/2026)
+
+Detalle en [`docs/devoluciones.md`](devoluciones.md).
+
+- `createSaleReturn`, `findSaleForReturn` y `lookupVoucher` están en
+  `actions/pos.ts`, porque reutilizan `reconstructTabItem` y
+  `computeTabItemConsumption`. Pantalla: `/caja/devolucion`
+  (`components/caja/sale-return-form.tsx`).
+- El reembolso se calcula con `lib/return-math.ts` (función pura, en
+  centavos) y la venta se carga con `lib/returns.ts`.
+- Los vales están en `lib/vouchers.ts`: el cobro descuenta del saldo con una
+  actualización condicional, y `cancelSale` regresa el saldo.
+- Se agregó `PaymentMethod.VALE`. Ningún `Record<PaymentMethod, …>` puede
+  omitirlo. Los métodos configurables están en
+  `CONFIGURABLE_PAYMENT_METHODS`.
+- En el corte, `retirosTotal` ya no incluye los reembolsos en efectivo
+  (`CashMovement.saleReturnId`); se muestran aparte con
+  `getShiftReturnsSummary` (`lib/shift-returns.ts`).
+- Los reportes usan `netOfReturns`: la devolución resta en la fecha de la
+  venta original.
+- Una venta con devoluciones no se puede anular (`cancelSale` lo rechaza).
+- Migración: `20261222120000_devoluciones`.
+
 ## Cuentas de clientes (tienda en línea)
 
 - Teléfono + contraseña (`lib/customer-account.ts`). Cookie propia `pdp_cliente` (iron-session, 180 días), separada de la de empleados; `customers.sessionVersion` va en la cookie y sube al cambiar la contraseña (cierra las demás sesiones).

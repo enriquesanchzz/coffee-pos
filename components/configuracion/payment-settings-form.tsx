@@ -8,13 +8,13 @@ import {
   updatePaymentSettings as updatePaymentSettingsAction,
 } from "@/actions/settings";
 import { withActionErrors } from "@/lib/action-result";
-import { PAYMENT_METHOD_LABELS, type BusinessSettings } from "@/lib/settings-shared";
+import { CONFIGURABLE_PAYMENT_METHODS, PAYMENT_METHOD_LABELS, type BusinessSettings } from "@/lib/settings-shared";
 import { parseIntList, SettingsCard, useSyncedState } from "./settings-card";
 
 const updatePaymentSettings = withActionErrors(updatePaymentSettingsAction);
 const resetSettingsSection = withActionErrors(resetSettingsSectionAction);
 
-const ALL_METHODS = Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[];
+const ALL_METHODS = CONFIGURABLE_PAYMENT_METHODS;
 
 export function PaymentSettingsForm({ initial }: { initial: BusinessSettings }) {
   const [tips, setTips] = useSyncedState(initial.tipPercents.join(", "));

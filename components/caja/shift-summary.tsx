@@ -5,7 +5,8 @@ import { Alert } from "@/components/ui/alert";
 import { useBusinessSettings } from "@/components/layout/business-settings-context";
 import { isLongShift } from "@/lib/cash-count";
 import type { ShiftDetail, ShiftSaleRow } from "@/lib/shift";
-import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatCurrency } from "@/lib/utils";
 import { CashMovementDialog } from "./cash-movement-dialog";
@@ -22,6 +23,7 @@ const paymentMethodLabels: Record<string, string> = {
   EFECTIVO: "Efectivo",
   TARJETA: "Tarjeta",
   TRANSFERENCIA: "Transferencia",
+  VALE: "Vale",
 };
 import { formatDateTime, hoursSince } from "@/lib/time";
 
@@ -144,7 +146,10 @@ export function ShiftSummary({
         </CardContent>
       </Card>
 
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
+        <Link href="/caja/devolucion" className={buttonVariants({ variant: "outline", className: "flex-1" })}>
+          Devolución o cambio
+        </Link>
         <Button variant="outline" className="flex-1" onClick={() => setMovementOpen(true)}>
           Registrar retiro/ingreso
         </Button>

@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { findEmployeeByPin, getSessionEmployeeId, assertSessionEmployee, SessionExpiredError } from "@/lib/session";
 import { hasPermission } from "@/lib/permissions";
 import { getBusinessSettings } from "@/lib/settings";
+import { getShiftReturnsSummary } from "@/lib/shift-returns";
 
 // -----------------------------------------------------------------------
 // Doble confirmación (apertura y cierre): el PIN debe pertenecer a un
@@ -108,8 +109,9 @@ async function computeExpectedCash(
       where: { sale: { shiftId, status: "COMPLETADA" } },
       _sum: { amount: true, tipAmount: true },
     }),
+    // Retiros normales; los reembolsos en efectivo de devoluciones van aparte.
     tx.cashMovement.aggregate({
-      where: { shiftId, type: "RETIRO" },
+      where: { shiftId, type: "RETIRO", saleReturnId: null },
       _sum: { amount: true },
     }),
     tx.cashMovement.aggregate({
@@ -118,14 +120,15 @@ async function computeExpectedCash(
     }),
   ]);
 
+  const returns = await getShiftReturnsSummary(tx, shiftId);
   const cashSalesTotal = cashSales._sum.amount?.toNumber() ?? 0;
   const retirosTotal = retiros._sum.amount?.toNumber() ?? 0;
   const ingresosTotal = ingresos._sum.amount?.toNumber() ?? 0;
 
-  const paymentsByMethod: Record<PaymentMethod, number> = { EFECTIVO: 0, TARJETA: 0, TRANSFERENCIA: 0 };
+  const paymentsByMethod: Record<PaymentMethod, number> = { EFECTIVO: 0, TARJETA: 0, TRANSFERENCIA: 0, VALE: 0 };
   // Propinas por método — las de tarjeta/transferencia no están en la
   // caja y normalmente se le pagan al personal en efectivo.
-  const tipsByMethod: Record<PaymentMethod, number> = { EFECTIVO: 0, TARJETA: 0, TRANSFERENCIA: 0 };
+  const tipsByMethod: Record<PaymentMethod, number> = { EFECTIVO: 0, TARJETA: 0, TRANSFERENCIA: 0, VALE: 0 };
   for (const row of paymentsByMethodRows) {
     paymentsByMethod[row.method] = row._sum.amount?.toNumber() ?? 0;
     tipsByMethod[row.method] = row._sum.tipAmount?.toNumber() ?? 0;
@@ -139,7 +142,10 @@ async function computeExpectedCash(
     paymentsByMethod,
     retirosTotal,
     ingresosTotal,
-    expectedCash: openingCash + cashSalesTotal - retirosTotal + ingresosTotal,
+    refundsByMethod: returns.refundsByMethod,
+    refundsTotal: returns.refundsTotal,
+    returnsCount: returns.returnsCount,
+    expectedCash: openingCash + cashSalesTotal - retirosTotal - returns.refundsByMethod.EFECTIVO + ingresosTotal,
   };
 }
 
@@ -156,28 +162,8 @@ export const previewShiftClose = safeAction(async function previewShiftClose(shi
     throw new Error("Solo el cajero del turno o un gerente pueden ver el corte de caja.");
   }
   const openingCash = shift.openingCash.toNumber();
-  const {
-    salesTotal,
-    tipsTotal,
-    tipsByMethod,
-    cashSalesTotal,
-    paymentsByMethod,
-    retirosTotal,
-    ingresosTotal,
-    expectedCash,
-  } = await computeExpectedCash(prisma, shiftId, openingCash);
-
-  return {
-    openingCash,
-    salesTotal,
-    tipsTotal,
-    tipsByMethod,
-    cashSalesTotal,
-    paymentsByMethod,
-    retirosTotal,
-    ingresosTotal,
-    expectedCash,
-  };
+  const summary = await computeExpectedCash(prisma, shiftId, openingCash);
+  return { openingCash, ...summary };
 });
 
 export type CloseShiftInput = {
