@@ -92,7 +92,7 @@ export function UtilidadReport({
             <div className="flex justify-between">
               <dt>
                 Gastos de operación{" "}
-                <Link href="/compras/gastos" className="text-xs text-primary underline-offset-2 hover:underline">
+                <Link href="/compras/gastos" className="text-xs text-primary underline underline-offset-2">
                   (ver gastos)
                 </Link>
               </dt>
@@ -121,7 +121,7 @@ export function UtilidadReport({
           ) : (
             <p className="text-xs text-muted-foreground">
               Sin gastos en este periodo. Regístralos en{" "}
-              <Link href="/compras/gastos" className="text-primary underline-offset-2 hover:underline">
+              <Link href="/compras/gastos" className="text-primary underline underline-offset-2">
                 Compras → Gastos
               </Link>{" "}
               (renta, sueldos, servicios…).
