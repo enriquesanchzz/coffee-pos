@@ -1857,7 +1857,7 @@ model SaleItem {
 // Devolución o cambio de productos de una venta ya cobrada (actions/returns.ts).
 // La venta sigue COMPLETADA; la devolución resta en reportes y su
 // reembolso sale del turno en que se hizo (efectivo = RETIRO ligado).
-// Exige motivo y PIN de alguien con VENTA_CANCELAR, y solo dentro de los
+// Exige motivo y PIN de alguien con DEVOLUCION_REALIZAR, y solo dentro de los
 // días de cambio de la configuración (storeReturnDays).
 model SaleReturn {
   id             String        @id @default(cuid())
