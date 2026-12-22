@@ -42,6 +42,11 @@ function resolveE2EDatabaseUrl(): string {
   return url;
 }
 export const E2E_DATABASE_URL = resolveE2EDatabaseUrl();
+// Varias pruebas llaman funciones de lib/ (cumpleaños, recordatorios,
+// lealtad) que usan el cliente de Prisma por defecto: sin esto leían el
+// DATABASE_URL del entorno (vacío en CI o en una terminal nueva → "Environment
+// variable not found") o, peor, el de otra base. Siempre la de prueba.
+process.env.DATABASE_URL = E2E_DATABASE_URL;
 
 export default defineConfig({
   testDir: "./e2e",

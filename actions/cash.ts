@@ -7,6 +7,10 @@ import { prisma } from "@/lib/prisma";
 import { assertSessionEmployee } from "@/lib/session";
 import { requirePermission } from "@/lib/permissions";
 
+// Tope de un retiro/ingreso: la columna es Decimal(10, 2) y un monto
+// enorme por un dedo de más descuadra el corte.
+const MAX_CASH_MOVEMENT = 1_000_000;
+
 export type CreateCashMovementInput = {
   shiftId: string;
   employeeId: string;
@@ -17,11 +21,21 @@ export type CreateCashMovementInput = {
 
 export const createCashMovement = safeAction(async function createCashMovement(input: CreateCashMovementInput) {
   await assertSessionEmployee(input.employeeId);
-  if (input.amount <= 0) {
+  if (typeof input.amount !== "number" || !Number.isFinite(input.amount) || input.amount <= 0) {
     throw new Error("El monto debe ser mayor a cero.");
   }
-  if (!input.reason.trim()) {
+  if (input.amount > MAX_CASH_MOVEMENT) {
+    throw new Error(`El monto no puede pasar de $${MAX_CASH_MOVEMENT.toLocaleString("es-MX")}.`);
+  }
+  if (input.type !== "RETIRO" && input.type !== "INGRESO") {
+    throw new Error("Tipo de movimiento inválido.");
+  }
+  const reason = typeof input.reason === "string" ? input.reason.trim() : "";
+  if (!reason) {
     throw new Error("Captura el motivo del movimiento.");
+  }
+  if (reason.length > 200) {
+    throw new Error("El motivo puede tener hasta 200 caracteres.");
   }
 
   const shift = await prisma.shift.findUnique({ where: { id: input.shiftId } });
@@ -36,8 +50,8 @@ export const createCashMovement = safeAction(async function createCashMovement(i
       shiftId: input.shiftId,
       employeeId: input.employeeId,
       type: input.type,
-      amount: input.amount,
-      reason: input.reason.trim(),
+      amount: Math.round(input.amount * 100) / 100,
+      reason,
     },
   });
 

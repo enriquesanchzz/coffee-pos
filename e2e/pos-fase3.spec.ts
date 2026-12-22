@@ -55,7 +55,13 @@ async function openCheckout(page: Page) {
 test("un pedido nuevo se nota en menos de 30 s aunque el cajero esté en Caja", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await loginPin(page, PIN.ana);
+  // La primera consulta del contador solo fija la base (no avisa de lo que
+  // ya había): el pedido se crea después de que responda, si no la prueba
+  // dependía de quién llegaba primero.
+  const firstPoll = page.waitForResponse((r) => r.request().method() === "POST" && !!r.request().headers()["next-action"]);
   await page.goto("/caja");
+  await firstPoll;
+  await page.waitForLoadState("networkidle");
   const before = await db.onlineOrder.count({ where: { status: "NUEVO" } });
   await createOrder();
 

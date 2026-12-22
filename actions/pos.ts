@@ -28,7 +28,9 @@ import { getBusinessSettings } from "@/lib/settings";
 import { includedTax, PAYMENT_METHOD_LABELS } from "@/lib/settings-shared";
 import { zonedClock } from "@/lib/time";
 import { unitLabel } from "@/lib/utils";
-import { SHORTAGE_ERROR_PREFIX } from "@/lib/stock";
+import { describePieceShortage, SHORTAGE_ERROR_PREFIX } from "@/lib/stock";
+import { buildOrderPriceCaps, takeOrderPrice } from "@/lib/online-order-price";
+import { DELIVERY_VARIANT_ID, reservedPiecesByVariant } from "@/lib/online-store";
 import { DEFAULT_PRICE_ROUNDING_STEP, roundPrice } from "@/lib/price-rounding";
 import { extraComputedPrice } from "@/lib/catalog";
 import { AUTHORIZATION_REQUIRED_PREFIX, TAB_FREE_CORRECTION_MINUTES } from "@/lib/tab-corrections";
@@ -562,9 +564,35 @@ async function applyPromotions(
   return { discountableSubtotal, applied };
 }
 
+// Opciones de resolveSaleItems (auditoría 21/12/2026):
+// - strict: líneas NUEVAS que manda el POS. La variante y su producto deben
+//   estar activos y cada modificador debe ser de un grupo de esa variante
+//   (antes se aceptaba cualquier id: una variante dada de baja o la opción
+//   de otro producto, con otro precio). Las correcciones de cuentas
+//   abiertas recalculan líneas ya guardadas sin strict.
+// - onlineOrderId: pedido de la tienda que se está cobrando. Sus piezas se
+//   cobran al precio del pedido si subió (lib/online-order-price.ts) y sus
+//   variantes pasan aunque se hayan desactivado después de pedir.
+type ResolveOptions = { strict?: boolean; onlineOrderId?: string };
+
+async function orderPriceCapsFor(db: Prisma.TransactionClient, onlineOrderId: string | undefined) {
+  if (!onlineOrderId) return null;
+  const order = await db.onlineOrder.findUnique({
+    where: { id: onlineOrderId },
+    select: { status: true, deliveryFee: true, items: { select: { productVariantId: true, unitPrice: true, quantity: true } } },
+  });
+  if (!order || (order.status !== "NUEVO" && order.status !== "LISTO")) return null;
+  const caps = buildOrderPriceCaps(
+    order.items.map((i) => ({ productVariantId: i.productVariantId, unitPrice: i.unitPrice.toNumber(), quantity: i.quantity }))
+  );
+  if (order.deliveryFee.gt(0)) caps.set(DELIVERY_VARIANT_ID, { price: order.deliveryFee.toNumber(), remaining: 1 });
+  return caps;
+}
+
 async function resolveSaleItems(
   tx: Prisma.TransactionClient,
-  items: CreateSaleItemInput[]
+  items: CreateSaleItemInput[],
+  options: ResolveOptions = {}
 ): Promise<{
   saleItemsData: ResolvedSaleItem[];
   consumption: Map<string, Prisma.Decimal>;
@@ -687,6 +715,7 @@ async function resolveSaleItems(
   });
 
   const saleItemsData: ResolvedSaleItem[] = [];
+  const orderCaps = await orderPriceCapsFor(tx, options.onlineOrderId);
 
   for (const item of items) {
     if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
@@ -698,8 +727,11 @@ async function resolveSaleItems(
 
     const variant = await tx.productVariant.findUniqueOrThrow({
       where: { id: item.productVariantId },
-      include: { product: { select: { category: { select: { businessUnit: true } } } } },
+      include: { product: { select: { name: true, isActive: true, category: { select: { businessUnit: true } } } } },
     });
+    if (options.strict && !orderCaps?.has(variant.id) && (!variant.isActive || !variant.product.isActive)) {
+      throw new Error(`${variant.product.name} (${variant.name}) ya no está a la venta. Quítalo de la cuenta.`);
+    }
 
     // Pet Shop de reventa: su propio artículo de inventario, 1 pieza por
     // unidad vendida (lib/pet-stock.ts) — con faltantes y anulación igual
@@ -727,11 +759,16 @@ async function resolveSaleItems(
     const { roundingStep } = await pricingConfig();
     // Leches y extras del grupo: el precio guardado sale de costo ÷ % de
     // food cost; se cobra redondeado, igual que lo muestra el POS.
-    const modifierOptions = (
-      item.modifierOptionIds.length
-        ? await tx.modifierOption.findMany({ where: { id: { in: item.modifierOptionIds } } })
-        : []
-    ).map((opt) => ({ ...opt, priceDelta: new Prisma.Decimal(roundPrice(opt.priceDelta.toNumber(), roundingStep)) }));
+    const optionIds = [...new Set(item.modifierOptionIds)];
+    const foundOptions = optionIds.length
+      ? await tx.modifierOption.findMany({
+          where: { id: { in: optionIds }, ...(options.strict ? { group: { productVariantId: variant.id } } : {}) },
+        })
+      : [];
+    if (options.strict && foundOptions.length !== optionIds.length) {
+      throw new Error(`Una opción elegida no es de ${variant.product.name} (${variant.name}). Vuelve a agregarlo.`);
+    }
+    const modifierOptions = foundOptions.map((opt) => ({ ...opt, priceDelta: new Prisma.Decimal(roundPrice(opt.priceDelta.toNumber(), roundingStep)) }));
 
     const modifierTotal = modifierOptions.reduce((sum, opt) => sum.add(opt.priceDelta), new Prisma.Decimal(0));
 
@@ -752,7 +789,17 @@ async function resolveSaleItems(
       resolvedExtras.push({ ingredientId: extra.ingredientId, quantity: baseQty, baseUnit, priceDelta });
     }
 
-    const unitPrice = variant.price.add(modifierTotal).add(extrasTotal);
+    // Pedido en línea: el precio con el que se pidió, si el actual es mayor.
+    const listPrice = new Prisma.Decimal(
+      takeOrderPrice(
+        orderCaps,
+        variant.id,
+        item.quantity,
+        variant.price.toNumber(),
+        modifierOptions.length === 0 && resolvedExtras.length === 0
+      )
+    );
+    const unitPrice = listPrice.add(modifierTotal).add(extrasTotal);
     const lineTotal = unitPrice.mul(item.quantity);
 
     saleItemsData.push({
@@ -768,7 +815,7 @@ async function resolveSaleItems(
       comboId: null,
       hasAutomaticPromotion: false,
       businessUnit: variant.product.category.businessUnit,
-      variantPrice: variant.price,
+      variantPrice: listPrice,
     });
 
     const substitutionCategories = new Set<string>();
@@ -819,29 +866,40 @@ export type StockShortage = {
   name: string;
   unit: string;
   missing: number;
-  pieces?: { available: number; productName: string };
+  // reserved: piezas apartadas por pedidos de la tienda en línea.
+  pieces?: { available: number; productName: string; reserved?: number };
 };
 
 async function findShortages(
   tx: Prisma.TransactionClient,
-  consumption: Map<string, Prisma.Decimal>
+  consumption: Map<string, Prisma.Decimal>,
+  // Pedido en línea que se está cobrando: sus piezas apartadas son suyas.
+  onlineOrderId?: string
 ): Promise<StockShortage[]> {
   const ids = [...consumption.keys()];
   if (ids.length === 0) return [];
   const [ingredients, stocks] = await Promise.all([
     tx.ingredient.findMany({
       where: { id: { in: ids } },
-      include: { retailVariant: { select: { name: true, product: { select: { name: true } } } } },
+      include: { retailVariant: { select: { id: true, name: true, product: { select: { name: true } } } } },
     }),
     tx.inventoryStock.findMany({
       where: { ingredientId: { in: ids }, stockLocationId: DEFAULT_STOCK_LOCATION_ID },
     }),
   ]);
+  // Piezas de Pet Shop apartadas por pedidos de la tienda en línea (NUEVO
+  // o LISTO): la tienda ya no las ofrece, así que en caja tampoco se
+  // venden a alguien más (auditoría 21/12/2026: antes el mostrador podía
+  // vender la última pieza de un pedido ya confirmado al cliente).
+  const retailVariantIds = ingredients.flatMap((i) => (i.retailVariant ? [i.retailVariant.id] : []));
+  const reserved = await reservedPiecesByVariant(tx, retailVariantIds, onlineOrderId);
   const stockById = new Map(stocks.map((s) => [s.ingredientId, s.quantity]));
   const shortages: StockShortage[] = [];
   for (const ingredient of ingredients) {
     const required = consumption.get(ingredient.id) ?? new Prisma.Decimal(0);
-    const available = stockById.get(ingredient.id) ?? new Prisma.Decimal(0);
+    const onHand = stockById.get(ingredient.id) ?? new Prisma.Decimal(0);
+    const held = ingredient.retailVariant ? reserved.get(ingredient.retailVariant.id) ?? 0 : 0;
+    const available = onHand.sub(held);
     if (required.greaterThan(available)) {
       shortages.push({
         ingredientId: ingredient.id,
@@ -852,6 +910,7 @@ async function findShortages(
           ? {
               pieces: {
                 available: Math.max(0, Math.floor(available.toNumber())),
+                reserved: held,
                 productName: /^[uú]nica$/i.test(ingredient.retailVariant.name.trim())
                   ? ingredient.retailVariant.product.name
                   : `${ingredient.retailVariant.product.name} · ${ingredient.retailVariant.name}`,
@@ -865,11 +924,7 @@ async function findShortages(
 }
 
 function describePieceShortages(shortages: StockShortage[]) {
-  return shortages
-    .map((s) =>
-      s.pieces!.available === 0 ? `${s.pieces!.productName} (ya no hay)` : `${s.pieces!.productName} (quedan ${s.pieces!.available})`
-    )
-    .join(", ");
+  return shortages.map((s) => describePieceShortage(s.pieces!)).join(", ");
 }
 
 function describeShortages(shortages: StockShortage[]) {
@@ -891,9 +946,10 @@ async function assertStockOrAllowed(
   consumption: Map<string, Prisma.Decimal>,
   allowShortage: boolean | undefined,
   employeeId: string,
-  branchId: string
+  branchId: string,
+  onlineOrderId?: string
 ) {
-  const shortages = await findShortages(tx, consumption);
+  const shortages = await findShortages(tx, consumption, onlineOrderId);
   if (shortages.length === 0) return;
   const pieces = shortages.filter((s) => s.pieces);
   if (pieces.length > 0) {
@@ -927,6 +983,15 @@ async function assertPaymentMethodsEnabled(payments: PaymentInput[]) {
   if (disabled) {
     throw new Error(`El método de pago ${PAYMENT_METHOD_LABELS[disabled.method]} está desactivado en Configuración.`);
   }
+}
+
+// Valor del descuento manual: número finito y no negativo (un NaN pasaba
+// las comparaciones de tope y de subtotal, que con NaN siempre dan false).
+function manualDiscountValue(value: unknown): Prisma.Decimal {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+    throw new Error("El descuento debe ser un número mayor o igual a cero.");
+  }
+  return new Prisma.Decimal(value);
 }
 
 async function assertManualDiscountCap(discountTotal: Prisma.Decimal, discountableSubtotal: Prisma.Decimal) {
@@ -1052,7 +1117,9 @@ function serializeSale(sale: {
 // transacción.
 export const previewSaleTotal = safeAction(async function previewSaleTotal(
   employeeId: string,
-  items: CreateSaleItemInput[]
+  items: CreateSaleItemInput[],
+  // Pedido en línea que se está cobrando (precio del pedido y sus apartados).
+  onlineOrderId?: string
 ): Promise<{
   subtotal: number;
   discountableSubtotal: number;
@@ -1067,8 +1134,11 @@ export const previewSaleTotal = safeAction(async function previewSaleTotal(
     return { subtotal: 0, discountableSubtotal: 0, appliedPromotions: [], shortages: [], canOverrideShortage: true };
   }
 
-  const { subtotal, discountableSubtotal, appliedPromotions, consumption } = await resolveSaleItems(prisma, items);
-  const shortages = await findShortages(prisma, consumption);
+  const { subtotal, discountableSubtotal, appliedPromotions, consumption } = await resolveSaleItems(prisma, items, {
+    strict: true,
+    onlineOrderId,
+  });
+  const shortages = await findShortages(prisma, consumption, onlineOrderId);
   return {
     subtotal: subtotal.toNumber(),
     discountableSubtotal: discountableSubtotal.toNumber(),
@@ -1094,11 +1164,14 @@ export const previewDiscountCode = safeAction(async function previewDiscountCode
   customerId?: string;
   items: CreateSaleItemInput[];
   tabId?: string;
+  onlineOrderId?: string;
 }): Promise<{ amount: number }> {
   await assertSessionEmployee(input.employeeId);
   await requirePermission(input.employeeId, DEFAULT_BRANCH_ID, "DESCUENTO_APLICAR_CODIGO");
   const roundLines =
-    input.items.length > 0 ? resolvedToDiscountLines((await resolveSaleItems(prisma, input.items)).saleItemsData) : [];
+    input.items.length > 0 ? resolvedToDiscountLines(
+          (await resolveSaleItems(prisma, input.items, { onlineOrderId: input.onlineOrderId })).saleItemsData
+        ) : [];
   const tabLines = input.tabId ? await persistedDiscountLines(prisma, input.tabId) : [];
   // Mismo criterio que closeTab: si no se eligió cliente, cuenta el de la
   // cuenta abierta.
@@ -1147,8 +1220,11 @@ export const createSale = safeAction(async function createSale(input: CreateSale
     // orden que closeTab y cancelSale, para no bloquearse entre cajas.
     if (input.customerId) await lockCustomer(tx, input.customerId);
 
-    const { saleItemsData, consumption, subtotal, discountableSubtotal } = await resolveSaleItems(tx, input.items);
-    await assertStockOrAllowed(tx, consumption, input.allowShortage, input.employeeId, input.branchId);
+    const { saleItemsData, consumption, subtotal, discountableSubtotal } = await resolveSaleItems(tx, input.items, {
+      strict: true,
+      onlineOrderId: input.onlineOrderId,
+    });
+    await assertStockOrAllowed(tx, consumption, input.allowShortage, input.employeeId, input.branchId, input.onlineOrderId);
 
     // A domicilio: sin cliente con dirección no hay a dónde entregar
     // (QA-012). El POS guarda la dirección capturada antes de cobrar.
@@ -1197,7 +1273,7 @@ export const createSale = safeAction(async function createSale(input: CreateSale
       }
       await requirePermission(authorizer.id, input.branchId, "DESCUENTO_MANUAL");
 
-      const value = new Prisma.Decimal(input.manualDiscount.value);
+      const value = manualDiscountValue(input.manualDiscount.value);
       discountTotal = computeDiscount(input.manualDiscount.type, value, discountableSubtotal);
       await assertManualDiscountCap(discountTotal, discountableSubtotal);
       manualDiscountData = {
@@ -1218,7 +1294,9 @@ export const createSale = safeAction(async function createSale(input: CreateSale
     await assertPaymentMethodsEnabled(input.payments);
     const taxAmount = await taxAmountFor(total);
     const paymentsTotal = input.payments.reduce((sum, p) => sum + p.amount, 0);
-    if (Math.abs(paymentsTotal - total.add(tipAmount).toNumber()) > 0.01) {
+    // Escrito al revés a propósito: con un monto NaN la comparación "> 0.01"
+    // da false y dejaba pasar la venta.
+    if (!(Math.abs(paymentsTotal - total.add(tipAmount).toNumber()) <= 0.01)) {
       throw new Error("El total pagado no coincide con el total de la venta más la propina.");
     }
 
@@ -1379,7 +1457,7 @@ export const openTab = safeAction(async function openTab(input: OpenTabInput) {
       }
     }
 
-    const { saleItemsData, consumption, subtotal } = await resolveSaleItems(tx, input.items);
+    const { saleItemsData, consumption, subtotal } = await resolveSaleItems(tx, input.items, { strict: true });
     await assertStockOrAllowed(tx, consumption, input.allowShortage, input.employeeId, input.branchId);
 
     const createdSale = await tx.sale.create({
@@ -1489,7 +1567,7 @@ export const addItemsToTab = safeAction(async function addItemsToTab(input: AddI
       return existing;
     }
 
-    const { saleItemsData, consumption, subtotal } = await resolveSaleItems(tx, input.items);
+    const { saleItemsData, consumption, subtotal } = await resolveSaleItems(tx, input.items, { strict: true });
     await assertStockOrAllowed(tx, consumption, input.allowShortage, input.employeeId, input.branchId);
 
     await persistSaleItems(tx, existing.id, saleItemsData);
@@ -1552,7 +1630,7 @@ export const closeTab = safeAction(async function closeTab(input: CloseTabInput)
     if (tabCustomerId) await lockCustomer(tx, tabCustomerId);
 
     if (input.items && input.items.length > 0) {
-      const { saleItemsData, consumption, subtotal: roundSubtotal } = await resolveSaleItems(tx, input.items);
+      const { saleItemsData, consumption, subtotal: roundSubtotal } = await resolveSaleItems(tx, input.items, { strict: true });
       await assertStockOrAllowed(tx, consumption, input.allowShortage, input.employeeId, input.branchId);
       await persistSaleItems(tx, existing.id, saleItemsData);
       await applyConsumption(tx, consumption, {
@@ -1621,7 +1699,7 @@ export const closeTab = safeAction(async function closeTab(input: CloseTabInput)
       }
       await requirePermission(authorizer.id, input.branchId, "DESCUENTO_MANUAL");
 
-      const value = new Prisma.Decimal(input.manualDiscount.value);
+      const value = manualDiscountValue(input.manualDiscount.value);
       discountTotal = computeDiscount(input.manualDiscount.type, value, discountableSubtotal);
       await assertManualDiscountCap(discountTotal, discountableSubtotal);
       manualDiscountData = {
@@ -1642,7 +1720,9 @@ export const closeTab = safeAction(async function closeTab(input: CloseTabInput)
     await assertPaymentMethodsEnabled(input.payments);
     const taxAmount = await taxAmountFor(total);
     const paymentsTotal = input.payments.reduce((sum, p) => sum + p.amount, 0);
-    if (Math.abs(paymentsTotal - total.add(tipAmount).toNumber()) > 0.01) {
+    // Escrito al revés a propósito: con un monto NaN la comparación "> 0.01"
+    // da false y dejaba pasar la venta.
+    if (!(Math.abs(paymentsTotal - total.add(tipAmount).toNumber()) <= 0.01)) {
       throw new Error("El total pagado no coincide con el total de la cuenta más la propina.");
     }
 

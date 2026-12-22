@@ -1,7 +1,8 @@
 # Revisión automática de cada push y pull request: tipos, ESLint y pruebas
-# unitarias (tests/unit, node:test + tsx). La suite e2e (Playwright) no
-# corre aquí: necesita PostgreSQL y un build; se corre en la Mac con
-# `npm run test:e2e` (ver e2e/README.md).
+# unitarias (tests/unit, node:test + tsx) en `revisar`, y la suite e2e
+# (Playwright + axe) contra un build de producción y un PostgreSQL de prueba
+# desechable en `e2e` (auditoría 21/12/2026: antes solo corría a mano en la
+# Mac). Ver e2e/README.md.
 name: CI
 
 on:
@@ -27,3 +28,48 @@ jobs:
         run: npx eslint . --max-warnings 0
       - name: Pruebas unitarias
         run: npm run test:unit
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: nomada_pos_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: .env de prueba (base desechable del job, nunca producción)
+        run: |
+          {
+            echo 'DATABASE_URL="postgresql://postgres:postgres@localhost:5432/nomada_pos_test"'
+            echo "SESSION_SECRET=\"$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")\""
+            echo 'SESSION_COOKIE_SECURE="false"'
+          } > .env
+      - run: npx prisma generate
+      # El build puede leer la base (páginas estáticas); los seeds los corre
+      # e2e/prepare-db.mjs al levantar el servidor de prueba.
+      - run: npx prisma migrate deploy
+      - run: npm run build
+      - name: Pruebas e2e
+        run: npm run test:e2e -- --trace off
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-test-results
+          path: test-results/
+          retention-days: 7

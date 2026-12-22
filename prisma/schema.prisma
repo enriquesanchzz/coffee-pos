@@ -1271,6 +1271,11 @@ model InventoryMovement {
   notes     String?
   createdAt DateTime @default(now())
 
+  // Anular una venta busca sus movimientos por notes ("Venta <id>");
+  // Inventario y reportes, por insumo/ubicación y fecha.
+  @@index([notes])
+  @@index([ingredientId, createdAt])
+  @@index([stockLocationId, createdAt])
   @@map("inventory_movements")
 }
 
@@ -1472,6 +1477,7 @@ model Shift {
   cashMovements      CashMovement[]
   inventoryMovements InventoryMovement[]
 
+  @@index([branchId, status])
   @@map("shifts")
 }
 
@@ -1486,6 +1492,7 @@ model CashMovement {
   employee   Employee         @relation(fields: [employeeId], references: [id])
   createdAt  DateTime         @default(now())
 
+  @@index([shiftId])
   @@map("cash_movements")
 }
 
@@ -1796,6 +1803,13 @@ model Sale {
   // Pedido de la tienda en línea que se cobró con esta venta.
   onlineOrder    OnlineOrder?
 
+  // Auditoría 21/12/2026: Caja, reportes, historial y corte filtran por
+  // turno, fecha, estado y cliente; sin índices cada consulta recorría la
+  // tabla completa.
+  @@index([shiftId])
+  @@index([branchId, createdAt])
+  @@index([status, createdAt])
+  @@index([customerId])
   @@map("sales")
 }
 
@@ -1822,6 +1836,8 @@ model SaleItem {
   ingredientAdjustments SaleItemIngredientAdjustment[]
   inventoryMovements    InventoryMovement[]
 
+  @@index([saleId])
+  @@index([productVariantId])
   @@map("sale_items")
 }
 
@@ -1875,6 +1891,7 @@ model SaleItemModifier {
   modifierOption   ModifierOption @relation(fields: [modifierOptionId], references: [id])
   priceDelta       Decimal        @db.Decimal(10, 2)
 
+  @@index([saleItemId])
   @@map("sale_item_modifiers")
 }
 
@@ -1890,6 +1907,7 @@ model SalePayment {
   tipAmount Decimal       @default(0) @db.Decimal(10, 2)
   note      String? // ej. banco/referencia cuando method = TRANSFERENCIA
 
+  @@index([saleId])
   @@map("sale_payments")
 }
 
