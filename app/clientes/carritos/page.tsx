@@ -43,7 +43,9 @@ export default async function CarritosPage() {
                 WhatsApp automático encendido: a los clientes que aceptaron recibir WhatsApp el recordatorio les llega
                 solo (de 9 a 20 h). Aquí quedan los demás.
               </p>
-              {carts.some((c) => c.optedIn) && <SendCartRemindersButton />}
+              {/* Siempre visible: si se escondiera al quedar sin pendientes, el
+                  refresco tras mandar borraría el mensaje "Listo: …". */}
+              <SendCartRemindersButton />
             </>
           ) : null}
 
