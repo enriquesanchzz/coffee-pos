@@ -4,7 +4,7 @@ import { LoyaltyStrip, type LoyaltyStripData } from "./loyalty-strip";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, CircleCheck, PawPrint, ShoppingBag, Store, Truck } from "lucide-react";
+import { ChevronLeft, CircleCheck, MapPin, PawPrint, ShoppingBag, Store, Truck } from "lucide-react";
 import {
   collectErrors,
   errorSummary,
@@ -22,6 +22,7 @@ import { useStoreCart } from "./store-cart";
 import { ComplementRow } from "./complement-row";
 import type { StoreProduct } from "@/lib/online-store";
 import { DeliveryOption } from "./delivery-option";
+import { deliveryFeeFor } from "@/lib/delivery-zones-shared";
 import { QuantityStepper } from "./quantity-stepper";
 import { StoreCrumbs } from "./store-crumbs";
 import { PdpAlert, PdpFieldError, PdpLabel, pdpInput, pdpPrimaryButton, pdpTextarea } from "./pdp-field";
@@ -40,9 +41,9 @@ type VariantInfo = {
 export type StoreCheckoutConfig = {
   pickupEnabled: boolean;
   deliveryEnabled: boolean;
-  deliveryFee: number;
+  // Zonas activas (Administración → Envíos), de la más barata a la más cara.
+  zones: { id: string; name: string; area: string | null; fee: number }[];
   freeDeliveryFrom: number | null;
-  deliveryArea: string | null;
   storeAddress: string | null;
   storeHours: string | null;
   // Formas de pago al recibir (configuración de la tienda, Regla 0).
@@ -79,6 +80,8 @@ export function StoreCheckout({
   const [name, setName] = useState(customer?.name ?? "");
   const [phone, setPhone] = useState(customer?.phone ?? "");
   const [address, setAddress] = useState("");
+  // Con una sola zona se elige sola.
+  const [zoneId, setZoneId] = useState(config.zones.length === 1 ? config.zones[0].id : "");
   const [notes, setNotes] = useState("");
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [website, setWebsite] = useState("");
@@ -167,12 +170,10 @@ export function StoreCheckout({
     .map((l) => ({ line: l, variant: info!.get(l.variantId) }))
     .filter((i): i is { line: typeof i.line; variant: VariantInfo } => !!i.variant);
   const subtotal = items.reduce((sum, i) => sum + i.variant.price * i.line.quantity, 0);
+  const zone = config.zones.find((z) => z.id === zoneId) ?? null;
+  // null: con envío y sin zona elegida todavía.
   const shipping =
-    fulfillment === "ENVIO"
-      ? config.freeDeliveryFrom !== null && subtotal >= config.freeDeliveryFrom
-        ? 0
-        : config.deliveryFee
-      : 0;
+    fulfillment === "ENVIO" ? (zone ? deliveryFeeFor(subtotal, zone.fee, config.freeDeliveryFrom) : null) : 0;
   const overStock = items.some((i) => i.line.quantity > i.variant.available);
 
   if (lines.length === 0) {
@@ -198,12 +199,13 @@ export function StoreCheckout({
     const errors = collectErrors({
       "order-name": requiredProblem(name, "Tu nombre es obligatorio."),
       "order-phone": phoneProblem(phone, { required: true, label: "Tu teléfono", requiredMessage: "Tu teléfono es obligatorio." }),
+      "order-zone": fulfillment === "ENVIO" && !zone ? "Elige tu zona de entrega." : null,
       "order-address": fulfillment === "ENVIO" ? requiredProblem(address, "La dirección de entrega es obligatoria.") : null,
     });
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
       setError(errorSummary(errors));
-      focusFirstError(errors, ["order-name", "order-phone", "order-address"]);
+      focusFirstError(errors, ["order-zone", "order-name", "order-phone", "order-address"]);
       return;
     }
     // Respaldo del carrito, para recordárselo si no termina (no se espera).
@@ -232,6 +234,7 @@ export function StoreCheckout({
             name,
             phone,
             address: fulfillment === "ENVIO" ? address : undefined,
+            deliveryZoneId: fulfillment === "ENVIO" ? zone?.id : undefined,
             notes,
             privacyAccepted,
             website,
@@ -266,7 +269,7 @@ export function StoreCheckout({
         ? config.storeAddress
           ? `Recoges en tienda: ${displayAddress(config.storeAddress)}`
           : "Recoges en tienda"
-        : `Envío a domicilio: ${address.trim()}`;
+        : `Envío a domicilio${zone && config.zones.length > 1 ? ` (${zone.name})` : ""}: ${address.trim()}`;
     return (
       <div className="mx-auto flex max-w-xl flex-col gap-5 pt-5">
         <div className="flex items-center gap-3">
@@ -327,7 +330,7 @@ export function StoreCheckout({
             subtotal={subtotal}
             shipping={shipping}
             fulfillment={fulfillment}
-            deliveryFee={config.deliveryFee}
+            deliveryFee={zone?.fee ?? config.zones[0]?.fee ?? 0}
             freeDeliveryFrom={config.freeDeliveryFrom}
             paymentMethods={config.paymentMethods}
           />
@@ -440,9 +443,41 @@ export function StoreCheckout({
               </p>
               {config.storeHours && <p>Horario: {config.storeHours}</p>}
             </div>
+          ) : config.zones.length > 1 ? (
+            <div className="flex flex-col gap-2">
+              <p id="zona-titulo" className="text-sm font-semibold">
+                Tu zona
+              </p>
+              <div
+                id="order-zone"
+                role="radiogroup"
+                aria-labelledby="zona-titulo"
+                tabIndex={-1}
+                aria-invalid={fieldErrors["order-zone"] ? true : undefined}
+                aria-describedby={fieldErrors["order-zone"] ? "order-zone-error" : undefined}
+                className="grid gap-2 outline-none sm:grid-cols-2"
+              >
+                {config.zones.map((z) => (
+                  <DeliveryOption
+                    key={z.id}
+                    name="zona"
+                    value={z.id}
+                    checked={zoneId === z.id}
+                    onChange={(id) => {
+                      setZoneId(id);
+                      setFieldErrors((f) => withoutError(f, "order-zone"));
+                    }}
+                    title={z.name}
+                    detail={`${z.area ? `${z.area} · ` : ""}Envío ${formatCurrency(z.fee)}`}
+                    Icon={MapPin}
+                  />
+                ))}
+              </div>
+              <PdpFieldError id="order-zone-error" live={false}>{fieldErrors["order-zone"]}</PdpFieldError>
+            </div>
           ) : (
             <p className="text-sm text-pdp-text-2">
-              {config.deliveryArea ? `Entregamos en: ${config.deliveryArea}.` : "Te lo llevamos a domicilio."}
+              {zone ? `Entregamos en: ${zone.name}${zone.area ? ` (${zone.area})` : ""}.` : "Te lo llevamos a domicilio."}
             </p>
           )}
           <p className="flex items-center gap-2 text-sm font-medium text-pdp-ink">
@@ -598,7 +633,7 @@ export function StoreCheckout({
             subtotal={subtotal}
             shipping={shipping}
             fulfillment={fulfillment}
-            deliveryFee={config.deliveryFee}
+            deliveryFee={zone?.fee ?? config.zones[0]?.fee ?? 0}
             freeDeliveryFrom={config.freeDeliveryFrom}
             paymentMethods={config.paymentMethods}
           />
@@ -640,7 +675,8 @@ function Totals({
   paymentMethods,
 }: {
   subtotal: number;
-  shipping: number;
+  // null: falta elegir la zona.
+  shipping: number | null;
   fulfillment: "RECOGER" | "ENVIO";
   deliveryFee: number;
   freeDeliveryFrom: number | null;
@@ -663,11 +699,13 @@ function Totals({
         </div>
         <div className="flex justify-between">
           <dt className="text-pdp-text-2">Entrega</dt>
-          <dd className="font-medium tabular-nums">{shipping === 0 ? "Gratis" : formatCurrency(shipping)}</dd>
+          <dd className="font-medium tabular-nums">
+            {shipping === null ? "Según tu zona" : shipping === 0 ? "Gratis" : formatCurrency(shipping)}
+          </dd>
         </div>
         <div className="mt-1 flex items-baseline justify-between gap-3 border-t border-pdp-border pt-3">
           <dt className="text-base font-semibold">Total a pagar {moment}</dt>
-          <dd className="text-[22px] font-bold tabular-nums">{formatCurrency(subtotal + shipping)}</dd>
+          <dd className="text-[22px] font-bold tabular-nums">{formatCurrency(subtotal + (shipping ?? 0))}</dd>
         </div>
       </dl>
       {freeShippingNote && (

@@ -82,10 +82,12 @@ export default async function TerminosPage() {
           {settings.storePickupEnabled && <li>Recoger en tienda: te avisamos por WhatsApp cuando esté listo.</li>}
           {settings.storeDeliveryEnabled && (
             <li>
-              Envío a domicilio{settings.storeDeliveryArea ? ` en ${settings.storeDeliveryArea}` : ""}:{" "}
-              {formatCurrency(settings.storeDeliveryFee)}
+              Envío a domicilio
+              {settings.deliveryZones.length === 1
+                ? ` en ${settings.deliveryZones[0].name}: ${formatCurrency(settings.deliveryZones[0].fee)}`
+                : `, según tu zona: ${settings.deliveryZones.map((z) => `${z.name} ${formatCurrency(z.fee)}`).join(", ")}`}
               {settings.storeFreeDeliveryFrom !== null
-                ? `, gratis en compras desde ${formatCurrency(settings.storeFreeDeliveryFrom)}`
+                ? `; gratis en compras desde ${formatCurrency(settings.storeFreeDeliveryFrom)}`
                 : ""}
               .
             </li>

@@ -1,7 +1,7 @@
 import "server-only";
 import type { PaymentMethod, Prisma, SaleStatus } from "@prisma/client";
 import { prisma } from "./prisma";
-import { DELIVERY_VARIANT_ID } from "./online-store";
+import { DELIVERY_PRODUCT_ID } from "./online-store";
 import { variantLabel } from "./coupon-label";
 import { saleFolio } from "./folio";
 import type { ReturnableItem } from "./return-math";
@@ -102,7 +102,7 @@ export async function getSaleForReturn(db: Db, saleId: string): Promise<SaleForR
     paymentMethods: [...new Set(sale.payments.map((p) => p.method))],
     items: sale.items.map((item) => {
       const notReturnable: NotReturnableReason =
-        item.productVariantId === DELIVERY_VARIANT_ID
+        item.productVariant?.productId === DELIVERY_PRODUCT_ID
           ? "ENVIO"
           : item.productVariant?.product.condition
             ? "SEGUNDA_MANO"

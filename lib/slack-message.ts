@@ -40,6 +40,8 @@ export type SlackOrderInput = {
   phone: string;
   fulfillment: "RECOGER" | "ENVIO";
   address: string | null;
+  // Zona de envío (Administración → Envíos); opcional en pedidos viejos.
+  zoneName?: string | null;
   notes: string | null;
   subtotal: number;
   deliveryFee: number;
@@ -58,7 +60,7 @@ export function buildOrderSlackMessage(order: SlackOrderInput, siteName: string)
   const totalText = formatCurrency(total);
   const delivery =
     order.fulfillment === "ENVIO"
-      ? `Envío a domicilio${order.address?.trim() ? `\n${slackEscape(order.address.trim())}` : ""}`
+      ? `Envío a domicilio${order.zoneName?.trim() ? ` · ${slackEscape(order.zoneName.trim())}` : ""}${order.address?.trim() ? `\n${slackEscape(order.address.trim())}` : ""}`
       : "Recoger en tienda";
 
   const lines = order.items.map((item) => {

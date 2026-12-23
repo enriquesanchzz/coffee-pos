@@ -100,3 +100,20 @@ export async function startNewProduct(page: Page, unit: "Pet Shop" | "Cafetería
     await page.getByRole("group", { name: `Subcategoría de ${category}` }).getByRole("button", { name: subcategory, exact: true }).click();
   }
 }
+
+// Deja una sola zona de envío activa (la principal, con este nombre y costo)
+// y devuelve cómo dejar las zonas como estaban.
+export async function onlyDeliveryZone(name: string, fee: number) {
+  const before = await db.deliveryZone.findMany();
+  const main = before.find((z) => z.id === "zona-envio-principal");
+  if (!main) throw new Error("Falta la zona principal (migración 20261225100000_zonas_envio).");
+  await db.deliveryZone.updateMany({ where: { id: { not: main.id } }, data: { isActive: false } });
+  await db.deliveryZone.update({ where: { id: main.id }, data: { name, fee, isActive: true, area: null } });
+  await db.productVariant.update({ where: { id: main.variantId }, data: { name, price: fee, isActive: true } });
+  return async () => {
+    for (const z of before) {
+      await db.deliveryZone.update({ where: { id: z.id }, data: { name: z.name, fee: z.fee, isActive: z.isActive, area: z.area } });
+      await db.productVariant.update({ where: { id: z.variantId }, data: { name: z.name, price: z.fee, isActive: z.isActive } });
+    }
+  };
+}

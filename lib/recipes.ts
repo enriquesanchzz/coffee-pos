@@ -11,7 +11,7 @@ import {
 import type { GarmentMeasures } from "./store-sheet";
 import { prisma } from "./prisma";
 import { getVariantStockInfo, type VariantStockInfo } from "./pet-stock";
-import { DEFAULT_BRANCH_ID } from "./constants";
+import { DEFAULT_BRANCH_ID, DELIVERY_CATEGORY_ID, DELIVERY_PRODUCT_ID } from "./constants";
 import { calculateRecipeVersionCost } from "./recipe-cost";
 import { getIngredientCategories, type IngredientCategoryOption } from "./inventory";
 
@@ -43,8 +43,12 @@ export async function getProductBasicInfo(productId: string): Promise<ProductBas
   return { id: product.id, name: product.name, type: product.type, categoryName: product.category.name };
 }
 
-export async function getProductCategories(): Promise<ProductCategoryOption[]> {
+// systemToo: incluye "Envíos", la categoría del producto de sistema "Envío a
+// domicilio" (lib/online-store.ts) — para filtros de reportes; Productos y
+// el alta no la muestran (las zonas van en Administración → Envíos).
+export async function getProductCategories({ systemToo = false }: { systemToo?: boolean } = {}): Promise<ProductCategoryOption[]> {
   const categories = await prisma.productCategory.findMany({
+    where: systemToo ? undefined : { id: { not: DELIVERY_CATEGORY_ID } },
     orderBy: { name: "asc" },
     include: { parent: true },
   });
@@ -203,6 +207,8 @@ export type RecipeOverviewProduct = {
 // receta) con sus variantes — para /productos.
 export async function getRecipeOverview(): Promise<RecipeOverviewProduct[]> {
   const products = await prisma.product.findMany({
+    // El envío se maneja por zonas en Administración → Envíos.
+    where: { id: { not: DELIVERY_PRODUCT_ID } },
     orderBy: { name: "asc" },
     include: {
       category: { include: { parent: true } },

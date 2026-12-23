@@ -8,7 +8,7 @@ import { assertSessionEmployee } from "@/lib/session";
 import { requirePermission } from "@/lib/permissions";
 import { CUSTOMER_OPTION_INCLUDE, toCustomerOption, type CustomerOption } from "@/lib/customers";
 import { notifyOrderWhatsApp } from "@/lib/whatsapp-notify";
-import { countOrders, DELIVERY_VARIANT_ID, listOnlineOrders, ORDER_INCLUDE, OPEN_ORDER_STATUSES, toOrderView, type OnlineOrderView } from "@/lib/online-store";
+import { countOrders, deliveryVariantIdFor, listOnlineOrders, ORDER_INCLUDE, OPEN_ORDER_STATUSES, toOrderView, type OnlineOrderView } from "@/lib/online-store";
 
 // Pedidos de la tienda en línea, del lado de caja (cualquiera que venda:
 // VENTA_REALIZAR). Ver lib/online-store.ts.
@@ -114,7 +114,8 @@ export const loadOnlineOrderForPos = safeAction(async function loadOnlineOrderFo
     throw new Error(order.status === "ENTREGADO" ? `Ese ${noun} ya se cobró.` : `Ese ${noun} está cancelado.`);
   }
   const variantIds = order.items.map((i) => i.productVariantId);
-  if (order.deliveryFee.gt(0)) variantIds.push(DELIVERY_VARIANT_ID);
+  const deliveryVariantId = deliveryVariantIdFor(order);
+  if (order.deliveryFee.gt(0)) variantIds.push(deliveryVariantId);
   const variants = await prisma.productVariant.findMany({ where: { id: { in: variantIds } }, include: { product: true } });
   const byId = new Map(variants.map((v) => [v.id, v]));
   const lines = order.items.map((item) => {
@@ -128,7 +129,7 @@ export const loadOnlineOrderForPos = safeAction(async function loadOnlineOrderFo
       quantity: item.quantity,
     };
   });
-  const delivery = byId.get(DELIVERY_VARIANT_ID);
+  const delivery = byId.get(deliveryVariantId);
   if (order.deliveryFee.gt(0) && delivery) {
     lines.push({
       productVariantId: delivery.id,

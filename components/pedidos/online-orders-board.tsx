@@ -146,7 +146,12 @@ function OrderCard({
           <p>
             <span className="font-medium">{order.name}</span> · {order.phone}
           </p>
-          {order.address && <p className="text-muted-foreground">Entregar en: {order.address}</p>}
+          {order.address && (
+            <p className="text-muted-foreground">
+              Entregar en: {order.address}
+              {order.deliveryZoneName ? ` · Zona ${order.deliveryZoneName}` : ""}
+            </p>
+          )}
           {order.notes && <p className="text-muted-foreground">Nota: {order.notes}</p>}
           {order.cancelReason && <p className="text-muted-foreground">Motivo de cancelación: {order.cancelReason}</p>}
         </div>

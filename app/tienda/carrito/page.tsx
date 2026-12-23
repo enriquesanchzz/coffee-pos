@@ -23,9 +23,8 @@ export default async function TiendaCarritoPage() {
         config={{
           pickupEnabled: settings.storePickupEnabled,
           deliveryEnabled: settings.storeDeliveryEnabled,
-          deliveryFee: settings.storeDeliveryFee,
+          zones: settings.deliveryZones.map(({ id, name, area, fee }) => ({ id, name, area, fee })),
           freeDeliveryFrom: settings.storeFreeDeliveryFrom,
-          deliveryArea: settings.storeDeliveryArea,
           storeAddress: publicAddress(settings),
           storeHours: openingHours(settings),
           paymentMethods: settings.storePaymentMethods,

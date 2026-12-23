@@ -24,7 +24,9 @@ export type StoreProductDelivery = {
   pickupEnabled: boolean;
   deliveryEnabled: boolean;
   storeAddress: string | null;
+  // El costo más bajo de las zonas; deliveryFeeVaries: "Envío desde $X".
   deliveryFee: number;
+  deliveryFeeVaries: boolean;
   freeDeliveryFrom: number | null;
   deliveryArea: string | null;
   // "al recibir" / "al recoger" (payMomentPhrase).
@@ -147,9 +149,10 @@ export function StoreProductView({
                     {delivery.deliveryArea ? `Te lo llevamos en ${delivery.deliveryArea}` : "Te lo llevamos"}
                   </p>
                   <p className="text-sm">
-                    {delivery.deliveryFee > 0 ? (
+                    {delivery.deliveryFee > 0 || delivery.deliveryFeeVaries ? (
                       <>
-                        Envío <span className="font-semibold tabular-nums">{formatCurrency(delivery.deliveryFee)}</span>
+                        Envío {delivery.deliveryFeeVaries ? "desde " : ""}
+                        <span className="font-semibold tabular-nums">{formatCurrency(delivery.deliveryFee)}</span>
                         {delivery.freeDeliveryFrom !== null && (
                           <>
                             {" "}

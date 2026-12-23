@@ -1,0 +1,78 @@
+import "server-only";
+import type { Prisma } from "@prisma/client";
+import { prisma } from "./prisma";
+import { DEFAULT_BRANCH_ID } from "./constants";
+
+// Zonas de envío a domicilio (Administración → Envíos). Cada zona es una
+// variante del producto de sistema "Envío a domicilio" (lib/online-store.ts):
+// su precio es el costo de la zona y es lo que la caja agrega a la venta.
+
+type Db = Prisma.TransactionClient | typeof prisma;
+
+export type DeliveryZoneAdmin = {
+  id: string;
+  name: string;
+  area: string | null;
+  fee: number;
+  isActive: boolean;
+  orderCount: number;
+};
+
+export type DeliveryAdminState = {
+  enabled: boolean;
+  freeFrom: number | null;
+  // Para avisar que apagar el envío deja la tienda sin forma de entrega.
+  storeOpen: boolean;
+  pickupEnabled: boolean;
+  zones: DeliveryZoneAdmin[];
+};
+
+// ¿La tienda puede ofrecer envío? Encendido y con al menos una zona activa.
+export async function deliveryAvailable(db: Db): Promise<boolean> {
+  const branch = await db.branch.findUnique({ where: { id: DEFAULT_BRANCH_ID }, select: { storeDeliveryEnabled: true } });
+  if (!branch?.storeDeliveryEnabled) return false;
+  return (await db.deliveryZone.count({ where: { branchId: DEFAULT_BRANCH_ID, isActive: true } })) > 0;
+}
+
+export async function getDeliveryAdminState(): Promise<DeliveryAdminState> {
+  const [branch, zones] = await Promise.all([
+    prisma.branch.findUnique({
+      where: { id: DEFAULT_BRANCH_ID },
+      select: { storeDeliveryEnabled: true, storeFreeDeliveryFrom: true, onlineStoreEnabled: true, storePickupEnabled: true },
+    }),
+    prisma.deliveryZone.findMany({
+      where: { branchId: DEFAULT_BRANCH_ID },
+      orderBy: [{ isActive: "desc" }, { fee: "asc" }, { name: "asc" }],
+      include: { _count: { select: { orders: true } } },
+    }),
+  ]);
+  return {
+    enabled: branch?.storeDeliveryEnabled ?? false,
+    freeFrom: branch?.storeFreeDeliveryFrom?.toNumber() ?? null,
+    storeOpen: branch?.onlineStoreEnabled ?? false,
+    pickupEnabled: branch?.storePickupEnabled ?? false,
+    zones: zones.map((z) => ({
+      id: z.id,
+      name: z.name,
+      area: z.area,
+      fee: z.fee.toNumber(),
+      isActive: z.isActive,
+      orderCount: z._count.orders,
+    })),
+  };
+}
+
+// Para la bitácora: lo que se ve en Envíos, campo por campo.
+export async function deliverySnapshot(): Promise<Record<string, unknown>> {
+  const state = await getDeliveryAdminState();
+  return {
+    "Envío a domicilio": state.enabled ? "Encendido" : "Apagado",
+    "Envío gratis desde": state.freeFrom,
+    ...Object.fromEntries(
+      state.zones.map((z) => [
+        `Zona ${z.name}`,
+        `$${z.fee} · ${z.isActive ? "activa" : "apagada"}${z.area ? ` · ${z.area}` : ""}`,
+      ])
+    ),
+  };
+}

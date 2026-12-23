@@ -134,7 +134,8 @@ test("pedido en línea con envío: llega al canal con cliente, dirección, artí
   // Nombre, teléfono y dirección, sin menciones que Slack ejecute.
   expect(all).toContain(`Laura &lt;!channel&gt; Gómez · 33 ${STAMP.slice(0, 4)} ${STAMP.slice(4)}`);
   expect(all).not.toContain("<!channel>");
-  expect(all).toContain("Envío a domicilio\nAv. Chapultepec 123, Col. Americana");
+  // Con la zona de envío (Administración → Envíos) junto a la entrega.
+  expect(all).toMatch(/Envío a domicilio · [^\n]+\nAv\. Chapultepec 123, Col\. Americana/);
   // "Única" no se repite; las demás variantes sí.
   expect(all).toMatch(new RegExp(`• 2 × Collar Slack ${STAMP} — \\$300\\.00`));
   expect(all).toMatch(new RegExp(`• 1 × Collar Slack ${STAMP} \\(Grande\\) — \\$200\\.00`));
