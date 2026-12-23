@@ -22,6 +22,7 @@ en [`docs/adr-nomada-pos.md`](docs/adr-nomada-pos.md).
 | [`docs/verificacion-dos-pasos.md`](docs/verificacion-dos-pasos.md) | Verificación en dos pasos (app de autenticación) para Administración, códigos de respaldo y sesiones abiertas. |
 | [`docs/conciliacion-pagos.md`](docs/conciliacion-pagos.md) | Conciliación de pagos con tarjeta y transferencia contra la terminal y el banco; confirmar transferencias. |
 | [`docs/recordatorios-recompra.md`](docs/recordatorios-recompra.md) | Recordatorios de recompra: ritmo personal por cliente, resultados y mensajes en la ficha del cliente. |
+| [`docs/avisame.md`](docs/avisame.md) | "Avísame cuando llegue" en la tienda en línea: aviso por WhatsApp cuando vuelve la existencia. |
 | [`docs/CONTINUE.md`](docs/CONTINUE.md) | Estado exacto del repo, qué falta, y cómo retomar el desarrollo. **Léelo primero si vas a seguir construyendo.** |
 
 ## Stack

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getBusinessSettings } from "@/lib/settings";
 import { getStoreProduct } from "@/lib/online-store";
+import { getSignedInCustomer } from "@/lib/customer-account";
 import { orNotFound } from "@/lib/not-found";
 import { absoluteUrl, publicSiteOrigin } from "@/lib/public-site";
 import { fulfillmentPhrase, metaDescription, payMomentPhrase, publicAddress } from "@/lib/store-text";
@@ -35,7 +36,7 @@ export async function generateMetadata({ params }: { params: Promise<{ productId
 export default async function TiendaProductoPage({ params }: { params: Promise<{ productId: string }> }) {
   const settings = await getBusinessSettings();
   if (!settings.onlineStoreEnabled) redirect("/registro");
-  const product = await orNotFound(getStoreProduct((await params).productId));
+  const [product, customer] = await Promise.all([orNotFound(getStoreProduct((await params).productId)), getSignedInCustomer()]);
 
   // Datos estructurados para Google (precio y existencias por opción).
   const origin = publicSiteOrigin();
@@ -77,6 +78,7 @@ export default async function TiendaProductoPage({ params }: { params: Promise<{
           payMoment: payMomentPhrase(settings),
         }}
         sizeGuide={settings.storeSizeGuide}
+        customer={customer ? { name: customer.name, phone: customer.phone } : null}
       />
     </StoreShell>
   );

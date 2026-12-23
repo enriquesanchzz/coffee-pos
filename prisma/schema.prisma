@@ -880,12 +880,13 @@ model CollectionProduct {
 
 // Tamaño / variante — cada variante tiene su propia receta independiente.
 model ProductVariant {
-  id        String  @id @default(cuid())
-  productId String
-  product   Product @relation(fields: [productId], references: [id])
-  name      String // ej. "Chico", "Mediano", "Grande", "Único", "Por Kilo"
-  price     Decimal @db.Decimal(10, 2)
-  isActive  Boolean @default(true)
+  id          String       @id @default(cuid())
+  productId   String
+  product     Product      @relation(fields: [productId], references: [id])
+  name        String // ej. "Chico", "Mediano", "Grande", "Único", "Por Kilo"
+  price       Decimal      @db.Decimal(10, 2)
+  isActive    Boolean      @default(true)
+  stockAlerts StockAlert[]
 
   // Eje de temperatura real (antes se inferría parseando el nombre de la
   // variante, ver docs/CONTINUE.md "Mejoras avanzadas de POS") — null si
@@ -1735,6 +1736,7 @@ model Customer {
   loyaltyEntries   LoyaltyPointsEntry[]
   tierGrants       LoyaltyTierGrant[]
   pets             Pet[]
+  stockAlerts      StockAlert[]
   birthdayGrants   BirthdayGrant[]
   reminders        CustomerReminder[]
   onlineOrders     OnlineOrder[]
@@ -2173,6 +2175,8 @@ model WhatsAppConfig {
   sendWelcome       Boolean  @default(true)
   sendReminders     Boolean  @default(false)
   sendBirthdays     Boolean  @default(false)
+  // "Avísame cuando llegue" (StockAlert): al volver a haber existencia.
+  sendStockAlerts   Boolean  @default(true)
   // Hora local a partir de la cual salen recordatorios y cumpleaños.
   dailyHour         Int      @default(11)
   // "YYYY-MM-DD" del último envío diario (para no repetirlo).
@@ -2193,6 +2197,7 @@ enum WhatsAppMessageKind {
   RECORDATORIO_CAFE
   CUMPLEANOS_CLIENTE
   CUMPLEANOS_MASCOTA
+  AVISO_EXISTENCIA
   PRUEBA
 }
 
@@ -2365,4 +2370,31 @@ model PaymentReconciliation {
 
   @@unique([branchId, date, method])
   @@map("payment_reconciliations")
+}
+
+// "Avísame cuando llegue" (tienda en línea): un cliente deja su WhatsApp en
+// una opción agotada. Al volver a haber existencia se le avisa: solo, si
+// WhatsApp está conectado, o desde Clientes → Avísame con un clic.
+model StockAlert {
+  id               String         @id @default(cuid())
+  productVariantId String
+  productVariant   ProductVariant @relation(fields: [productVariantId], references: [id], onDelete: Cascade)
+  customerId       String?
+  customer         Customer?      @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  name             String
+  // 10 dígitos (normalizePhoneMx), como Customer.phone.
+  phone            String
+  createdAt        DateTime       @default(now())
+  // Aceptó que se le escriba por WhatsApp para este aviso.
+  consentAt        DateTime       @default(now())
+  notifiedAt       DateTime?
+  // "AUTOMATICO" (WhatsApp Business) o "A_MANO" (link wa.me).
+  notifiedHow      String?
+  notifiedById     String?
+  // Cancelado: lo quitó un empleado (ya lo compró en tienda, número malo…).
+  cancelledAt      DateTime?
+
+  @@index([productVariantId, notifiedAt])
+  @@index([phone])
+  @@map("stock_alerts")
 }

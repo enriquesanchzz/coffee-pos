@@ -3411,3 +3411,18 @@ Es el ítem 6 de la lista de funcionalidades. Ya existían Clientes → Recordat
   - `e2e/recordatorios.spec.ts`: ritmo personal, apagado, producto en 0, resultados y mensajes en la ficha.
 - **Deploy:** `npx prisma migrate deploy`, migración `20261223170000_recompra_ritmo`.
 
+## Avísame cuando llegue (23/12/2026)
+
+Es el ítem 7 de la lista de funcionalidades. La guía está en `docs/avisame.md`.
+
+- **Modelo:** `StockAlert` (una por teléfono y opción mientras esté pendiente), `WhatsAppConfig.sendStockAlerts` (encendido de fábrica) y el tipo `AVISO_EXISTENCIA` con la plantilla `aviso_existencia`.
+- **Alta pública:** `POST /api/tienda/avisame`, agregada a `PUBLIC_POST_PATHS` en `server.js`. Tiene límite por IP, campo trampa, un máximo de 10 avisos pendientes por teléfono, y solo acepta opciones agotadas que están en la tienda.
+- **Envío automático:** `processStockAlerts` corre cada minuto en `lib/whatsapp-scheduler.ts`, de 9 a 20 h.
+  - Toma cada aviso con `updateMany` para que no se mande dos veces.
+  - Si falla, lo regresa a "Ya llegó" y no lo reintenta solo: lo detecta por el `dedupeKey` `aviso-existencia:<id>`.
+- **Pantalla:** Clientes → Avísame, con "Ya llegó" (link wa.me, Quitar), "Esperando existencia" por opción y Resultados (compra de esa opción en los 14 días siguientes, en línea por teléfono o en caja por cliente).
+- **Helper:** `getStoreVariantStock` en `lib/online-store.ts` da la existencia de variantes que siguen en la tienda.
+- **Deploy:**
+  - Correr `npx prisma migrate deploy` (migración `20261223190000_avisame`).
+  - Dar de alta la plantilla `aviso_existencia` en Meta.
+

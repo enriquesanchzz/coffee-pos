@@ -14,6 +14,7 @@ import { FavoriteButton } from "./favorite-button";
 import { StoreCrumbs } from "./store-crumbs";
 import { BackButton } from "./back-button";
 import { ProductSheet } from "./product-sheet";
+import { StockAlertForm } from "./stock-alert-form";
 import type { SizeGuideRow } from "@/lib/store-sheet";
 
 // Todo desde la configuración (Regla 0): formas de entrega encendidas,
@@ -33,10 +34,13 @@ export function StoreProductView({
   product,
   delivery,
   sizeGuide,
+  customer = null,
 }: {
   product: StoreProduct;
   delivery: StoreProductDelivery;
   sizeGuide: SizeGuideRow[];
+  // Cliente con sesión de la tienda: llena "Avísame cuando llegue".
+  customer?: { name: string; phone: string | null } | null;
 }) {
   const firstAvailable = product.variants.find((v) => v.available > 0) ?? product.variants[0];
   const [variantId, setVariantId] = useState(firstAvailable.id);
@@ -160,7 +164,11 @@ export function StoreProductView({
           )}
 
           {variant.available <= 0 ? (
-            <p className="rounded-[18px] bg-pdp-surface p-4 text-sm">Agotado por ahora. Pregúntanos por WhatsApp cuándo llega.</p>
+            <StockAlertForm
+              variantId={variant.id}
+              label={product.variants.length > 1 ? `${product.name} (${variant.name})` : product.name}
+              customer={customer}
+            />
           ) : (
             <>
               {/* Sin mostrar cuántas hay: solo lo que ya lleva en su carrito. */}

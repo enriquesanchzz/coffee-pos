@@ -53,14 +53,15 @@ const PUBLIC_PATHS = [
   /^\/favicon\.ico$/,
 ];
 
-// Únicos POST desde internet: el registro, el pedido de la tienda, la cuenta
+// Únicos POST desde internet: el registro, el pedido de la tienda y su
+// "Avísame cuando llegue", la cuenta
 // del cliente (entrar, salir, contraseña, favoritos) y los avisos de WhatsApp (firmados por Meta, app/api/whatsapp/webhook) (rutas,
 // no Server Actions). Las Server Actions se eligen por el header Next-Action,
 // no por la ruta, así que cualquier petición que lo traiga se rechaza: si
 // no, un POST a una ruta pública podría ejecutar acciones internas.
 const PUBLIC_POST_PATHS = [
   /^\/api\/registro$/,
-  /^\/api\/tienda\/pedido$/,
+  /^\/api\/tienda\/(pedido|avisame)$/,
   /^\/api\/whatsapp\/webhook$/,
   /^\/api\/cuenta\/(entrar|salir|contrasena|favoritos)$/,
 ];
