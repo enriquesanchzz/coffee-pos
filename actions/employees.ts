@@ -7,7 +7,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { hashSecret } from "@/lib/password";
-import { isPinTaken, requirePasswordSession, resolveRoleName, SessionExpiredError } from "@/lib/session";
+import { getAdminSessionId, isPinTaken, requirePasswordSession, resolveRoleName, SessionExpiredError } from "@/lib/session";
 import { normalizeEmail } from "@/lib/validation";
 import { requirePermission } from "@/lib/permissions";
 import { generateBadgeCode } from "@/lib/badge";
@@ -242,6 +242,16 @@ export const updateEmployee = safeAction(async function updateEmployee(input: Up
       },
     });
 
+    // Desactivado o con contraseña nueva: sus sesiones de Administración
+    // abiertas se cierran (la propia, si se cambió su propia contraseña,
+    // sigue abierta).
+    if (!input.isActive || newPasswordHash) {
+      const keep = input.employeeId === actor.id ? await getAdminSessionId() : null;
+      await tx.adminSession.updateMany({
+        where: { employeeId: input.employeeId, revokedAt: null, ...(keep ? { id: { not: keep } } : {}) },
+        data: { revokedAt: new Date() },
+      });
+    }
     const after = await snapshot(tx);
     const cambios = diffFields(before, after);
     if (newPinHash) cambios.pin = { antes: "(oculto)", despues: "(oculto)" };

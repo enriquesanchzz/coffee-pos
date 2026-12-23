@@ -11,7 +11,7 @@ export function ConfiguracionLayout({ children }: { children: React.ReactNode })
   return (
     <SectionLayout
       title="Administración"
-      description="Resumen del día, bitácora y ajustes de la sucursal."
+      description="Resumen del día, bitácora, tu cuenta y ajustes de la sucursal."
       nav={<SectionLinksNav label="Secciones de Administración" sections={ADMINISTRACION_SECTIONS} />}
     >
       <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4 sm:p-6">{children}</div>

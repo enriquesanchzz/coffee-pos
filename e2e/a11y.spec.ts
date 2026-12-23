@@ -33,6 +33,7 @@ async function routes() {
     "/compras/transferencias",
     "/compras/gastos",
     "/administracion/bitacora",
+    "/administracion/mi-cuenta",
     "/compras/transferencias/nueva",
     transfer && `/compras/transferencias/${transfer.id}`,
     "/configuracion",

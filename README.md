@@ -19,6 +19,7 @@ en [`docs/adr-nomada-pos.md`](docs/adr-nomada-pos.md).
 | [`docs/devoluciones.md`](docs/devoluciones.md) | Devoluciones y cambios en caja: reembolso, vales de saldo a favor, merma, corte y reportes. |
 | [`docs/gastos.md`](docs/gastos.md) | Gastos de operación (renta, sueldos, servicios), gastos fijos mensuales y utilidad neta. |
 | [`docs/bitacora.md`](docs/bitacora.md) | Bitácora de Administración: quién cambió precios, configuración, empleados, caja, inventario; anulaciones y devoluciones. |
+| [`docs/verificacion-dos-pasos.md`](docs/verificacion-dos-pasos.md) | Verificación en dos pasos (app de autenticación) para Administración, códigos de respaldo y sesiones abiertas. |
 | [`docs/CONTINUE.md`](docs/CONTINUE.md) | Estado exacto del repo, qué falta, y cómo retomar el desarrollo. **Léelo primero si vas a seguir construyendo.** |
 
 ## Stack

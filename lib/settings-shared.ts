@@ -77,6 +77,8 @@ export type BusinessSettings = {
   // Pedir PIN o tarjeta al empezar cada venta (ver lib/session.ts
   // posIdentified).
   requirePinPerSale: boolean;
+  // Administradores con verificación en dos pasos obligatoria.
+  requireAdminMfa: boolean;
   taxMode: TaxMode;
   taxRatePercent: number;
   // Ticket impreso (lib/receipt.ts) — ver Configuración → Ticket.
@@ -182,6 +184,7 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   pinLockMinutes: 5,
   sessionHours: 12,
   requirePinPerSale: true,
+  requireAdminMfa: false,
   taxMode: "NINGUNO",
   taxRatePercent: 16,
   razonSocial: null,

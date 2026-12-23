@@ -3354,3 +3354,26 @@ Detalle en [`docs/bitacora.md`](bitacora.md).
 - Pendiente: no hay retención ni archivo de entradas viejas (crece sin
   límite; a este volumen no preocupa). Tampoco se registran altas de
   producto ni cambios de receta sin precio.
+
+## Verificación en dos pasos y sesiones de Administración (23/12/2026)
+
+Ítem 4 de la lista de funcionalidades. Guía de uso: `docs/verificacion-dos-pasos.md`.
+
+- **Activación:** Administración → Mi cuenta (`/administracion/mi-cuenta`, `actions/account.ts`). Se escanea un QR, se confirma con un código y se muestran 8 códigos de respaldo.
+- **Login en dos pasos** (`actions/session.ts`):
+  - `loginAdmin` guarda `mfaPending` en la cookie y lleva a `/administracion/login/verificar`.
+  - `verifyAdminMfa` revisa el código de la app o un código de respaldo (`lib/mfa.ts`) y crea la sesión.
+- **Sesiones** (`admin_sessions`):
+  - `startAdminSession` crea la fila. `getSessionEmployeeId` invalida cualquier sesión "password" sin fila, cerrada o vencida.
+  - Se cierran al salir, al teclear un PIN encima, al desactivar al empleado o al cambiarle la contraseña. También desde Mi cuenta o desde Empleados (otro admin).
+  - `setSessionEmployee` ya solo acepta "pin".
+- **Exigirla:** Configuración → Seguridad, campo `Branch.requireAdminMfa`.
+  - `requireAdminPage` manda a Mi cuenta a quien no la tenga; `requireAdminRole` lanza `SessionExpiredError` hacia Mi cuenta.
+  - No se puede encender sin tenerla activada uno mismo.
+  - Las páginas `/administracion`, `/empleados` y `/empleados/*` ahora usan `requireAdminPage`.
+- **Cifrado:** la clave TOTP se cifra con una llave derivada de `SESSION_SECRET` (`lib/secret-box.ts`). Si `SESSION_SECRET` cambia, cada administrador debe volver a activarla.
+- **Pruebas:**
+  - `tests/unit/mfa.test.ts`: vectores del RFC 6238, base32, ventana de ±1 paso, códigos de respaldo y descripción del equipo.
+  - `e2e/mfa.spec.ts`: activar, login con código, no reusar un código, respaldo de un solo uso, cerrar las demás sesiones, reset por otro admin, exigirla, y no poder exigirla sin tenerla.
+- **Deploy:** `npx prisma migrate deploy` (migración `20261223120000_mfa_sesiones`). Al actualizar, las sesiones de Administración abiertas se cierran.
+

@@ -1,6 +1,6 @@
 import "server-only";
 import { redirect } from "next/navigation";
-import { requirePasswordSession, resolveRoleName } from "./session";
+import { mfaSetupRequired, requirePasswordSession, resolveRoleName } from "./session";
 import { DEFAULT_BRANCH_ID } from "./constants";
 
 // Todo lo de la sección "Administración" del menú (Ventas, Clientes,
@@ -14,10 +14,17 @@ export function adminLoginHref(next: string) {
   return `/administracion/login?next=${encodeURIComponent(next)}`;
 }
 
+export const MFA_SETUP_PATH = "/administracion/mi-cuenta";
+
 export async function requireAdminPage(next: string) {
-  const actor = await requirePasswordSession();
+  const actor = await requirePasswordSession({ allowMfaSetup: true });
   if (!actor) redirect(adminLoginHref(next));
   if (resolveRoleName(actor, DEFAULT_BRANCH_ID) !== "ADMINISTRADOR") redirect("/pos");
+  // Configuración → Seguridad exige verificación en dos pasos: hasta
+  // activarla, solo Mi cuenta.
+  if (!next.startsWith(MFA_SETUP_PATH) && (await mfaSetupRequired(actor))) {
+    redirect(`${MFA_SETUP_PATH}?activar=1`);
+  }
   return actor;
 }
 

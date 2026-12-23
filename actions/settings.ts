@@ -523,8 +523,14 @@ export const updateSecuritySettings = safeAction(auditSettings("Seguridad", asyn
   pinLockMinutes: number;
   sessionHours: number;
   requirePinPerSale?: boolean;
+  requireAdminMfa?: boolean;
 }) {
-  await requireConfigActor();
+  const actor = await requireConfigActor();
+  // Encenderla sin tenerla activada dejaría a quien la enciende fuera de
+  // Administración hasta activarla: se pide activarla primero.
+  if (input.requireAdminMfa === true && !actor.totpEnabledAt) {
+    throw new Error("Activa primero tu propia verificación en dos pasos en Administración → Mi cuenta.");
+  }
   await prisma.branch.update({
     where: { id: DEFAULT_BRANCH_ID },
     data: {
@@ -532,6 +538,7 @@ export const updateSecuritySettings = safeAction(auditSettings("Seguridad", asyn
       pinLockMinutes: wholeNumber(input.pinLockMinutes, "Los minutos de bloqueo", 1, 120),
       sessionHours: wholeNumber(input.sessionHours, "La duración de la sesión", 1, 24),
       ...(typeof input.requirePinPerSale === "boolean" ? { requirePinPerSale: input.requirePinPerSale } : {}),
+      ...(typeof input.requireAdminMfa === "boolean" ? { requireAdminMfa: input.requireAdminMfa } : {}),
     },
   });
   revalidatePath("/", "layout");
@@ -603,6 +610,7 @@ export const resetSettingsSection = safeAction(auditSettings("Restablecer secci�
       pinLockMinutes: d.pinLockMinutes,
       sessionHours: d.sessionHours,
       requirePinPerSale: d.requirePinPerSale,
+      requireAdminMfa: d.requireAdminMfa,
     },
     impuestos: { taxMode: d.taxMode, taxRatePercent: d.taxRatePercent },
   }[section];

@@ -1,7 +1,7 @@
 import "server-only";
 import type { Permission } from "@prisma/client";
 import { prisma } from "./prisma";
-import { getSessionAuthLevel, getSessionEmployeeId, SessionExpiredError } from "./session";
+import { getSessionAuthLevel, getSessionEmployeeId, mfaSetupRequired, SessionExpiredError } from "./session";
 
 // Permiso efectivo = permisos del Role asignado en EmployeeBranch para esa
 // sucursal, con EmployeePermissionOverride encima (override siempre gana
@@ -76,5 +76,14 @@ export async function requireAdminRole(employeeId: string, branchId: string): Pr
       "Necesitas iniciar sesión de Administración (email y password) para hacer esto.",
       "/administracion/login?error=sesion"
     );
+  }
+  if (employeeId === (await getSessionEmployeeId())) {
+    const employee = await prisma.employee.findUnique({ where: { id: employeeId }, select: { totpEnabledAt: true } });
+    if (employee && (await mfaSetupRequired(employee))) {
+      throw new SessionExpiredError(
+        "Activa la verificación en dos pasos en Mi cuenta para seguir usando Administración.",
+        "/administracion/mi-cuenta?activar=1"
+      );
+    }
   }
 }

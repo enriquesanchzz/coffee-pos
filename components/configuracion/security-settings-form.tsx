@@ -18,6 +18,7 @@ export function SecuritySettingsForm({ initial }: { initial: BusinessSettings })
   const [lockMinutes, setLockMinutes] = useSyncedState(String(initial.pinLockMinutes));
   const [sessionHours, setSessionHours] = useSyncedState(String(initial.sessionHours));
   const [pinPerSale, setPinPerSale] = useSyncedState(initial.requirePinPerSale);
+  const [adminMfa, setAdminMfa] = useSyncedState(initial.requireAdminMfa);
 
   return (
     <SettingsCard
@@ -28,6 +29,7 @@ export function SecuritySettingsForm({ initial }: { initial: BusinessSettings })
           pinLockMinutes: Number(lockMinutes),
           sessionHours: Number(sessionHours),
           requirePinPerSale: pinPerSale,
+          requireAdminMfa: adminMfa,
         })
       }
       onReset={() => resetSettingsSection("seguridad")}
@@ -68,6 +70,16 @@ export function SecuritySettingsForm({ initial }: { initial: BusinessSettings })
           <span className="block text-muted-foreground">
             Al cobrar o dejar una cuenta en espera, el POS vuelve a preguntar quién atiende: cada venta queda a nombre
             de quien la hizo. Apágalo si atiende una sola persona.
+          </span>
+        </span>
+      </label>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-0.5" checked={adminMfa} onChange={(e) => setAdminMfa(e.target.checked)} />
+        <span>
+          <span className="font-medium">Exigir verificación en dos pasos a los administradores</span>
+          <span className="block text-muted-foreground">
+            Además del password, piden un código de su app de autenticación para entrar a Administración. Quien no la
+            tenga activada solo podrá entrar a Mi cuenta para activarla. Actívala primero en tu propia cuenta.
           </span>
         </span>
       </label>
