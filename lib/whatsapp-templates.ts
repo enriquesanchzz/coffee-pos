@@ -98,6 +98,13 @@ export const WHATSAPP_TEMPLATES: Record<Exclude<WhatsAppMessageKind, "PRUEBA">, 
     body: "Hola {{1}}, ya tenemos {{2}} en {{3}}, como nos pediste que te avisáramos. Puedes pedirlo aquí: {{4}}",
     example: ["Ana", "Croquetas Adulto 4 kg", "Pata de Perro", "https://patadeperro.club/tienda/producto/abc123"],
   },
+  CARRITO_PENDIENTE: {
+    name: "carrito_pendiente",
+    category: "MARKETING",
+    label: "Carrito sin terminar",
+    body: "Hola {{1}}, dejaste {{2}} en tu carrito de {{3}}. Te lo guardamos: termina tu pedido aquí {{4}}",
+    example: ["Ana", "Croquetas Adulto 4 kg y 1 producto más", "Pata de Perro", "https://patadeperro.club/tienda/carrito?recuperar=abc123"],
+  },
 };
 
 // Prueba de conexión: la plantilla que Meta crea sola en toda cuenta nueva

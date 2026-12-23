@@ -46,6 +46,7 @@ export type WhatsAppAdminState = {
   sendReminders: boolean;
   sendBirthdays: boolean;
   sendStockAlerts: boolean;
+  sendAbandonedCarts: boolean;
   dailyHour: number;
   messages: {
     id: string;
@@ -87,6 +88,7 @@ export function WhatsAppSettings({ state }: { state: WhatsAppAdminState }) {
   const [sendReminders, setSendReminders] = useSyncedState(state.sendReminders);
   const [sendBirthdays, setSendBirthdays] = useSyncedState(state.sendBirthdays);
   const [sendStockAlerts, setSendStockAlerts] = useSyncedState(state.sendStockAlerts);
+  const [sendAbandonedCarts, setSendAbandonedCarts] = useSyncedState(state.sendAbandonedCarts);
   const [dailyHour, setDailyHour] = useSyncedState(state.dailyHour);
 
   async function save() {
@@ -102,6 +104,7 @@ export function WhatsAppSettings({ state }: { state: WhatsAppAdminState }) {
       sendReminders,
       sendBirthdays,
       sendStockAlerts,
+      sendAbandonedCarts,
       dailyHour,
     });
     setAccessToken("");
@@ -243,6 +246,12 @@ export function WhatsAppSettings({ state }: { state: WhatsAppAdminState }) {
           onChange={setSendStockAlerts}
           title="Avísame cuando llegue"
           text="A quien lo pidió en la tienda en línea, en cuanto vuelve a haber existencia de esa opción (de 9 a 20 h)."
+        />
+        <Toggle
+          checked={sendAbandonedCarts}
+          onChange={setSendAbandonedCarts}
+          title="Carritos sin terminar"
+          text="Un recordatorio con el link a su carrito, unas horas después de dejarlo sin pedir (de 9 a 20 h). Es de marketing: solo a clientes que aceptaron recibir WhatsApp."
         />
         <div className="flex max-w-xs flex-col gap-1">
           <Label htmlFor="whatsapp-daily-hour">Hora de recordatorios y cumpleaños</Label>

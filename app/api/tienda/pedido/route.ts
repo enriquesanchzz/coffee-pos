@@ -3,6 +3,7 @@ import { notifyOrderWhatsApp } from "@/lib/whatsapp-notify";
 import { notifyOrderSlack } from "@/lib/slack";
 import { OrderError, placeOnlineOrder, type PlaceOrderInput } from "@/lib/online-store";
 import { syncAppTimeZone } from "@/lib/settings";
+import { markCartsOrdered } from "@/lib/saved-carts";
 
 // Pedido de la tienda en línea (carrito → /tienda/carrito). Ruta y no Server
 // Action: la puerta pública solo deja pasar POST a rutas de la lista y
@@ -28,6 +29,8 @@ export async function POST(request: Request) {
     // después de responder, para que el cliente no espere a Meta ni a Slack.
     after(() => notifyOrderWhatsApp(id, "RECIBIDO").catch((err) => console.error("[whatsapp] pedido recibido", err)));
     after(() => notifyOrderSlack(id).catch((err) => console.error("[slack] pedido nuevo", err)));
+    // Su carrito guardado ya no está "sin terminar".
+    after(() => markCartsOrdered(input.phone).catch((err) => console.error("carrito guardado", err)));
     return NextResponse.json({ ok: true, publicToken, folio });
   } catch (err) {
     if (err instanceof OrderError) {

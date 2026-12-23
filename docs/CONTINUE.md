@@ -3426,3 +3426,22 @@ Es el ítem 7 de la lista de funcionalidades. La guía está en `docs/avisame.md
   - Correr `npx prisma migrate deploy` (migración `20261223190000_avisame`).
   - Dar de alta la plantilla `aviso_existencia` en Meta.
 
+## Carritos sin terminar (23/12/2026)
+
+Es el ítem 8 de la lista de funcionalidades. La guía está en `docs/carritos-abandonados.md`.
+
+- **Modelo:** `SavedCart` (una por teléfono mientras esté abierta), `WhatsAppConfig.sendAbandonedCarts` (apagado de fábrica) y el tipo `CARRITO_PENDIENTE` con la plantilla `carrito_pendiente` (Marketing).
+- **Guardado:**
+  - Se guarda en "Revisar pedido" (`POST /api/tienda/carrito`, agregado a `PUBLIC_POST_PATHS`). Si los datos son inválidos se ignora en silencio, para no estorbar el pedido.
+  - El pedido marca `orderedAt` en todos los carritos abiertos de ese teléfono (`after()` en `app/api/tienda/pedido`).
+- **Recuperar:** `/tienda/carrito?recuperar=<token>` llama a `GET /api/tienda/carrito?recuperar=`, agrega al carrito las piezas que falten y limpia la URL.
+- **Abandonado:** abierto, de entre 3 h y 7 días de antigüedad, y con algo que siga en la tienda.
+- **Automático:**
+  - `processAbandonedCarts` corre cada minuto, de 9 a 20 h, y solo manda a clientes con `whatsappOptInAt`.
+  - Toma cada carrito con `updateMany` y lo regresa a la lista si el envío falla.
+  - No reintenta solo: lo detecta por el `dedupeKey` `carrito-pendiente:<id>`.
+- **Resultados:** pedido en línea con el mismo teléfono en los 7 días siguientes al recordatorio.
+- **Deploy:**
+  - Correr `npx prisma migrate deploy` (migración `20261223210000_carritos_abandonados`).
+  - Dar de alta la plantilla `carrito_pendiente` si se enciende el envío automático.
+
