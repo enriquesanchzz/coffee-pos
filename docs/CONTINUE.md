@@ -3377,3 +3377,20 @@ Detalle en [`docs/bitacora.md`](bitacora.md).
   - `e2e/mfa.spec.ts`: activar, login con código, no reusar un código, respaldo de un solo uso, cerrar las demás sesiones, reset por otro admin, exigirla, y no poder exigirla sin tenerla.
 - **Deploy:** `npx prisma migrate deploy` (migración `20261223120000_mfa_sesiones`). Al actualizar, las sesiones de Administración abiertas se cierran.
 
+## Conciliación de pagos (23/12/2026)
+
+Es el ítem 5 de la lista de funcionalidades. La guía de uso está en `docs/conciliacion-pagos.md`.
+
+- **Pantalla:** `/reportes/conciliacion?mes=YYYY-MM`. Es una ruta propia dentro de la navegación de Reportes (`CONCILIACION_HREF`) y la ven quienes tienen `REPORTE_UTILIDAD_VER`.
+- **Esperado por día y método** (`lib/reconciliation.ts` `getExpectedByDay`): pagos con TARJETA o TRANSFERENCIA de ventas COMPLETADA, menos `SaleReturn.refundAmount` con ese mismo `refundMethod`. El día se toma de `Sale.createdAt` en la zona de la sucursal.
+- **`PaymentReconciliation`** (única por branch, fecha y método):
+  - guarda una foto de `expected`, más `received`, `fee`, `note` y quién concilió;
+  - si la diferencia no es cero, la nota es obligatoria;
+  - el estado "cambio" aparece cuando la foto ya no coincide con lo esperado actual.
+- **Transferencias:** `SalePayment.verifiedAt` y `verifiedById`, desde `setTransferVerified`.
+- **Bitácora:** categoría `pagos` (`pagos.conciliar`, `pagos.desconciliar`, `pagos.confirmar`, `pagos.desconfirmar`).
+- **Pruebas:**
+  - `tests/unit/conciliacion.test.ts`;
+  - `e2e/conciliacion.spec.ts`: diferencia con nota y luego cuadra; anulación posterior que deja el día en "Cambió, revisar"; confirmar y desconfirmar una transferencia; un barista no entra.
+- **Deploy:** `npx prisma migrate deploy`, con la migración `20261223150000_conciliacion_pagos`.
+
