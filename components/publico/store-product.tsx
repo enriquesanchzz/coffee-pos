@@ -15,6 +15,7 @@ import { StoreCrumbs } from "./store-crumbs";
 import { BackButton } from "./back-button";
 import { ProductSheet } from "./product-sheet";
 import { StockAlertForm } from "./stock-alert-form";
+import { ComplementRow } from "./complement-row";
 import type { SizeGuideRow } from "@/lib/store-sheet";
 
 // Todo desde la configuración (Regla 0): formas de entrega encendidas,
@@ -35,12 +36,15 @@ export function StoreProductView({
   delivery,
   sizeGuide,
   customer = null,
+  complements = [],
 }: {
   product: StoreProduct;
   delivery: StoreProductDelivery;
   sizeGuide: SizeGuideRow[];
   // Cliente con sesión de la tienda: llena "Avísame cuando llegue".
   customer?: { name: string; phone: string | null } | null;
+  // "Combínalo con" (lib/complements.ts).
+  complements?: StoreProduct[];
 }) {
   const firstAvailable = product.variants.find((v) => v.available > 0) ?? product.variants[0];
   const [variantId, setVariantId] = useState(firstAvailable.id);
@@ -207,6 +211,9 @@ export function StoreProductView({
             </div>
           )}
         </div>
+      </div>
+      <div className="mt-10">
+        <ComplementRow title="Combínalo con" products={complements} testId="combinalo-con" />
       </div>
     </div>
   );
