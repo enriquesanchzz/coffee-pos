@@ -138,6 +138,8 @@ test("pedido en línea: recibido y listo salen solos; el cliente escribe al núm
     },
   });
   expect(res.status()).toBe(200);
+  // Si el pedido no entró (p. ej. por el límite por hora), que falle aquí y no más adelante.
+  expect(res.ok(), await res.text()).toBe(true);
   const { folio, publicToken } = await res.json();
   orderToken = publicToken;
   await expect.poll(() => sentTo(phone("2222"), "pedido_recibido").length).toBe(1);
@@ -204,6 +206,8 @@ test("número sin WhatsApp: queda fallido y el pedido ofrece avisar a mano", asy
       privacyAccepted: true,
     },
   });
+  // Si el pedido no entró (p. ej. por el límite por hora), que falle aquí y no más adelante.
+  expect(res.ok(), await res.text()).toBe(true);
   const { folio } = await res.json();
   await expect
     .poll(async () => (await db.whatsAppMessage.findFirst({ where: { onlineOrder: { folio } } }))?.status ?? null)
