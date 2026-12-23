@@ -70,6 +70,8 @@ function kindEnabled(config: WhatsAppConfig, kind: WhatsAppMessageKind) {
       return config.sendStockAlerts;
     case "CARRITO_PENDIENTE":
       return config.sendAbandonedCarts;
+    case "ENCUESTA_PEDIDO":
+      return config.sendSurveys;
     case "PRUEBA":
       return true;
   }

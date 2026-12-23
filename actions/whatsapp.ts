@@ -50,6 +50,7 @@ export type SaveWhatsAppInput = {
   sendBirthdays: boolean;
   sendStockAlerts?: boolean;
   sendAbandonedCarts?: boolean;
+  sendSurveys?: boolean;
   dailyHour: number;
 };
 
@@ -96,6 +97,7 @@ export const saveWhatsAppSettings = safeAction(auditSettings("WhatsApp", async f
         sendBirthdays: input.sendBirthdays,
         ...(typeof input.sendStockAlerts === "boolean" ? { sendStockAlerts: input.sendStockAlerts } : {}),
         ...(typeof input.sendAbandonedCarts === "boolean" ? { sendAbandonedCarts: input.sendAbandonedCarts } : {}),
+        ...(typeof input.sendSurveys === "boolean" ? { sendSurveys: input.sendSurveys } : {}),
         dailyHour: input.dailyHour,
       },
     }),

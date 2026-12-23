@@ -8,6 +8,8 @@ import { formatDateTime } from "@/lib/time";
 import { pdpSecondaryButton } from "@/components/publico/pdp-field";
 import { StoreShell } from "@/components/publico/store-shell";
 import { cn } from "@/lib/utils";
+import { getSurveyForOrder } from "@/lib/reviews";
+import { OrderSurveyForm } from "@/components/publico/order-survey-form";
 import { displayAddress, mapsUrl, openingHours, publicAddress } from "@/lib/store-text";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -18,7 +20,11 @@ export async function generateMetadata(): Promise<Metadata> {
 // Página del pedido para el cliente (el link no se puede adivinar: token).
 export default async function TiendaPedidoPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const [settings, order] = await Promise.all([getBusinessSettings(), orNotFound(getOrderByToken(token))]);
+  const [settings, order, survey] = await Promise.all([
+    getBusinessSettings(),
+    orNotFound(getOrderByToken(token)),
+    getSurveyForOrder(token),
+  ]);
   const pickup = order.fulfillment === "RECOGER";
   const steps = [
     { label: "Recibimos tu pedido", done: true },
@@ -111,6 +117,21 @@ export default async function TiendaPedidoPage({ params }: { params: Promise<{ t
           </p>
         )}
         <p className="text-xs text-pdp-text-2">Guarda esta página para ver cómo va tu pedido.</p>
+
+        {survey && (
+          <section id="opinion" aria-labelledby="opinion-titulo" className="flex scroll-mt-4 flex-col gap-3 border-t border-pdp-border pt-4">
+            <h2 id="opinion-titulo" className="text-lg font-semibold">
+              {survey.state === "contestada" ? "Gracias por tu opinión" : "¿Cómo te fue?"}
+            </h2>
+            {survey.state === "contestada" ? (
+              <p className="text-sm text-pdp-text-2" data-testid="encuesta-contestada">
+                Ya recibimos tu calificación de este pedido. Si algo no salió bien, escríbenos y lo resolvemos.
+              </p>
+            ) : (
+              <OrderSurveyForm token={token} products={survey.products} />
+            )}
+          </section>
+        )}
 
         {storeWhatsApp && (
           <a

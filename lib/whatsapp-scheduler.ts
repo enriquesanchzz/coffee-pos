@@ -3,6 +3,7 @@ import { runDailyWhatsApp } from "./whatsapp-notify";
 import { processStockAlerts } from "./stock-alerts";
 import { processAbandonedCarts } from "./saved-carts";
 import { pruneStoreEvents } from "./store-analytics";
+import { processOrderSurveys } from "./reviews";
 
 // Cada minuto: reintenta los WhatsApp pendientes y, una vez al día desde la
 // hora configurada, manda recordatorios y cumpleaños (lib/whatsapp-notify.ts);
@@ -29,6 +30,8 @@ async function run() {
     if (alerts > 0) console.log(`[whatsapp] Avísame cuando llegue: ${alerts} aviso(s).`);
     const carts = await processAbandonedCarts();
     if (carts > 0) console.log(`[whatsapp] Carritos sin terminar: ${carts} recordatorio(s).`);
+    const surveys = await processOrderSurveys();
+    if (surveys > 0) console.log(`[whatsapp] Encuesta después de la entrega: ${surveys} mensaje(s).`);
     if (Date.now() - lastPrune > 24 * 60 * 60 * 1000) {
       lastPrune = Date.now();
       const pruned = await pruneStoreEvents();

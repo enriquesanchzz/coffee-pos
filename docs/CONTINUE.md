@@ -3509,3 +3509,18 @@ Es el ítem 12 de la lista de funcionalidades. La guía está en `docs/calidad-c
   - `getStoreAnalytics` para las búsquedas sin resultado.
 - **Productos:** acepta `?producto=<id>` para abrir un producto directo.
 - **Pendiente posible:** acciones en lote desde la lista (ocultar de la tienda los agotados, ajustar el precio al margen objetivo).
+
+## Encuesta y opiniones (24/12/2026)
+
+Es el ítem 13 de la lista de funcionalidades. La guía está en `docs/opiniones.md`.
+
+- **Modelos:** `OrderSurvey` y `ProductReview` (`ReviewStatus`), más `WhatsAppConfig.sendSurveys` y el tipo `ENCUESTA_PEDIDO` con la plantilla `encuesta_pedido` (Marketing). Migración `20261224150000_encuesta_opiniones`.
+- **Público:**
+  - la encuesta va en `/tienda/pedido/<token>#opinion`;
+  - `POST /api/tienda/encuesta`;
+  - las opiniones se ven en la ficha (`ProductReviews` y `aggregateRating`) y en las tarjetas (`StoreProduct.rating`).
+- **Administración:** `/clientes/opiniones`, con seguimiento de calificaciones de 3 o menos y moderación de comentarios.
+- **Despliegue:** dar de alta la plantilla `encuesta_pedido` si se enciende el envío automático.
+- **Pendiente posible:**
+  - encuesta para ventas de mostrador (ticket con QR);
+  - responder públicamente a una opinión.

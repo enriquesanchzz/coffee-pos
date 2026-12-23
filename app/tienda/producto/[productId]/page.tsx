@@ -11,6 +11,8 @@ import { fulfillmentPhrase, metaDescription, payMomentPhrase, publicAddress } fr
 import { formatCurrency } from "@/lib/utils";
 import { StoreShell } from "@/components/publico/store-shell";
 import { StoreProductView } from "@/components/publico/store-product";
+import { getProductReviews } from "@/lib/reviews";
+import { ProductReviews } from "@/components/publico/product-reviews";
 
 // Descripción, canónica y Open Graph de cada producto (antes heredaba
 // "Punto de venta para …" del POS, y así salía en Google y en WhatsApp).
@@ -44,6 +46,7 @@ export default async function TiendaProductoPage({ params }: { params: Promise<{
     getSignedInCustomer(),
     getStoreComplements([productId]),
   ]);
+  const reviews = await getProductReviews(product.id);
 
   // Datos estructurados para Google (precio y existencias por opción).
   const origin = publicSiteOrigin();
@@ -55,6 +58,11 @@ export default async function TiendaProductoPage({ params }: { params: Promise<{
     image: product.images.map((u) => absoluteUrl(u)).filter(Boolean),
     category: product.category,
     url: absoluteUrl(`/tienda/producto/${product.id}`),
+    // Estrellas en Google: solo con opiniones reales de compradores.
+    aggregateRating:
+      reviews.count > 0 && reviews.average !== null
+        ? { "@type": "AggregateRating", ratingValue: reviews.average, reviewCount: reviews.count, bestRating: 5, worstRating: 1 }
+        : undefined,
     offers: product.variants.map((v) => ({
       "@type": "Offer",
       name: v.name,
@@ -89,6 +97,7 @@ export default async function TiendaProductoPage({ params }: { params: Promise<{
         customer={customer ? { name: customer.name, phone: customer.phone } : null}
         complements={complements}
       />
+      <ProductReviews reviews={reviews} />
     </StoreShell>
   );
 }
