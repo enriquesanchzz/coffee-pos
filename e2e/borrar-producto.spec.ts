@@ -1,14 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
-import { db, loginAdmin } from "./helpers";
+import { db, loginAdmin, startNewProduct } from "./helpers";
 
 // Cancelar el alta de un producto, eliminar uno sin ventas (con su
 // inventario de Pet Shop) y archivar/reactivar uno con historial.
 const STAMP = String(Date.now() % 100000000);
 
+// Categoría propia sin características (solo nombre, precio y existencias).
 async function petCategory() {
+  const name = `Pet Borrar ${STAMP}`;
   return (
-    (await db.productCategory.findFirst({ where: { businessUnit: "PET_SHOP", parentId: null } })) ??
-    (await db.productCategory.create({ data: { name: `Pet Borrar ${STAMP}`, businessUnit: "PET_SHOP" } }))
+    (await db.productCategory.findUnique({ where: { name } })) ??
+    (await db.productCategory.create({ data: { name, businessUnit: "PET_SHOP" } }))
   );
 }
 
@@ -39,13 +41,10 @@ test("eliminar un producto sin ventas lo borra con sus existencias", async ({ pa
   const name = `Hueso Borrar ${STAMP}`;
   const category = await petCategory();
   await loginAdmin(page);
-  await page.goto("/productos");
-  await page.getByRole("button", { name: "+ Nuevo producto" }).click();
-  await page.getByRole("button", { name: /Reventa directa/ }).click();
+  await startNewProduct(page, "Pet Shop", category.name);
   await page.getByLabel("Nombre", { exact: true }).fill(name);
-  await page.locator("#product-category").selectOption(category.id);
   await page.getByLabel("Precio", { exact: true }).fill("45");
-  await page.getByLabel("Existencias iniciales").fill("4");
+  await page.getByLabel("Piezas").fill("4");
   await page.getByRole("button", { name: "Crear producto" }).click();
   await expect.poll(async () => (await db.product.findFirst({ where: { name } }))?.id ?? null).not.toBeNull();
   const product = await db.product.findFirstOrThrow({ where: { name }, include: { variants: true } });

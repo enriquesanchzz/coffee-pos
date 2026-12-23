@@ -4,7 +4,7 @@ import { safeAction } from "@/lib/safe-action";
 import { recordAudit } from "@/lib/audit";
 import { diffFields } from "@/lib/audit-shared";
 import { revalidatePath } from "next/cache";
-import { Prisma, ProductType, UnitOfMeasure, VariantTemperature } from "@prisma/client";
+import { Prisma, ProductType, UnitOfMeasure, VariantTemperature, type ChewLevel, type DogSize, type ItemCondition } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { getSessionEmployeeId, assertSessionEmployee, SessionExpiredError } from "@/lib/session";
@@ -15,6 +15,21 @@ import { getVariantRecipeDetail } from "@/lib/recipes";
 import { assertMoney, normalizeImageUrl, normalizeProductPhotos } from "@/lib/validation";
 import { isBusinessUnit } from "@/lib/business-unit";
 import { normalizeAllergenTags } from "@/lib/allergens";
+import { normalizeTraits } from "@/lib/product-traits";
+import { generateInternalEan13, normalizeBarcode } from "@/lib/barcode";
+import { DOG_SIZES } from "@/lib/store-look";
+import {
+  BREED_LENGTH,
+  BREEDS_MAX,
+  CHEW_LEVELS,
+  CONDITION_NOTE_LENGTH,
+  ITEM_CONDITIONS,
+  KEY_POINT_LENGTH,
+  KEY_POINTS_MAX,
+  cleanList,
+  parseMeasure,
+  validateWeights,
+} from "@/lib/store-sheet";
 
 export type CreateIngredientInput = {
   employeeId: string;
@@ -139,6 +154,14 @@ export type CreateVariantInput = {
   // caducidad si el producto es comestible). Ver addPetStockEntry.
   initialStock?: number;
   initialExpiration?: string;
+  // Alta guiada: medidas de la prenda (texto del formulario; vacío = sin dato).
+  measures?: { neckCm: string; chestCm: string; backCm: string; weightMinKg: string; weightMaxKg: string };
+  // Costo por pieza (Pet Shop de reventa): se guarda en su artículo de
+  // inventario con el proveedor elegido (o "Sin proveedor").
+  cost?: number;
+  // Código de barras del fabricante (escrito o escaneado) o generar uno interno.
+  barcode?: string;
+  generateBarcode?: boolean;
 };
 
 // Busca en las líneas de receta recién capturadas la que usa un
@@ -271,6 +294,57 @@ function productReminderMessage(value: string | null) {
   return text || null;
 }
 
+// Código interno (EAN-13 de uso en tienda) que nadie más tenga.
+async function freeInternalBarcode(tx: Prisma.TransactionClient): Promise<string> {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const code = generateInternalEan13();
+    if (!(await tx.productVariant.findUnique({ where: { barcode: code }, select: { id: true } }))) return code;
+  }
+  throw new Error("No se pudo generar un código único. Intenta de nuevo.");
+}
+
+const NO_SUPPLIER_NAME = "Sin proveedor";
+
+// Costo por pieza al dar de alta (Pet Shop de reventa): el costo activo de
+// su artículo de inventario, como si viniera de Compras, con su historial.
+async function saveInitialCosts(
+  tx: Prisma.TransactionClient,
+  costs: { variantId: string; cost: number }[],
+  supplierId: string | undefined,
+  newSupplierName: string | undefined
+) {
+  const variants = await tx.productVariant.findMany({
+    where: { id: { in: costs.map((c) => c.variantId) } },
+    select: { id: true, stockItemId: true },
+  });
+  const items = new Map(variants.map((v) => [v.id, v.stockItemId]));
+  const withItem = costs.filter((c) => items.get(c.variantId));
+  if (withItem.length === 0) return;
+
+  const typedName = newSupplierName?.replace(/\s+/g, " ").trim();
+  if (typedName && typedName.length > 120) throw new Error("El nombre del proveedor puede tener hasta 120 caracteres.");
+  let supplier;
+  if (supplierId) {
+    supplier = await tx.supplier.findFirst({ where: { id: supplierId, isActive: true } });
+    if (!supplier) throw new Error("Ese proveedor ya no está activo. Elige otro.");
+  } else {
+    const name = typedName || NO_SUPPLIER_NAME;
+    supplier =
+      (await tx.supplier.findFirst({ where: { name: { equals: name, mode: "insensitive" }, isActive: true } })) ??
+      (await tx.supplier.create({ data: { name } }));
+  }
+
+  for (const { variantId, cost } of withItem) {
+    const ingredientId = items.get(variantId)!;
+    const link = await tx.ingredientSupplier.create({
+      data: { ingredientId, supplierId: supplier.id, cost, costUnit: "PIEZA", isSelected: true },
+    });
+    await tx.ingredientCostHistory.create({
+      data: { ingredientId, ingredientSupplierId: link.id, previousCost: null, newCost: cost, costUnit: "PIEZA", source: "Alta del producto" },
+    });
+  }
+}
+
 export type CreateProductWithRecipeInput = {
   employeeId: string;
   productName: string;
@@ -287,6 +361,21 @@ export type CreateProductWithRecipeInput = {
   newCategoryName?: string;
   newCategoryIcon?: string;
   newCategoryBusinessUnit?: string;
+  // Categoría nueva como subcategoría de otra (hereda su negocio) y lo que
+  // pide al dar de alta (lib/product-traits.ts). Sin traits, hereda.
+  newCategoryParentId?: string;
+  newCategoryTraits?: string[];
+  // Ficha de la tienda (lib/store-sheet.ts), solo lo que pide la categoría.
+  keyPoints?: string[];
+  chewLevel?: ChewLevel | null;
+  dogSizes?: DogSize[];
+  condition?: ItemCondition | null;
+  conditionNote?: string;
+  breedExamples?: string[];
+  // Proveedor del costo: uno existente, uno nuevo por nombre o ninguno
+  // ("Sin proveedor").
+  supplierId?: string;
+  newSupplierName?: string;
   // RECETA (bebida con receta, default) o REVENTA_DIRECTA (merch/
   // souvenirs/tarjetas — sin receta, con talla/color/nota en su lugar).
   type?: ProductType;
@@ -330,19 +419,78 @@ export const createProductWithRecipe = safeAction(async function createProductWi
     throw new Error("Elige una categoría o captura el nombre de una nueva.");
   }
 
+  // Ficha de la tienda y medidas (mismas reglas que Productos → tienda).
+  const conditionNote = input.conditionNote?.replace(/\s+/g, " ").trim() ?? "";
+  if (conditionNote.length > CONDITION_NOTE_LENGTH) {
+    throw new Error(`La nota del estado puede tener hasta ${CONDITION_NOTE_LENGTH} caracteres.`);
+  }
+  const variantMeasures = input.variants.map((v) => {
+    if (!v.measures) return null;
+    const row = {
+      neckCm: parseMeasure(v.measures.neckCm, "Cuello", 200),
+      chestCm: parseMeasure(v.measures.chestCm, "Pecho", 250),
+      backCm: parseMeasure(v.measures.backCm, "Lomo", 200),
+      weightMinKg: parseMeasure(v.measures.weightMinKg, "Peso mínimo", 150),
+      weightMaxKg: parseMeasure(v.measures.weightMaxKg, "Peso máximo", 150),
+    };
+    validateWeights(row.weightMinKg, row.weightMaxKg);
+    return row;
+  });
+  for (const v of input.variants) {
+    if (v.cost !== undefined) {
+      if (!(v.cost >= 0)) throw new Error(`${v.name}: el costo no puede ser negativo.`);
+      assertMoney(v.cost, `${v.name}: el costo`);
+    }
+  }
+  // Códigos del fabricante: válidos, sin repetir y libres.
+  const manualCodes = input.variants.map((v) => {
+    if (v.generateBarcode || !v.barcode?.trim()) return null;
+    const { code, error } = normalizeBarcode(v.barcode);
+    if (error) throw new Error(`${v.name}: ${error}`);
+    return code;
+  });
+  const typedCodes = manualCodes.filter((c): c is string => !!c);
+  if (new Set(typedCodes).size !== typedCodes.length) throw new Error("Dos variantes tienen el mismo código de barras.");
+  if (typedCodes.length > 0) {
+    const taken = await prisma.productVariant.findFirst({
+      where: { barcode: { in: typedCodes } },
+      select: { barcode: true, name: true, product: { select: { name: true } } },
+    });
+    if (taken) throw new Error(`El código ${taken.barcode} ya es de ${taken.product.name} (${taken.name}).`);
+  }
+
   await requirePermission(input.employeeId, DEFAULT_BRANCH_ID, "PRODUCTO_CREAR");
   await requireAdminRole(input.employeeId, DEFAULT_BRANCH_ID);
 
   const productId = await prisma.$transaction(async (tx) => {
-    const category = newCategoryName
-      ? await tx.productCategory.create({
-          data: {
-            name: newCategoryName,
-            icon: input.newCategoryIcon || null,
-            businessUnit: isBusinessUnit(input.newCategoryBusinessUnit) ? input.newCategoryBusinessUnit : "CAFE",
-          },
-        })
-      : await tx.productCategory.findUniqueOrThrow({ where: { id: input.categoryId } });
+    let category;
+    if (newCategoryName) {
+      const parent = input.newCategoryParentId
+        ? await tx.productCategory.findUniqueOrThrow({ where: { id: input.newCategoryParentId } })
+        : null;
+      if (parent?.parentId) throw new Error("Las subcategorías van dentro de una categoría principal.");
+      const businessUnit = parent
+        ? parent.businessUnit
+        : isBusinessUnit(input.newCategoryBusinessUnit)
+          ? input.newCategoryBusinessUnit
+          : "CAFE";
+      if (await tx.productCategory.findUnique({ where: { name: newCategoryName } })) {
+        throw new Error(`Ya existe la categoría "${newCategoryName}": elígela de la lista.`);
+      }
+      const ownTraits = input.newCategoryTraits !== undefined;
+      category = await tx.productCategory.create({
+        data: {
+          name: newCategoryName,
+          icon: input.newCategoryIcon || null,
+          parentId: parent?.id ?? null,
+          businessUnit,
+          traits: ownTraits ? normalizeTraits(input.newCategoryTraits, businessUnit) : [],
+          inheritTraits: !!parent && !ownTraits,
+        },
+      });
+    } else {
+      category = await tx.productCategory.findUniqueOrThrow({ where: { id: input.categoryId } });
+    }
 
     const photos = input.photos ? normalizeProductPhotos(input.photos) : null;
     const onlineDescription = input.onlineDescription?.trim() || null;
@@ -359,6 +507,12 @@ export const createProductWithRecipe = safeAction(async function createProductWi
         allergenTags: normalizeAllergenTags(input.allergenTags, "Lo que contiene"),
         categoryId: category.id,
         type,
+        keyPoints: cleanList(input.keyPoints ?? [], KEY_POINTS_MAX, KEY_POINT_LENGTH),
+        chewLevel: CHEW_LEVELS.find((c) => c.value === input.chewLevel)?.value ?? null,
+        dogSizes: DOG_SIZES.map((d) => d.value).filter((d) => (input.dogSizes ?? []).includes(d)),
+        condition: ITEM_CONDITIONS.find((c) => c.value === input.condition)?.value ?? null,
+        conditionNote: conditionNote || null,
+        breedExamples: cleanList(input.breedExamples ?? [], BREEDS_MAX, BREED_LENGTH),
       },
     });
 
@@ -367,7 +521,8 @@ export const createProductWithRecipe = safeAction(async function createProductWi
     });
 
     const stockToAdd: { variantId: string; quantity: number; expirationDate?: string }[] = [];
-    for (const variant of input.variants) {
+    const costs: { variantId: string; cost: number }[] = [];
+    for (const [index, variant] of input.variants.entries()) {
       const createdVariant = await tx.productVariant.create({
         data: {
           productId: product.id,
@@ -378,8 +533,11 @@ export const createProductWithRecipe = safeAction(async function createProductWi
           size: variant.size?.trim() || null,
           color: variant.color?.trim() || null,
           note: variant.note?.trim() || null,
+          ...(variantMeasures[index] ?? {}),
+          barcode: variant.generateBarcode ? await freeInternalBarcode(tx) : manualCodes[index],
         },
       });
+      if (variant.cost !== undefined && variant.cost > 0) costs.push({ variantId: createdVariant.id, cost: variant.cost });
       if (variant.initialStock && variant.initialStock > 0) {
         stockToAdd.push({ variantId: createdVariant.id, quantity: variant.initialStock, expirationDate: variant.initialExpiration });
       }
@@ -414,6 +572,7 @@ export const createProductWithRecipe = safeAction(async function createProductWi
     for (const entry of stockToAdd) {
       await addPetStockEntry(tx, { ...entry, employeeId: input.employeeId, note: "Existencias iniciales (alta del producto)" });
     }
+    if (costs.length > 0) await saveInitialCosts(tx, costs, input.supplierId, input.newSupplierName);
 
     return product.id;
   });
@@ -675,6 +834,10 @@ export type UpdateProductCategoryInput = {
   businessUnit?: string;
   // Etiqueta corta de la tienda en línea (tarjeta). Vacío = el nombre.
   shortName?: string;
+  // Qué pide el alta de sus productos (lib/product-traits.ts). En una
+  // subcategoría, inheritTraits = usar los de su categoría padre.
+  traits?: string[];
+  inheritTraits?: boolean;
 };
 
 // Primera UI real para editar una categoría ya existente (antes solo se
@@ -720,6 +883,8 @@ export const updateProductCategory = safeAction(async function updateProductCate
         parentId: input.parentId || null,
         businessUnit,
         ...(input.shortName !== undefined ? { shortName: shortName || null } : {}),
+        ...(input.traits !== undefined ? { traits: normalizeTraits(input.traits, businessUnit) } : {}),
+        ...(input.inheritTraits !== undefined ? { inheritTraits: input.inheritTraits } : {}),
       },
     }),
     prisma.productCategory.updateMany({ where: { parentId: input.categoryId }, data: { businessUnit } }),

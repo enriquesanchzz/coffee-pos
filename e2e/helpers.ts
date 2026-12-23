@@ -88,3 +88,15 @@ export async function ensureShotExtra() {
   await db.ingredient.update({ where: { id: coffee.id }, data: { soldAsExtra: true, extraName: "Shot" } });
   return coffee;
 }
+
+// Alta guiada de producto (components/productos/new-product-form.tsx):
+// abre "Nuevo producto", elige el negocio y la categoría (y subcategoría).
+export async function startNewProduct(page: Page, unit: "Pet Shop" | "Cafetería", category: string, subcategory?: string) {
+  await page.goto("/productos");
+  await page.getByRole("button", { name: "+ Nuevo producto" }).click();
+  await page.getByRole("group", { name: "Negocio" }).getByRole("button", { name: unit, exact: true }).click();
+  await page.getByRole("group", { name: "Categoría", exact: true }).getByRole("button", { name: category, exact: true }).click();
+  if (subcategory) {
+    await page.getByRole("group", { name: `Subcategoría de ${category}` }).getByRole("button", { name: subcategory, exact: true }).click();
+  }
+}

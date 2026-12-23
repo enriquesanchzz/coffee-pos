@@ -4,6 +4,7 @@ import {
   type ChewLevel,
   type DogSize,
   type ItemCondition,
+  type ProductTrait,
   type ProductType,
   type VariantTemperature,
 } from "@prisma/client";
@@ -25,6 +26,9 @@ export type ProductCategoryOption = {
   businessUnit: BusinessUnit;
   // Etiqueta corta de la tienda (tarjeta); null = el nombre.
   shortName: string | null;
+  // Qué pide el alta de un producto (lib/product-traits.ts).
+  traits: ProductTrait[];
+  inheritTraits: boolean;
 };
 
 export type ProductBasicInfo = { id: string; name: string; type: ProductType; categoryName: string };
@@ -52,6 +56,8 @@ export async function getProductCategories(): Promise<ProductCategoryOption[]> {
     parentName: c.parent?.name ?? null,
     businessUnit: c.businessUnit,
     shortName: c.shortName,
+    traits: c.traits,
+    inheritTraits: c.inheritTraits,
   }));
 }
 

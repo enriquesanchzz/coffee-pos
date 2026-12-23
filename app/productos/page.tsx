@@ -1,3 +1,4 @@
+import { prisma } from "@/lib/prisma";
 import type { Metadata } from "next";
 import { ensurePetStockItems } from "@/lib/pet-stock";
 import { requireAdminPage } from "@/lib/admin-page";
@@ -18,11 +19,13 @@ export default async function ProductosPage() {
   // (idempotente; también cubre los productos de antes de este cambio).
   await ensurePetStockItems();
 
-  const [products, categories, ingredientOptions, targetFoodCostPercent] = await Promise.all([
+  const [products, categories, ingredientOptions, targetFoodCostPercent, suppliers] = await Promise.all([
     getRecipeOverview(),
     getProductCategories(),
     getIngredientPickerOptions(),
     getTargetFoodCostPercent(),
+    // Para el costo al dar de alta un producto.
+    prisma.supplier.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
 
   return (
@@ -32,6 +35,7 @@ export default async function ProductosPage() {
         categories={categories}
         ingredientOptions={ingredientOptions}
         targetFoodCostPercent={targetFoodCostPercent}
+        suppliers={suppliers}
         employeeId={employee.id}
       />
     </AuthenticatedShell>
