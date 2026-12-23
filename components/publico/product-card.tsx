@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Minus, PawPrint, Plus } from "lucide-react";
+import { Minus, PawPrint, Plus, Star } from "lucide-react";
+import { starsText } from "@/lib/reviews-shared";
 import type { StoreProduct } from "@/lib/online-store";
 import { cn, formatCurrency } from "@/lib/utils";
 import { productBadge, productMeta, quickAddVariant, tintClass } from "@/lib/store-look";
@@ -79,6 +80,14 @@ export function ProductCard({
           {product.name}
         </p>
       </Link>
+      {product.rating && (
+        <p className="mx-1 mt-1 flex items-center gap-1 text-[13px] text-pdp-text-2" data-testid="tarjeta-estrellas">
+          <Star className="h-3.5 w-3.5 fill-pdp-honey text-pdp-caramel-dark" strokeWidth={1.75} aria-hidden="true" />
+          <span className="sr-only">{starsText(product.rating.average)}, </span>
+          <span aria-hidden="true">{product.rating.average.toLocaleString("es-MX", { maximumFractionDigits: 1 })}</span>
+          <span>({product.rating.count === 1 ? "1 opinión" : `${product.rating.count} opiniones`})</span>
+        </p>
+      )}
       <p className="mx-1 mt-1 text-[17px] font-bold tabular-nums text-pdp-ink">
         {prices.length > 1 && Math.max(...prices) !== min ? <span className="text-sm font-medium">Desde </span> : null}
         {formatCurrency(min)}

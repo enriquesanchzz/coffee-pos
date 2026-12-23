@@ -248,6 +248,8 @@ model OnlineOrder {
   items            OnlineOrderItem[]
   whatsappMessages WhatsAppMessage[]
   layawayPayments  LayawayPayment[]
+  survey           OrderSurvey?
+  productReviews   ProductReview[]
 
   @@index([status, createdAt])
   @@index([kind, status])
@@ -889,6 +891,7 @@ model Product {
   comboItems     ComboItem[]
   reminders      CustomerReminder[]
   collections    CollectionProduct[]
+  reviews        ProductReview[]
 
   @@map("products")
 }
@@ -1285,6 +1288,8 @@ model Employee {
   saleReturnsAuthorized     SaleReturn[]            @relation("SaleReturnAuthorizedBy")
   layawaysCreated           OnlineOrder[]           @relation("LayawayCreatedBy")
   layawayPayments           LayawayPayment[]        @relation("LayawayPaymentBy")
+  surveysFollowedUp         OrderSurvey[]           @relation("SurveyFollowUpBy")
+  reviewsModerated          ProductReview[]         @relation("ReviewModeratedBy")
 
   @@map("employees")
 }
@@ -2257,6 +2262,8 @@ model WhatsAppConfig {
   sendStockAlerts    Boolean  @default(true)
   // Carritos sin terminar (SavedCart): marketing, solo a quien aceptó WhatsApp.
   sendAbandonedCarts Boolean  @default(false)
+  // Encuesta un día después de entregar un pedido de la tienda (lib/reviews.ts).
+  sendSurveys        Boolean  @default(false)
   // Hora local a partir de la cual salen recordatorios y cumpleaños.
   dailyHour          Int      @default(11)
   // "YYYY-MM-DD" del último envío diario (para no repetirlo).
@@ -2279,6 +2286,7 @@ enum WhatsAppMessageKind {
   CUMPLEANOS_MASCOTA
   AVISO_EXISTENCIA
   CARRITO_PENDIENTE
+  ENCUESTA_PEDIDO
   PRUEBA
 }
 
@@ -2541,4 +2549,57 @@ model StoreEvent {
   @@index([sessionId])
   @@index([productId, type])
   @@map("store_events")
+}
+
+// Encuesta después de la entrega y opiniones de la tienda (lib/reviews.ts).
+// El cliente la contesta desde la página de su pedido (link con token).
+model OrderSurvey {
+  id             String          @id @default(cuid())
+  orderId        String          @unique
+  order          OnlineOrder     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  // Cómo le fue con el pedido, 1 a 5.
+  rating         Int
+  comment        String?
+  // Calificación baja (≤ 3): alguien le da seguimiento.
+  followedUpAt   DateTime?
+  followedUpById String?
+  followedUpBy   Employee?       @relation("SurveyFollowUpBy", fields: [followedUpById], references: [id], onDelete: SetNull)
+  followUpNote   String?
+  createdAt      DateTime        @default(now())
+  reviews        ProductReview[]
+
+  @@index([createdAt])
+  @@map("order_surveys")
+}
+
+enum ReviewStatus {
+  PENDIENTE
+  PUBLICADA
+  OCULTA
+}
+
+// Opinión de un producto comprado. Solo estrellas: se publica sola; con
+// comentario: espera a que Administración la revise.
+model ProductReview {
+  id            String       @id @default(cuid())
+  surveyId      String
+  survey        OrderSurvey  @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  orderId       String
+  order         OnlineOrder  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId     String
+  product       Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  rating        Int
+  comment       String?
+  // Como se muestra en la tienda ("Ana G.").
+  authorName    String
+  status        ReviewStatus @default(PENDIENTE)
+  moderatedAt   DateTime?
+  moderatedById String?
+  moderatedBy   Employee?    @relation("ReviewModeratedBy", fields: [moderatedById], references: [id], onDelete: SetNull)
+  createdAt     DateTime     @default(now())
+
+  @@unique([orderId, productId])
+  @@index([productId, status])
+  @@index([status, createdAt])
+  @@map("product_reviews")
 }

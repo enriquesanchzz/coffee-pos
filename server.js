@@ -62,7 +62,8 @@ const PUBLIC_PATHS = [
 const PUBLIC_POST_PATHS = [
   /^\/api\/registro$/,
   // evento: analítica anónima de la tienda (lib/store-analytics.ts).
-  /^\/api\/tienda\/(pedido|avisame|carrito|evento)$/,
+  // encuesta: opinión del pedido entregado (lib/reviews.ts).
+  /^\/api\/tienda\/(pedido|avisame|carrito|evento|encuesta)$/,
   /^\/api\/whatsapp\/webhook$/,
   /^\/api\/cuenta\/(entrar|salir|contrasena|favoritos)$/,
 ];

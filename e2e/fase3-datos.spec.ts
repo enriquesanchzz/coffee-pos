@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { addProduct, db, loginAdmin, loginPin, pickOption, PIN, stockOf, startNewProduct } from "./helpers";
+// "Envíos" (zonas de envío) es de Pet Shop pero no se muestra en Productos ni en el POS.
+import { DELIVERY_CATEGORY_ID } from "../lib/constants";
 
 test.describe("QA-007 promociones con horario nocturno", () => {
   test("un paquete de horario que cruza la medianoche se aplica", async ({ page }) => {
@@ -93,7 +95,7 @@ test.describe("QA-009/010 validación de datos", () => {
   // (lib/uploads.ts). Lo que no es imagen se rechaza sin tocar el producto.
   test("subir como foto algo que no es imagen se rechaza", async ({ page }) => {
     await loginAdmin(page);
-    const category = await db.productCategory.findFirstOrThrow({ where: { businessUnit: "PET_SHOP", parentId: null } });
+    const category = await db.productCategory.findFirstOrThrow({ where: { businessUnit: "PET_SHOP", parentId: null, id: { not: DELIVERY_CATEGORY_ID } } });
     await startNewProduct(page, "Pet Shop", category.name);
     await page.setInputFiles("#product-photos", {
       name: "no-es-foto.jpg",

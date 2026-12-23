@@ -103,6 +103,8 @@ export type StoreProduct = {
   conditionNote: string | null;
   breedExamples: string[];
   chewLevel: ChewLevel | null;
+  // Opiniones publicadas (lib/reviews.ts): promedio y cuántas. Sin opiniones: no viene.
+  rating?: { average: number; count: number };
   keyPoints: string[];
   variants: StoreVariant[];
 };
@@ -321,6 +323,18 @@ export async function getStoreCollections(giftMaxPrice: number | null): Promise<
   return list;
 }
 
+// Promedio de las opiniones publicadas (lib/reviews.ts), para las tarjetas.
+async function ratingsByProduct(productIds: string[]) {
+  if (productIds.length === 0) return new Map<string, { average: number; count: number }>();
+  const rows = await prisma.productReview.groupBy({
+    by: ["productId"],
+    where: { productId: { in: productIds }, status: "PUBLICADA" },
+    _avg: { rating: true },
+    _count: { _all: true },
+  });
+  return new Map(rows.map((r) => [r.productId, { average: Math.round((r._avg.rating ?? 0) * 10) / 10, count: r._count._all }]));
+}
+
 export async function getStoreCatalog(): Promise<StoreProduct[]> {
   const products = await prisma.product.findMany({
     where: STORE_PRODUCT_WHERE,
@@ -328,12 +342,13 @@ export async function getStoreCatalog(): Promise<StoreProduct[]> {
     orderBy: { name: "asc" },
   });
   const variants = products.flatMap((p) => p.variants);
-  const [available, tints, sold] = await Promise.all([
+  const [available, tints, sold, ratings] = await Promise.all([
     availableByVariant(prisma, variants),
     categoryTints(),
     soldByProduct(variants.map((v) => v.id)),
+    ratingsByProduct(products.map((p) => p.id)),
   ]);
-  return toStoreProducts(products, available, tints, sold);
+  return toStoreProducts(products, available, tints, sold).map((p) => (ratings.has(p.id) ? { ...p, rating: ratings.get(p.id) } : p));
 }
 
 export async function getStoreProduct(productId: string): Promise<StoreProduct | null> {

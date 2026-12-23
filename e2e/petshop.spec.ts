@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { db, loginAdmin, loginPin, payExactCash, PIN } from "./helpers";
+// "Envíos" (zonas de envío) es de Pet Shop pero no se muestra en Productos ni en el POS.
+import { DELIVERY_CATEGORY_ID } from "../lib/constants";
 
 // Pet Shop: código de barras por variante, existencias con caducidad,
 // etiquetas y escaneo en el POS (dic 2026).
@@ -10,7 +12,7 @@ test.describe.serial("Pet Shop: códigos, existencias y caducidad", () => {
 
   test.beforeAll(async () => {
     const category =
-      (await db.productCategory.findFirst({ where: { businessUnit: "PET_SHOP", parentId: null } })) ??
+      (await db.productCategory.findFirst({ where: { businessUnit: "PET_SHOP", parentId: null, id: { not: DELIVERY_CATEGORY_ID } } })) ??
       (await db.productCategory.create({ data: { name: `Pet E2E ${stamp}`, businessUnit: "PET_SHOP" } }));
     const product = await db.product.create({
       data: {
