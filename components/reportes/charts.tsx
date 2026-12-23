@@ -51,8 +51,11 @@ export function ColumnChart({
   highlightKey,
   highlightLabel,
   emptyText = "No hay ventas en este periodo.",
+  unit = "money",
 }: {
   points: ColumnPoint[];
+  // "count": cantidades (visitas) en vez de pesos.
+  unit?: "money" | "count";
   // Nombre accesible de la gráfica.
   label: string;
   // Énfasis: esta columna en el acento y las demás en gris (p. ej. la hora pico).
@@ -63,6 +66,8 @@ export function ColumnChart({
 }) {
   const [active, setActive] = useState<number | null>(null);
   const max = Math.max(0, ...points.map((p) => p.value));
+  const full = (v: number) => (unit === "count" ? v.toLocaleString("es-MX") : fullCurrency.format(v));
+  const axis = (v: number, top: number) => (unit === "count" ? v.toLocaleString("es-MX") : axisMoney(v, top));
   if (points.length === 0 || max === 0) return <p className="text-sm text-muted-foreground">{emptyText}</p>;
 
   const ticks = niceTicks(max);
@@ -79,7 +84,7 @@ export function ColumnChart({
         <div className="relative h-48 w-14 flex-shrink-0 text-right text-[11px] tabular-nums text-muted-foreground" aria-hidden="true">
           {ticks.map((t) => (
             <span key={t} className="absolute right-0 -translate-y-1/2" style={{ bottom: `${(t / top) * 100}%` }}>
-              {axisMoney(t, top)}
+              {axis(t, top)}
             </span>
           ))}
         </div>
@@ -102,7 +107,7 @@ export function ColumnChart({
                   key={p.key}
                   role="listitem"
                   tabIndex={0}
-                  aria-label={`${p.title}: ${fullCurrency.format(p.value)}${p.detail ? `, ${p.detail}` : ""}`}
+                  aria-label={`${p.title}: ${full(p.value)}${p.detail ? `, ${p.detail}` : ""}`}
                   onMouseEnter={() => setActive(i)}
                   onFocus={() => setActive(i)}
                   onBlur={() => setActive(null)}
@@ -138,7 +143,7 @@ export function ColumnChart({
               className="pointer-events-none absolute top-0 z-10 -translate-x-1/2 whitespace-nowrap rounded-md border border-border bg-background px-3 py-2 text-xs shadow-md"
               style={{ left: `${Math.min(88, Math.max(12, ((active + 0.5) / points.length) * 100))}%` }}
             >
-              <p className="text-sm font-semibold tabular-nums">{fullCurrency.format(activePoint.value)}</p>
+              <p className="text-sm font-semibold tabular-nums">{full(activePoint.value)}</p>
               <p className="text-muted-foreground">{activePoint.title}</p>
               {activePoint.detail && <p className="text-muted-foreground">{activePoint.detail}</p>}
             </div>
@@ -164,8 +169,8 @@ export function ColumnChart({
       </div>
 
       <DataTable
-        headers={["", "Ingresos", ""]}
-        rows={points.map((p) => [p.title, fullCurrency.format(p.value), p.detail ?? ""])}
+        headers={["", unit === "count" ? "Visitas" : "Ingresos", ""]}
+        rows={points.map((p) => [p.title, full(p.value), p.detail ?? ""])}
       />
     </div>
   );

@@ -4,6 +4,7 @@ import { cn, toWhatsAppNumber } from "@/lib/utils";
 import { displayPhone, mapsUrl, openingHours, publicAddress } from "@/lib/store-text";
 import { fontJost } from "@/lib/fonts";
 import { StoreNav } from "./store-nav";
+import { StoreVisitTracker } from "./store-analytics";
 import { getSignedInCustomer } from "@/lib/customer-account";
 import { getStoreCategoryNames } from "@/lib/online-store";
 
@@ -54,6 +55,7 @@ export async function StoreShell({
 
   return (
     <div className={cn("pdp flex min-h-screen flex-col", fontJost.variable)}>
+      <StoreVisitTracker />
       {/* Verde bosque como el pie: le da contraste a la página clara. */}
       <header className="pdp-dark bg-pdp-ink text-pdp-surface">
         <div className="mx-auto flex w-full max-w-[1200px] items-center justify-between gap-3 px-5 py-3">

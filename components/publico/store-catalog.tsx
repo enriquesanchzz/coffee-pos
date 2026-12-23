@@ -4,7 +4,7 @@ import { LoyaltyStrip, type LoyaltyStripData } from "./loyalty-strip";
 import { hasCatCategory, StoreHero } from "./store-hero";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Heart, Search, SlidersHorizontal, X } from "lucide-react";
 import type { StoreCollection, StoreProduct } from "@/lib/online-store";
 import { matchesSearch } from "@/lib/search";
@@ -40,6 +40,7 @@ import { ProductCard } from "./product-card";
 import { useCartPrices } from "./use-cart-prices";
 import { useStoreFavorites } from "./store-favorites";
 import { pdpPrimaryButton, pdpSecondaryButton } from "./pdp-field";
+import { trackStoreEvent } from "./store-analytics";
 
 const ALL = "__todas";
 type Pick<T extends string> = T | typeof ALL;
@@ -113,6 +114,28 @@ export function StoreCatalog({
   useEffect(() => {
     setFilters((f) => (f.category === urlCategory ? f : { ...f, category: urlCategory, subcategory: null, collection: null }));
   }, [urlCategory]);
+
+  // Analítica (lib/store-analytics.ts): lo buscado y cuántos productos de
+  // toda la tienda encontró, cuando deja de escribir.
+  // Si sale del catálogo antes (abre un producto), se manda al salir.
+  const searchHits = query.trim().length >= 2 ? products.filter(search).length : 0;
+  const pendingSearch = useRef<{ query: string; results: number } | null>(null);
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) return;
+    pendingSearch.current = { query: q, results: searchHits };
+    const timer = window.setTimeout(() => {
+      pendingSearch.current = null;
+      trackStoreEvent("BUSQUEDA", { query: q, results: searchHits });
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [query, searchHits]);
+  useEffect(
+    () => () => {
+      if (pendingSearch.current) trackStoreEvent("BUSQUEDA", pendingSearch.current);
+    },
+    []
+  );
 
   const qs = catalogQueryString({ query, sort, filters: applied });
   useEffect(() => {

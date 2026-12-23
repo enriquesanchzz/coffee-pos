@@ -16,6 +16,7 @@ import { BackButton } from "./back-button";
 import { ProductSheet } from "./product-sheet";
 import { StockAlertForm } from "./stock-alert-form";
 import { ComplementRow } from "./complement-row";
+import { ProductViewTracker } from "./store-analytics";
 import type { SizeGuideRow } from "@/lib/store-sheet";
 
 // Todo desde la configuración (Regla 0): formas de entrega encendidas,
@@ -215,6 +216,7 @@ export function StoreProductView({
           )}
         </div>
       </div>
+      <ProductViewTracker productId={product.id} />
       <div className="mt-10">
         <ComplementRow title="Combínalo con" products={complements} testId="combinalo-con" />
       </div>

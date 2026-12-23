@@ -20,6 +20,7 @@ import { displayAddress, mapsUrl, onlyLeftLabel, paymentMethodsPhrase } from "@/
 import { piecesLabel, tintClass } from "@/lib/store-look";
 import { useStoreCart } from "./store-cart";
 import { ComplementRow } from "./complement-row";
+import { trackStoreEvent } from "./store-analytics";
 import type { StoreProduct } from "@/lib/online-store";
 import { DeliveryOption } from "./delivery-option";
 import { deliveryFeeFor } from "@/lib/delivery-zones-shared";
@@ -244,6 +245,7 @@ export function StoreCheckout({
       ]);
       const data = (await res.json().catch(() => null)) as { ok: boolean; publicToken?: string; error?: string } | null;
       if (data?.ok && data.publicToken) {
+        trackStoreEvent("PEDIDO", { orderToken: data.publicToken });
         setPlaced(true);
         clear();
         router.push(`/tienda/pedido/${data.publicToken}`);

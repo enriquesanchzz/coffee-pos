@@ -3479,3 +3479,20 @@ Es el ítem 10 de la lista de funcionalidades. La guía está en `docs/apartados
   - ticket impreso del abono;
   - mostrar en el corte los abonos con tarjeta.
 
+
+## Analítica de la tienda (24/12/2026)
+
+Es el ítem 11 de la lista de funcionalidades. La guía está en `docs/analitica-tienda.md`.
+
+- **Modelo:** `StoreEvent` (anónimo: sin IP ni cliente). Migración `20261224120000_analitica_tienda`.
+- **Registro:**
+  - `POST /api/tienda/evento`, que está en la puerta pública.
+  - Solo guarda lo que llega por la puerta pública (`isPublicRequest`).
+  - Ignora robots y "No rastrear".
+- **Reporte:** `/reportes/tienda`, con el permiso de Estadísticas.
+  - El menú de Reportes sale de `visibleReportSections` (`lib/navigation.ts`).
+  - `ColumnChart` acepta `unit="count"`.
+- **Limpieza:** a los 400 días, en la tarea de fondo.
+- **Pendiente posible:**
+  - embudo de la tienda completa (visita → ficha → carrito → checkout → pedido);
+  - mandar las búsquedas sin resultado a Calidad del catálogo (ítem 12).

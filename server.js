@@ -61,7 +61,8 @@ const PUBLIC_PATHS = [
 // no, un POST a una ruta pública podría ejecutar acciones internas.
 const PUBLIC_POST_PATHS = [
   /^\/api\/registro$/,
-  /^\/api\/tienda\/(pedido|avisame|carrito)$/,
+  // evento: analítica anónima de la tienda (lib/store-analytics.ts).
+  /^\/api\/tienda\/(pedido|avisame|carrito|evento)$/,
   /^\/api\/whatsapp\/webhook$/,
   /^\/api\/cuenta\/(entrar|salir|contrasena|favoritos)$/,
 ];

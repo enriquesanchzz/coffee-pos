@@ -79,8 +79,12 @@ export default async function PrivacidadPage() {
 
         <h2 className="font-semibold">Datos en tu navegador</h2>
         <p>
-          La tienda guarda tu carrito en tu propio navegador para que no se pierda. No usamos cookies de publicidad
-          ni de rastreo.
+          La tienda guarda tu carrito en tu propio navegador para que no se pierda. Para saber qué productos
+          interesan y qué búsquedas no encuentran nada, contamos de forma anónima las visitas a la tienda: un número
+          al azar guardado en tu navegador, la página de donde llegaste, los productos que ves o agregas al carrito y
+          lo que buscas. No guardamos tu IP ni lo ligamos a tu nombre o teléfono, y se borra en poco más de un año.
+          Si tu navegador tiene activado &quot;No rastrear&quot; no contamos nada. No usamos cookies de publicidad ni
+          servicios de rastreo de terceros.
         </p>
 
         <h2 className="font-semibold">Tus derechos (ARCO) y cómo ejercerlos</h2>
