@@ -2,12 +2,16 @@
 
 import { revalidatePath } from "next/cache";
 import { safeAction } from "@/lib/safe-action";
+import { auditSettings } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { requirePasswordSession, SessionExpiredError } from "@/lib/session";
 import { requirePermission } from "@/lib/permissions";
 import { getSlackConfig, postToSlack, siteNameForSlack } from "@/lib/slack";
 import { buildTestSlackMessage, isSlackWebhookUrl } from "@/lib/slack-message";
+
+const slackSnapshot = () =>
+  prisma.slackConfig.findUnique({ where: { branchId: DEFAULT_BRANCH_ID } }) as Promise<Record<string, unknown> | null>;
 
 // Configuración → Slack (solo con sesión de Administración). Ver lib/slack.ts.
 
@@ -28,7 +32,7 @@ export type SaveSlackInput = {
   webhookUrl: string;
 };
 
-export const saveSlackSettings = safeAction(async function saveSlackSettings(input: SaveSlackInput) {
+export const saveSlackSettings = safeAction(auditSettings("Slack", async function saveSlackSettings(input: SaveSlackInput) {
   await requireConfigActor();
   const current = await getSlackConfig();
   const typed = input.webhookUrl.trim();
@@ -46,10 +50,10 @@ export const saveSlackSettings = safeAction(async function saveSlackSettings(inp
     },
   });
   revalidatePath("/configuracion/slack");
-});
+}, slackSnapshot));
 
 // Borra la URL (p. ej. si se filtró) y apaga los avisos.
-export const clearSlackWebhook = safeAction(async function clearSlackWebhook() {
+export const clearSlackWebhook = safeAction(auditSettings("Slack", async function clearSlackWebhook() {
   await requireConfigActor();
   await getSlackConfig();
   await prisma.slackConfig.update({
@@ -57,7 +61,7 @@ export const clearSlackWebhook = safeAction(async function clearSlackWebhook() {
     data: { enabled: false, webhookUrl: null, lastError: null, lastErrorAt: null },
   });
   revalidatePath("/configuracion/slack");
-});
+}, slackSnapshot));
 
 // Manda un mensaje de prueba con la URL guardada (aunque los avisos estén apagados).
 export const sendSlackTest = safeAction(async function sendSlackTest(): Promise<{ ok: boolean; error: string | null }> {

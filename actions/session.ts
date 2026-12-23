@@ -12,6 +12,7 @@ import { prisma } from "@/lib/prisma";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { TooManyAttemptsError } from "@/lib/rate-limit";
 import { safeNextPath } from "@/lib/admin-page";
+import { recordAudit } from "@/lib/audit";
 
 // findEmployeeBy* lanzan TooManyAttemptsError al pasar el límite de
 // intentos (lib/rate-limit.ts) — aquí se traduce a un ?error= del login.
@@ -34,6 +35,7 @@ export async function loginWithPin(formData: FormData) {
   const employee = await lookup(() => findEmployeeForLogin(pin));
 
   if (employee === "bloqueado") {
+    await recordAudit({ action: "sesion.bloqueada", actorId: null, summary: "PIN: demasiados intentos fallidos" });
     redirect(`/?error=bloqueado${venta}`);
   }
   if (!employee) {
@@ -72,10 +74,23 @@ export async function loginAdmin(formData: FormData) {
   const employee =
     email && password ? await lookup(() => findEmployeeByEmailPassword(email, password)) : null;
 
+  // El email tecleado se guarda (sin la contraseña) para saber qué cuenta
+  // intentaron usar.
+  const tried = email.slice(0, 120);
   if (employee === "bloqueado") {
+    await recordAudit({
+      action: "sesion.bloqueada",
+      actorId: null,
+      summary: `Administración: demasiados intentos fallidos (${tried || "sin email"})`,
+    });
     redirect(`/administracion/login?error=bloqueado${keepNext}`);
   }
   if (!employee) {
+    await recordAudit({
+      action: "sesion.admin_fallido",
+      actorId: null,
+      summary: `Email o contraseña incorrectos (${tried || "sin email"})`,
+    });
     redirect(`/administracion/login?error=credenciales${keepNext}`);
   }
 
@@ -87,10 +102,16 @@ export async function loginAdmin(formData: FormData) {
     include: { branches: { include: { role: { include: { permissions: true } } } } },
   });
   if (!withRole || resolveRoleName(withRole, DEFAULT_BRANCH_ID) !== "ADMINISTRADOR") {
+    await recordAudit({
+      action: "sesion.admin_fallido",
+      actorId: employee.id,
+      summary: `${employee.name} intentó entrar a Administración sin ser administrador`,
+    });
     redirect(`/administracion/login?error=rol${keepNext}`);
   }
 
   await setSessionEmployee(employee.id, "password");
+  await recordAudit({ action: "sesion.admin", actorId: employee.id, summary: `${employee.name} entró a Administración` });
   redirect(next ?? "/administracion");
 }
 

@@ -1,6 +1,7 @@
 "use server";
 
 import { safeAction } from "@/lib/safe-action";
+import { audited } from "@/lib/audit";
 import { revalidatePath } from "next/cache";
 import type { PromotionCategory, DiscountType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -85,7 +86,11 @@ async function assertComboIsCheaper(price: number, items: ComboItemInput[]) {
   }
 }
 
-export const createCombo = safeAction(async function createCombo(input: CreateComboInput) {
+function describeCreateCombo(i: CreateComboInput) {
+  return { summary: `Creó el combo ${i.name.trim()}`, entityType: "Combo" };
+}
+
+export const createCombo = safeAction(audited("descuentos.promocion", describeCreateCombo, async function createCombo(input: CreateComboInput) {
   await assertActor(input.employeeId);
   validateComboInput(input);
   await assertComboIsCheaper(input.price, input.items);
@@ -104,11 +109,15 @@ export const createCombo = safeAction(async function createCombo(input: CreateCo
   });
 
   revalidatePath("/promociones");
-});
+}));
 
 export type UpdateComboInput = CreateComboInput & { comboId: string; isActive: boolean };
 
-export const updateCombo = safeAction(async function updateCombo(input: UpdateComboInput) {
+function describeUpdateCombo(i: UpdateComboInput) {
+  return { summary: `Editó el combo ${i.name.trim()}${i.isActive ? "" : " (desactivado)"}`, entityType: "Combo", entityId: i.comboId };
+}
+
+export const updateCombo = safeAction(audited("descuentos.promocion", describeUpdateCombo, async function updateCombo(input: UpdateComboInput) {
   await assertActor(input.employeeId);
   validateComboInput(input);
   await assertComboIsCheaper(input.price, input.items);
@@ -133,7 +142,7 @@ export const updateCombo = safeAction(async function updateCombo(input: UpdateCo
   });
 
   revalidatePath("/promociones");
-});
+}));
 
 // -----------------------------------------------------------------------
 // 2x1 y Día temático — Promotion/PromotionVariant (nuevos).
@@ -175,7 +184,11 @@ function validatePromotionInput(input: {
   }
 }
 
-export const createPromotion = safeAction(async function createPromotion(input: CreatePromotionInput) {
+function describeCreatePromotion(i: CreatePromotionInput) {
+  return { summary: `Creó la promoción ${i.name.trim()}`, entityType: "Promotion" };
+}
+
+export const createPromotion = safeAction(audited("descuentos.promocion", describeCreatePromotion, async function createPromotion(input: CreatePromotionInput) {
   await assertActor(input.employeeId);
   validatePromotionInput(input);
 
@@ -193,11 +206,15 @@ export const createPromotion = safeAction(async function createPromotion(input: 
   });
 
   revalidatePath("/promociones");
-});
+}));
 
 export type UpdatePromotionInput = CreatePromotionInput & { promotionId: string; isActive: boolean };
 
-export const updatePromotion = safeAction(async function updatePromotion(input: UpdatePromotionInput) {
+function describeUpdatePromotion(i: UpdatePromotionInput) {
+  return { summary: `Editó la promoción ${i.name.trim()}${i.isActive ? "" : " (desactivada)"}`, entityType: "Promotion", entityId: i.promotionId };
+}
+
+export const updatePromotion = safeAction(audited("descuentos.promocion", describeUpdatePromotion, async function updatePromotion(input: UpdatePromotionInput) {
   await assertActor(input.employeeId);
   validatePromotionInput(input);
 
@@ -223,4 +240,4 @@ export const updatePromotion = safeAction(async function updatePromotion(input: 
   });
 
   revalidatePath("/promociones");
-});
+}));

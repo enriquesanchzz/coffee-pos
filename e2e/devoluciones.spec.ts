@@ -95,6 +95,10 @@ test("devolución en efectivo: regresa la pieza al inventario y sale de la caja"
   expect(saleReturn.cashMovement?.type).toBe("RETIRO");
   expect(saleReturn.cashMovement?.amount.toNumber()).toBe(150);
   expect((await db.sale.findUniqueOrThrow({ where: { id: saleId } })).status).toBe("COMPLETADA");
+  // Bitácora: quién la autorizó y por cuánto.
+  const audit = await db.auditLog.findFirstOrThrow({ where: { action: "ventas.devolucion", entityId: saleId } });
+  expect(audit.summary).toContain("$150.00 (Efectivo)");
+  expect(audit.actorId).toBeTruthy();
 });
 
 test("cambio con vale: la pieza dañada es merma y el vale se cobra en el POS", async ({ page }) => {
@@ -153,6 +157,7 @@ test("anular la venta pagada con vale le regresa el saldo; la devuelta muestra s
   await page.getByRole("button", { name: "Anular venta" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
   expect((await db.sale.findUniqueOrThrow({ where: { id: exchange.id } })).status).toBe("CANCELADA");
+  expect(await db.auditLog.count({ where: { action: "ventas.anular", entityId: exchange.id } })).toBe(1);
   expect((await db.voucher.findUniqueOrThrow({ where: { code: voucherCode } })).balance.toNumber()).toBe(150);
 
   // La venta original (con devoluciones) ya no se ofrece anular: se ve su

@@ -1,6 +1,8 @@
 "use server";
 
 import { safeAction } from "@/lib/safe-action";
+import { recordAudit } from "@/lib/audit";
+import { diffFields } from "@/lib/audit-shared";
 import { revalidatePath } from "next/cache";
 import { Prisma, ProductType, UnitOfMeasure, VariantTemperature } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -542,6 +544,11 @@ export const updateVariantRecipe = safeAction(async function updateVariantRecipe
   await requirePermission(input.employeeId, DEFAULT_BRANCH_ID, "RECETA_MODIFICAR");
   await requireAdminRole(input.employeeId, DEFAULT_BRANCH_ID);
 
+  const beforeVariant = await prisma.productVariant.findUnique({
+    where: { id: input.variantId },
+    select: { name: true, price: true, isActive: true },
+  });
+
   await prisma.$transaction(async (tx) => {
     const updatedVariant = await tx.productVariant.update({
       where: { id: input.variantId },
@@ -557,6 +564,24 @@ export const updateVariantRecipe = safeAction(async function updateVariantRecipe
       },
       include: { product: true },
     });
+
+    const variantChanges = diffFields(
+      beforeVariant ? { nombre: beforeVariant.name, precio: beforeVariant.price, activo: beforeVariant.isActive } : null,
+      { nombre: updatedVariant.name, precio: updatedVariant.price, activo: updatedVariant.isActive }
+    );
+    await recordAudit(
+      {
+        action: variantChanges.precio ? "catalogo.precio" : "catalogo.producto",
+        actorId: input.employeeId,
+        summary: variantChanges.precio
+          ? `${updatedVariant.product.name} (${updatedVariant.name}): $${variantChanges.precio.antes} → $${variantChanges.precio.despues}`
+          : `Editó ${updatedVariant.product.name} (${updatedVariant.name})`,
+        entityType: "Product",
+        entityId: updatedVariant.productId,
+        details: { variante: updatedVariant.id, cambios: variantChanges },
+      },
+      tx
+    );
 
     if (
       input.imageUrl !== undefined ||
@@ -730,11 +755,43 @@ export const updateVariantsQuick = safeAction(async function updateVariantsQuick
     if (owned !== new Set(input.variants.map((v) => v.variantId)).size) {
       throw new Error("Alguna variante no pertenece a este producto.");
     }
+    const before = await tx.productVariant.findMany({
+      where: { id: { in: input.variants.map((v) => v.variantId) } },
+      select: { id: true, name: true, price: true, isActive: true, product: { select: { name: true } } },
+    });
     for (const v of input.variants) {
       await tx.productVariant.update({
         where: { id: v.variantId },
         data: { price: Math.round(v.price * 100) / 100, isActive: v.isActive },
       });
+    }
+    const lines: string[] = [];
+    const cambios: Record<string, ReturnType<typeof diffFields>> = {};
+    for (const v of input.variants) {
+      const old = before.find((b) => b.id === v.variantId);
+      if (!old) continue;
+      const diff = diffFields(
+        { precio: old.price, activo: old.isActive },
+        { precio: Math.round(v.price * 100) / 100, activo: v.isActive }
+      );
+      if (Object.keys(diff).length === 0) continue;
+      cambios[old.name] = diff;
+      if (diff.precio) lines.push(`${old.name} $${diff.precio.antes} → $${diff.precio.despues}`);
+      if (diff.activo) lines.push(`${old.name} ${v.isActive ? "activada" : "desactivada"}`);
+    }
+    if (lines.length > 0) {
+      const priced = Object.values(cambios).some((d) => d.precio);
+      await recordAudit(
+        {
+          action: priced ? "catalogo.precio" : "catalogo.producto",
+          actorId: input.employeeId,
+          summary: `${before[0]?.product.name ?? "Producto"}: ${lines.join("; ")}`,
+          entityType: "Product",
+          entityId: input.productId,
+          details: { cambios },
+        },
+        tx
+      );
     }
   });
   revalidatePath("/productos");
@@ -811,6 +868,14 @@ export const deleteProduct = safeAction(async function deleteProduct(input: { em
     result = "archived";
   }
 
+  await recordAudit({
+    action: "catalogo.borrar",
+    actorId: input.employeeId,
+    summary: result === "deleted" ? `Borró ${product.name}` : `Archivó ${product.name} (tiene historial)`,
+    entityType: "Product",
+    entityId: product.id,
+    details: { resultado: result },
+  });
   revalidatePath("/productos");
   revalidatePath("/inventario");
   revalidatePath("/pos");
@@ -826,7 +891,14 @@ export const setProductActive = safeAction(async function setProductActive(input
   if (PROTECTED_PRODUCT_IDS.has(input.productId)) {
     throw new Error("Este producto lo usa el sistema (envíos de la tienda).");
   }
-  await prisma.product.update({ where: { id: input.productId }, data: { isActive: input.isActive } });
+  const toggled = await prisma.product.update({ where: { id: input.productId }, data: { isActive: input.isActive } });
+  await recordAudit({
+    action: "catalogo.producto",
+    actorId: input.employeeId,
+    summary: `${input.isActive ? "Reactivó" : "Archivó"} ${toggled.name}`,
+    entityType: "Product",
+    entityId: toggled.id,
+  });
   revalidatePath("/productos");
   revalidatePath("/pos");
   revalidatePath("/tienda");

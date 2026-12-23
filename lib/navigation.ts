@@ -68,6 +68,7 @@ export const CLIENTES_SECTIONS: NavChild[] = [
 // ajuste (cada uno su pantalla). Un solo menú (dic 2026).
 export const ADMINISTRACION_SECTIONS: NavChild[] = [
   { href: "/administracion", label: "Resumen" },
+  { href: "/administracion/bitacora", label: "Bitácora" },
   { href: "/configuracion", label: "Negocio" },
   { href: "/configuracion/cobro", label: "Cobro" },
   { href: "/configuracion/caja", label: "Caja y turnos" },

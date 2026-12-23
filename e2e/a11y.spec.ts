@@ -32,6 +32,7 @@ async function routes() {
     count && `/compras/conteos/${count.id}`,
     "/compras/transferencias",
     "/compras/gastos",
+    "/administracion/bitacora",
     "/compras/transferencias/nueva",
     transfer && `/compras/transferencias/${transfer.id}`,
     "/configuracion",

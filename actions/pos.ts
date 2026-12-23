@@ -41,6 +41,7 @@ import { issueVoucher, normalizeVoucherCode, redeemVoucherPayments, restoreVouch
 import { findSaleIdByFolio, getSaleForReturn, type SaleForReturn } from "@/lib/returns";
 import { computeReturnRefund } from "@/lib/return-math";
 import { saleFolio } from "@/lib/folio";
+import { recordAudit } from "@/lib/audit";
 import { awardSalePoints, getSaleLoyaltySummary, lockCustomer, revertSalePoints, withdrawReleasedCouponIfUnearned, type SaleLoyaltySummary } from "@/lib/loyalty-points";
 
 export type CreateSaleExtraIngredientInput = {
@@ -1343,6 +1344,25 @@ export const createSale = safeAction(async function createSale(input: CreateSale
       },
     });
 
+    if (manualDiscountData) {
+      await recordAudit(
+        {
+          action: "ventas.descuento_manual",
+          actorId: manualDiscountData.authorizedById,
+          summary: `Descuento manual de $${discountTotal.toFixed(2)} en la venta ${saleFolio(createdSale.id)}: ${manualDiscountData.reason || "sin motivo"}`,
+          entityType: "Sale",
+          entityId: createdSale.id,
+          details: {
+            tipo: manualDiscountData.type,
+            valor: manualDiscountData.value.toNumber(),
+            descuento: discountTotal.toNumber(),
+            cobro: input.employeeId,
+          },
+        },
+        tx
+      );
+    }
+
     await persistSaleItems(tx, createdSale.id, saleItemsData);
     await applyConsumption(tx, consumption, {
       branchId: input.branchId,
@@ -1757,6 +1777,25 @@ export const closeTab = safeAction(async function closeTab(input: CloseTabInput)
         payments: { create: await persistablePayments(tx, input.payments, tipAmount) },
       },
     });
+
+    if (manualDiscountData) {
+      await recordAudit(
+        {
+          action: "ventas.descuento_manual",
+          actorId: manualDiscountData.authorizedById,
+          summary: `Descuento manual de $${discountTotal.toFixed(2)} en la venta ${saleFolio(closedSale.id)}: ${manualDiscountData.reason || "sin motivo"}`,
+          entityType: "Sale",
+          entityId: closedSale.id,
+          details: {
+            tipo: manualDiscountData.type,
+            valor: manualDiscountData.value.toNumber(),
+            descuento: discountTotal.toNumber(),
+            cobro: input.employeeId,
+          },
+        },
+        tx
+      );
+    }
 
     if (customerId) {
       await awardSalePoints(tx, closedSale.id, customerId);
@@ -2248,6 +2287,19 @@ export const cancelSale = safeAction(async function cancelSale(input: CancelSale
         cancelReason: reason,
       },
     });
+    if (claimed.count > 0) {
+      await recordAudit(
+        {
+          action: "ventas.anular",
+          actorId: authorizer.id,
+          summary: `Anuló la venta ${saleFolio(sale.id)} de $${sale.total.toFixed(2)}: ${reason}`,
+          entityType: "Sale",
+          entityId: sale.id,
+          details: { total: sale.total.toNumber(), registro: input.employeeId, estadoAnterior: sale.status },
+        },
+        tx
+      );
+    }
     if (claimed.count === 0) {
       throw new Error("La venta cambió mientras se anulaba. Vuelve a intentarlo.");
     }
@@ -2462,6 +2514,23 @@ export const createSaleReturn = safeAction(async function createSaleReturn(input
         },
       });
     }
+    await recordAudit(
+      {
+        action: "ventas.devolucion",
+        actorId: authorizer.id,
+        summary: `Devolución de $${refundAmount.toFixed(2)} (${PAYMENT_METHOD_LABELS[input.refundMethod]}) de la venta ${saleFolio(sale.id)}: ${reason}`,
+        entityType: "Sale",
+        entityId: sale.id,
+        details: {
+          devolucion: saleReturn.id,
+          monto: refundAmount.toNumber(),
+          metodo: input.refundMethod,
+          piezas: refund.lines.reduce((n, l) => n + l.quantity, 0),
+          registro: input.employeeId,
+        },
+      },
+      tx
+    );
     const voucher =
       input.refundMethod === "VALE"
         ? await issueVoucher(tx, { amount: refundAmount, saleReturnId: saleReturn.id, customerId: sale.customerId })

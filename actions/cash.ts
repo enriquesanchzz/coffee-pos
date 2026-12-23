@@ -1,6 +1,7 @@
 "use server";
 
 import { safeAction } from "@/lib/safe-action";
+import { recordAudit } from "@/lib/audit";
 import { revalidatePath } from "next/cache";
 import { CashMovementType, ExpenseCategory } from "@prisma/client";
 import { zonedDateKey } from "@/lib/time";
@@ -66,6 +67,18 @@ export const createCashMovement = safeAction(async function createCashMovement(i
         reason,
       },
     });
+    await recordAudit(
+      {
+        action: "caja.movimiento",
+        actorId: input.employeeId,
+        summary: `${input.type === "RETIRO" ? "Retiro" : "Ingreso"} de $${amount.toFixed(2)}: ${reason}${input.expenseCategory ? " (gasto)" : ""}`,
+        entityType: "Shift",
+        entityId: shift.id,
+        branchId: shift.branchId,
+        details: { tipo: input.type, monto: amount, movimiento: movement.id },
+      },
+      tx
+    );
     if (input.expenseCategory) {
       await tx.expense.create({
         data: {
