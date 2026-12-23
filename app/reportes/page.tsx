@@ -131,7 +131,7 @@ async function RecetasReportSection({
 
   const [items, categories] = await Promise.all([
     getRecipeCostReport({ categoryId: categoryId || undefined, temperature }),
-    getProductCategories(),
+    getProductCategories({ systemToo: true }),
   ]);
 
   return <RecetasReport items={items} categories={categories} categoryId={categoryId} temperature={temperatureParam ?? ""} />;

@@ -27,6 +27,7 @@ import { isBirthdayOn } from "@/lib/birthday-dates";
 import { zonedDateKey } from "@/lib/time";
 import { FieldError } from "@/components/ui/field-error";
 import { useOrderCustomerStore } from "./order-customer-store";
+import { DeliveryChargePicker } from "./delivery-charge-picker";
 
 // Ver lib/action-result.ts: convierte {__actionError} de vuelta en Error.
 const createCustomer = withActionErrors(createCustomerAction);
@@ -473,6 +474,7 @@ export function CustomerPicker({
               className={cn(compact && "h-11")}
             />
           </div>
+          <DeliveryChargePicker compact={compact} />
           <div className={cn("flex flex-col gap-1", compact && "min-w-72 flex-1")}>
             <Label>¿Cómo llegó el pedido?</Label>
             <SegmentedControl

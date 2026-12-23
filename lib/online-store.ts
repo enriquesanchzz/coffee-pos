@@ -3,11 +3,12 @@ import type { WhatsAppMessageView } from "./whatsapp-templates";
 import { headers } from "next/headers";
 import { Prisma, type ChewLevel, type DogSize, type ItemCondition, type OnlineOrderFulfillment } from "@prisma/client";
 import { prisma } from "./prisma";
-import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID } from "./constants";
+import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID, DELIVERY_CATEGORY_ID, DELIVERY_PRODUCT_ID } from "./constants";
 import { normalizePhoneMx } from "./validation";
 import { generateWelcomeCouponCode } from "./welcome-coupon";
 import { isSecondHand, normalizeSize } from "./store-taxonomy";
 import { type GarmentMeasures } from "./store-sheet";
+import { deliveryFeeFor } from "./delivery-zones-shared";
 
 // Tienda en línea de Pata de Perro (patadeperro.club/tienda). Solo Pet Shop
 // de reventa (productos con su propio inventario, lib/pet-stock.ts). Se paga
@@ -19,18 +20,26 @@ type Db = Prisma.TransactionClient | typeof prisma;
 
 export const OPEN_ORDER_STATUSES = ["NUEVO", "LISTO"] as const;
 
-// "Envío a domicilio": producto sin receta (no descuenta nada) que el POS
-// agrega a la venta de un pedido con envío. Su precio es la tarifa de
-// Administración → Sitio web; también se puede agregar a mano en el POS.
-export const DELIVERY_CATEGORY_ID = "tienda-envios";
-export const DELIVERY_PRODUCT_ID = "tienda-envio-producto";
+// "Envío a domicilio": producto de sistema sin receta (no descuenta nada)
+// con una variante por zona de envío (Administración → Envíos, ver
+// actions/delivery-zones.ts). La caja agrega la de la zona a la venta de
+// un pedido con envío, o a mano en una venta a domicilio. No aparece en
+// Productos ni en la cuadrícula de la caja.
+export { DELIVERY_CATEGORY_ID, DELIVERY_PRODUCT_ID };
+// Variante de la primera zona (la que había antes de las zonas).
 export const DELIVERY_VARIANT_ID = "tienda-envio-variante";
 
-export async function syncDeliveryProduct(db: Db, fee: number) {
+// Variante que cobra el envío de un pedido: la de su zona; los pedidos
+// sin zona (si alguna se pierde) usan la primera.
+export function deliveryVariantIdFor(order: { deliveryZone: { variantId: string } | null }): string {
+  return order.deliveryZone?.variantId ?? DELIVERY_VARIANT_ID;
+}
+
+export async function ensureDeliveryProduct(db: Db) {
   await db.productCategory.upsert({
     where: { id: DELIVERY_CATEGORY_ID },
     update: {},
-    create: { id: DELIVERY_CATEGORY_ID, name: "Envíos", businessUnit: "PET_SHOP" },
+    create: { id: DELIVERY_CATEGORY_ID, name: "Envíos", businessUnit: "PET_SHOP", inheritTraits: false },
   });
   await db.product.upsert({
     where: { id: DELIVERY_PRODUCT_ID },
@@ -43,11 +52,6 @@ export async function syncDeliveryProduct(db: Db, fee: number) {
       isPerishable: false,
       showOnline: false,
     },
-  });
-  await db.productVariant.upsert({
-    where: { id: DELIVERY_VARIANT_ID },
-    update: { price: fee, isActive: true },
-    create: { id: DELIVERY_VARIANT_ID, productId: DELIVERY_PRODUCT_ID, name: "Local", price: fee },
   });
   await db.branchProduct.upsert({
     where: { branchId_productId: { branchId: DEFAULT_BRANCH_ID, productId: DELIVERY_PRODUCT_ID } },
@@ -385,14 +389,6 @@ export function variantLabel(productName: string, variantName: string) {
   return !v || /^[úu]nic[oa]$/i.test(v) ? productName : `${productName} · ${v}`;
 }
 
-export function deliveryFeeFor(
-  subtotal: number,
-  settings: { storeDeliveryFee: number; storeFreeDeliveryFrom: number | null }
-) {
-  if (settings.storeFreeDeliveryFrom !== null && subtotal >= settings.storeFreeDeliveryFrom) return 0;
-  return settings.storeDeliveryFee;
-}
-
 // --- Pedido ----------------------------------------------------------------
 
 export class OrderError extends Error {}
@@ -403,6 +399,9 @@ export type PlaceOrderInput = {
   name: string;
   phone: string;
   address?: string;
+  // Zona de envío (Administración → Envíos); con una sola zona activa se
+  // puede omitir.
+  deliveryZoneId?: string;
   notes?: string;
   privacyAccepted: boolean;
   // Campo trampa (ver components/publico/signup-form.tsx).
@@ -455,7 +454,27 @@ export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: st
   const fulfillment = input.fulfillment;
   if (fulfillment !== "RECOGER" && fulfillment !== "ENVIO") throw new OrderError("Elige cómo recibir tu pedido.");
   if (fulfillment === "RECOGER" && !branch.storePickupEnabled) throw new OrderError("Por ahora no hay recoger en tienda.");
-  if (fulfillment === "ENVIO" && !branch.storeDeliveryEnabled) throw new OrderError("Por ahora no hay envío a domicilio.");
+  let zone: { id: string; name: string; fee: Prisma.Decimal } | null = null;
+  if (fulfillment === "ENVIO") {
+    const zones = branch.storeDeliveryEnabled
+      ? await prisma.deliveryZone.findMany({
+          where: { branchId: DEFAULT_BRANCH_ID, isActive: true },
+          select: { id: true, name: true, fee: true },
+        })
+      : [];
+    if (zones.length === 0) throw new OrderError("Por ahora no hay envío a domicilio.");
+    zone =
+      typeof input.deliveryZoneId === "string" && input.deliveryZoneId
+        ? (zones.find((z) => z.id === input.deliveryZoneId) ?? null)
+        : zones.length === 1
+          ? zones[0]
+          : null;
+    if (!zone) {
+      throw new OrderError(
+        input.deliveryZoneId ? "Ya no entregamos en esa zona. Elige otra." : "Elige tu zona de entrega."
+      );
+    }
+  }
 
   const name = cleanText(input.name, "Tu nombre", 80, true);
   let phone: string | null;
@@ -507,13 +526,9 @@ export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: st
             }
             subtotal = subtotal.add(v.price.mul(qty));
           }
-          const deliveryFee =
-            fulfillment === "ENVIO"
-              ? deliveryFeeFor(subtotal.toNumber(), {
-                  storeDeliveryFee: branch.storeDeliveryFee.toNumber(),
-                  storeFreeDeliveryFrom: branch.storeFreeDeliveryFrom?.toNumber() ?? null,
-                })
-              : 0;
+          const deliveryFee = zone
+            ? deliveryFeeFor(subtotal.toNumber(), zone.fee.toNumber(), branch.storeFreeDeliveryFrom?.toNumber() ?? null)
+            : 0;
 
           // Cliente: el del teléfono si ya existe (sin modificarlo: el pedido
           // guarda su propia dirección), o uno nuevo con tarjeta, igual que el
@@ -547,6 +562,8 @@ export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: st
               name,
               phone,
               address,
+              deliveryZoneId: zone?.id ?? null,
+              deliveryZoneName: zone?.name ?? null,
               notes,
               subtotal,
               deliveryFee,
@@ -578,6 +595,7 @@ export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: st
 
 export const ORDER_INCLUDE = {
   items: { orderBy: { productName: "asc" } },
+  deliveryZone: { select: { variantId: true } },
   sale: { select: { id: true, total: true, createdAt: true } },
   whatsappMessages: {
     orderBy: { createdAt: "asc" },
@@ -593,6 +611,7 @@ export type OnlineOrderView = {
   name: string;
   phone: string;
   address: string | null;
+  deliveryZoneName: string | null;
   notes: string | null;
   subtotal: number;
   deliveryFee: number;
@@ -620,6 +639,7 @@ export function toOrderView(order: Prisma.OnlineOrderGetPayload<{ include: typeo
     name: order.name,
     phone: order.phone,
     address: order.address,
+    deliveryZoneName: order.deliveryZoneName,
     notes: order.notes,
     subtotal,
     deliveryFee,

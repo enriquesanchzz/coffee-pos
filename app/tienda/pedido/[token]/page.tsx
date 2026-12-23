@@ -105,7 +105,10 @@ export default async function TiendaPedidoPage({ params }: { params: Promise<{ t
             {storeHours && <p className="text-pdp-text-2">Horario: {storeHours}</p>}
           </div>
         ) : (
-          <p className="text-sm">Te lo llevamos a: {order.address}. Pagas al recibir.</p>
+          <p className="text-sm">
+            Te lo llevamos a: {order.address}
+            {order.deliveryZoneName ? ` (${order.deliveryZoneName})` : ""}. Pagas al recibir.
+          </p>
         )}
         <p className="text-xs text-pdp-text-2">Guarda esta página para ver cómo va tu pedido.</p>
 

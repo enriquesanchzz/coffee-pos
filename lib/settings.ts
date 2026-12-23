@@ -19,9 +19,13 @@ const isHHMM = (v: string | null): v is string => !!v && /^([01]\d|2[0-3]):[0-5]
 // Ajustes de la sucursal con los defaults aplicados — lo único que debe
 // leer el resto del código (no las columnas de Branch directo).
 export async function getBusinessSettings(): Promise<BusinessSettings> {
-  const [branch, whatsapp] = await Promise.all([
+  const [branch, whatsapp, zones] = await Promise.all([
     prisma.branch.findUnique({ where: { id: DEFAULT_BRANCH_ID } }),
     prisma.whatsAppConfig.findUnique({ where: { branchId: DEFAULT_BRANCH_ID } }),
+    prisma.deliveryZone.findMany({
+      where: { branchId: DEFAULT_BRANCH_ID, isActive: true },
+      orderBy: [{ fee: "asc" }, { name: "asc" }],
+    }),
   ]);
   if (!branch) return DEFAULT_SETTINGS;
   const whatsappReady = !!whatsapp?.enabled && !!whatsapp.phoneNumberId?.trim() && !!whatsapp.accessToken?.trim();
@@ -89,10 +93,15 @@ export async function getBusinessSettings(): Promise<BusinessSettings> {
     webSignupEnabled: branch.webSignupEnabled,
     onlineStoreEnabled: branch.onlineStoreEnabled,
     storePickupEnabled: branch.storePickupEnabled,
-    storeDeliveryEnabled: branch.storeDeliveryEnabled,
-    storeDeliveryFee: branch.storeDeliveryFee.toNumber(),
+    storeDeliveryEnabled: branch.storeDeliveryEnabled && zones.length > 0,
     storeFreeDeliveryFrom: branch.storeFreeDeliveryFrom?.toNumber() ?? null,
-    storeDeliveryArea: branch.storeDeliveryArea?.trim() || null,
+    deliveryZones: zones.map((z) => ({
+      id: z.id,
+      name: z.name,
+      area: z.area?.trim() || null,
+      fee: z.fee.toNumber(),
+      variantId: z.variantId,
+    })),
     storePaymentMethods: branch.storePaymentMethods?.length ? branch.storePaymentMethods : d.storePaymentMethods,
     storeReturnDays: branch.storeReturnDays,
     storeGiftMaxPrice: branch.storeGiftMaxPrice?.toNumber() ?? null,

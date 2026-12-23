@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getBusinessSettings } from "@/lib/settings";
 import { getStoreProduct } from "@/lib/online-store";
+import { deliveryFeeSummary, zonesPhrase } from "@/lib/delivery-zones-shared";
 import { getSignedInCustomer } from "@/lib/customer-account";
 import { getStoreComplements } from "@/lib/complements";
 import { orNotFound } from "@/lib/not-found";
@@ -78,9 +79,10 @@ export default async function TiendaProductoPage({ params }: { params: Promise<{
           pickupEnabled: settings.storePickupEnabled,
           deliveryEnabled: settings.storeDeliveryEnabled,
           storeAddress: publicAddress(settings),
-          deliveryFee: settings.storeDeliveryFee,
+          deliveryFee: deliveryFeeSummary(settings.deliveryZones).fee,
+          deliveryFeeVaries: deliveryFeeSummary(settings.deliveryZones).varies,
           freeDeliveryFrom: settings.storeFreeDeliveryFrom,
-          deliveryArea: settings.storeDeliveryArea,
+          deliveryArea: zonesPhrase(settings.deliveryZones),
           payMoment: payMomentPhrase(settings),
         }}
         sizeGuide={settings.storeSizeGuide}

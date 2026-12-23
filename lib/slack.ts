@@ -84,6 +84,7 @@ export async function notifyOrderSlack(orderId: string): Promise<SlackSendResult
       phone: order.phone,
       fulfillment: order.fulfillment,
       address: order.address,
+      zoneName: order.deliveryZoneName,
       notes: order.notes,
       subtotal: order.subtotal.toNumber(),
       deliveryFee: order.deliveryFee.toNumber(),

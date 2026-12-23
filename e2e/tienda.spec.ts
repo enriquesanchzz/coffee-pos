@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { db, loginAdmin, loginPin, payExactCash, PIN } from "./helpers";
+import { db, loginAdmin, loginPin, onlyDeliveryZone, payExactCash, PIN } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Tienda en línea (Pet Shop) por la puerta pública: configuración, pedido
@@ -14,10 +14,14 @@ const LOCATION = "stock-branch-principal";
 let productId = "";
 let chicoId = "";
 let chicoStockId = "";
+let restoreZones: () => Promise<void> = async () => {};
 
 test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async () => {
+  // Una sola zona: el carrito la elige sola. Su costo se cambia abajo en Envíos.
+  restoreZones = await onlyDeliveryZone("Centro y colonias cercanas", 30);
+  await db.branch.updateMany({ data: { storeDeliveryEnabled: true } });
   const category = await db.productCategory.create({ data: { name: `Accesorios E2E ${STAMP}`, businessUnit: "PET_SHOP" } });
   const product = await db.product.create({
     data: {
@@ -56,18 +60,29 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await db.branch.updateMany({ data: { onlineStoreEnabled: false } });
+  await restoreZones();
 });
 
 test("Administración abre la tienda con envío local", async ({ page }) => {
   await loginAdmin(page);
   await page.goto("/configuracion/sitio-web");
   await page.getByLabel("Tienda abierta").check();
-  await page.getByLabel("Costo de envío ($)").fill("40");
-  await page.getByLabel("Envío gratis desde ($, opcional)").fill("500");
-  await page.getByLabel("Zona de entrega").fill("Centro y colonias cercanas");
+  await expect(page.getByText("1 zona activa")).toBeVisible();
   const card = page.locator("section, div").filter({ has: page.getByLabel("Tienda abierta") }).last();
   await card.getByRole("button", { name: "Guardar" }).click();
   await expect.poll(async () => (await db.branch.findFirstOrThrow()).onlineStoreEnabled).toBe(true);
+
+  // Costo de la zona y envío gratis, en Envíos.
+  await page.getByRole("link", { name: "Envíos" }).first().click();
+  await expect(page).toHaveURL(/\/configuracion\/envios$/);
+  await page.getByLabel("Envío gratis desde ($, opcional)").fill("500");
+  // El único "Guardar" de la página es el de la tarjeta de envío (las zonas guardan aparte).
+  await page.getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect.poll(async () => (await db.branch.findFirstOrThrow()).storeFreeDeliveryFrom?.toNumber()).toBe(500);
+  await page.getByRole("button", { name: "Editar Centro y colonias cercanas" }).click();
+  await page.getByLabel("Costo de envío ($)").fill("40");
+  await page.getByRole("button", { name: "Guardar zona" }).click();
+  await expect(page.getByRole("listitem", { name: "Zona Centro y colonias cercanas" })).toContainText("$40.00");
   const delivery = await db.productVariant.findUniqueOrThrow({ where: { id: "tienda-envio-variante" } });
   expect(delivery.price.toNumber()).toBe(40);
 });
@@ -113,6 +128,7 @@ test("el cliente pide con envío y ve su pedido", async ({ page }) => {
   expect(order.status).toBe("NUEVO");
   expect(order.fulfillment).toBe("ENVIO");
   expect(order.deliveryFee.toNumber()).toBe(40);
+  expect(order.deliveryZoneName).toBe("Centro y colonias cercanas");
   expect(order.items).toMatchObject([{ productVariantId: chicoId, quantity: 2 }]);
   expect(order.customer?.source).toBe("WEB");
 

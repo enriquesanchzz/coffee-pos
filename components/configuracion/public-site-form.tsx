@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { Truck } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ImageUpload } from "@/components/ui/image-upload";
@@ -233,10 +235,7 @@ export function PublicSiteForm({ initial, siteUrl }: { initial: BusinessSettings
 export function OnlineStoreForm({ initial, siteUrl }: { initial: BusinessSettings; siteUrl: string | null }) {
   const [enabled, setEnabled] = useSyncedState(initial.onlineStoreEnabled);
   const [pickup, setPickup] = useSyncedState(initial.storePickupEnabled);
-  const [delivery, setDelivery] = useSyncedState(initial.storeDeliveryEnabled);
-  const [fee, setFee] = useSyncedState(String(initial.storeDeliveryFee));
-  const [freeFrom, setFreeFrom] = useSyncedState(initial.storeFreeDeliveryFrom === null ? "" : String(initial.storeFreeDeliveryFrom));
-  const [area, setArea] = useSyncedState(initial.storeDeliveryArea ?? "");
+  const delivery = initial.storeDeliveryEnabled;
   const [payments, setPayments] = useSyncedState<PaymentMethod[]>(initial.storePaymentMethods);
   const [returnDays, setReturnDays] = useSyncedState(String(initial.storeReturnDays));
   const [giftMax, setGiftMax] = useSyncedState(initial.storeGiftMaxPrice === null ? "" : String(initial.storeGiftMaxPrice));
@@ -264,10 +263,6 @@ export function OnlineStoreForm({ initial, siteUrl }: { initial: BusinessSetting
         updateOnlineStoreSettings({
           onlineStoreEnabled: enabled,
           storePickupEnabled: pickup,
-          storeDeliveryEnabled: delivery,
-          storeDeliveryFee: Number(fee || 0),
-          storeFreeDeliveryFrom: freeFrom.trim() === "" ? null : Number(freeFrom),
-          storeDeliveryArea: area,
           storePaymentMethods: payments,
           storeReturnDays: Number(returnDays || 0),
           storeGiftMaxPrice: giftMax.trim() === "" ? null : Number(giftMax),
@@ -296,59 +291,30 @@ export function OnlineStoreForm({ initial, siteUrl }: { initial: BusinessSetting
             </span>
           </span>
         </label>
-        <label className="flex items-start gap-2">
-          <input type="checkbox" className="mt-0.5" checked={delivery} onChange={(e) => setDelivery(e.target.checked)} />
+        <div className="flex items-start gap-2">
+          <Truck className="mt-0.5 h-4 w-4 flex-shrink-0 text-muted-foreground" aria-hidden="true" />
           <span>
-            <span className="font-medium">Envío local</span>
-            <span className="block text-muted-foreground">Te lo llevamos a domicilio, con costo de envío.</span>
+            <span className="font-medium">Envío a domicilio: </span>
+            {delivery ? (
+              <span>
+                {initial.deliveryZones.length === 1 ? "1 zona activa" : `${initial.deliveryZones.length} zonas activas`}
+              </span>
+            ) : (
+              <span className="text-muted-foreground">apagado o sin zonas activas</span>
+            )}
+            <span className="block text-muted-foreground">
+              Zonas, costos y envío gratis en{" "}
+              <Link href="/configuracion/envios" className="underline">
+                Envíos
+              </Link>
+              .
+            </span>
           </span>
-        </label>
+        </div>
         {enabled && !pickup && !delivery && (
           <p className="text-destructive">Deja al menos una forma de entrega para que la tienda pueda recibir pedidos.</p>
         )}
       </fieldset>
-      {delivery && (
-        <>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="store-delivery-fee">Costo de envío ($)</Label>
-              <Input
-                id="store-delivery-fee"
-                type="number"
-                inputMode="decimal"
-                min="0"
-                step="1"
-                value={fee}
-                onChange={(e) => setFee(e.target.value)}
-              />
-            </div>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="store-free-from">Envío gratis desde ($, opcional)</Label>
-              <Input
-                id="store-free-from"
-                type="number"
-                inputMode="decimal"
-                min="0"
-                step="1"
-                placeholder="Sin envío gratis"
-                value={freeFrom}
-                onChange={(e) => setFreeFrom(e.target.value)}
-              />
-            </div>
-          </div>
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="store-area">Zona de entrega</Label>
-            <Input
-              id="store-area"
-              maxLength={300}
-              placeholder="ej. Centro, Providencia y colonias a 5 km"
-              value={area}
-              onChange={(e) => setArea(e.target.value)}
-            />
-            <p className="text-xs text-muted-foreground">Se muestra al elegir envío.</p>
-          </div>
-        </>
-      )}
       <fieldset className="flex flex-col gap-2 text-sm">
         <legend className="mb-1 font-medium">Formas de pago al recibir</legend>
         <div className="flex flex-wrap gap-4">

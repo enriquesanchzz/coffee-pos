@@ -4,6 +4,7 @@ import { safeAction } from "@/lib/safe-action";
 import { auditSettings } from "@/lib/audit";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { deliveryAvailable } from "@/lib/delivery-zones";
 import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID } from "@/lib/constants";
 import { requirePasswordSession, SessionExpiredError } from "@/lib/session";
 import { requirePermission } from "@/lib/permissions";
@@ -17,7 +18,6 @@ import { BUSINESS_UNITS } from "@/lib/public-business";
 import { earnRuleProblem } from "@/lib/loyalty-earn";
 import { activePrograms, loadLoyaltyConfig, lockLoyaltyConfig, syncAllPermanentDiscounts } from "@/lib/loyalty-points";
 import { issueDueBirthdayCoupons } from "@/lib/birthdays";
-import { syncDeliveryProduct } from "@/lib/online-store";
 import { isValidRoundingStep } from "@/lib/price-rounding";
 
 // Configuración global simple (hoy solo el % de food cost objetivo) —
@@ -687,30 +687,23 @@ export const updatePublicSiteSettings = safeAction(auditSettings("Sitio público
   revalidatePath("/", "layout");
 }));
 
-// Tienda en línea (lib/online-store.ts): abrir/cerrar, formas de entrega y
-// envío local. La tarifa también es el precio del producto "Envío a
-// domicilio" que el POS agrega a la venta de un pedido con envío.
+// Tienda en línea (lib/online-store.ts): abrir/cerrar, recoger en tienda y
+// formas de pago. El envío a domicilio y sus zonas van en Administración →
+// Envíos (actions/delivery-zones.ts).
 export const updateOnlineStoreSettings = safeAction(auditSettings("Tienda en línea", async function updateOnlineStoreSettings(input: {
   onlineStoreEnabled: boolean;
   storePickupEnabled: boolean;
-  storeDeliveryEnabled: boolean;
-  storeDeliveryFee: number;
-  storeFreeDeliveryFrom: number | null;
-  storeDeliveryArea: string;
   storePaymentMethods: PaymentMethod[];
   storeReturnDays: number;
   storeGiftMaxPrice: number | null;
   storeLoyaltyText: string;
 }) {
   await requireConfigActor();
-  if (input.onlineStoreEnabled && !input.storePickupEnabled && !input.storeDeliveryEnabled) {
-    throw new Error("Activa al menos una forma de entrega: recoger en tienda o envío.");
+  if (input.onlineStoreEnabled && !input.storePickupEnabled && !(await deliveryAvailable(prisma))) {
+    throw new Error(
+      "Activa al menos una forma de entrega: recoger en tienda, o el envío a domicilio con una zona activa en Envíos."
+    );
   }
-  const fee = money(input.storeDeliveryFee, "El costo de envío", 2000);
-  const freeFrom =
-    input.storeFreeDeliveryFrom === null ? null : money(input.storeFreeDeliveryFrom, "El envío gratis desde", 100000);
-  const area = input.storeDeliveryArea.trim();
-  if (area.length > 300) throw new Error("La zona de entrega puede tener hasta 300 caracteres.");
   const payments = PAYMENT_METHODS.filter((m) => input.storePaymentMethods.includes(m));
   if (payments.length === 0) throw new Error("Elige al menos una forma de pago para los pedidos en línea.");
   const returnDays = input.storeReturnDays;
@@ -722,23 +715,16 @@ export const updateOnlineStoreSettings = safeAction(auditSettings("Tienda en lí
   const loyaltyText = input.storeLoyaltyText.replace(/\s+/g, " ").trim();
   if (loyaltyText.length > 80) throw new Error("El texto de la franja de lealtad puede tener hasta 80 caracteres.");
 
-  await prisma.$transaction(async (tx) => {
-    await tx.branch.update({
-      where: { id: DEFAULT_BRANCH_ID },
-      data: {
-        onlineStoreEnabled: input.onlineStoreEnabled,
-        storePickupEnabled: input.storePickupEnabled,
-        storeDeliveryEnabled: input.storeDeliveryEnabled,
-        storeDeliveryFee: fee,
-        storeFreeDeliveryFrom: freeFrom,
-        storeDeliveryArea: area || null,
-        storePaymentMethods: payments,
-        storeReturnDays: returnDays,
-        storeGiftMaxPrice: giftMax,
-        storeLoyaltyText: loyaltyText || null,
-      },
-    });
-    if (input.storeDeliveryEnabled) await syncDeliveryProduct(tx, fee);
+  await prisma.branch.update({
+    where: { id: DEFAULT_BRANCH_ID },
+    data: {
+      onlineStoreEnabled: input.onlineStoreEnabled,
+      storePickupEnabled: input.storePickupEnabled,
+      storePaymentMethods: payments,
+      storeReturnDays: returnDays,
+      storeGiftMaxPrice: giftMax,
+      storeLoyaltyText: loyaltyText || null,
+    },
   });
   revalidatePath("/", "layout");
 }));

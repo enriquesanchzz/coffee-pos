@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { db, loginAdmin } from "./helpers";
+import { db, loginAdmin, onlyDeliveryZone } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Tienda, Regla 0 y Fase 1 (auditoría 15/12/2026): los datos del negocio
@@ -20,9 +20,7 @@ const FIELDS = [
   "onlineStoreEnabled",
   "storePickupEnabled",
   "storeDeliveryEnabled",
-  "storeDeliveryFee",
   "storeFreeDeliveryFrom",
-  "storeDeliveryArea",
   "storePaymentMethods",
   "storeReturnDays",
   "address",
@@ -36,19 +34,19 @@ const FIELDS = [
   "whatsappPhone",
 ] as const;
 let original: Record<string, unknown> = {};
+let restoreZones: () => Promise<void> = async () => {};
 
 test.beforeAll(async () => {
   const branch = await db.branch.findUniqueOrThrow({ where: { id: BRANCH } });
   original = Object.fromEntries(FIELDS.map((f) => [f, branch[f]]));
+  restoreZones = await onlyDeliveryZone("zona urbana de Villa Ejemplo", 35);
   await db.branch.update({
     where: { id: BRANCH },
     data: {
       onlineStoreEnabled: true,
       storePickupEnabled: false,
       storeDeliveryEnabled: true,
-      storeDeliveryFee: 35,
       storeFreeDeliveryFrom: 150,
-      storeDeliveryArea: "zona urbana de Villa Ejemplo",
       storePaymentMethods: ["EFECTIVO", "TRANSFERENCIA"],
       storeReturnDays: 10,
       address: "CALLE EJEMPLO 10",
@@ -96,6 +94,7 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await db.branch.update({ where: { id: BRANCH }, data: original });
+  await restoreZones();
   await db.product.updateMany({ where: { name: { in: Object.values(NAMES) } }, data: { isActive: false, showOnline: false } });
 });
 

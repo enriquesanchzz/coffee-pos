@@ -1,6 +1,6 @@
 import type { BusinessUnit, VariantTemperature } from "@prisma/client";
 import { prisma } from "./prisma";
-import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID } from "./constants";
+import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID, DELIVERY_CATEGORY_ID } from "./constants";
 import { DEFAULT_PRICE_ROUNDING_STEP, roundPrice } from "./price-rounding";
 
 // Paso de redondeo de leches y extras calculados (Configuración → Costos y
@@ -120,6 +120,9 @@ export async function getCatalog(
   branchId: string = DEFAULT_BRANCH_ID
 ): Promise<CatalogCategory[]> {
   const categories = await prisma.productCategory.findMany({
+    // El envío no va en la cuadrícula: se agrega por zona en la venta a
+    // domicilio (o lo trae el pedido en línea).
+    where: { id: { not: DELIVERY_CATEGORY_ID } },
     orderBy: { name: "asc" },
     include: {
       parent: true,

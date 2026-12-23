@@ -30,7 +30,7 @@ import { zonedClock } from "@/lib/time";
 import { unitLabel } from "@/lib/utils";
 import { describePieceShortage, SHORTAGE_ERROR_PREFIX } from "@/lib/stock";
 import { buildOrderPriceCaps, takeOrderPrice } from "@/lib/online-order-price";
-import { DELIVERY_VARIANT_ID, reservedPiecesByVariant } from "@/lib/online-store";
+import { deliveryVariantIdFor, reservedPiecesByVariant } from "@/lib/online-store";
 import { DEFAULT_PRICE_ROUNDING_STEP, roundPrice } from "@/lib/price-rounding";
 import { extraComputedPrice } from "@/lib/catalog";
 import { AUTHORIZATION_REQUIRED_PREFIX, TAB_FREE_CORRECTION_MINUTES } from "@/lib/tab-corrections";
@@ -605,13 +605,18 @@ async function orderPriceCapsFor(db: Prisma.TransactionClient, onlineOrderId: st
   if (!onlineOrderId) return null;
   const order = await db.onlineOrder.findUnique({
     where: { id: onlineOrderId },
-    select: { status: true, deliveryFee: true, items: { select: { productVariantId: true, unitPrice: true, quantity: true } } },
+    select: {
+      status: true,
+      deliveryFee: true,
+      deliveryZone: { select: { variantId: true } },
+      items: { select: { productVariantId: true, unitPrice: true, quantity: true } },
+    },
   });
   if (!order || (order.status !== "NUEVO" && order.status !== "LISTO")) return null;
   const caps = buildOrderPriceCaps(
     order.items.map((i) => ({ productVariantId: i.productVariantId, unitPrice: i.unitPrice.toNumber(), quantity: i.quantity }))
   );
-  if (order.deliveryFee.gt(0)) caps.set(DELIVERY_VARIANT_ID, { price: order.deliveryFee.toNumber(), remaining: 1 });
+  if (order.deliveryFee.gt(0)) caps.set(deliveryVariantIdFor(order), { price: order.deliveryFee.toNumber(), remaining: 1 });
   return caps;
 }
 

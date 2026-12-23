@@ -33,6 +33,16 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
 // línea. VALE no: solo se cobra con el código de un vale (ver Voucher).
 export const CONFIGURABLE_PAYMENT_METHODS: PaymentMethod[] = ["EFECTIVO", "TARJETA", "TRANSFERENCIA"];
 
+// Zona de envío activa (Administración → Envíos). variantId: la variante
+// de "Envío a domicilio" que la caja agrega a la venta.
+export type DeliveryZoneOption = {
+  id: string;
+  name: string;
+  area: string | null;
+  fee: number;
+  variantId: string;
+};
+
 export type BusinessSettings = {
   businessName: string;
   phone: string | null;
@@ -108,10 +118,12 @@ export type BusinessSettings = {
   // Tienda en línea (lib/online-store.ts).
   onlineStoreEnabled: boolean;
   storePickupEnabled: boolean;
+  // Envío a domicilio (Administración → Envíos): encendido solo si además
+  // hay al menos una zona activa. Envío gratis desde, en cualquier zona.
   storeDeliveryEnabled: boolean;
-  storeDeliveryFee: number;
   storeFreeDeliveryFrom: number | null;
-  storeDeliveryArea: string | null;
+  // Zonas activas, de la más barata a la más cara.
+  deliveryZones: DeliveryZoneOption[];
   storePaymentMethods: PaymentMethod[];
   storeReturnDays: number;
   // Colección automática "Regalos por menos de $X"; null = apagada.
@@ -208,10 +220,9 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   webSignupEnabled: true,
   onlineStoreEnabled: false,
   storePickupEnabled: true,
-  storeDeliveryEnabled: true,
-  storeDeliveryFee: 0,
+  storeDeliveryEnabled: false,
   storeFreeDeliveryFrom: null,
-  storeDeliveryArea: null,
+  deliveryZones: [],
   storePaymentMethods: ["EFECTIVO", "TARJETA", "TRANSFERENCIA"],
   storeReturnDays: 7,
   storeGiftMaxPrice: null,
