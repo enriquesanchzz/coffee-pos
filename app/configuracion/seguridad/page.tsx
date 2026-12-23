@@ -9,7 +9,7 @@ export default async function ConfiguracionSeguridadPage() {
   const { actor, settings } = await loadConfigurationPage();
 
   return (
-    <ConfigSectionPage employeeName={actor.name} title="Seguridad" description="Bloqueo por intentos fallidos y duración de la sesión.">
+    <ConfigSectionPage employeeName={actor.name} title="Seguridad" description="Bloqueo por intentos fallidos, duración de la sesión y verificación en dos pasos.">
       <SecuritySettingsForm initial={settings} />
     </ConfigSectionPage>
   );

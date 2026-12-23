@@ -1,9 +1,6 @@
 import type { Metadata } from "next";
-import { adminLoginHref } from "@/lib/admin-page";
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { requirePasswordSession, resolveRoleName } from "@/lib/session";
-import { DEFAULT_BRANCH_ID } from "@/lib/constants";
+import { requireAdminPage } from "@/lib/admin-page";
 import { getEmployees } from "@/lib/employees";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { PageHeader } from "@/components/layout/page-header";
@@ -25,9 +22,7 @@ const ROLE_SECTIONS = [
 type RoleSectionKey = (typeof ROLE_SECTIONS)[number]["key"];
 
 export default async function EmpleadosPage({ searchParams }: { searchParams: Promise<{ rol?: string }> }) {
-  const actor = await requirePasswordSession();
-  if (!actor) redirect(adminLoginHref("/empleados"));
-  if (resolveRoleName(actor, DEFAULT_BRANCH_ID) !== "ADMINISTRADOR") redirect("/pos");
+  const actor = await requireAdminPage("/empleados");
 
   const all = await getEmployees();
   const { rol } = await searchParams;

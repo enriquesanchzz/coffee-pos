@@ -471,6 +471,9 @@ model Branch {
   // Configuración → Seguridad: pedir PIN (o tarjeta) al empezar cada venta,
   // para que quede a nombre de quien realmente la hizo.
   requirePinPerSale        Boolean           @default(true)
+  // Configuración → Seguridad: los administradores deben usar verificación
+  // en dos pasos para entrar a Administración.
+  requireAdminMfa          Boolean           @default(false)
   // Impuestos: "NINGUNO" | "INCLUIDO" (precios con IVA incluido; se desglosa)
   taxMode                  String            @default("NINGUNO")
   taxRatePercent           Decimal           @default(16) @db.Decimal(5, 2)
@@ -1145,18 +1148,25 @@ model PromotionVariant {
 // =========================================================================
 
 model Employee {
-  id           String   @id @default(cuid())
-  name         String
-  email        String?  @unique
-  pin          String? // login por PIN, alternativa a password
-  passwordHash String?
+  id                String    @id @default(cuid())
+  name              String
+  email             String?   @unique
+  pin               String? // login por PIN, alternativa a password
+  passwordHash      String?
   // Código de la tarjeta de empleado (QR que lee el lector del POS en vez de
   // teclear el PIN). Aleatorio y distinto del PIN: quien vea la tarjeta no
   // conoce el PIN, y una tarjeta perdida se reemplaza generando otro.
-  badgeCode    String?  @unique
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  badgeCode         String?   @unique
+  // Verificación en dos pasos (app de autenticación, TOTP). El secreto va
+  // cifrado (lib/secret-box.ts). totpPendingSecret = activación sin
+  // confirmar; totpLastStep evita reusar el mismo código.
+  totpSecret        String?
+  totpPendingSecret String?
+  totpEnabledAt     DateTime?
+  totpLastStep      Int?
+  isActive          Boolean   @default(true)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   branches                  EmployeeBranch[]
   inventoryMovements        InventoryMovement[]
@@ -1176,6 +1186,8 @@ model Employee {
   saleReturns               SaleReturn[]        @relation("SaleReturnBy")
   expenses                  Expense[]
   auditLogs                 AuditLog[]
+  recoveryCodes             RecoveryCode[]
+  adminSessions             AdminSession[]
   saleReturnsAuthorized     SaleReturn[]        @relation("SaleReturnAuthorizedBy")
 
   @@map("employees")
@@ -2266,4 +2278,37 @@ model AuditLog {
   @@index([action, createdAt])
   @@index([entityType, entityId])
   @@map("audit_logs")
+}
+
+// Códigos de respaldo de la verificación en dos pasos (un solo uso). Solo
+// se guarda el hash.
+model RecoveryCode {
+  id         String    @id @default(cuid())
+  employeeId String
+  employee   Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  codeHash   String
+  usedAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([employeeId])
+  @@map("recovery_codes")
+}
+
+// Sesión de Administración (login con email y password). La cookie guarda
+// su id: así se pueden ver y cerrar desde Mi cuenta, y se cierran solas al
+// desactivar al empleado o cambiarle la contraseña.
+model AdminSession {
+  id         String    @id @default(cuid())
+  employeeId String
+  employee   Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  mfa        Boolean   @default(false)
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
+
+  @@index([employeeId, revokedAt])
+  @@map("admin_sessions")
 }

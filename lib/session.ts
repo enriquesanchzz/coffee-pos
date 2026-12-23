@@ -1,5 +1,5 @@
 import "server-only";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { getIronSession, type SessionOptions } from "iron-session";
 import { prisma } from "./prisma";
 import { verifySecret } from "./password";
@@ -68,7 +68,17 @@ type SessionData = {
   // dejar en espera o agregar una ronda lo consumen (consumePosIdentification)
   // y el POS vuelve a preguntar quién atiende.
   posIdentified?: boolean;
+  // Sesión de Administración (AdminSession): se valida en cada petición, así
+  // se puede cerrar desde Mi cuenta o al desactivar al empleado.
+  adminSessionId?: string;
+  // Password correcto, falta el código de la verificación en dos pasos.
+  mfaPending?: { employeeId: string; at: number; next: string | null };
 };
+
+// Minutos para teclear el código después del password.
+const MFA_PENDING_MS = 5 * 60 * 1000;
+// Cada cuánto se actualiza "última actividad" de la sesión de Administración.
+const LAST_SEEN_EVERY_MS = 5 * 60 * 1000;
 
 const sessionOptions: SessionOptions = {
   password: requireSessionSecret(),
@@ -113,15 +123,93 @@ async function sessionHours() {
   return branch?.sessionHours ?? DEFAULT_SETTINGS.sessionHours;
 }
 
-export async function setSessionEmployee(employeeId: string, authLevel: AuthLevel) {
+// Sesión de PIN o tarjeta. Las de Administración las crea startAdminSession
+// (con su fila en AdminSession).
+export async function setSessionEmployee(employeeId: string, authLevel: "pin") {
   const session = await getSession((await sessionHours()) * 60 * 60);
+  // Un PIN tecleado sobre una sesión de Administración la reemplaza: se
+  // cierra también en la base para que no quede como abierta.
+  if (session.adminSessionId) {
+    await prisma.adminSession.updateMany({ where: { id: session.adminSessionId, revokedAt: null }, data: { revokedAt: new Date() } });
+  }
   session.employeeId = employeeId;
   session.authLevel = authLevel;
   session.issuedAt = Date.now();
+  session.adminSessionId = undefined;
+  session.mfaPending = undefined;
   // Entrar con PIN, tarjeta o password cuenta como identificarse para la
   // siguiente venta.
   session.posIdentified = true;
   await session.save();
+}
+
+// Login de Administración completo (password y, si aplica, código).
+export async function startAdminSession(employeeId: string, mfa: boolean) {
+  const hours = await sessionHours();
+  const h = await headers();
+  const row = await prisma.adminSession.create({
+    data: {
+      employeeId,
+      mfa,
+      ip: h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || null,
+      userAgent: h.get("user-agent")?.slice(0, 300) || null,
+      expiresAt: new Date(Date.now() + hours * 60 * 60 * 1000),
+    },
+  });
+  const session = await getSession(hours * 60 * 60);
+  session.employeeId = employeeId;
+  session.authLevel = "password";
+  session.issuedAt = Date.now();
+  session.adminSessionId = row.id;
+  session.mfaPending = undefined;
+  session.posIdentified = true;
+  await session.save();
+  return row.id;
+}
+
+export async function getAdminSessionId() {
+  return (await getSession()).adminSessionId ?? null;
+}
+
+// Cierra las sesiones de Administración de un empleado (todas, o todas
+// menos una). Regresa cuántas cerró.
+export async function revokeAdminSessions(employeeId: string, exceptId?: string | null) {
+  const { count } = await prisma.adminSession.updateMany({
+    where: { employeeId, revokedAt: null, ...(exceptId ? { id: { not: exceptId } } : {}) },
+    data: { revokedAt: new Date() },
+  });
+  return count;
+}
+
+export async function setMfaPending(employeeId: string, next: string | null) {
+  const session = await getSession();
+  session.mfaPending = { employeeId, at: Date.now(), next };
+  await session.save();
+}
+
+export async function getMfaPending() {
+  const pending = (await getSession()).mfaPending;
+  if (!pending || Date.now() - pending.at > MFA_PENDING_MS) return null;
+  return pending;
+}
+
+export async function clearMfaPending() {
+  const session = await getSession();
+  if (!session.mfaPending) return;
+  session.mfaPending = undefined;
+  await session.save();
+}
+
+// ¿Sigue viva la sesión de Administración de la cookie? Una sesión
+// "password" sin fila (anterior a este cambio), cerrada o vencida no vale.
+async function adminSessionValid(session: SessionData & { employeeId: string }) {
+  if (!session.adminSessionId) return false;
+  const row = await prisma.adminSession.findUnique({ where: { id: session.adminSessionId } });
+  if (!row || row.employeeId !== session.employeeId || row.revokedAt || row.expiresAt < new Date()) return false;
+  if (Date.now() - row.lastSeenAt.getTime() > LAST_SEEN_EVERY_MS) {
+    await prisma.adminSession.update({ where: { id: row.id }, data: { lastSeenAt: new Date() } });
+  }
+  return true;
 }
 
 async function requirePinPerSaleSetting() {
@@ -177,6 +265,9 @@ export async function getSessionEmployeeId(): Promise<string | null> {
     select: { id: true },
   });
   if (!active) return null;
+  if (session.authLevel === "password" && !(await adminSessionValid(session as SessionData & { employeeId: string }))) {
+    return null;
+  }
   // Cada página autenticada pasa por aquí: aplica la zona horaria
   // configurada antes de calcular fechas (ver lib/settings.ts).
   await syncAppTimeZone();
@@ -217,10 +308,23 @@ export function resolveRoleName(
 
 // Para rutas/acciones de Administración: exige que la sesión actual se haya
 // iniciado con password (no basta con un PIN). Devuelve el empleado o null.
-export async function requirePasswordSession() {
+//
+// Si Configuración → Seguridad exige verificación en dos pasos y este
+// administrador todavía no la activa, solo deja pasar a Mi cuenta
+// (`allowMfaSetup`), donde la activa.
+export async function requirePasswordSession({ allowMfaSetup = false }: { allowMfaSetup?: boolean } = {}) {
   const authLevel = await getSessionAuthLevel();
   if (authLevel !== "password") return null;
-  return getCurrentEmployee();
+  const employee = await getCurrentEmployee();
+  if (!employee) return null;
+  if (!allowMfaSetup && (await mfaSetupRequired(employee))) return null;
+  return employee;
+}
+
+export async function mfaSetupRequired(employee: { totpEnabledAt: Date | null }) {
+  if (employee.totpEnabledAt) return false;
+  const branch = await prisma.branch.findUnique({ where: { id: DEFAULT_BRANCH_ID }, select: { requireAdminMfa: true } });
+  return branch?.requireAdminMfa ?? false;
 }
 
 // Compara contra el conjunto de empleados activos con PIN configurado —

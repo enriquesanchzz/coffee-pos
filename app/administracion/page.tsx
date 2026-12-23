@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { requirePasswordSession, resolveRoleName } from "@/lib/session";
+import { requireAdminPage } from "@/lib/admin-page";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { getStatsReport } from "@/lib/reports";
 import { getOpenShift } from "@/lib/catalog";
@@ -34,9 +33,7 @@ const adminSections = [
 ];
 
 export default async function AdministracionPage() {
-  const actor = await requirePasswordSession();
-  if (!actor) redirect("/administracion/login");
-  if (resolveRoleName(actor, DEFAULT_BRANCH_ID) !== "ADMINISTRADOR") redirect("/pos");
+  const actor = await requireAdminPage("/administracion");
 
   // "Hoy" en la zona horaria de la sucursal, no la del servidor.
   const todayKey = zonedDateKey(new Date());

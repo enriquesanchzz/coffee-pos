@@ -55,6 +55,8 @@ export type EmployeeDetail = {
   hasPin: boolean;
   hasPassword: boolean;
   hasBadge: boolean;
+  hasMfa: boolean;
+  openAdminSessions: number;
 };
 
 export async function getEmployeeDetail(id: string): Promise<EmployeeDetail> {
@@ -76,5 +78,9 @@ export async function getEmployeeDetail(id: string): Promise<EmployeeDetail> {
     hasPin: Boolean(employee.pin),
     hasPassword: Boolean(employee.passwordHash),
     hasBadge: Boolean(employee.badgeCode),
+    hasMfa: Boolean(employee.totpEnabledAt),
+    openAdminSessions: await prisma.adminSession.count({
+      where: { employeeId: employee.id, revokedAt: null, expiresAt: { gt: new Date() } },
+    }),
   };
 }

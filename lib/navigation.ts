@@ -69,6 +69,7 @@ export const CLIENTES_SECTIONS: NavChild[] = [
 export const ADMINISTRACION_SECTIONS: NavChild[] = [
   { href: "/administracion", label: "Resumen" },
   { href: "/administracion/bitacora", label: "Bitácora" },
+  { href: "/administracion/mi-cuenta", label: "Mi cuenta" },
   { href: "/configuracion", label: "Negocio" },
   { href: "/configuracion/cobro", label: "Cobro" },
   { href: "/configuracion/caja", label: "Caja y turnos" },

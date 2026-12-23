@@ -2,6 +2,11 @@
 
 import { redirect } from "next/navigation";
 import {
+  clearMfaPending,
+  getAdminSessionId,
+  getMfaPending,
+  setMfaPending,
+  startAdminSession,
   clearSession,
   findEmployeeByEmailPassword,
   findEmployeeForLogin,
@@ -10,7 +15,8 @@ import {
 } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
-import { TooManyAttemptsError } from "@/lib/rate-limit";
+import { clearFailures, isLockedOut, recordFailure, TooManyAttemptsError } from "@/lib/rate-limit";
+import { checkSecondFactor } from "@/lib/mfa";
 import { safeNextPath } from "@/lib/admin-page";
 import { recordAudit } from "@/lib/audit";
 
@@ -110,12 +116,58 @@ export async function loginAdmin(formData: FormData) {
     redirect(`/administracion/login?error=rol${keepNext}`);
   }
 
-  await setSessionEmployee(employee.id, "password");
+  // Con verificación en dos pasos: falta el código (pantalla aparte).
+  if (employee.totpEnabledAt) {
+    await setMfaPending(employee.id, next);
+    redirect("/administracion/login/verificar");
+  }
+
+  await startAdminSession(employee.id, false);
   await recordAudit({ action: "sesion.admin", actorId: employee.id, summary: `${employee.name} entró a Administración` });
   redirect(next ?? "/administracion");
 }
 
+// Segundo paso del login: código de la app de autenticación o código de
+// respaldo. Mismo límite de intentos que el password.
+export async function verifyAdminMfa(formData: FormData) {
+  const pending = await getMfaPending();
+  if (!pending) redirect("/administracion/login?error=sesion");
+  const code = String(formData.get("code") ?? "").slice(0, 40);
+
+  if (await isLockedOut("mfa")) {
+    await recordAudit({ action: "sesion.bloqueada", actorId: pending.employeeId, summary: "Verificación en dos pasos: demasiados intentos" });
+    await clearMfaPending();
+    redirect("/administracion/login?error=bloqueado");
+  }
+
+  const result = await checkSecondFactor(pending.employeeId, code);
+  if (!result) {
+    await recordFailure("mfa");
+    await recordAudit({
+      action: "sesion.mfa_fallido",
+      actorId: pending.employeeId,
+      summary: "Código de verificación incorrecto",
+    });
+    redirect("/administracion/login/verificar?error=codigo");
+  }
+  await clearFailures("mfa");
+
+  const employee = await prisma.employee.findUniqueOrThrow({ where: { id: pending.employeeId }, select: { name: true } });
+  await startAdminSession(pending.employeeId, true);
+  await recordAudit({
+    action: "sesion.admin",
+    actorId: pending.employeeId,
+    summary: `${employee.name} entró a Administración (verificación en dos pasos${result === "respaldo" ? ", con código de respaldo" : ""})`,
+  });
+  redirect(pending.next ?? "/administracion");
+}
+
 export async function logoutAction() {
+  // La sesión de Administración se cierra también en la base.
+  const adminSessionId = await getAdminSessionId();
+  if (adminSessionId) {
+    await prisma.adminSession.updateMany({ where: { id: adminSessionId, revokedAt: null }, data: { revokedAt: new Date() } });
+  }
   await clearSession();
   redirect("/");
 }
