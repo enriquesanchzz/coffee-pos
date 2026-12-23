@@ -480,6 +480,7 @@ model Branch {
   stockLocations   StockLocation[]
   shifts           Shift[]
   expenses         Expense[]
+  auditLogs        AuditLog[]
   sales            Sale[]
   purchaseOrders   PurchaseOrder[]
   suppliers        Supplier[]
@@ -1174,6 +1175,7 @@ model Employee {
   saleItemVoidsAuthorized   SaleItemVoid[]      @relation("SaleItemVoidAuthorizedBy")
   saleReturns               SaleReturn[]        @relation("SaleReturnBy")
   expenses                  Expense[]
+  auditLogs                 AuditLog[]
   saleReturnsAuthorized     SaleReturn[]        @relation("SaleReturnAuthorizedBy")
 
   @@map("employees")
@@ -2236,4 +2238,32 @@ model SlackConfig {
   updatedAt   DateTime  @updatedAt
 
   @@map("slack_config")
+}
+
+// Bitácora de Administración: quién cambió qué y cuándo (precios,
+// configuración, empleados, anulaciones, devoluciones, caja, inventario…).
+// Solo se agrega; ninguna pantalla la edita ni la borra. `action` es una
+// clave de lib/audit-shared.ts (texto, no enum, para no migrar por cada
+// acción nueva).
+model AuditLog {
+  id         String    @id @default(cuid())
+  branchId   String
+  branch     Branch    @relation(fields: [branchId], references: [id])
+  // null = intento sin empleado identificado (login fallido).
+  actorId    String?
+  actor      Employee? @relation(fields: [actorId], references: [id])
+  action     String
+  entityType String?
+  entityId   String?
+  summary    String
+  // Cambios {campo: {antes, despues}} u otros datos; nunca PIN ni secretos.
+  details    Json?
+  ip         String?
+  createdAt  DateTime  @default(now())
+
+  @@index([branchId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([action, createdAt])
+  @@index([entityType, entityId])
+  @@map("audit_logs")
 }

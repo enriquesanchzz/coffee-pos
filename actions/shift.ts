@@ -1,6 +1,7 @@
 "use server";
 
 import { safeAction } from "@/lib/safe-action";
+import { recordAudit } from "@/lib/audit";
 import { assertMoney } from "@/lib/validation";
 import { revalidatePath } from "next/cache";
 import { Permission, PaymentMethod, Prisma, ShiftType } from "@prisma/client";
@@ -83,6 +84,15 @@ export const openShift = safeAction(async function openShift(input: OpenShiftInp
       openingConfirmedById: confirmingEmployee.id,
       openingConfirmedAt: new Date(),
     },
+  });
+  await recordAudit({
+    action: "caja.abrir",
+    actorId: confirmingEmployee.id,
+    summary: `Abrió turno con fondo de $${input.openingCash.toFixed(2)}`,
+    entityType: "Shift",
+    entityId: shift.id,
+    branchId: input.branchId,
+    details: { fondo: input.openingCash, cajero: input.cashierId, tipo: input.type },
   });
 
   revalidatePath("/pos");
@@ -227,6 +237,22 @@ export const closeShift = safeAction(async function closeShift(input: CloseShift
         closingConfirmedAt: new Date(),
       },
     });
+    const diff = Math.round(cashDifference * 100) / 100;
+    await recordAudit(
+      {
+        action: "caja.cerrar",
+        actorId: confirmingEmployee.id,
+        summary:
+          diff === 0
+            ? `Cerró turno sin diferencia (contó $${input.closingCash.toFixed(2)})`
+            : `Cerró turno con diferencia de ${diff > 0 ? "+" : "−"}$${Math.abs(diff).toFixed(2)}${input.differenceReason?.trim() ? `: ${input.differenceReason.trim()}` : ""}`,
+        entityType: "Shift",
+        entityId: input.shiftId,
+        branchId: shift.branchId,
+        details: { contado: input.closingCash, esperado: expectedCash, diferencia: diff, cajero: input.cashierId },
+      },
+      tx
+    );
   });
 
   // Sin revalidatePath: cualquier revalidación dentro de una acción hace

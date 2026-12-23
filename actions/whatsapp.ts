@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { safeAction } from "@/lib/safe-action";
+import { auditSettings } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { getSessionEmployeeId, requirePasswordSession, SessionExpiredError } from "@/lib/session";
@@ -10,6 +11,10 @@ import { normalizePhoneMx } from "@/lib/validation";
 import { deliverWhatsApp, getWhatsAppConfig, queueWhatsApp } from "@/lib/whatsapp";
 import { runDailyWhatsApp, sendLoyaltyCardWhatsApp, type DailyResult } from "@/lib/whatsapp-notify";
 import type { WhatsAppMessageStatus } from "@prisma/client";
+
+
+const whatsAppSnapshot = () =>
+  prisma.whatsAppConfig.findUnique({ where: { branchId: DEFAULT_BRANCH_ID } }) as Promise<Record<string, unknown> | null>;
 
 // Configuración → WhatsApp (solo con sesión de Administración) y el envío
 // de la tarjeta desde caja. Ver lib/whatsapp.ts.
@@ -46,7 +51,7 @@ export type SaveWhatsAppInput = {
   dailyHour: number;
 };
 
-export const saveWhatsAppSettings = safeAction(async function saveWhatsAppSettings(input: SaveWhatsAppInput) {
+export const saveWhatsAppSettings = safeAction(auditSettings("WhatsApp", async function saveWhatsAppSettings(input: SaveWhatsAppInput) {
   await requireConfigActor();
   const current = await getWhatsAppConfig();
 
@@ -92,10 +97,10 @@ export const saveWhatsAppSettings = safeAction(async function saveWhatsAppSettin
     }),
   ]);
   revalidateWhatsApp();
-});
+}, whatsAppSnapshot));
 
 // Borra el token y la clave (p. ej. si se filtraron) y desconecta.
-export const clearWhatsAppCredentials = safeAction(async function clearWhatsAppCredentials() {
+export const clearWhatsAppCredentials = safeAction(auditSettings("WhatsApp", async function clearWhatsAppCredentials() {
   await requireConfigActor();
   await getWhatsAppConfig();
   await prisma.whatsAppConfig.update({
@@ -103,7 +108,7 @@ export const clearWhatsAppCredentials = safeAction(async function clearWhatsAppC
     data: { enabled: false, accessToken: null, appSecret: null },
   });
   revalidateWhatsApp();
-});
+}, whatsAppSnapshot));
 
 export type WhatsAppSendResult = { status: WhatsAppMessageStatus; error: string | null };
 

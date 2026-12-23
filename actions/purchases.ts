@@ -1,6 +1,7 @@
 "use server";
 
 import { safeAction } from "@/lib/safe-action";
+import { recordAudit } from "@/lib/audit";
 import { revalidatePath } from "next/cache";
 import { Prisma, type UnitOfMeasure } from "@prisma/client";
 import { resolvePurchasePresentation, roundQty } from "@/lib/units";
@@ -409,6 +410,17 @@ export const receivePurchaseOrder = safeAction(async function receivePurchaseOrd
         receivedAt: new Date(),
       },
     });
+    await recordAudit(
+      {
+        action: "compras.recibir",
+        actorId: input.employeeId,
+        summary: `Recibió la orden ${order.id.slice(-8).toUpperCase()} (${allFullyReceived ? "completa" : "parcial"}, ${input.lines.length} renglones)`,
+        entityType: "PurchaseOrder",
+        entityId: order.id,
+        details: { completa: allFullyReceived, renglones: input.lines.length },
+      },
+      tx
+    );
   });
 
   revalidatePath("/compras");
@@ -498,6 +510,13 @@ export const cancelPurchaseOrder = safeAction(async function cancelPurchaseOrder
   await prisma.purchaseOrder.update({
     where: { id: input.purchaseOrderId },
     data: { status: "CANCELADA" },
+  });
+  await recordAudit({
+    action: "compras.cancelar",
+    actorId: input.employeeId,
+    summary: `Canceló la orden de compra ${order.id.slice(-8).toUpperCase()}`,
+    entityType: "PurchaseOrder",
+    entityId: order.id,
   });
 
   revalidatePath("/compras");

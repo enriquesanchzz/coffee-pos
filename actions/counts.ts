@@ -1,6 +1,7 @@
 "use server";
 
 import { safeAction } from "@/lib/safe-action";
+import { recordAudit } from "@/lib/audit";
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -163,6 +164,17 @@ export const approvePhysicalCount = safeAction(async function approvePhysicalCou
       where: { id: count.id },
       data: { status: input.decision, closedAt: new Date(), approvedById: approver.id },
     });
+    await recordAudit(
+      {
+        action: "inventario.conteo",
+        actorId: approver.id,
+        summary: `${input.decision === "APROBADO" ? "Aprobó" : "Rechazó"} el conteo físico ${count.id.slice(-8).toUpperCase()}`,
+        entityType: "PhysicalCount",
+        entityId: count.id,
+        details: { decision: input.decision },
+      },
+      tx
+    );
   });
 
   revalidatePath("/compras/conteos");

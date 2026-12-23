@@ -1,6 +1,8 @@
 "use server";
 
 import { safeAction } from "@/lib/safe-action";
+import { recordAudit } from "@/lib/audit";
+import { diffFields } from "@/lib/audit-shared";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
@@ -56,7 +58,7 @@ export type CreateEmployeeInput = {
 };
 
 export const createEmployee = safeAction(async function createEmployee(input: CreateEmployeeInput) {
-  await requireEmployeeManager("EMPLEADO_CREAR");
+  const actor = await requireEmployeeManager("EMPLEADO_CREAR");
 
   const name = input.name.trim();
   if (!name) {
@@ -104,6 +106,18 @@ export const createEmployee = safeAction(async function createEmployee(input: Cr
         isCashier: input.isCashier,
       },
     });
+    const role = await tx.role.findUnique({ where: { id: input.roleId }, select: { name: true } });
+    await recordAudit(
+      {
+        action: "empleados.crear",
+        actorId: actor.id,
+        summary: `Dio de alta a ${name} como ${role?.name ?? "sin rol"}`,
+        entityType: "Employee",
+        entityId: employee.id,
+        details: { rol: role?.name ?? null, cajero: input.isCashier, email },
+      },
+      tx
+    );
   });
 
   revalidatePath("/empleados");
@@ -186,6 +200,22 @@ export const updateEmployee = safeAction(async function updateEmployee(input: Up
   const newPinHash = pin ? await hashSecret(pin) : undefined;
   const newPasswordHash = password ? await hashSecret(password) : undefined;
 
+  const snapshot = async (db: Prisma.TransactionClient | typeof prisma) => {
+    const e = await db.employee.findUnique({
+      where: { id: input.employeeId },
+      select: {
+        name: true,
+        email: true,
+        isActive: true,
+        branches: { where: { branchId: DEFAULT_BRANCH_ID }, select: { isCashier: true, role: { select: { name: true } } } },
+      },
+    });
+    return e
+      ? { nombre: e.name, email: e.email, activo: e.isActive, rol: e.branches[0]?.role.name ?? null, cajero: e.branches[0]?.isCashier ?? false }
+      : null;
+  };
+  const before = await snapshot(prisma);
+
   await prisma.$transaction(async (tx) => {
     await tx.employee.update({
       where: { id: input.employeeId },
@@ -211,6 +241,25 @@ export const updateEmployee = safeAction(async function updateEmployee(input: Up
         isCashier: input.isCashier,
       },
     });
+
+    const after = await snapshot(tx);
+    const cambios = diffFields(before, after);
+    if (newPinHash) cambios.pin = { antes: "(oculto)", despues: "(oculto)" };
+    if (newPasswordHash) cambios.password = { antes: "(oculto)", despues: "(oculto)" };
+    const fields = Object.keys(cambios);
+    if (fields.length > 0) {
+      await recordAudit(
+        {
+          action: "empleados.editar",
+          actorId: actor.id,
+          summary: `Editó a ${name}: ${fields.join(", ")}`,
+          entityType: "Employee",
+          entityId: input.employeeId,
+          details: { cambios },
+        },
+        tx
+      );
+    }
   });
 
   revalidatePath("/empleados");
@@ -225,7 +274,13 @@ export const generateEmployeeBadge = safeAction(async function generateEmployeeB
   await requireEmployeeManager("EMPLEADO_MODIFICAR");
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
-      await prisma.employee.update({ where: { id: employeeId }, data: { badgeCode: generateBadgeCode() } });
+      const updated = await prisma.employee.update({ where: { id: employeeId }, data: { badgeCode: generateBadgeCode() } });
+      await recordAudit({
+        action: "empleados.gafete",
+        summary: `Generó un gafete nuevo para ${updated.name}`,
+        entityType: "Employee",
+        entityId: employeeId,
+      });
       revalidatePath(`/empleados/${employeeId}`);
       return;
     } catch (err) {
@@ -239,6 +294,12 @@ export const generateEmployeeBadge = safeAction(async function generateEmployeeB
 // Quitar la tarjeta (sin reemplazo): el empleado vuelve a entrar solo con PIN.
 export const removeEmployeeBadge = safeAction(async function removeEmployeeBadge(employeeId: string) {
   await requireEmployeeManager("EMPLEADO_MODIFICAR");
-  await prisma.employee.update({ where: { id: employeeId }, data: { badgeCode: null } });
+  const updated = await prisma.employee.update({ where: { id: employeeId }, data: { badgeCode: null } });
+  await recordAudit({
+    action: "empleados.gafete",
+    summary: `Quitó el gafete de ${updated.name}`,
+    entityType: "Employee",
+    entityId: employeeId,
+  });
   revalidatePath(`/empleados/${employeeId}`);
 });

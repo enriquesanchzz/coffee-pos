@@ -3,11 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { BusinessUnit, ExpenseCategory, Prisma, type PaymentMethod } from "@prisma/client";
 import { safeAction } from "@/lib/safe-action";
+import { recordAudit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { assertSessionEmployee } from "@/lib/session";
 import { requireAdminRole } from "@/lib/permissions";
 import { zonedDateKey } from "@/lib/time";
+import { diffFields } from "@/lib/audit-shared";
 import {
   dateKeyToDb,
   dbDateToKey,
@@ -91,9 +93,20 @@ export const createExpense = safeAction(async function createExpense(input: Expe
       });
       cashMovementId = movement.id;
     }
-    await tx.expense.create({
+    const expense = await tx.expense.create({
       data: { ...data, branchId: DEFAULT_BRANCH_ID, createdById: input.employeeId, cashMovementId },
     });
+    await recordAudit(
+      {
+        action: "gastos.crear",
+        actorId: input.employeeId,
+        summary: `${data.description}: $${data.amount.toFixed(2)}${cashMovementId ? " (de la caja)" : ""}`,
+        entityType: "Expense",
+        entityId: expense.id,
+        details: { categoria: data.category, monto: data.amount.toNumber(), fecha: dbDateToKey(data.date), metodo: data.paymentMethod },
+      },
+      tx
+    );
   });
   if (input.fromCashRegister) revalidatePath("/caja");
   revalidate();
@@ -115,6 +128,20 @@ export const updateExpense = safeAction(async function updateExpense(input: Expe
     throw new Error("Este gasto salió de la caja: su monto, fecha y forma de pago ya están en el corte y no se cambian.");
   }
   await prisma.expense.update({ where: { id: existing.id }, data });
+  const cambios = diffFields(
+    { descripcion: existing.description, categoria: existing.category, monto: existing.amount, fecha: dbDateToKey(existing.date), metodo: existing.paymentMethod, negocio: existing.businessUnit, fijo: existing.isFixed },
+    { descripcion: data.description, categoria: data.category, monto: data.amount, fecha: dbDateToKey(data.date), metodo: data.paymentMethod, negocio: data.businessUnit, fijo: data.isFixed }
+  );
+  if (Object.keys(cambios).length > 0) {
+    await recordAudit({
+      action: "gastos.editar",
+      actorId: input.employeeId,
+      summary: `${data.description}: ${Object.keys(cambios).join(", ")}`,
+      entityType: "Expense",
+      entityId: existing.id,
+      details: { cambios },
+    });
+  }
   revalidate();
 });
 
@@ -126,6 +153,14 @@ export const removeExpense = safeAction(async function removeExpense(input: { em
   const existing = await prisma.expense.findUnique({ where: { id: input.expenseId } });
   if (!existing || existing.branchId !== DEFAULT_BRANCH_ID) throw new Error("El gasto no existe.");
   await prisma.expense.delete({ where: { id: existing.id } });
+  await recordAudit({
+    action: "gastos.quitar",
+    actorId: input.employeeId,
+    summary: `${existing.description}: $${existing.amount.toFixed(2)}`,
+    entityType: "Expense",
+    entityId: existing.id,
+    details: { monto: existing.amount.toNumber(), fecha: dbDateToKey(existing.date), deLaCaja: existing.cashMovementId !== null },
+  });
   revalidate();
 });
 

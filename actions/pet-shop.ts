@@ -3,6 +3,7 @@
 import { normalizeProductPhotos } from "@/lib/validation";
 
 import { safeAction } from "@/lib/safe-action";
+import { recordAudit } from "@/lib/audit";
 import { revalidatePath } from "next/cache";
 import { Prisma, type ChewLevel, type DogSize, type ItemCondition } from "@prisma/client";
 import { DOG_SIZES } from "@/lib/store-look";
@@ -177,7 +178,18 @@ export const roundVariantPrice = safeAction(async function roundVariantPrice(inp
   const price = variant.price.toNumber();
   if (!hasCents(price)) return { price };
   const rounded = Math.max(1, Math.round(price));
-  await prisma.productVariant.update({ where: { id: input.variantId }, data: { price: rounded } });
+  const roundedVariant = await prisma.productVariant.update({
+    where: { id: input.variantId },
+    data: { price: rounded },
+    select: { name: true, productId: true, product: { select: { name: true } } },
+  });
+  await recordAudit({
+    action: "catalogo.precio",
+    summary: `${roundedVariant.product.name} (${roundedVariant.name}): $${price} → $${rounded} (redondeo)`,
+    entityType: "Product",
+    entityId: roundedVariant.productId,
+    details: { cambios: { precio: { antes: price, despues: rounded } } },
+  });
   refresh();
   revalidatePath("/tienda", "layout");
   return { price: rounded };

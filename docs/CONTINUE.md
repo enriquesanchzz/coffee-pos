@@ -3336,3 +3336,21 @@ Detalle en [`docs/gastos.md`](gastos.md).
 - Migración: `20261222140000_gastos`.
 - Pendiente: utilidad neta por negocio (Cafetería / Pet Shop). El gasto ya
   guarda `businessUnit`, pero los ingresos del reporte no se separan aún.
+
+## Bitácora de Administración (23/12/2026)
+
+Detalle en [`docs/bitacora.md`](bitacora.md).
+
+- Modelo `AuditLog` y migración `20261223090000_bitacora`. Pantalla
+  Administración → Bitácora (`/administracion/bitacora`), solo lectura.
+- Helpers en `lib/audit.ts`: `recordAudit`, `auditSettings` y `audited`.
+  Catálogo de acciones y `diffFields`, que oculta los secretos, en
+  `lib/audit-shared.ts`.
+- Registra: sesiones de Administración y bloqueos; anulaciones,
+  devoluciones y descuentos manuales; apertura, cierre y movimientos de
+  caja; empleados; toda la configuración (más Slack y WhatsApp); precios y
+  productos; códigos y promociones; ajustes, conteos e insumos borrados;
+  órdenes recibidas o canceladas; gastos.
+- Pendiente: no hay retención ni archivo de entradas viejas (crece sin
+  límite; a este volumen no preocupa). Tampoco se registran altas de
+  producto ni cambios de receta sin precio.

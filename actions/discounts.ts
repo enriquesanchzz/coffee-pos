@@ -1,6 +1,7 @@
 "use server";
 
 import { safeAction } from "@/lib/safe-action";
+import { audited } from "@/lib/audit";
 // Un código "expira el 31" debe valer todo el 31 en la hora de la sucursal.
 import { zonedDateKey, zonedEndOfDay } from "@/lib/time";
 import { revalidatePath } from "next/cache";
@@ -64,7 +65,11 @@ async function assertCodeAvailable(code: string, excludeId?: string) {
   }
 }
 
-export const createDiscountCode = safeAction(async function createDiscountCode(input: CreateDiscountCodeInput) {
+function describeCreateDiscountCode(i: CreateDiscountCodeInput) {
+  return { summary: `Creó el código ${i.code.trim().toUpperCase()} (${i.type === "PORCENTAJE" ? `${i.value}%` : `$${i.value}`})`, entityType: "DiscountCode" };
+}
+
+export const createDiscountCode = safeAction(audited("descuentos.codigo", describeCreateDiscountCode, async function createDiscountCode(input: CreateDiscountCodeInput) {
   await assertSessionEmployee(input.employeeId);
   const code = normalizeAndValidate(input);
   assertNotPast(input.expiresAt);
@@ -84,7 +89,7 @@ export const createDiscountCode = safeAction(async function createDiscountCode(i
   });
 
   revalidatePath("/descuentos");
-});
+}));
 
 export type UpdateDiscountCodeInput = {
   employeeId: string;
@@ -97,7 +102,11 @@ export type UpdateDiscountCodeInput = {
   isActive: boolean;
 };
 
-export const updateDiscountCode = safeAction(async function updateDiscountCode(input: UpdateDiscountCodeInput) {
+function describeUpdateDiscountCode(i: UpdateDiscountCodeInput) {
+  return { summary: `Editó el código ${i.code.trim().toUpperCase()}${i.isActive === false ? " (desactivado)" : ""}`, entityType: "DiscountCode", entityId: i.discountCodeId };
+}
+
+export const updateDiscountCode = safeAction(audited("descuentos.codigo", describeUpdateDiscountCode, async function updateDiscountCode(input: UpdateDiscountCodeInput) {
   await assertSessionEmployee(input.employeeId);
   await requirePermission(input.employeeId, DEFAULT_BRANCH_ID, "DESCUENTO_CODIGO_CREAR");
   await requireAdminRole(input.employeeId, DEFAULT_BRANCH_ID);
@@ -138,7 +147,7 @@ export const updateDiscountCode = safeAction(async function updateDiscountCode(i
   });
 
   revalidatePath("/descuentos");
-});
+}));
 
 export type FindDiscountCodeByCodeInput = {
   employeeId: string;

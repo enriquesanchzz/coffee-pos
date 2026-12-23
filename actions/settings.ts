@@ -1,6 +1,7 @@
 "use server";
 
 import { safeAction } from "@/lib/safe-action";
+import { auditSettings } from "@/lib/audit";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID } from "@/lib/constants";
@@ -23,7 +24,7 @@ import { isValidRoundingStep } from "@/lib/price-rounding";
 // exclusiva de Administración, mismo patrón que actions/employees.ts:
 // sesión de contraseña (no PIN), el actor sale siempre de la sesión del
 // servidor.
-export const updateTargetFoodCostPercent = safeAction(async function updateTargetFoodCostPercent(percent: number) {
+export const updateTargetFoodCostPercent = safeAction(auditSettings("Costos", async function updateTargetFoodCostPercent(percent: number) {
   const actor = await requirePasswordSession();
   if (!actor) {
     throw new SessionExpiredError("Necesitas iniciar sesión de Administración para hacer esto.", "/administracion/login?error=sesion");
@@ -41,10 +42,10 @@ export const updateTargetFoodCostPercent = safeAction(async function updateTarge
 
   revalidatePath("/configuracion/costos");
   revalidatePath("/productos");
-});
+}));
 
 // Redondeo de precios calculados (leches y extras del POS): $1 o $0.50.
-export const updatePriceRoundingStep = safeAction(async function updatePriceRoundingStep(step: number) {
+export const updatePriceRoundingStep = safeAction(auditSettings("Costos", async function updatePriceRoundingStep(step: number) {
   const actor = await requirePasswordSession();
   if (!actor) {
     throw new SessionExpiredError("Necesitas iniciar sesión de Administración para hacer esto.", "/administracion/login?error=sesion");
@@ -54,12 +55,12 @@ export const updatePriceRoundingStep = safeAction(async function updatePriceRoun
   await prisma.branch.update({ where: { id: DEFAULT_BRANCH_ID }, data: { priceRoundingStep: step } });
   revalidatePath("/configuracion/costos");
   revalidatePath("/pos");
-});
+}));
 
 // Apariencia global (tema, acento, tipografía, tamaño de letra) — mismo
 // patrón/permiso que updateTargetFoodCostPercent. Afecta app/layout.tsx,
 // que envuelve toda la app, así que revalida desde la raíz.
-export const updateAppearanceSettings = safeAction(async function updateAppearanceSettings(input: {
+export const updateAppearanceSettings = safeAction(auditSettings("Apariencia", async function updateAppearanceSettings(input: {
   mode: string;
   color: string;
   backgroundColor?: string | null;
@@ -88,7 +89,7 @@ export const updateAppearanceSettings = safeAction(async function updateAppearan
   revalidatePath("/", "layout");
 
   return settings;
-});
+}));
 
 // =========================================================================
 // Secciones de Configuración (lib/navigation.ts CONFIGURACION_SECTIONS).
@@ -127,7 +128,7 @@ function positiveIntList(values: number[], label: string, max: number, maxItems:
   return list;
 }
 
-export const updateBusinessInfo = safeAction(async function updateBusinessInfo(input: {
+export const updateBusinessInfo = safeAction(auditSettings("Negocio", async function updateBusinessInfo(input: {
   businessName: string;
   phone: string;
   address: string;
@@ -153,12 +154,12 @@ export const updateBusinessInfo = safeAction(async function updateBusinessInfo(i
   setAppTimeZone(input.timeZone);
   // Nombre (título, menú, logins) y zona horaria afectan toda la app.
   revalidatePath("/", "layout");
-});
+}));
 
 // Lo que aparece impreso en el ticket (lib/receipt.ts) además de
 // businessName/phone/address, que ya se configuran en Negocio: datos
 // fiscales, logo, wifi del local y un mensaje promocional.
-export const updateTicketSettings = safeAction(async function updateTicketSettings(input: {
+export const updateTicketSettings = safeAction(auditSettings("Ticket", async function updateTicketSettings(input: {
   razonSocial: string;
   rfc: string;
   logoUrl: string;
@@ -196,11 +197,11 @@ export const updateTicketSettings = safeAction(async function updateTicketSettin
   });
 
   revalidatePath("/configuracion/ticket");
-});
+}));
 
 const PAYMENT_METHODS: PaymentMethod[] = ["EFECTIVO", "TARJETA", "TRANSFERENCIA"];
 
-export const updatePaymentSettings = safeAction(async function updatePaymentSettings(input: {
+export const updatePaymentSettings = safeAction(auditSettings("Formas de pago", async function updatePaymentSettings(input: {
   tipPercents: number[];
   highTipThresholdPercent: number;
   paymentMethods: PaymentMethod[];
@@ -220,9 +221,9 @@ export const updatePaymentSettings = safeAction(async function updatePaymentSett
     },
   });
   revalidatePath("/", "layout");
-});
+}));
 
-export const updateShiftSettings = safeAction(async function updateShiftSettings(input: {
+export const updateShiftSettings = safeAction(auditSettings("Caja", async function updateShiftSettings(input: {
   shiftChangeHour: number;
   shiftWarnHours?: number;
   defaultOpeningCash: number;
@@ -241,9 +242,9 @@ export const updateShiftSettings = safeAction(async function updateShiftSettings
     },
   });
   revalidatePath("/", "layout");
-});
+}));
 
-export const updateLoyaltySettings = safeAction(async function updateLoyaltySettings(input: {
+export const updateLoyaltySettings = safeAction(auditSettings("Lealtad", async function updateLoyaltySettings(input: {
   loyaltyMode: string;
   loyaltyEarnMethodCafe: string;
   loyaltyEarnValueCafe: number;
@@ -279,12 +280,12 @@ export const updateLoyaltySettings = safeAction(async function updateLoyaltySett
     },
   }));
   revalidatePath("/", "layout");
-});
+}));
 
 // Cupones de cumpleaños (lib/birthdays.ts). No tocan puntos ni niveles, así
 // que no pasan por saveLoyaltyChange. Al activarlos se entregan de una vez
 // los de quien esté festejando hoy (dentro de la vigencia).
-export const updateBirthdaySettings = safeAction(async function updateBirthdaySettings(input: {
+export const updateBirthdaySettings = safeAction(auditSettings("Cumpleaños", async function updateBirthdaySettings(input: {
   birthdayCustomerPercent: number;
   birthdayPetPercent: number;
   birthdayCouponValidDays: number;
@@ -304,11 +305,11 @@ export const updateBirthdaySettings = safeAction(async function updateBirthdaySe
   // los entrega (instrumentation.ts).
   await issueDueBirthdayCoupons().catch((err) => console.error("[cumpleaños]", err));
   revalidatePath("/", "layout");
-});
+}));
 
 // Recordatorios por WhatsApp (lib/reminders.ts). Un mensaje igual al de
 // por defecto se guarda como null, para que siga al default si cambia.
-export const updateReminderSettings = safeAction(async function updateReminderSettings(input: {
+export const updateReminderSettings = safeAction(auditSettings("Recordatorios", async function updateReminderSettings(input: {
   reminderCafeDays: number;
   reminderCafeMessage: string;
   reminderPetShopDays: number;
@@ -329,7 +330,7 @@ export const updateReminderSettings = safeAction(async function updateReminderSe
     },
   });
   revalidatePath("/", "layout");
-});
+}));
 
 function reminderMessage(value: string, fallback: string, label: string) {
   const text = value.trim();
@@ -444,7 +445,7 @@ export const deleteLoyaltyTier = safeAction(async function deleteLoyaltyTier(id:
   revalidatePath("/clientes/lealtad");
 });
 
-export const updateDiscountSettings = safeAction(async function updateDiscountSettings(input: {
+export const updateDiscountSettings = safeAction(auditSettings("Descuentos", async function updateDiscountSettings(input: {
   maxManualDiscountPercent: number | null;
 }) {
   await requireConfigActor();
@@ -458,18 +459,18 @@ export const updateDiscountSettings = safeAction(async function updateDiscountSe
     },
   });
   revalidatePath("/", "layout");
-});
+}));
 
 const SHORTAGE_POLICIES: ShortagePolicy[] = ["CONFIRMAR", "GERENTE", "BLOQUEAR"];
 
-export const updateInventorySettings = safeAction(async function updateInventorySettings(input: {
+export const updateInventorySettings = safeAction(auditSettings("Inventario", async function updateInventorySettings(input: {
   shortagePolicy: ShortagePolicy;
 }) {
   await requireConfigActor();
   if (!SHORTAGE_POLICIES.includes(input.shortagePolicy)) throw new Error("Opción inválida.");
   await prisma.branch.update({ where: { id: DEFAULT_BRANCH_ID }, data: { shortagePolicy: input.shortagePolicy } });
   revalidatePath("/", "layout");
-});
+}));
 
 // Mínimos de stock por insumo (ReorderPoint de la ubicación de la
 // sucursal): debajo de este valor el insumo se marca "stock bajo" en
@@ -517,7 +518,7 @@ export const updateReorderThresholds = safeAction(async function updateReorderTh
   revalidatePath("/administracion");
 });
 
-export const updateSecuritySettings = safeAction(async function updateSecuritySettings(input: {
+export const updateSecuritySettings = safeAction(auditSettings("Seguridad", async function updateSecuritySettings(input: {
   pinMaxAttempts: number;
   pinLockMinutes: number;
   sessionHours: number;
@@ -534,11 +535,11 @@ export const updateSecuritySettings = safeAction(async function updateSecuritySe
     },
   });
   revalidatePath("/", "layout");
-});
+}));
 
 const TAX_MODES: TaxMode[] = ["NINGUNO", "INCLUIDO"];
 
-export const updateTaxSettings = safeAction(async function updateTaxSettings(input: {
+export const updateTaxSettings = safeAction(auditSettings("Impuestos", async function updateTaxSettings(input: {
   taxMode: TaxMode;
   taxRatePercent: number;
 }) {
@@ -552,10 +553,10 @@ export const updateTaxSettings = safeAction(async function updateTaxSettings(inp
     data: { taxMode: input.taxMode, taxRatePercent: Math.round(input.taxRatePercent * 100) / 100 },
   });
   revalidatePath("/", "layout");
-});
+}));
 
 // Restaura una sección a los valores originales (los @default del schema).
-export const resetSettingsSection = safeAction(async function resetSettingsSection(
+export const resetSettingsSection = safeAction(auditSettings("Restablecer sección", async function resetSettingsSection(
   section: "cobro" | "caja" | "lealtad" | "cumpleanos" | "recordatorios" | "descuentos" | "inventario" | "seguridad" | "impuestos"
 ) {
   await requireConfigActor();
@@ -611,11 +612,11 @@ export const resetSettingsSection = safeAction(async function resetSettingsSecti
     await prisma.branch.update({ where: { id: DEFAULT_BRANCH_ID }, data });
   }
   revalidatePath("/", "layout");
-});
+}));
 
 // Sitio público (patadeperro.club): nombre y logo que ven los clientes en
 // el registro y en su tarjeta, y si el registro en línea está abierto.
-export const updatePublicSiteSettings = safeAction(async function updatePublicSiteSettings(input: {
+export const updatePublicSiteSettings = safeAction(auditSettings("Sitio público", async function updatePublicSiteSettings(input: {
   publicSiteName: string;
   publicLogoUrl: string;
   publicFullAddress: string;
@@ -673,12 +674,12 @@ export const updatePublicSiteSettings = safeAction(async function updatePublicSi
     },
   });
   revalidatePath("/", "layout");
-});
+}));
 
 // Tienda en línea (lib/online-store.ts): abrir/cerrar, formas de entrega y
 // envío local. La tarifa también es el precio del producto "Envío a
 // domicilio" que el POS agrega a la venta de un pedido con envío.
-export const updateOnlineStoreSettings = safeAction(async function updateOnlineStoreSettings(input: {
+export const updateOnlineStoreSettings = safeAction(auditSettings("Tienda en línea", async function updateOnlineStoreSettings(input: {
   onlineStoreEnabled: boolean;
   storePickupEnabled: boolean;
   storeDeliveryEnabled: boolean;
@@ -729,11 +730,11 @@ export const updateOnlineStoreSettings = safeAction(async function updateOnlineS
     if (input.storeDeliveryEnabled) await syncDeliveryProduct(tx, fee);
   });
   revalidatePath("/", "layout");
-});
+}));
 
 // Guía de tallas de la tienda (/tienda, ficha de cada prenda): tabla libre
 // de talla, cuello, pecho, lomo y peso. Vacía = la tienda no la muestra.
-export const updateStoreSizeGuide = safeAction(async function updateStoreSizeGuide(input: { rows: SizeGuideRow[] }) {
+export const updateStoreSizeGuide = safeAction(auditSettings("Guía de tallas", async function updateStoreSizeGuide(input: { rows: SizeGuideRow[] }) {
   await requireConfigActor();
   if (input.rows.length > SIZE_GUIDE_MAX_ROWS) throw new Error(`La guía puede tener hasta ${SIZE_GUIDE_MAX_ROWS} tallas.`);
   const filled = input.rows.filter((r) => [r.size, r.neck, r.chest, r.back, r.weight].some((c) => String(c ?? "").trim()));
@@ -744,4 +745,4 @@ export const updateStoreSizeGuide = safeAction(async function updateStoreSizeGui
     data: { storeSizeGuide: rows.length ? rows : Prisma.DbNull },
   });
   revalidatePath("/", "layout");
-});
+}));

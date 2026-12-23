@@ -1,6 +1,7 @@
 "use server";
 
 import { safeAction } from "@/lib/safe-action";
+import { recordAudit } from "@/lib/audit";
 import { revalidatePath } from "next/cache";
 import { Prisma, type UnitOfMeasure } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -80,6 +81,17 @@ export const adjustInventoryStock = safeAction(async function adjustInventorySto
         notes: input.reason.trim(),
       },
     });
+    await recordAudit(
+      {
+        action: "inventario.ajuste",
+        actorId: input.employeeId,
+        summary: `${ingredient.name}: ${currentQuantity.toNumber()} → ${newQuantity.toNumber()} ${ingredient.baseUnit.toLowerCase()} (${input.reason.trim()})`,
+        entityType: "Ingredient",
+        entityId: ingredient.id,
+        details: { antes: currentQuantity.toNumber(), despues: newQuantity.toNumber(), diferencia: delta.toNumber() },
+      },
+      tx
+    );
   });
 
   revalidatePath("/inventario");
@@ -184,7 +196,7 @@ export const deleteIngredient = safeAction(async function deleteIngredient(input
 
   const usage = await prisma.ingredient.findUniqueOrThrow({
     where: { id: input.ingredientId },
-    select: { _count: { select: { recipeItems: true, modifierOptions: true } } },
+    select: { name: true, _count: { select: { recipeItems: true, modifierOptions: true } } },
   });
   if (usage._count.recipeItems > 0 || usage._count.modifierOptions > 0) {
     throw new Error("Este insumo se usa en una receta o como modificador — no se puede borrar.");
@@ -192,6 +204,13 @@ export const deleteIngredient = safeAction(async function deleteIngredient(input
 
   try {
     await prisma.ingredient.delete({ where: { id: input.ingredientId } });
+    await recordAudit({
+      action: "inventario.borrar",
+      actorId: input.employeeId,
+      summary: `Borró el insumo ${usage.name}`,
+      entityType: "Ingredient",
+      entityId: input.ingredientId,
+    });
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2003") {
       throw new Error(
