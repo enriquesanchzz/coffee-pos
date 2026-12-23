@@ -82,6 +82,8 @@ export default defineConfig({
       WHATSAPP_SCHEDULER: "off",
       // "Combínalo con" sin caché: cada prueba ve sus propias ventas.
       COMPLEMENT_CACHE_SECONDS: "0",
+      // Todas las pruebas piden desde 127.0.0.1: más que los 6 por hora reales.
+      STORE_ORDERS_PER_IP_HOUR: "50",
     },
   },
 });

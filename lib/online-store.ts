@@ -410,7 +410,12 @@ export type PlaceOrderInput = {
 };
 
 const WINDOW_MS = 60 * 60 * 1000;
-const MAX_PER_IP = 6;
+// Pedidos por hora desde una misma conexión. STORE_ORDERS_PER_IP_HOUR lo
+// cambia: las pruebas e2e salen todas de 127.0.0.1 y pasan de 6.
+function maxPerIp() {
+  const n = Number(process.env.STORE_ORDERS_PER_IP_HOUR);
+  return Number.isInteger(n) && n > 0 ? n : 6;
+}
 const MAX_TOTAL = 100;
 const perIp = new Map<string, number[]>();
 let total: number[] = [];
@@ -420,7 +425,7 @@ async function takeSlot() {
   const now = Date.now();
   const mine = (perIp.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
   total = total.filter((t) => now - t < WINDOW_MS);
-  if (mine.length >= MAX_PER_IP || total.length >= MAX_TOTAL) {
+  if (mine.length >= maxPerIp() || total.length >= MAX_TOTAL) {
     throw new OrderError("Demasiados pedidos seguidos. Intenta más tarde o llámanos.");
   }
   mine.push(now);
