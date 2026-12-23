@@ -45,6 +45,7 @@ async function routes() {
     "/clientes/lealtad",
     "/clientes/recordatorios",
     "/clientes/avisame",
+    "/clientes/carritos",
     "/inventario/ajustes",
     "/configuracion/costos",
     "/configuracion/seguridad",

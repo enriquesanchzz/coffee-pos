@@ -94,11 +94,34 @@ export function StoreCheckout({
     if (step === "confirmar") stepHeadingRef.current?.focus();
   }, [step]);
 
-  // El carrito se rehidrata en StoreNav; aquí se espera a que termine.
+  // El carrito se rehidrata en StoreNav; aquí se espera a que termine. Con
+  // ?recuperar=<token> (recordatorio de carrito sin terminar,
+  // lib/saved-carts.ts) se agregan antes las piezas guardadas.
   useEffect(() => {
-    const done = () => setHydrated(true);
-    if (useStoreCart.persist.hasHydrated()) done();
-    return useStoreCart.persist.onFinishHydration(done);
+    let cancelled = false;
+    const done = async () => {
+      const token = new URLSearchParams(window.location.search).get("recuperar");
+      if (token) {
+        try {
+          const res = await fetch(`/api/tienda/carrito?recuperar=${encodeURIComponent(token)}`);
+          const data = (await res.json()) as { lines?: { variantId: string; quantity: number }[] };
+          const { lines: current, add } = useStoreCart.getState();
+          for (const l of data.lines ?? []) {
+            if (!current.some((c) => c.variantId === l.variantId)) add(l.variantId, l.quantity);
+          }
+        } catch {
+          // Sin conexión: se queda el carrito que ya tenía.
+        }
+        window.history.replaceState(null, "", window.location.pathname);
+      }
+      if (!cancelled) setHydrated(true);
+    };
+    if (useStoreCart.persist.hasHydrated()) void done();
+    const unsubscribe = useStoreCart.persist.onFinishHydration(() => void done());
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }, []);
 
   const idsKey = lines.map((l) => l.variantId).sort().join(",");
@@ -178,6 +201,12 @@ export function StoreCheckout({
       focusFirstError(errors, ["order-name", "order-phone", "order-address"]);
       return;
     }
+    // Respaldo del carrito, para recordárselo si no termina (no se espera).
+    void fetch("/api/tienda/carrito", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, phone, website, lines: items.map((i) => ({ variantId: i.variant.id, quantity: i.line.quantity })) }),
+    }).catch(() => {});
     setStep("confirmar");
   }
 
@@ -525,6 +554,7 @@ export function StoreCheckout({
               className={pdpInput}
             />
             <PdpFieldError id="order-phone-error" live={false}>{fieldErrors["order-phone"]}</PdpFieldError>
+            <p className="text-xs text-pdp-text-2">Al revisar tu pedido guardamos tu carrito con este número, por si no lo terminas.</p>
           </div>
           {fulfillment === "ENVIO" && (
             <div className="flex flex-col gap-1.5">

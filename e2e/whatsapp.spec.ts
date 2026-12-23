@@ -58,7 +58,9 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  await db.whatsAppConfig.updateMany({ data: { enabled: false, accessToken: null, appSecret: null, lastDailyRunKey: null } });
+  await db.whatsAppConfig.updateMany({
+    data: { enabled: false, accessToken: null, appSecret: null, lastDailyRunKey: null, sendAbandonedCarts: false },
+  });
   await db.branch.update({ where: { id: BRANCH }, data: branchBefore });
   await new Promise((resolve) => mock.close(resolve));
 });
@@ -345,6 +347,35 @@ test("avísame cuando llegue: sale solo al haber existencia; si falla, queda par
   await expect(page.getByText("Listo: 0 avisos enviados.")).toBeVisible();
   expect(sentTo(phone("0000"), "aviso_existencia")).toHaveLength(before);
   await db.stockAlert.update({ where: { id: bad.id }, data: { cancelledAt: new Date() } });
+});
+
+test("carrito sin terminar: sale solo a quien aceptó WhatsApp, con el link a su carrito", async ({ page }) => {
+  await db.whatsAppConfig.update({ where: { branchId: BRANCH }, data: { sendAbandonedCarts: true } });
+  const optedIn = await db.customer.create({
+    data: { name: `Fer Carrito ${STAMP}`, phone: phone("3131"), whatsappOptInAt: new Date(Date.now() - 86_400_000) },
+  });
+  const lines = [{ variantId: productVariantId, quantity: 1 }];
+  const yes = await db.savedCart.create({
+    data: { phone: phone("3131"), name: "Fer Carrito", customerId: optedIn.id, lines, subtotal: 100 },
+  });
+  const no = await db.savedCart.create({ data: { phone: phone("3232"), name: `Gil Carrito ${STAMP}`, lines, subtotal: 100 } });
+  await db.$executeRaw`UPDATE saved_carts SET "updatedAt" = now() - interval '4 hours' WHERE id IN (${yes.id}, ${no.id})`;
+
+  await loginAdmin(page);
+  await page.goto("/clientes/carritos");
+  await page.getByRole("button", { name: "Mandar recordatorios por WhatsApp ahora" }).click();
+  await expect(page.getByText(/^Listo: \d+ recordatorios? enviados?\.$/)).toBeVisible();
+
+  const [msg] = sentTo(phone("3131"), "carrito_pendiente");
+  expect(msg.params[0]).toBe("Fer");
+  expect(msg.params[3]).toContain(`/tienda/carrito?recuperar=${yes.token}`);
+  expect((await db.savedCart.findUniqueOrThrow({ where: { id: yes.id } })).remindedHow).toBe("AUTOMATICO");
+  // Sin permiso de WhatsApp: no sale solo, queda para recordarle a mano.
+  expect(sentTo(phone("3232"))).toHaveLength(0);
+  await page.reload();
+  await expect(page.getByTestId("carrito-row").filter({ hasText: `Gil Carrito ${STAMP}` })).toBeVisible();
+  await expect(page.getByTestId("carrito-row").filter({ hasText: "Fer Carrito" })).toHaveCount(0);
+  await db.savedCart.update({ where: { id: no.id }, data: { dismissedAt: new Date() } });
 });
 
 test("desconectado, todo vuelve a los links manuales", async ({ page }) => {

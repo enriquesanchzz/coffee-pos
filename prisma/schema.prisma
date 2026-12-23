@@ -1737,6 +1737,7 @@ model Customer {
   tierGrants       LoyaltyTierGrant[]
   pets             Pet[]
   stockAlerts      StockAlert[]
+  savedCarts       SavedCart[]
   birthdayGrants   BirthdayGrant[]
   reminders        CustomerReminder[]
   onlineOrders     OnlineOrder[]
@@ -2160,28 +2161,30 @@ model ManualDiscount {
 // Ver lib/whatsapp.ts. Una fila por sucursal; las credenciales viven aquí
 // y NUNCA se mandan al navegador (no forman parte de BusinessSettings).
 model WhatsAppConfig {
-  branchId          String   @id
+  branchId           String   @id
   // Interruptor general: con false todo sigue como antes (links wa.me).
-  enabled           Boolean  @default(false)
-  phoneNumberId     String?
-  businessAccountId String?
-  accessToken       String?
+  enabled            Boolean  @default(false)
+  phoneNumberId      String?
+  businessAccountId  String?
+  accessToken        String?
   // Para verificar la firma (X-Hub-Signature-256) del webhook de Meta.
-  appSecret         String?
+  appSecret          String?
   // El que se pega en Meta al suscribir el webhook.
-  verifyToken       String
-  language          String   @default("es_MX")
-  sendOrders        Boolean  @default(true)
-  sendWelcome       Boolean  @default(true)
-  sendReminders     Boolean  @default(false)
-  sendBirthdays     Boolean  @default(false)
+  verifyToken        String
+  language           String   @default("es_MX")
+  sendOrders         Boolean  @default(true)
+  sendWelcome        Boolean  @default(true)
+  sendReminders      Boolean  @default(false)
+  sendBirthdays      Boolean  @default(false)
   // "Avísame cuando llegue" (StockAlert): al volver a haber existencia.
-  sendStockAlerts   Boolean  @default(true)
+  sendStockAlerts    Boolean  @default(true)
+  // Carritos sin terminar (SavedCart): marketing, solo a quien aceptó WhatsApp.
+  sendAbandonedCarts Boolean  @default(false)
   // Hora local a partir de la cual salen recordatorios y cumpleaños.
-  dailyHour         Int      @default(11)
+  dailyHour          Int      @default(11)
   // "YYYY-MM-DD" del último envío diario (para no repetirlo).
-  lastDailyRunKey   String?
-  updatedAt         DateTime @updatedAt
+  lastDailyRunKey    String?
+  updatedAt          DateTime @updatedAt
 
   @@map("whatsapp_config")
 }
@@ -2198,6 +2201,7 @@ enum WhatsAppMessageKind {
   CUMPLEANOS_CLIENTE
   CUMPLEANOS_MASCOTA
   AVISO_EXISTENCIA
+  CARRITO_PENDIENTE
   PRUEBA
 }
 
@@ -2397,4 +2401,34 @@ model StockAlert {
   @@index([productVariantId, notifiedAt])
   @@index([phone])
   @@map("stock_alerts")
+}
+
+// Carrito sin terminar de la tienda en línea (el carrito vive en el
+// navegador; se guarda aquí al llegar a "Revisar pedido" con nombre y
+// teléfono). Si no pide, se le recuerda con un link que le devuelve su
+// carrito (/tienda/carrito?recuperar=<token>). Ver lib/saved-carts.ts.
+model SavedCart {
+  id           String    @id @default(cuid())
+  token        String    @unique @default(cuid())
+  // 10 dígitos (normalizePhoneMx), como Customer.phone.
+  phone        String
+  name         String
+  customerId   String?
+  customer     Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  // [{ variantId, quantity }]
+  lines        Json
+  subtotal     Decimal   @db.Decimal(10, 2)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  // Hizo un pedido con ese teléfono después de guardarlo.
+  orderedAt    DateTime?
+  remindedAt   DateTime?
+  // "AUTOMATICO" (WhatsApp Business) o "A_MANO" (link wa.me).
+  remindedHow  String?
+  remindedById String?
+  dismissedAt  DateTime?
+
+  @@index([phone, orderedAt])
+  @@index([updatedAt])
+  @@map("saved_carts")
 }

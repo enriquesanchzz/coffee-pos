@@ -68,6 +68,8 @@ function kindEnabled(config: WhatsAppConfig, kind: WhatsAppMessageKind) {
       return config.sendBirthdays;
     case "AVISO_EXISTENCIA":
       return config.sendStockAlerts;
+    case "CARRITO_PENDIENTE":
+      return config.sendAbandonedCarts;
     case "PRUEBA":
       return true;
   }
