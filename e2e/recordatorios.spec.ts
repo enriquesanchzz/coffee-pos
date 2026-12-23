@@ -61,7 +61,13 @@ test.afterAll(async () => {
   await db.product.updateMany({ where: { name: { contains: TAG } }, data: { isActive: false } });
   await db.branch.update({
     where: { id: BRANCH },
-    data: { reminderCafeDays: 30, reminderCafeMessage: null, reminderPetShopDays: 30, reminderPetShopMessage: null },
+    data: {
+      reminderCafeDays: 30,
+      reminderCafeMessage: null,
+      reminderPetShopDays: 30,
+      reminderPetShopMessage: null,
+      reminderPersonalCadence: true,
+    },
   });
 });
 
@@ -173,6 +179,33 @@ test.describe.serial("Recordatorios (motor)", () => {
   });
 });
 
+test.describe.serial("Recordatorios (ritmo personal)", () => {
+  test("con dos resurtidos, toca a su ritmo en vez de los días generales", async () => {
+    const c = await customer("Ritmo");
+    // Compra galletas cada 20 días; la última hace 22 (general: 30).
+    await sale(c.id, ["galleta"], daysAgo(42));
+    await sale(c.id, ["galleta"], daysAgo(22));
+    const [r] = await dueFor(c.id);
+    expect(r.products).toEqual([
+      { id: product.galleta, name: `Galletas ${TAG}`, daysSince: 22, cadenceDays: 20, basis: "personal" },
+    ]);
+    // Apagado: vuelve a los 30 días generales.
+    expect(await dueFor(c.id, { ...SETTINGS, reminderPersonalCadence: false })).toHaveLength(0);
+
+    // Todavía no le toca: compra cada 30 y la última fue hace 22.
+    const d = await customer("Ritmo lento");
+    await sale(d.id, ["galleta"], daysAgo(52));
+    await sale(d.id, ["galleta"], daysAgo(22));
+    expect(await dueFor(d.id)).toHaveLength(0);
+
+    // Un producto con 0 días sigue sin recordarse aunque tenga ritmo.
+    const e = await customer("Collares");
+    await sale(e.id, ["collar"], daysAgo(40));
+    await sale(e.id, ["collar"], daysAgo(20));
+    expect(await dueFor(e.id)).toHaveLength(0);
+  });
+});
+
 test.describe.serial("Recordatorios (pantalla)", () => {
   test("enviar u omitir lo saca de la lista; la configuración cambia el mensaje", async ({ page }) => {
     const c = await customer("Marta", "5511112222");
@@ -218,6 +251,30 @@ test.describe.serial("Recordatorios (pantalla)", () => {
     await expect
       .poll(() => db.customerReminder.findMany({ where: { customerId: p.id }, select: { productId: true, action: true } }))
       .toEqual([{ productId: product.galleta, action: "OMITIDO" }]);
+  });
+
+  test("resultados y mensajes en la ficha del cliente", async ({ page }) => {
+    const c = await customer("Vuelve", "5513334444");
+    await sale(c.id, ["cafe"], daysAgo(45));
+    await db.customerReminder.create({
+      data: { customerId: c.id, kind: "CAFE_TE_EXTRANAMOS", action: "ENVIADO", createdAt: daysAgo(10) },
+    });
+    await sale(c.id, ["cafe", "cafe"], daysAgo(5));
+
+    await loginAdmin(page);
+    await page.goto("/clientes/recordatorios");
+    const cafe = page.getByTestId("recordatorios-resultados").getByRole("row", { name: /Te extrañamos/ });
+    await expect(cafe).toBeVisible();
+    const [sent, returned] = await Promise.all([
+      cafe.getByRole("cell").nth(1).innerText(),
+      cafe.getByRole("cell").nth(2).innerText(),
+    ]);
+    expect(Number(sent)).toBeGreaterThanOrEqual(1);
+    expect(Number(returned.split(" ")[0])).toBeGreaterThanOrEqual(1);
+
+    await page.goto(`/clientes/${c.id}`);
+    const messages = page.getByTestId("cliente-mensajes");
+    await expect(messages).toContainText("Te extrañamos · mandado a mano");
   });
 
   test("mensaje propio de un producto de Pet Shop desde Productos", async ({ page }) => {

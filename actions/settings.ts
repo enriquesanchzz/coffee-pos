@@ -314,6 +314,7 @@ export const updateReminderSettings = safeAction(auditSettings("Recordatorios", 
   reminderCafeMessage: string;
   reminderPetShopDays: number;
   reminderPetShopMessage: string;
+  reminderPersonalCadence?: boolean;
 }) {
   await requireConfigActor();
   await prisma.branch.update({
@@ -327,6 +328,7 @@ export const updateReminderSettings = safeAction(auditSettings("Recordatorios", 
         DEFAULT_SETTINGS.reminderPetShopMessage,
         "Pet Shop"
       ),
+      ...(typeof input.reminderPersonalCadence === "boolean" ? { reminderPersonalCadence: input.reminderPersonalCadence } : {}),
     },
   });
   revalidatePath("/", "layout");
@@ -601,6 +603,7 @@ export const resetSettingsSection = safeAction(auditSettings("Restablecer secci√
       reminderCafeDays: d.reminderCafeDays,
       reminderCafeMessage: null,
       reminderPetShopDays: d.reminderPetShopDays,
+      reminderPersonalCadence: d.reminderPersonalCadence,
       reminderPetShopMessage: null,
     },
     descuentos: { maxManualDiscountPercent: d.maxManualDiscountPercent },

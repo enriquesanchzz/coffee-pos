@@ -26,6 +26,7 @@ export function ReminderSettingsForm({ initial }: { initial: BusinessSettings })
   const [cafeMessage, setCafeMessage] = useSyncedState(initial.reminderCafeMessage);
   const [petDays, setPetDays] = useSyncedState(String(initial.reminderPetShopDays));
   const [petMessage, setPetMessage] = useSyncedState(initial.reminderPetShopMessage);
+  const [personal, setPersonal] = useSyncedState(initial.reminderPersonalCadence);
 
   return (
     <SettingsCard
@@ -37,6 +38,7 @@ export function ReminderSettingsForm({ initial }: { initial: BusinessSettings })
           reminderCafeMessage: cafeMessage,
           reminderPetShopDays: numberOrNaN(petDays),
           reminderPetShopMessage: petMessage,
+          reminderPersonalCadence: personal,
         })
       }
       onReset={() => resetSettingsSection("recordatorios")}
@@ -96,6 +98,17 @@ export function ReminderSettingsForm({ initial }: { initial: BusinessSettings })
             mascota”). Si un producto necesita otro mensaje u otros días, cámbialo al editar el producto.
           </p>
         </div>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-0.5" checked={personal} onChange={(e) => setPersonal(e.target.checked)} />
+          <span>
+            <span className="font-medium">A su ritmo</span>
+            <span className="block text-muted-foreground">
+              Si un cliente ya compró el mismo producto dos veces o más, el recordatorio sale cuando a él le toca según
+              cada cuánto lo compra (entre 7 y 180 días), en vez de los días de arriba. Un producto con 0 días sigue sin
+              recordarse.
+            </span>
+          </span>
+        </label>
       </fieldset>
 
       <p className="text-xs text-muted-foreground">

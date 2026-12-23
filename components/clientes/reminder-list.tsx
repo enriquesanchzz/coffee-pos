@@ -69,7 +69,9 @@ export function ReminderList({ reminders, emptyText }: { reminders: DueReminder[
               <p className="text-xs text-muted-foreground">
                 {r.kind === "CAFE_TE_EXTRANAMOS"
                   ? `Última compra de Cafetería ${ago(r.daysSince)}`
-                  : r.products.map((p) => `${p.name} (${ago(p.daysSince)})`).join(" · ")}
+                  : r.products
+                      .map((p) => `${p.name} (${ago(p.daysSince)}${p.basis === "personal" ? `; suele comprarlo cada ${p.cadenceDays} días` : ""})`)
+                      .join(" · ")}
               </p>
             </div>
             <div className="flex shrink-0 gap-2">
