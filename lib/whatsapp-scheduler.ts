@@ -1,8 +1,10 @@
 import { retryPendingWhatsApp } from "./whatsapp";
 import { runDailyWhatsApp } from "./whatsapp-notify";
+import { processStockAlerts } from "./stock-alerts";
 
 // Cada minuto: reintenta los WhatsApp pendientes y, una vez al día desde la
-// hora configurada, manda recordatorios y cumpleaños (lib/whatsapp-notify.ts).
+// hora configurada, manda recordatorios y cumpleaños (lib/whatsapp-notify.ts);
+// y los "Avísame cuando llegue" que ya tienen existencia (lib/stock-alerts.ts).
 // Sin WhatsApp conectado no hace nada. Ver instrumentation.ts.
 const FIRST_RUN_DELAY_MS = 30_000;
 const INTERVAL_MS = 60_000;
@@ -17,6 +19,8 @@ async function run() {
     await retryPendingWhatsApp();
     const daily = await runDailyWhatsApp();
     if (daily.ran) console.log(`[whatsapp] Envío diario: ${daily.reminders} recordatorio(s), ${daily.birthdays} cumpleaños.`);
+    const alerts = await processStockAlerts();
+    if (alerts > 0) console.log(`[whatsapp] Avísame cuando llegue: ${alerts} aviso(s).`);
   } catch (err) {
     console.error("[whatsapp] Falló la tarea de fondo:", err);
   } finally {

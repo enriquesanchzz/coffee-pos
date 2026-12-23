@@ -317,6 +317,36 @@ test("envío diario: recordatorio y cumpleaños solo a quien aceptó, sin repeti
   await expect(page.getByText("WhatsApp enviado").first()).toBeVisible();
 });
 
+test("avísame cuando llegue: sale solo al haber existencia; si falla, queda para mandarlo a mano", async ({ page }) => {
+  // productVariantId (Pelota WA) se creó en la prueba del pedido y tiene existencia.
+  const product = await db.productVariant.findUniqueOrThrow({ where: { id: productVariantId }, include: { product: true } });
+  await db.branch.update({ where: { id: BRANCH }, data: { onlineStoreEnabled: true } });
+  const ok = await db.stockAlert.create({ data: { productVariantId, phone: phone("8888"), name: `Dana Aviso ${STAMP}` } });
+  const bad = await db.stockAlert.create({ data: { productVariantId, phone: phone("0000"), name: `Elisa Aviso ${STAMP}` } });
+
+  await loginAdmin(page);
+  await page.goto("/clientes/avisame");
+  await expect(page.getByText(/WhatsApp automático encendido: el aviso sale solo/)).toBeVisible();
+  await page.getByRole("button", { name: "Mandar avisos por WhatsApp ahora" }).click();
+  await expect(page.getByText(/^Listo: \d+ avisos? enviados?\.$/)).toBeVisible();
+
+  const [msg] = sentTo(phone("8888"), "aviso_existencia");
+  expect(msg.params[0]).toBe("Dana");
+  expect(msg.params[1]).toBe(product.product.name);
+  expect((await db.stockAlert.findUniqueOrThrow({ where: { id: ok.id } })).notifiedHow).toBe("AUTOMATICO");
+  // Número sin WhatsApp: no se marca, queda en "Ya llegó" con su link.
+  expect((await db.stockAlert.findUniqueOrThrow({ where: { id: bad.id } })).notifiedAt).toBeNull();
+  await page.reload();
+  const row = page.getByTestId("avisame-row").filter({ hasText: `Elisa Aviso ${STAMP}` });
+  await expect(row.getByRole("link", { name: "Avisar por WhatsApp" })).toBeVisible();
+  // Y no se reintenta solo.
+  const before = sentTo(phone("0000"), "aviso_existencia").length;
+  await page.getByRole("button", { name: "Mandar avisos por WhatsApp ahora" }).click();
+  await expect(page.getByText("Listo: 0 avisos enviados.")).toBeVisible();
+  expect(sentTo(phone("0000"), "aviso_existencia")).toHaveLength(before);
+  await db.stockAlert.update({ where: { id: bad.id }, data: { cancelledAt: new Date() } });
+});
+
 test("desconectado, todo vuelve a los links manuales", async ({ page }) => {
   await db.whatsAppConfig.update({ where: { branchId: BRANCH }, data: { enabled: false } });
   await loginAdmin(page);

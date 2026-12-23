@@ -45,6 +45,7 @@ export type WhatsAppAdminState = {
   sendWelcome: boolean;
   sendReminders: boolean;
   sendBirthdays: boolean;
+  sendStockAlerts: boolean;
   dailyHour: number;
   messages: {
     id: string;
@@ -85,6 +86,7 @@ export function WhatsAppSettings({ state }: { state: WhatsAppAdminState }) {
   const [sendWelcome, setSendWelcome] = useSyncedState(state.sendWelcome);
   const [sendReminders, setSendReminders] = useSyncedState(state.sendReminders);
   const [sendBirthdays, setSendBirthdays] = useSyncedState(state.sendBirthdays);
+  const [sendStockAlerts, setSendStockAlerts] = useSyncedState(state.sendStockAlerts);
   const [dailyHour, setDailyHour] = useSyncedState(state.dailyHour);
 
   async function save() {
@@ -99,6 +101,7 @@ export function WhatsAppSettings({ state }: { state: WhatsAppAdminState }) {
       sendWelcome,
       sendReminders,
       sendBirthdays,
+      sendStockAlerts,
       dailyHour,
     });
     setAccessToken("");
@@ -234,6 +237,12 @@ export function WhatsAppSettings({ state }: { state: WhatsAppAdminState }) {
           onChange={setSendBirthdays}
           title="Cumpleaños"
           text="Felicitación con su cupón de cumpleaños (Clientes → Lealtad), el día que se entrega."
+        />
+        <Toggle
+          checked={sendStockAlerts}
+          onChange={setSendStockAlerts}
+          title="Avísame cuando llegue"
+          text="A quien lo pidió en la tienda en línea, en cuanto vuelve a haber existencia de esa opción (de 9 a 20 h)."
         />
         <div className="flex max-w-xs flex-col gap-1">
           <Label htmlFor="whatsapp-daily-hour">Hora de recordatorios y cumpleaños</Label>

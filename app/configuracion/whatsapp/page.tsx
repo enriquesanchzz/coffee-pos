@@ -34,6 +34,7 @@ export default async function ConfiguracionWhatsAppPage() {
     sendWelcome: config.sendWelcome,
     sendReminders: config.sendReminders,
     sendBirthdays: config.sendBirthdays,
+    sendStockAlerts: config.sendStockAlerts,
     dailyHour: config.dailyHour,
     messages: messages.map((m) => ({
       id: m.id,

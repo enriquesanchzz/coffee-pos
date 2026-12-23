@@ -362,6 +362,29 @@ export async function getStoreVariants(variantIds: string[]) {
   }));
 }
 
+// Para "Avísame cuando llegue" (lib/stock-alerts.ts): existencia actual de
+// variantes que siguen en la tienda. Las que ya no están, no vienen.
+export async function getStoreVariantStock(variantIds: string[], db: Db = prisma) {
+  if (variantIds.length === 0) return new Map<string, { productId: string; label: string; available: number }>();
+  const variants = await db.productVariant.findMany({
+    where: { id: { in: variantIds }, ...STORE_VARIANT_WHERE, product: STORE_PRODUCT_WHERE },
+    select: { id: true, name: true, stockItemId: true, productId: true, product: { select: { name: true } } },
+  });
+  const available = await availableByVariant(db, variants);
+  return new Map(
+    variants.map((v) => [
+      v.id,
+      { productId: v.productId, label: variantLabel(v.product.name, v.name), available: available.get(v.id) ?? 0 },
+    ])
+  );
+}
+
+// "Croquetas 4 kg · Grande"; la opción única no se repite.
+export function variantLabel(productName: string, variantName: string) {
+  const v = variantName.trim();
+  return !v || /^[úu]nic[oa]$/i.test(v) ? productName : `${productName} · ${v}`;
+}
+
 export function deliveryFeeFor(
   subtotal: number,
   settings: { storeDeliveryFee: number; storeFreeDeliveryFrom: number | null }

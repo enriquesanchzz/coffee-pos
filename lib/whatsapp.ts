@@ -66,6 +66,8 @@ function kindEnabled(config: WhatsAppConfig, kind: WhatsAppMessageKind) {
     case "CUMPLEANOS_CLIENTE":
     case "CUMPLEANOS_MASCOTA":
       return config.sendBirthdays;
+    case "AVISO_EXISTENCIA":
+      return config.sendStockAlerts;
     case "PRUEBA":
       return true;
   }

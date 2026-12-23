@@ -9,7 +9,7 @@ export function ClientesLayout({ children }: { children: React.ReactNode }) {
   return (
     <SectionLayout
       title="Clientes"
-      description="Clientes, sus mascotas, recordatorios, cumpleaños y lealtad."
+      description="Clientes, sus mascotas, recordatorios, avisos de existencia, cumpleaños y lealtad."
       nav={<SectionLinksNav label="Secciones de Clientes" sections={CLIENTES_SECTIONS} />}
     >
       {children}

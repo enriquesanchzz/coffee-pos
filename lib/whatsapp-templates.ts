@@ -91,6 +91,13 @@ export const WHATSAPP_TEMPLATES: Record<Exclude<WhatsAppMessageKind, "PRUEBA">, 
     body: "¡Hola {{1}}! Es el cumpleaños de {{2}} y en {{3}} le regalamos un descuento de {{4}} con el código {{5}} ({{6}}). ¡Felicidades!",
     example: ["Ana", "Firulais", "Pata de Perro", "15% en Pet Shop", "CUMPLE-AB12CD", "válido hasta el 17 dic 2026"],
   },
+  AVISO_EXISTENCIA: {
+    name: "aviso_existencia",
+    category: "UTILIDAD",
+    label: "Avísame cuando llegue",
+    body: "Hola {{1}}, ya tenemos {{2}} en {{3}}, como nos pediste que te avisáramos. Puedes pedirlo aquí: {{4}}",
+    example: ["Ana", "Croquetas Adulto 4 kg", "Pata de Perro", "https://patadeperro.club/tienda/producto/abc123"],
+  },
 };
 
 // Prueba de conexión: la plantilla que Meta crea sola en toda cuenta nueva
