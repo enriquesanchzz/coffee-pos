@@ -55,7 +55,7 @@ export const markOnlineOrderReady = safeAction(async function markOnlineOrderRea
 }): Promise<OnlineOrderView> {
   await requireSeller(input.employeeId);
   const { count } = await prisma.onlineOrder.updateMany({
-    where: { id: input.orderId, status: "NUEVO" },
+    where: { id: input.orderId, kind: "PEDIDO", status: "NUEVO" },
     data: { status: "LISTO", readyAt: new Date() },
   });
   if (count === 0) throw new Error("Ese pedido ya no está como nuevo; recarga la lista.");
@@ -74,7 +74,7 @@ export const cancelOnlineOrder = safeAction(async function cancelOnlineOrder(inp
   if (!reason) throw new Error("Escribe el motivo: el cliente lo ve en su pedido.");
   if (reason.length > 200) throw new Error("El motivo puede tener hasta 200 caracteres.");
   const { count } = await prisma.onlineOrder.updateMany({
-    where: { id: input.orderId, status: { in: [...OPEN_ORDER_STATUSES] } },
+    where: { id: input.orderId, kind: "PEDIDO", status: { in: [...OPEN_ORDER_STATUSES] } },
     data: { status: "CANCELADO", cancelReason: reason, closedAt: new Date() },
   });
   if (count === 0) throw new Error("Ese pedido ya se cobró o se canceló; recarga la lista.");
@@ -94,6 +94,8 @@ export type OnlineOrderForPos = {
     quantity: number;
   }[];
   customer: CustomerOption | null;
+  // Apartado (lib/layaways.ts): el vale con lo abonado, que paga al entregar.
+  layaway: { voucherCode: string; paid: number } | null;
 };
 
 // "Cobrar en caja": lo que el POS carga en la comanda. El precio es el del
@@ -105,10 +107,11 @@ export const loadOnlineOrderForPos = safeAction(async function loadOnlineOrderFo
   orderId: string;
 }): Promise<OnlineOrderForPos> {
   await requireSeller(input.employeeId);
-  const order = await prisma.onlineOrder.findUnique({ where: { id: input.orderId }, include: ORDER_INCLUDE });
+  const order = await prisma.onlineOrder.findUnique({ where: { id: input.orderId }, include: { ...ORDER_INCLUDE, voucher: true } });
   if (!order) throw new Error("No se encontró el pedido.");
+  const noun = order.kind === "APARTADO" ? "apartado" : "pedido";
   if (order.status !== "NUEVO" && order.status !== "LISTO") {
-    throw new Error(order.status === "ENTREGADO" ? "Ese pedido ya se cobró." : "Ese pedido está cancelado.");
+    throw new Error(order.status === "ENTREGADO" ? `Ese ${noun} ya se cobró.` : `Ese ${noun} está cancelado.`);
   }
   const variantIds = order.items.map((i) => i.productVariantId);
   if (order.deliveryFee.gt(0)) variantIds.push(DELIVERY_VARIANT_ID);
@@ -139,5 +142,9 @@ export const loadOnlineOrderForPos = safeAction(async function loadOnlineOrderFo
   const customer = order.customerId
     ? await prisma.customer.findUnique({ where: { id: order.customerId }, include: CUSTOMER_OPTION_INCLUDE })
     : null;
-  return { order: toOrderView(order), lines, customer: customer ? toCustomerOption(customer) : null };
+  const layaway =
+    order.kind === "APARTADO" && order.voucher
+      ? { voucherCode: order.voucher.code, paid: order.voucher.balance.toNumber() }
+      : null;
+  return { order: toOrderView(order), lines, customer: customer ? toCustomerOption(customer) : null, layaway };
 });

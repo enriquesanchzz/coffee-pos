@@ -12,7 +12,7 @@ import { buildDayRows, RECONCILED_METHODS, summarizeRows, type DayInput, type Re
 export async function getExpectedByDay(fromKey: string, toKey: string): Promise<DayInput[]> {
   const from = zonedStartOfDay(fromKey);
   const to = zonedEndOfDay(toKey);
-  const [payments, refunds] = await Promise.all([
+  const [payments, refunds, abonos] = await Promise.all([
     prisma.salePayment.findMany({
       where: {
         method: { in: [...RECONCILED_METHODS] },
@@ -23,6 +23,12 @@ export async function getExpectedByDay(fromKey: string, toKey: string): Promise<
     prisma.saleReturn.findMany({
       where: { branchId: DEFAULT_BRANCH_ID, refundMethod: { in: [...RECONCILED_METHODS] }, createdAt: { gte: from, lte: to } },
       select: { refundMethod: true, refundAmount: true, createdAt: true },
+    }),
+    // Abonos de apartados con tarjeta o transferencia (lib/layaways.ts): el
+    // dinero llega el día del abono, no el de la entrega.
+    prisma.layawayPayment.findMany({
+      where: { method: { in: [...RECONCILED_METHODS] }, shift: { branchId: DEFAULT_BRANCH_ID }, createdAt: { gte: from, lte: to } },
+      select: { method: true, amount: true, createdAt: true },
     }),
   ]);
 
@@ -39,6 +45,11 @@ export async function getExpectedByDay(fromKey: string, toKey: string): Promise<
   for (const p of payments) {
     const entry = day(zonedDateKey(p.sale.createdAt), p.method as ReconciledMethod);
     entry.charged += p.amount.toNumber();
+    entry.payments += 1;
+  }
+  for (const a of abonos) {
+    const entry = day(zonedDateKey(a.createdAt), a.method as ReconciledMethod);
+    entry.charged += a.amount.toNumber();
     entry.payments += 1;
   }
   for (const r of refunds) {

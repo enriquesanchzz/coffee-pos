@@ -191,6 +191,14 @@ enum OnlineOrderStatus {
   CANCELADO
 }
 
+// APARTADO: la caja aparta piezas para un cliente que las paga en abonos
+// (lib/layaways.ts). Usa el mismo camino que un pedido: aparta existencias
+// mientras está NUEVO y se entrega cobrándolo en caja (/pos?pedido=<id>).
+enum OnlineOrderKind {
+  PEDIDO
+  APARTADO
+}
+
 enum OnlineOrderFulfillment {
   RECOGER
   ENVIO
@@ -207,6 +215,7 @@ model OnlineOrder {
   // Para la página pública del pedido (/tienda/pedido/<token>): no adivinable.
   publicToken  String                 @unique @default(cuid())
   status       OnlineOrderStatus      @default(NUEVO)
+  kind         OnlineOrderKind        @default(PEDIDO)
   fulfillment  OnlineOrderFulfillment
   customerId   String?
   customer     Customer?              @relation(fields: [customerId], references: [id])
@@ -223,12 +232,45 @@ model OnlineOrder {
   closedAt     DateTime?
   createdAt    DateTime               @default(now())
   updatedAt    DateTime               @updatedAt
+  // Apartado: fecha límite para liquidarlo, quién lo hizo y el vale donde
+  // se juntan los abonos (paga la venta al entregarlo; si se cancela queda
+  // como saldo a favor del cliente).
+  dueAt        DateTime?
+  createdById  String?
+  createdBy    Employee?              @relation("LayawayCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  voucherId    String?                @unique
+  voucher      Voucher?               @relation(fields: [voucherId], references: [id])
 
   items            OnlineOrderItem[]
   whatsappMessages WhatsAppMessage[]
+  layawayPayments  LayawayPayment[]
 
   @@index([status, createdAt])
+  @@index([kind, status])
   @@map("online_orders")
+}
+
+// Abono a un apartado. En efectivo entra a la caja del turno como INGRESO
+// (cashMovement), así el corte cuadra; con tarjeta o transferencia cuenta
+// en Conciliación de pagos del día en que se recibió.
+model LayawayPayment {
+  id             String        @id @default(cuid())
+  orderId        String
+  order          OnlineOrder   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  method         PaymentMethod
+  amount         Decimal       @db.Decimal(10, 2)
+  note           String?
+  shiftId        String
+  shift          Shift         @relation(fields: [shiftId], references: [id])
+  employeeId     String
+  employee       Employee      @relation("LayawayPaymentBy", fields: [employeeId], references: [id])
+  cashMovementId String?       @unique
+  cashMovement   CashMovement? @relation(fields: [cashMovementId], references: [id])
+  createdAt      DateTime      @default(now())
+
+  @@index([orderId])
+  @@index([method, createdAt])
+  @@map("layaway_payments")
 }
 
 model OnlineOrderItem {
@@ -1212,6 +1254,8 @@ model Employee {
   recoveryCodes             RecoveryCode[]
   adminSessions             AdminSession[]
   saleReturnsAuthorized     SaleReturn[]            @relation("SaleReturnAuthorizedBy")
+  layawaysCreated           OnlineOrder[]           @relation("LayawayCreatedBy")
+  layawayPayments           LayawayPayment[]        @relation("LayawayPaymentBy")
 
   @@map("employees")
 }
@@ -1521,28 +1565,30 @@ model Shift {
   cashMovements      CashMovement[]
   inventoryMovements InventoryMovement[]
   saleReturns        SaleReturn[]
+  layawayPayments    LayawayPayment[]
 
   @@index([branchId, status])
   @@map("shifts")
 }
 
 model CashMovement {
-  id           String           @id @default(cuid())
-  shiftId      String
-  shift        Shift            @relation(fields: [shiftId], references: [id])
-  type         CashMovementType
-  amount       Decimal          @db.Decimal(10, 2)
-  reason       String // ej. "compra de hielo"
-  employeeId   String
-  employee     Employee         @relation(fields: [employeeId], references: [id])
-  createdAt    DateTime         @default(now())
+  id             String           @id @default(cuid())
+  shiftId        String
+  shift          Shift            @relation(fields: [shiftId], references: [id])
+  type           CashMovementType
+  amount         Decimal          @db.Decimal(10, 2)
+  reason         String // ej. "compra de hielo"
+  employeeId     String
+  employee       Employee         @relation(fields: [employeeId], references: [id])
+  createdAt      DateTime         @default(now())
   // Reembolso en efectivo de una devolución: sale de la caja como RETIRO
   // del turno en que se hizo, así el efectivo esperado del corte cuadra.
-  saleReturnId String?          @unique
-  saleReturn   SaleReturn?      @relation(fields: [saleReturnId], references: [id])
+  saleReturnId   String?          @unique
+  saleReturn     SaleReturn?      @relation(fields: [saleReturnId], references: [id])
   // Retiro que es un gasto del negocio (Caja → retiro "es un gasto", o
   // Compras → Gastos pagado con efectivo de la caja).
-  expense      Expense?
+  expense        Expense?
+  layawayPayment LayawayPayment?
 
   @@index([shiftId])
   @@map("cash_movements")
@@ -2010,6 +2056,8 @@ model Voucher {
   createdAt    DateTime    @default(now())
 
   payments SalePayment[]
+  // Vale de abonos de un apartado (ver OnlineOrder.voucherId).
+  layaway  OnlineOrder?
 
   @@map("vouchers")
 }

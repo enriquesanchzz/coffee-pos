@@ -43,7 +43,10 @@ export default async function AvisamePage() {
               que no se pudieron mandar.
             </p>
           )}
-          {auto && board.ready.length > 0 && <SendStockAlertsButton />}
+          {/* Siempre visible con WhatsApp automático: si se escondiera al
+              quedar sin pendientes, el refresco tras mandar borraría el
+              mensaje "Listo: …". */}
+          {auto && <SendStockAlertsButton />}
 
           <Card>
             <CardHeader>

@@ -15,6 +15,7 @@ import { OrderBar } from "./order-bar";
 import { useOrderCustomerStore } from "./order-customer-store";
 import { useIsTabletUp } from "./use-is-tablet-up";
 import { CheckoutForm, type SaleReceipt } from "./checkout-form";
+import { LayawayDialog } from "./layaway-dialog";
 import { ReceiptPanel, type TabConfirmation } from "./receipt-panel";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CancelSaleDialog } from "@/components/caja/cancel-sale-dialog";
@@ -87,8 +88,13 @@ export function CartPanel({
     setTableNumber,
     activeTabId,
     setActiveTabId,
+    onlineOrder,
+    clear,
   } = useCartStore();
   const notify = useToast();
+  // "Apartar" (lib/layaways.ts): solo con una cuenta nueva de Pet Shop.
+  const [layawayOpen, setLayawayOpen] = useState(false);
+  const canLayaway = lines.length > 0 && !activeTabId && !onlineOrder;
   const [tabError, setTabError] = useState<string | null>(null);
   const [isSavingTab, startSavingTab] = useTransition();
   // Id de este intento de "dejar cuenta abierta"/"agregar ronda" (ver
@@ -788,6 +794,11 @@ export function CartPanel({
           >
             {isSavingTab ? "Guardando…" : activeTabId ? "Agregar a la cuenta" : "Dejar en espera"}
           </Button>
+          {canLayaway && (
+            <Button variant="outline" className="h-12 flex-1" onClick={() => setLayawayOpen(true)}>
+              Apartar
+            </Button>
+          )}
           <Button
             className={cn("h-12 flex-1", posAccentClass)}
             disabled={lines.length === 0 && !activeTabId}
@@ -848,6 +859,20 @@ export function CartPanel({
           exitTab();
         }}
         onCancel={() => setConfirmExitTab(false)}
+      />
+      <LayawayDialog
+        open={layawayOpen}
+        onOpenChange={setLayawayOpen}
+        lines={lines}
+        customer={selectedCustomer}
+        employeeId={employeeId}
+        shiftId={shiftId}
+        onCreated={({ folio, remaining }) => {
+          setLayawayOpen(false);
+          clear();
+          useOrderCustomerStore.getState().resetOrderCustomer();
+          notify(`Apartado ${folio} listo. Resta ${formatCurrency(remaining)}.`);
+        }}
       />
       <Dialog
         open={authRequest !== null}

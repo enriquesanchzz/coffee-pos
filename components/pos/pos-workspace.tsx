@@ -353,7 +353,7 @@ export function PosWorkspace({
       return;
     }
     loadOnlineOrderForPos({ employeeId: employee.id, orderId: orderToLoad })
-      .then(({ order, lines, customer }) => {
+      .then(({ order, lines, customer, layaway }) => {
         const store = useCartStore.getState();
         store.clear();
         store.setActiveTabId(null);
@@ -361,12 +361,12 @@ export function PosWorkspace({
         for (const line of lines) {
           store.addLine({ ...line, modifiers: [], extraIngredients: [], notes: "" });
         }
-        store.setOnlineOrder({ id: order.id, folio: order.folio });
+        store.setOnlineOrder({ id: order.id, folio: order.folio, layaway });
         const orderCustomer = useOrderCustomerStore.getState();
         orderCustomer.setSelectedCustomer(customer);
         orderCustomer.setDomicilioAddress(order.address ?? customer?.address ?? "");
         orderCustomer.setDomicilioOrigen("WEB");
-        notify(`Pedido ${order.folio} cargado en la cuenta.`);
+        notify(layaway ? `Apartado ${order.folio} cargado: lo abonado se aplica al cobrar.` : `Pedido ${order.folio} cargado en la cuenta.`);
       })
       .catch((err) => notify(err instanceof Error ? err.message : "No se pudo cargar el pedido.", "error"));
   }, [cartReady, orderToLoad, locked, employee.id, router, notify]);
