@@ -50,6 +50,7 @@ export function VariantFields({
   onIngredientCreated,
   employeeId,
   targetFoodCostPercent,
+  recipeOnly = false,
 }: {
   idPrefix: string;
   productType: ProductType;
@@ -81,6 +82,9 @@ export function VariantFields({
   // % de food cost objetivo (Branch.targetFoodCostPercent), para el
   // precio sugerido debajo de la receta — ver Administración.
   targetFoodCostPercent: number;
+  // Alta guiada: solo temperatura, onzas, receta, leches y extras (el nombre
+  // y el precio con su costo van en sus propios pasos).
+  recipeOnly?: boolean;
 }) {
   const [confirmingLowerPrice, setConfirmingLowerPrice] = useState(false);
   const recipeCost = computeLinesCost(lines, ingredients, composedRecipes);
@@ -88,6 +92,7 @@ export function VariantFields({
 
   return (
     <div className="flex flex-col gap-4">
+      {!recipeOnly && (
       <div className="flex gap-4">
         <div className="flex flex-1 flex-col gap-1">
           <Label htmlFor={`${idPrefix}-name`}>Nombre</Label>
@@ -110,6 +115,7 @@ export function VariantFields({
           />
         </div>
       </div>
+      )}
 
       {productType === "RECETA" ? (
         <>
@@ -164,6 +170,7 @@ export function VariantFields({
             />
           </div>
 
+          {!recipeOnly && (
           <div className="flex flex-wrap items-center gap-3 rounded-md border border-border bg-muted/40 p-3 text-sm">
             <p>
               Costo de ingredientes: <span className="font-medium">{formatCurrency(recipeCost)}</span>
@@ -207,6 +214,7 @@ export function VariantFields({
               <p className="text-muted-foreground">Agrega ingredientes con costo para ver un precio sugerido.</p>
             )}
           </div>
+          )}
 
           <ModifierOptionsEditor
             title="Tipo de leche"

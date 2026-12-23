@@ -723,25 +723,41 @@ model UnitConversion {
 // Árbol de 2 niveles: una categoría con parentId es "hija" (subcategoría).
 // Los productos siempre cuelgan de la hoja (categoryId), nunca del padre
 // directamente salvo que el padre no tenga hijas (ej. "Café en grano").
+// Características que pide el alta de un producto según su categoría.
+enum ProductTrait {
+  PREPARADO // se prepara con receta (bebidas, comida); sin existencias por pieza
+  TALLA // talla, medidas y razas de ejemplo
+  COLOR
+  COMESTIBLE // ingredientes (alergias de mascotas) y caducidad
+  MORDIDA
+  TAMANO_PERRO
+  CONDICION // estado de la pieza (segunda mano)
+}
+
 model ProductCategory {
-  id           String            @id @default(cuid())
-  name         String            @unique // ej. "Café caliente", "Café frío", "Sin café", "Cafe de expendio"
+  id            String            @id @default(cuid())
+  name          String            @unique // ej. "Café caliente", "Café frío", "Sin café", "Cafe de expendio"
   // Nombre corto para etiquetas chicas (tarjeta de la tienda); null = name.
-  shortName    String?
+  shortName     String?
   // Nombre de ícono Lucide (ej. "Coffee", "Snowflake") — validado contra
   // una lista fija en components/productos/category-icon-picker.tsx, no
   // cualquier string. null = sin ícono (fallback visual genérico).
-  icon         String?
-  parentId     String?
-  parent       ProductCategory?  @relation("CategoryHierarchy", fields: [parentId], references: [id])
+  icon          String?
+  parentId      String?
+  parent        ProductCategory?  @relation("CategoryHierarchy", fields: [parentId], references: [id])
   // Unidad de negocio (Cafetería / Pet Shop): base de la lealtad por
   // puntos, los cupones por unidad y el desglose de reportes. Se elige en
   // la categoría raíz; las subcategorías la heredan (actions/recipes.ts
   // updateProductCategory la propaga) para no tener que subir de nivel al
   // leerla.
-  businessUnit BusinessUnit      @default(CAFE)
-  children     ProductCategory[] @relation("CategoryHierarchy")
-  products     Product[]
+  businessUnit  BusinessUnit      @default(CAFE)
+  // Qué datos pide el alta de un producto de esta categoría (talla, color,
+  // ingredientes, mordida…), ver lib/product-traits.ts. Una subcategoría con
+  // inheritTraits usa los de su categoría padre.
+  traits        ProductTrait[]    @default([])
+  inheritTraits Boolean           @default(true)
+  children      ProductCategory[] @relation("CategoryHierarchy")
+  products      Product[]
 
   @@map("product_categories")
 }

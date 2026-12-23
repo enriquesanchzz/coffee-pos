@@ -17,6 +17,7 @@ export function TagInput({
   suggestions = [],
   placeholder,
   hint,
+  phrases = false,
 }: {
   id: string;
   label: string;
@@ -25,15 +26,17 @@ export function TagInput({
   suggestions?: string[];
   placeholder?: string;
   hint?: string;
+  // Frases (características, razas): se respetan mayúsculas y comas; cada
+  // Enter agrega una. Sin esto (alérgenos) van en minúsculas y la coma separa.
+  phrases?: boolean;
 }) {
   const [draft, setDraft] = useState("");
   const listId = useId();
   const taken = new Set(value.map(allergenKey));
 
   function commit(text: string) {
-    const parts = text
-      .split(",")
-      .map((t) => t.trim().toLowerCase().replace(/\s+/g, " "))
+    const parts = (phrases ? [text] : text.split(","))
+      .map((t) => (phrases ? t : t.toLowerCase()).trim().replace(/\s+/g, " "))
       .filter(Boolean);
     const next = [...value];
     for (const part of parts) {
@@ -73,7 +76,7 @@ export function TagInput({
         placeholder={placeholder}
         onChange={(e) => {
           const text = e.target.value;
-          if (text.includes(",")) commit(text);
+          if (!phrases && text.includes(",")) commit(text);
           else setDraft(text);
         }}
         onKeyDown={(e) => {

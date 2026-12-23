@@ -16,10 +16,10 @@ import { cn } from "@/lib/utils";
 import { CategoryDrilldown, type DrilldownCategory } from "@/components/catalog/category-drilldown";
 import { ProductCard } from "./product-card";
 import { VariantsTable } from "./variants-table";
-import { NewProductForm } from "./new-product-form";
+import { NewProductForm, TraitPicker } from "./new-product-form";
 import { AddVariantForm } from "./add-variant-form";
 import { EditRecipeForm } from "./edit-recipe-form";
-import type { BusinessUnit } from "@prisma/client";
+import type { BusinessUnit, ProductTrait } from "@prisma/client";
 import { BUSINESS_UNIT_LABELS } from "@/lib/business-unit";
 import { BusinessUnitSelect } from "./business-unit-select";
 import { CategoryIconPicker } from "./category-icon-picker";
@@ -59,6 +59,7 @@ export function ProductosWorkspace({
   categories,
   ingredientOptions,
   targetFoodCostPercent,
+  suppliers,
   employeeId,
 }: {
   products: RecipeOverviewProduct[];
@@ -69,6 +70,7 @@ export function ProductosWorkspace({
     categories: IngredientCategoryOption[];
   };
   targetFoodCostPercent: number;
+  suppliers: { id: string; name: string }[];
   employeeId: string;
 }) {
   const router = useRouter();
@@ -251,6 +253,7 @@ export function ProductosWorkspace({
               }}
               employeeId={employeeId}
               targetFoodCostPercent={targetFoodCostPercent}
+              suppliers={suppliers}
               onSaved={handleSaved}
               onCancel={backToBrowse}
             />
@@ -495,6 +498,10 @@ function EditCategoryDialog({
     categories.find((c) => c.id === category.id)?.businessUnit ?? "CAFE"
   );
   const parentUnit = categories.find((c) => c.id === parentId)?.businessUnit ?? null;
+  const current = categories.find((c) => c.id === category.id);
+  const [traits, setTraits] = useState<ProductTrait[]>(current?.traits ?? []);
+  const [inheritTraits, setInheritTraits] = useState(current?.inheritTraits ?? true);
+  const parentName = categories.find((c) => c.id === parentId)?.name ?? null;
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const notify = useToast();
@@ -513,6 +520,8 @@ function EditCategoryDialog({
           parentId: parentId || undefined,
           businessUnit,
           shortName,
+          traits,
+          inheritTraits: !!parentId && inheritTraits,
         });
         onSaved();
         notify("Categoría actualizada.");
@@ -568,6 +577,15 @@ function EditCategoryDialog({
             onChange={setBusinessUnit}
             hint="Se aplica también a sus subcategorías."
           />
+        )}
+        {parentId && parentName && (
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-0.5" checked={inheritTraits} onChange={(e) => setInheritTraits(e.target.checked)} />
+            <span>Al dar de alta un producto, pide lo mismo que {parentName}</span>
+          </label>
+        )}
+        {!(parentId && inheritTraits) && (
+          <TraitPicker unit={parentUnit ?? businessUnit} value={traits} onChange={setTraits} />
         )}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <div className="flex gap-2">

@@ -1,0 +1,211 @@
+import { expect, test } from "@playwright/test";
+import { db, loginAdmin, startNewProduct } from "./helpers";
+
+// Alta guiada (components/productos/new-product-form.tsx): negocio →
+// categoría (solo las del negocio) → producto con lo que pide la categoría →
+// costo y precio → existencias → código de barras.
+const STAMP = String(Date.now() % 100000000).padStart(8, "0");
+const ROPA = `Ropa Alta ${STAMP}`;
+const LIMPIEZA = `Limpieza Alta ${STAMP}`;
+const PREMIOS = `Comestibles Alta ${STAMP}`;
+const BEBIDAS = `Bebidas Alta ${STAMP}`;
+const POSTRES = `Postres Alta ${STAMP}`;
+
+test.describe.configure({ mode: "serial" });
+
+test.beforeAll(async () => {
+  await db.productCategory.createMany({
+    data: [
+      { name: ROPA, businessUnit: "PET_SHOP", traits: ["TALLA", "COLOR", "CONDICION"] },
+      { name: LIMPIEZA, businessUnit: "PET_SHOP", traits: [] },
+      { name: PREMIOS, businessUnit: "PET_SHOP", traits: ["COMESTIBLE", "TAMANO_PERRO"] },
+      { name: BEBIDAS, businessUnit: "CAFE", traits: ["PREPARADO"] },
+      { name: POSTRES, businessUnit: "CAFE", traits: [] },
+    ],
+  });
+});
+
+// Lo creado aquí no debe quedar a la vista en la tienda de las otras pruebas.
+test.afterAll(async () => {
+  await db.product.updateMany({ where: { name: { contains: `Alta ${STAMP}` } }, data: { isActive: false } });
+  await db.productVariant.updateMany({ where: { product: { name: { contains: `Alta ${STAMP}` } } }, data: { isActive: false } });
+});
+
+test("ropa con tallas: medidas, costo con proveedor nuevo, existencias y códigos", async ({ page }) => {
+  const name = `Suéter Alta ${STAMP}`;
+  // Único por corrida (12 dígitos + verificador).
+  const factoryCode = `75${STAMP}12`;
+  await loginAdmin(page);
+  await page.goto("/productos");
+  await page.getByRole("button", { name: "+ Nuevo producto" }).click();
+  // Solo se ve el paso 1 hasta elegir negocio.
+  await expect(page.getByRole("group", { name: "Categoría", exact: true })).toHaveCount(0);
+  await page.getByRole("group", { name: "Negocio" }).getByRole("button", { name: "Pet Shop", exact: true }).click();
+  const chips = page.getByRole("group", { name: "Categoría", exact: true });
+  await expect(chips.getByRole("button", { name: ROPA, exact: true })).toBeVisible();
+  // Solo las categorías de Pet Shop.
+  await expect(chips.getByRole("button", { name: BEBIDAS, exact: true })).toHaveCount(0);
+  await chips.getByRole("button", { name: ROPA, exact: true }).click();
+  await expect(page.getByText("Esta categoría pide: Talla y medidas · Color · Estado de la pieza.")).toBeVisible();
+
+  await page.getByLabel("Nombre", { exact: true }).fill(name);
+  await page.getByLabel("Características (hasta 4, opcional)").fill("Lavable en lavadora");
+  await page.getByLabel("Características (hasta 4, opcional)").press("Enter");
+  await page.getByLabel("Estado de la pieza").selectOption("LIKE_NEW");
+  // Lo que no pide la ropa no aparece.
+  await expect(page.getByText(/Ingredientes que pueden dar alergia/)).toHaveCount(0);
+  await expect(page.getByLabel("Nivel de mordida (opcional)")).toHaveCount(0);
+  await expect(page.getByText("Temperatura", { exact: true })).toHaveCount(0);
+
+  await page.getByRole("group", { name: "¿Tiene variantes?" }).getByRole("button", { name: /^Sí/ }).click();
+  await page.getByLabel("Variante 1").fill("Talla S");
+  await page.getByRole("button", { name: "+ Agregar variante" }).click();
+  await page.getByLabel("Variante 2").fill("Talla M");
+  const talla = page.getByLabel("Talla", { exact: true });
+  await talla.nth(0).fill("S");
+  await talla.nth(1).fill("M");
+  await page.getByLabel("Color", { exact: true }).nth(0).fill("Rojo");
+  await page.getByLabel("Color", { exact: true }).nth(1).fill("Rojo");
+  await page.getByLabel("Pecho (cm)").nth(0).fill("40");
+  await page.getByLabel("Pecho (cm)").nth(1).fill("46");
+
+  // 4. Costo y precio
+  await page.getByLabel("Costo", { exact: true }).nth(0).fill("80");
+  await page.getByLabel("Costo", { exact: true }).nth(1).fill("90");
+  await page.getByLabel("Precio", { exact: true }).nth(0).fill("200");
+  await expect(page.getByText("Margen 60%")).toBeVisible();
+  await page.getByLabel("Precio", { exact: true }).nth(1).fill("220");
+  await page.getByLabel("Proveedor (opcional)").selectOption("__nuevo__");
+  await page.getByLabel("Nombre del proveedor").fill(`Bazar Alta ${STAMP}`);
+
+  // 5. Existencias y 6. Código
+  await page.getByLabel("Talla S", { exact: true }).fill("2");
+  await page.getByLabel("Talla M", { exact: true }).fill("1");
+  await page
+    .getByRole("group", { name: "Código de Talla M" })
+    .getByRole("button", { name: "Usar el del producto" })
+    .click();
+  await page.getByLabel("Código del fabricante").fill(`${factoryCode}${checkDigit(factoryCode)}`);
+  await page.getByRole("button", { name: "Crear producto" }).click();
+
+  await expect.poll(async () => (await db.product.findFirst({ where: { name } }))?.id ?? null).not.toBeNull();
+  const product = await db.product.findFirstOrThrow({
+    where: { name },
+    include: { variants: { orderBy: { name: "asc" }, include: { stockItem: { include: { suppliers: { include: { supplier: true } } } } } } },
+  });
+  expect(product).toMatchObject({ type: "REVENTA_DIRECTA", condition: "LIKE_NEW", keyPoints: ["Lavable en lavadora"] });
+  const s = product.variants.find((v) => v.name === "Talla S")!;
+  const m = product.variants.find((v) => v.name === "Talla M")!;
+  expect([s.name, s.size, s.color, s.chestCm?.toNumber()]).toEqual(["Talla S", "S", "Rojo", 40]);
+  expect([m.name, m.size, m.chestCm?.toNumber()]).toEqual(["Talla M", "M", 46]);
+  expect(s.barcode).toMatch(/^20\d{11}$/);
+  expect(m.barcode).toBe(`${factoryCode}${checkDigit(factoryCode)}`);
+  const [cost] = s.stockItem!.suppliers;
+  expect([cost.cost.toNumber(), cost.costUnit, cost.isSelected, cost.supplier.name]).toEqual([80, "PIEZA", true, `Bazar Alta ${STAMP}`]);
+  expect(m.stockItem!.suppliers[0].supplierId).toBe(cost.supplierId);
+  const stock = await db.inventoryStock.findMany({ where: { ingredientId: { in: [s.stockItemId!, m.stockItemId!] } } });
+  expect(stock.map((x) => x.quantity.toNumber()).sort()).toEqual([1, 2]);
+});
+
+test("categoría sin características: solo nombre, precio, existencias y código; el código repetido se avisa", async ({ page }) => {
+  const taken = await db.productVariant.findFirstOrThrow({ where: { barcode: { not: null } }, include: { product: true } });
+  await loginAdmin(page);
+  await startNewProduct(page, "Pet Shop", LIMPIEZA);
+  await expect(page.getByText("Esta categoría pide: Solo nombre, precio y existencias.")).toBeVisible();
+  await page.getByLabel("Nombre", { exact: true }).fill(`Desengrasante Alta ${STAMP}`);
+  await expect(page.getByLabel("Talla", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("Color", { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/Ingredientes que pueden dar alergia/)).toHaveCount(0);
+  await page.getByLabel("Precio", { exact: true }).fill("95");
+  await page.getByLabel("Piezas").fill("3");
+  await page.getByRole("group", { name: "Código del producto" }).getByRole("button", { name: "Usar el del producto" }).click();
+  await page.getByLabel("Código del fabricante").fill(taken.barcode!);
+  await page.getByRole("button", { name: "Crear producto" }).click();
+  await expect(page.getByText(`El código ${taken.barcode} ya es de ${taken.product.name}`)).toBeVisible();
+
+  await page.getByRole("group", { name: "Código del producto" }).getByRole("button", { name: "Sin código" }).click();
+  await page.getByRole("button", { name: "Crear producto" }).click();
+  await expect.poll(async () => (await db.product.findFirst({ where: { name: `Desengrasante Alta ${STAMP}` } }))?.id ?? null).not.toBeNull();
+  const product = await db.product.findFirstOrThrow({ where: { name: `Desengrasante Alta ${STAMP}` }, include: { variants: true } });
+  expect(product.variants[0]).toMatchObject({ name: "Única", barcode: null });
+});
+
+test("comestible: ingredientes y caducidad obligatoria con existencias", async ({ page }) => {
+  const name = `Premio Alta ${STAMP}`;
+  await loginAdmin(page);
+  await startNewProduct(page, "Pet Shop", PREMIOS);
+  await page.getByLabel("Nombre", { exact: true }).fill(name);
+  await page.getByLabel("Ingredientes que pueden dar alergia (opcional)").fill("pollo");
+  await page.getByLabel("Ingredientes que pueden dar alergia (opcional)").press("Enter");
+  await page.getByRole("group", { name: /Tamaño de perro/ }).getByRole("button", { name: "Chico" }).click();
+  await page.getByLabel("Precio", { exact: true }).fill("60");
+  await page.getByLabel("Piezas").fill("10");
+  await page.getByRole("button", { name: "Crear producto" }).click();
+  await expect(page.getByText(/es comestible, captura la caducidad/)).toBeVisible();
+  await page.getByLabel("Caducidad").fill("2027-06-30");
+  await page.getByRole("button", { name: "Crear producto" }).click();
+  await expect.poll(async () => (await db.product.findFirst({ where: { name } }))?.id ?? null).not.toBeNull();
+  const product = await db.product.findFirstOrThrow({ where: { name } });
+  expect(product).toMatchObject({ allergenTags: ["pollo"], tracksExpiration: true, dogSizes: ["CHICO"] });
+});
+
+test("Cafetería: bebidas piden receta sin existencias ni código; postres solo precio y código", async ({ page }) => {
+  await loginAdmin(page);
+  await startNewProduct(page, "Cafetería", BEBIDAS);
+  // Solo categorías de Cafetería.
+  await expect(page.getByRole("group", { name: "Categoría", exact: true }).getByRole("button", { name: ROPA })).toHaveCount(0);
+  await page.getByLabel("Nombre", { exact: true }).fill(`Bebida Alta ${STAMP}`);
+  await expect(page.getByText("Temperatura", { exact: true })).toBeVisible();
+  await expect(page.getByText("Receta", { exact: true })).toBeVisible();
+  await page.getByLabel("Precio", { exact: true }).fill("55");
+  await expect(page.getByText(/Costo de receta/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Existencias/ })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /Código de barras/ })).toHaveCount(0);
+
+  await startNewProduct(page, "Cafetería", POSTRES);
+  const name = `Pay Alta ${STAMP}`;
+  await page.getByLabel("Nombre", { exact: true }).fill(name);
+  await expect(page.getByLabel("Costo", { exact: true })).toHaveCount(0);
+  await page.getByLabel("Precio", { exact: true }).fill("70");
+  await expect(page.getByRole("heading", { name: /Existencias/ })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /Código de barras/ })).toBeVisible();
+  await page.getByRole("button", { name: "Crear producto" }).click();
+  await expect.poll(async () => (await db.product.findFirst({ where: { name } }))?.id ?? null).not.toBeNull();
+  const product = await db.product.findFirstOrThrow({ where: { name }, include: { variants: true, category: true } });
+  expect(product.type).toBe("REVENTA_DIRECTA");
+  expect(product.category.businessUnit).toBe("CAFE");
+  expect(product.variants[0].barcode).toMatch(/^20\d{11}$/);
+});
+
+test("categoría nueva dentro de otra: hereda lo que pide y queda guardada", async ({ page }) => {
+  const sub = `Chamarras Alta ${STAMP}`;
+  const name = `Chamarra Alta ${STAMP}`;
+  await loginAdmin(page);
+  await page.goto("/productos");
+  await page.getByRole("button", { name: "+ Nuevo producto" }).click();
+  await page.getByRole("group", { name: "Negocio" }).getByRole("button", { name: "Pet Shop", exact: true }).click();
+  await page.getByRole("group", { name: "Categoría", exact: true }).getByRole("button", { name: "Nueva categoría" }).click();
+  await page.getByLabel("Nombre de la categoría").fill(sub);
+  await page.getByLabel("Dentro de").selectOption({ label: ROPA });
+  await expect(page.getByLabel(`Pide lo mismo que ${ROPA}`)).toBeChecked();
+  await expect(page.getByText("Esta categoría pide: Talla y medidas · Color · Estado de la pieza.")).toBeVisible();
+  await page.getByLabel("Nombre", { exact: true }).fill(name);
+  await page.getByLabel("Talla", { exact: true }).fill("L");
+  await page.getByLabel("Precio", { exact: true }).fill("150");
+  await page.getByRole("button", { name: "Crear producto" }).click();
+  await expect.poll(async () => (await db.product.findFirst({ where: { name } }))?.id ?? null).not.toBeNull();
+  const category = await db.productCategory.findUniqueOrThrow({ where: { name: sub }, include: { parent: true } });
+  expect(category).toMatchObject({ businessUnit: "PET_SHOP", inheritTraits: true, traits: [] });
+  expect(category.parent?.name).toBe(ROPA);
+  const product = await db.product.findFirstOrThrow({ where: { name }, include: { variants: true } });
+  expect(product.variants[0].size).toBe("L");
+});
+
+function checkDigit(body: string) {
+  let sum = 0;
+  body
+    .split("")
+    .reverse()
+    .forEach((d, i) => (sum += Number(d) * (i % 2 === 0 ? 3 : 1)));
+  return String((10 - (sum % 10)) % 10);
+}

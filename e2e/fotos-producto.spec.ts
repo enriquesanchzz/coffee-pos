@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { deflateSync } from "node:zlib";
-import { db, loginAdmin } from "./helpers";
+import { db, loginAdmin, startNewProduct } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Galería de fotos y descripción de un producto de Pet Shop: se editan en
@@ -111,24 +111,27 @@ test("varias fotos y descripción en la ficha, y la galería en la tienda", asyn
   }
 });
 
+async function altaCategory() {
+  const name = `Pet Alta ${STAMP}`;
+  return (
+    (await db.productCategory.findUnique({ where: { name } })) ??
+    (await db.productCategory.create({ data: { name, businessUnit: "PET_SHOP" } }))
+  );
+}
+
 test("el alta de un producto de reventa pide fotos (varias) y descripción", async ({ page }) => {
+  const category = await altaCategory();
   await loginAdmin(page);
-  await page.goto("/productos");
-  await page.getByRole("link", { name: /Nuevo producto/ }).or(page.getByRole("button", { name: /Nuevo producto/ })).first().click();
-  await page.getByRole("button", { name: /Reventa directa/ }).click();
+  await startNewProduct(page, "Pet Shop", category.name);
   await expect(page.locator("#product-photos")).toHaveAttribute("multiple", "");
   await expect(page.getByLabel("Descripción (opcional)")).toBeVisible();
 });
 
 test("alta de Pet Shop con una sola presentación: solo precio, existencias y fotos", async ({ page }) => {
   const name = `Pelota Alta ${STAMP}`;
-  const category =
-    (await db.productCategory.findFirst({ where: { businessUnit: "PET_SHOP", parentId: null } })) ??
-    (await db.productCategory.create({ data: { name: `Pet Alta ${STAMP}`, businessUnit: "PET_SHOP" } }));
+  const category = await altaCategory();
   await loginAdmin(page);
-  await page.goto("/productos");
-  await page.getByRole("button", { name: "+ Nuevo producto" }).click();
-  await page.getByRole("button", { name: /Reventa directa/ }).click();
+  await startNewProduct(page, "Pet Shop", category.name);
   await page.getByLabel("Nombre", { exact: true }).fill(name);
   await page.locator("#product-photos").setInputFiles([
     { name: "a.png", mimeType: "image/png", buffer: png(10, 200, 10) },
@@ -136,11 +139,10 @@ test("alta de Pet Shop con una sola presentación: solo precio, existencias y fo
   ]);
   await expect(page.getByRole("img", { name: "Foto 2" })).toBeVisible();
   await page.getByLabel("Descripción (opcional)").fill("Pelota que rebota.");
-  await page.locator("#product-category").selectOption(category.id);
-  // Una sola presentación (por defecto): no hay "Variante 1" ni nombre de variante.
+  // Sin variantes (por defecto): no hay "Variante 1" ni nombre de variante.
   await expect(page.getByText("Variante 1")).toHaveCount(0);
   await page.getByLabel("Precio", { exact: true }).fill("85");
-  await page.getByLabel("Existencias iniciales").fill("5");
+  await page.getByLabel("Piezas").fill("5");
   await page.getByRole("button", { name: "Crear producto" }).click();
 
   await expect.poll(async () => (await db.product.findFirst({ where: { name } }))?.id ?? null).not.toBeNull();
