@@ -139,6 +139,52 @@ async function main() {
     },
   });
 
+  // Envío a domicilio y su zona principal (Administración → Envíos). La
+  // migración 20261225100000_zonas_envio solo los crea si la sucursal ya
+  // existía; en una base nueva la sucursal nace aquí, después de migrar,
+  // así que se crean aquí con los mismos ids. Idempotente.
+  await prisma.productCategory.upsert({
+    where: { id: "tienda-envios" },
+    update: {},
+    create: { id: "tienda-envios", name: "Envíos", businessUnit: "PET_SHOP", inheritTraits: false },
+  });
+  await prisma.product.upsert({
+    where: { id: "tienda-envio-producto" },
+    update: {},
+    create: {
+      id: "tienda-envio-producto",
+      name: "Envío a domicilio",
+      categoryId: "tienda-envios",
+      type: "RECETA",
+      isPerishable: false,
+      showOnline: false,
+    },
+  });
+  await prisma.branchProduct.upsert({
+    where: { branchId_productId: { branchId: branch.id, productId: "tienda-envio-producto" } },
+    update: {},
+    create: { id: "tienda-envio-sucursal", branchId: branch.id, productId: "tienda-envio-producto", isActive: true },
+  });
+  // Costo 0 hasta que se configure en Administración → Envíos.
+  const zoneName = "Zona local";
+  await prisma.productVariant.upsert({
+    where: { id: "tienda-envio-variante" },
+    update: {},
+    create: { id: "tienda-envio-variante", productId: "tienda-envio-producto", name: zoneName, price: 0 },
+  });
+  await prisma.deliveryZone.upsert({
+    where: { id: "zona-envio-principal" },
+    update: {},
+    create: {
+      id: "zona-envio-principal",
+      branchId: branch.id,
+      name: zoneName,
+      fee: 0,
+      isActive: true,
+      variantId: "tienda-envio-variante",
+    },
+  });
+
   console.log("Seed completo.");
 }
 
