@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { trackStoreEvent } from "./store-analytics";
 
 // Carrito de la tienda en línea: se guarda en el navegador del cliente (solo
 // variante y cantidad; precio y existencias se consultan al abrir el
@@ -40,7 +41,8 @@ export const useStoreCart = create<StoreCartState>()(
   persist(
     (set) => ({
       lines: [],
-      add: (variantId, quantity) =>
+      add: (variantId, quantity) => {
+        trackStoreEvent("AGREGAR_CARRITO", { variantId });
         set((state) => {
           const existing = state.lines.find((l) => l.variantId === variantId);
           if (existing) {
@@ -51,7 +53,8 @@ export const useStoreCart = create<StoreCartState>()(
             };
           }
           return { lines: sanitizeCartLines([...state.lines, { variantId, quantity }]) };
-        }),
+        });
+      },
       setQuantity: (variantId, quantity) =>
         set((state) => ({
           lines: state.lines

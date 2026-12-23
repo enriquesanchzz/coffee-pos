@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { requireAdminPage } from "@/lib/admin-page";
 import { hasPermission } from "@/lib/permissions";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
-import { REPORTES_SECTIONS } from "@/lib/navigation";
+import { visibleReportSections } from "@/lib/navigation";
 import { getReconciliationMonth } from "@/lib/reconciliation";
 import { CONCILIACION_HREF } from "@/lib/reconciliation-shared";
 import { parseMonthKey, shiftMonth } from "@/lib/expense-shared";
@@ -31,12 +31,6 @@ export default async function ConciliacionPage({ searchParams }: { searchParams:
     hasPermission(employee.id, DEFAULT_BRANCH_ID, "ESTADISTICAS_GESTIONAR"),
   ]);
   if (!canUtilidad) redirect("/reportes");
-  const allowedViews = new Set([
-    "utilidad",
-    "recetas",
-    ...(canInventario ? ["inventario"] : []),
-    ...(canEstadisticas ? ["estadisticas", "clientes"] : []),
-  ]);
 
   const today = zonedDateKey(new Date());
   const currentMonth = today.slice(0, 7);
@@ -54,7 +48,7 @@ export default async function ConciliacionPage({ searchParams }: { searchParams:
         nav={
           <SectionLinksNav
             label="Reportes"
-            sections={REPORTES_SECTIONS.filter((s) => s.href === CONCILIACION_HREF || allowedViews.has(s.href.split("view=")[1]))}
+            sections={visibleReportSections({ utilidad: canUtilidad, inventario: canInventario, estadisticas: canEstadisticas })}
             active={CONCILIACION_HREF}
           />
         }

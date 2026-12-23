@@ -56,7 +56,20 @@ export const REPORTES_SECTIONS: NavChild[] = [
   { href: "/reportes?view=inventario", label: "Inventario" },
   { href: "/reportes?view=estadisticas", label: "Estadísticas" },
   { href: "/reportes?view=clientes", label: "Clientes" },
+  { href: "/reportes/tienda", label: "Tienda en línea" },
 ];
+
+// Secciones de Reportes que ve cada quien según sus permisos.
+export function visibleReportSections(can: { utilidad: boolean; inventario: boolean; estadisticas: boolean }) {
+  return REPORTES_SECTIONS.filter((s) => {
+    if (s.href === "/reportes/conciliacion") return can.utilidad;
+    if (s.href === "/reportes/tienda") return can.estadisticas;
+    const view = s.href.split("view=")[1];
+    if (view === "utilidad" || view === "recetas") return can.utilidad;
+    if (view === "inventario") return can.inventario;
+    return can.estadisticas;
+  });
+}
 
 export const CLIENTES_SECTIONS: NavChild[] = [
   { href: "/clientes", label: "Clientes" },

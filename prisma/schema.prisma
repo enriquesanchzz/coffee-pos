@@ -2480,3 +2480,36 @@ model SavedCart {
   @@index([updatedAt])
   @@map("saved_carts")
 }
+
+// Analítica propia de la tienda en línea (lib/store-analytics.ts). Anónima:
+// sin IP ni datos del cliente; visitorId/sessionId son números al azar que
+// guarda el navegador. Se borran solos pasados STORE_EVENT_KEEP_DAYS.
+enum StoreEventType {
+  VISITA
+  VISTA_PRODUCTO
+  AGREGAR_CARRITO
+  BUSQUEDA
+  PEDIDO
+}
+
+model StoreEvent {
+  id        String         @id @default(cuid())
+  type      StoreEventType
+  visitorId String
+  sessionId String
+  path      String?
+  // VISITA: de dónde llegó ("Google", "Instagram", "WhatsApp", "Directo"…).
+  source    String?
+  productId String?
+  // BUSQUEDA: lo buscado (en minúsculas) y cuántos productos encontró.
+  query     String?
+  results   Int?
+  // PEDIDO: el pedido que se hizo en esa visita.
+  orderId   String?
+  createdAt DateTime       @default(now())
+
+  @@index([type, createdAt])
+  @@index([sessionId])
+  @@index([productId, type])
+  @@map("store_events")
+}

@@ -15,8 +15,7 @@ import { getExpenses } from "@/lib/expenses";
 import { getCustomerDemographics } from "@/lib/customers";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { SectionLayout, SectionLinksNav } from "@/components/layout/section-nav";
-import { REPORTES_SECTIONS } from "@/lib/navigation";
-import { CONCILIACION_HREF } from "@/lib/reconciliation-shared";
+import { visibleReportSections } from "@/lib/navigation";
 import { UtilidadReport } from "@/components/reportes/utilidad-report";
 import { RecetasReport } from "@/components/reportes/recetas-report";
 import { InventarioReport } from "@/components/reportes/inventario-report";
@@ -76,9 +75,7 @@ export default async function ReportesPage({
         nav={
           <SectionLinksNav
             label="Reportes"
-            sections={REPORTES_SECTIONS.filter((s) =>
-              s.href === CONCILIACION_HREF ? canUtilidad : visible.includes(s.href.split("view=")[1] as ReportesView)
-            )}
+            sections={visibleReportSections({ utilidad: canUtilidad, inventario: canInventario, estadisticas: canEstadisticas })}
             active={`/reportes?view=${requestedView}`}
           />
         }
