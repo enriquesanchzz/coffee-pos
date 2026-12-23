@@ -3496,3 +3496,16 @@ Es el ítem 11 de la lista de funcionalidades. La guía está en `docs/analitica
 - **Pendiente posible:**
   - embudo de la tienda completa (visita → ficha → carrito → checkout → pedido);
   - mandar las búsquedas sin resultado a Calidad del catálogo (ítem 12).
+
+## Calidad del catálogo (24/12/2026)
+
+Es el ítem 12 de la lista de funcionalidades. La guía está en `docs/calidad-catalogo.md`.
+
+- **Pantalla:** `/productos/calidad`, con un botón y el número de pendientes en Productos. No necesita migración.
+- **Datos:** `lib/catalog-quality.ts`, que reutiliza:
+  - `calculateRecipeVersionCost` para el costo de las recetas;
+  - `getVariantStockInfo` para los lotes por caducidad;
+  - `availableByVariant` y `STORE_PRODUCT_WHERE` para la tienda;
+  - `getStoreAnalytics` para las búsquedas sin resultado.
+- **Productos:** acepta `?producto=<id>` para abrir un producto directo.
+- **Pendiente posible:** acciones en lote desde la lista (ocultar de la tienda los agotados, ajustar el precio al margen objetivo).

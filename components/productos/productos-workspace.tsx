@@ -2,6 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { CATALOG_QUALITY_HREF } from "@/lib/catalog-quality-shared";
 import type {
   RecipeOverviewProduct,
   ProductCategoryOption,
@@ -61,7 +63,12 @@ export function ProductosWorkspace({
   targetFoodCostPercent,
   suppliers,
   employeeId,
+  initialProductId,
+  qualityIssues,
 }: {
+  initialProductId?: string;
+  // Pendientes de Calidad del catálogo (lib/catalog-quality.ts).
+  qualityIssues: number;
   products: RecipeOverviewProduct[];
   categories: ProductCategoryOption[];
   ingredientOptions: {
@@ -75,8 +82,8 @@ export function ProductosWorkspace({
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
-  const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
-  const [mainView, setMainView] = useState<MainView>("browse");
+  const [selectedProductId, setSelectedProductId] = useState<string | null>(initialProductId ?? null);
+  const [mainView, setMainView] = useState<MainView>(initialProductId ? "product-variants" : "browse");
   const [, setEditingVariantId] = useState<string | null>(null);
   const [editingDetail, setEditingDetail] = useState<VariantRecipeDetail | null>(null);
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
@@ -93,7 +100,9 @@ export function ProductosWorkspace({
   const [showInactive, setShowInactive] = useState(false);
   // Cafetería y Pet Shop por separado (negocio de la categoría): no se
   // mezclan bebidas con productos para perro.
-  const [unit, setUnit] = useState<BusinessUnit>("CAFE");
+  const [unit, setUnit] = useState<BusinessUnit>(
+    products.find((p) => p.id === initialProductId)?.businessUnit ?? "CAFE"
+  );
   const visibleProducts = (showInactive ? products : products.filter((p) => p.isActive)).filter(
     (p) => p.businessUnit === unit
   );
@@ -174,6 +183,15 @@ export function ProductosWorkspace({
           </div>
         </div>
         <div className="flex flex-shrink-0 items-center gap-4">
+          <Link
+            href={CATALOG_QUALITY_HREF}
+            className={buttonVariants({ variant: "outline", size: "sm", className: "whitespace-nowrap" })}
+          >
+            Calidad del catálogo
+            {qualityIssues > 0 && (
+              <span className="ml-1.5 rounded-full bg-muted px-2 py-0.5 text-xs font-semibold tabular-nums">{qualityIssues}</span>
+            )}
+          </Link>
           <label className="flex items-center gap-2 whitespace-nowrap text-sm text-muted-foreground">
             <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
             Mostrar inactivos
