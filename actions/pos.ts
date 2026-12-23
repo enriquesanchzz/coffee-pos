@@ -37,7 +37,7 @@ import { AUTHORIZATION_REQUIRED_PREFIX, TAB_FREE_CORRECTION_MINUTES } from "@/li
 import { BUSINESS_UNIT_LABELS } from "@/lib/business-unit";
 import { variantLabel } from "@/lib/coupon-label";
 import { CUSTOMER_OPTION_INCLUDE, toCustomerOption, type CustomerOption } from "@/lib/customers";
-import { issueVoucher, normalizeVoucherCode, redeemVoucherPayments, restoreVoucherPayments } from "@/lib/vouchers";
+import { assertVoucherUsable, issueVoucher, normalizeVoucherCode, redeemVoucherPayments, restoreVoucherPayments } from "@/lib/vouchers";
 import { findSaleIdByFolio, getSaleForReturn, type SaleForReturn } from "@/lib/returns";
 import { computeReturnRefund } from "@/lib/return-math";
 import { saleFolio } from "@/lib/folio";
@@ -117,9 +117,14 @@ export type PaymentInput = {
 
 // Renglones de pago listos para guardar: propina repartida y, los de VALE,
 // cobrados del saldo de su vale (lib/vouchers.ts).
-async function persistablePayments(tx: Prisma.TransactionClient, payments: PaymentInput[], saleTip: Prisma.Decimal) {
+async function persistablePayments(
+  tx: Prisma.TransactionClient,
+  payments: PaymentInput[],
+  saleTip: Prisma.Decimal,
+  onlineOrderId?: string
+) {
   const resolved = resolvePaymentTips(payments, saleTip);
-  const voucherIds = await redeemVoucherPayments(tx, resolved);
+  const voucherIds = await redeemVoucherPayments(tx, resolved, onlineOrderId);
   return resolved.map((p, i) => ({
     method: p.method,
     amount: p.amount,
@@ -1340,7 +1345,7 @@ export const createSale = safeAction(async function createSale(input: CreateSale
         taxAmount,
         clientRequestId: input.clientRequestId || null,
         ...(manualDiscountData ? { manualDiscount: { create: manualDiscountData } } : {}),
-        payments: { create: await persistablePayments(tx, input.payments, tipAmount) },
+        payments: { create: await persistablePayments(tx, input.payments, tipAmount, input.onlineOrderId) },
       },
     });
 
@@ -2394,8 +2399,11 @@ export const findSaleForReturn = safeAction(async function findSaleForReturn(inp
 export const lookupVoucher = safeAction(async function lookupVoucher(input: { employeeId: string; code: string }) {
   await assertSessionEmployee(input.employeeId);
   const code = normalizeVoucherCode(input.code);
-  const voucher = code ? await prisma.voucher.findUnique({ where: { code } }) : null;
+  const voucher = code
+    ? await prisma.voucher.findUnique({ where: { code }, include: { layaway: { select: { id: true, folio: true, status: true } } } })
+    : null;
   if (!voucher) throw new Error(code ? `El vale ${code} no existe.` : "Captura el código del vale.");
+  assertVoucherUsable(voucher.layaway, code);
   if (voucher.expiresAt && voucher.expiresAt < new Date()) throw new Error(`El vale ${code} ya venció.`);
   if (voucher.balance.lessThanOrEqualTo(0)) throw new Error(`El vale ${code} ya se usó completo.`);
   return { code: voucher.code, balance: voucher.balance.toNumber() };

@@ -3460,3 +3460,22 @@ Es el ítem 9 de la lista de funcionalidades. La guía está en `docs/venta-comp
   - "Agrega a tu pedido" en el carrito, con `&sugerencias=1` en `GET /api/tienda/carrito`.
 - **Pendiente posible:** que Administración elija a mano los complementos de un producto; sugerencias en el POS.
 
+## Apartados (24/12/2026)
+
+Es el ítem 10 de la lista de funcionalidades. La guía está en `docs/apartados.md`.
+
+- **Modelo:**
+  - `OnlineOrder.kind = APARTADO`, con `dueAt`, `createdById` y `voucherId`.
+  - `LayawayPayment` registra los abonos: el turno, el empleado y el `cashMovement` cuando es efectivo.
+  - Migración: `20261224090000_apartados`.
+- **Reutiliza:**
+  - el apartado de piezas de los pedidos (NUEVO/LISTO);
+  - el cobro en caja (`/pos?pedido=<id>`);
+  - los vales (`lib/vouchers.ts`): los abonos se juntan en un vale que solo paga su apartado (`assertVoucherUsable`).
+- **Pedidos en línea:** `listOnlineOrders`, `countOrders`, `getOrderByToken`, `/cuenta` y los resultados de carritos filtran `kind: "PEDIDO"`. Marcar listo y cancelar también, solo sobre pedidos.
+- **Conciliación** (`lib/reconciliation.ts`) suma los abonos con tarjeta o transferencia por día.
+- **Pendiente posible:**
+  - recordatorio por WhatsApp antes del vencimiento;
+  - ticket impreso del abono;
+  - mostrar en el corte los abonos con tarjeta.
+

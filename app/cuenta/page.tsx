@@ -32,7 +32,7 @@ export default async function CuentaPage({ searchParams }: { searchParams: Promi
     getBusinessSettings(),
     prisma.customerFavorite.count({ where: { customerId: me.id, product: { isActive: true } } }),
     prisma.onlineOrder.findMany({
-      where: { customerId: me.id },
+      where: { customerId: me.id, kind: "PEDIDO" },
       orderBy: { createdAt: "desc" },
       take: 5,
       select: { id: true, folio: true, publicToken: true, status: true, subtotal: true, deliveryFee: true, createdAt: true },

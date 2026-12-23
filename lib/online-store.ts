@@ -171,7 +171,7 @@ function storeProductInclude() {
   } satisfies Prisma.ProductInclude;
 }
 
-async function availableByVariant(db: Db, variants: { id: string; stockItemId: string | null }[]) {
+export async function availableByVariant(db: Db, variants: { id: string; stockItemId: string | null }[]) {
   const stockIds = variants.map((v) => v.stockItemId).filter((id): id is string => !!id);
   const [stocks, reserved] = await Promise.all([
     db.inventoryStock.findMany({
@@ -441,8 +441,8 @@ function cleanText(value: unknown, label: string, max: number, required: boolean
   return v;
 }
 
-function randomFolio() {
-  return `PDP-${Math.floor(1000 + Math.random() * 9000)}${Math.floor(Math.random() * 10)}`;
+export function randomFolio(prefix = "PDP") {
+  return `${prefix}-${Math.floor(1000 + Math.random() * 9000)}${Math.floor(Math.random() * 10)}`;
 }
 
 export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: string; publicToken: string; folio: string }> {
@@ -651,14 +651,14 @@ export function toOrderView(order: Prisma.OnlineOrderGetPayload<{ include: typeo
 
 export async function getOrderByToken(token: string) {
   const order = await prisma.onlineOrder.findUnique({ where: { publicToken: token }, include: ORDER_INCLUDE });
-  return order ? toOrderView(order) : null;
+  return order && order.kind === "PEDIDO" ? toOrderView(order) : null;
 }
 
 export async function listOnlineOrders(status: "abiertos" | "entregados" | "cancelados") {
   const where: Prisma.OnlineOrderWhereInput =
     status === "abiertos"
-      ? { status: { in: [...OPEN_ORDER_STATUSES] } }
-      : { status: status === "entregados" ? "ENTREGADO" : "CANCELADO" };
+      ? { kind: "PEDIDO", status: { in: [...OPEN_ORDER_STATUSES] } }
+      : { kind: "PEDIDO", status: status === "entregados" ? "ENTREGADO" : "CANCELADO" };
   const orders = await prisma.onlineOrder.findMany({
     where,
     include: ORDER_INCLUDE,
@@ -671,7 +671,8 @@ export async function listOnlineOrders(status: "abiertos" | "entregados" | "canc
 export async function countOrders() {
   const rows = await prisma.onlineOrder.groupBy({
     by: ["status"],
-    where: { status: { in: [...OPEN_ORDER_STATUSES] } },
+    // Los apartados (lib/layaways.ts) tienen su propia pantalla.
+    where: { kind: "PEDIDO", status: { in: [...OPEN_ORDER_STATUSES] } },
     _count: true,
   });
   const nuevos = rows.find((r) => r.status === "NUEVO")?._count ?? 0;

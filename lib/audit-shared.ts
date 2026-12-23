@@ -52,6 +52,9 @@ export const AUDIT_ACTIONS = {
   "pagos.desconciliar": "Quitó una conciliación",
   "pagos.confirmar": "Confirmó una transferencia",
   "pagos.desconfirmar": "Quitó la confirmación de una transferencia",
+  "apartados.crear": "Hizo un apartado",
+  "apartados.abono": "Recibió un abono de apartado",
+  "apartados.cancelar": "Canceló un apartado",
 } as const;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;

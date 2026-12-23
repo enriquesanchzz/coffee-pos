@@ -364,6 +364,18 @@ export function CheckoutForm({
   const [voucherInput, setVoucherInput] = useState("");
   const [voucherError, setVoucherError] = useState<string | null>(null);
   const [voucherLoading, setVoucherLoading] = useState(false);
+  // Apartado cargado en la cuenta: el vale de sus abonos se aplica solo, una
+  // vez por apartado (si se quita, no se vuelve a poner).
+  const layawayApplied = useRef<string | null>(null);
+  useEffect(() => {
+    const layaway = onlineOrder?.layaway;
+    if (!open || !onlineOrder || !layaway || layawayApplied.current === onlineOrder.id) return;
+    layawayApplied.current = onlineOrder.id;
+    if (layaway.paid > 0) {
+      setVoucher({ code: layaway.voucherCode, balance: layaway.paid });
+      setSplitRows(null);
+    }
+  }, [open, onlineOrder]);
   async function applyVoucher() {
     setVoucherError(null);
     setVoucherLoading(true);
@@ -1139,7 +1151,14 @@ export function CheckoutForm({
         {voucher ? (
           <div className="flex items-center justify-between gap-2 text-sm">
             <span>
-              Vale <span className="font-mono">{voucher.code}</span> paga{" "}
+              {voucher.code === onlineOrder?.layaway?.voucherCode ? (
+                <>Abonos del apartado {onlineOrder.folio}: </>
+              ) : (
+                <>
+                  Vale <span className="font-mono">{voucher.code}</span>{" "}
+                </>
+              )}
+              paga{" "}
               <span className="font-semibold">{formatCurrency(voucherApplied)}</span>
               <span className="text-muted-foreground"> (saldo {formatCurrency(voucher.balance)})</span>
             </span>

@@ -17,7 +17,7 @@ export function normalizeVoucherCode(code: string) {
 
 export async function issueVoucher(
   tx: Tx,
-  data: { amount: Prisma.Decimal; saleReturnId: string; customerId: string | null }
+  data: { amount: Prisma.Decimal; saleReturnId?: string; customerId: string | null }
 ) {
   for (let attempt = 0; attempt < 5; attempt++) {
     let suffix = "";
@@ -26,7 +26,7 @@ export async function issueVoucher(
     const taken = await tx.voucher.findUnique({ where: { code }, select: { id: true } });
     if (taken) continue;
     return tx.voucher.create({
-      data: { code, amount: data.amount, balance: data.amount, saleReturnId: data.saleReturnId, customerId: data.customerId },
+      data: { code, amount: data.amount, balance: data.amount, saleReturnId: data.saleReturnId ?? null, customerId: data.customerId },
     });
   }
   throw new Error("No se pudo generar el código del vale. Vuelve a intentarlo.");
@@ -37,7 +37,9 @@ export type VoucherPayment = { method: string; amount: number; tipAmount: number
 // Cobra de los vales los renglones VALE de una venta: valida el código y el
 // saldo y lo descuenta de forma condicional (dos cajas con el mismo vale: solo
 // una gana). Regresa, por renglón, el id del vale (null si no es VALE).
-export async function redeemVoucherPayments(tx: Tx, payments: VoucherPayment[]): Promise<(string | null)[]> {
+// onlineOrderId: el pedido o apartado que se está cobrando. El vale de los
+// abonos de un apartado abierto solo paga ese apartado (lib/layaways.ts).
+export async function redeemVoucherPayments(tx: Tx, payments: VoucherPayment[], onlineOrderId?: string): Promise<(string | null)[]> {
   const used = new Set<string>();
   const ids: (string | null)[] = [];
   for (const payment of payments) {
@@ -51,8 +53,9 @@ export async function redeemVoucherPayments(tx: Tx, payments: VoucherPayment[]):
     used.add(code);
     if (!(payment.amount > 0)) throw new Error("El pago con vale debe ser mayor a cero.");
     if (payment.tipAmount > 0) throw new Error("La propina no se puede pagar con vale.");
-    const voucher = await tx.voucher.findUnique({ where: { code } });
+    const voucher = await tx.voucher.findUnique({ where: { code }, include: { layaway: { select: { id: true, folio: true, status: true } } } });
     if (!voucher) throw new Error(`El vale ${code} no existe.`);
+    assertVoucherUsable(voucher.layaway, code, onlineOrderId);
     if (voucher.expiresAt && voucher.expiresAt < new Date()) throw new Error(`El vale ${code} ya venció.`);
     const amount = new Prisma.Decimal(payment.amount).toDecimalPlaces(2);
     const claimed = await tx.voucher.updateMany({
@@ -66,6 +69,18 @@ export async function redeemVoucherPayments(tx: Tx, payments: VoucherPayment[]):
     ids.push(voucher.id);
   }
   return ids;
+}
+
+// Los abonos de un apartado abierto se juntan en su vale: no se gastan en
+// otra compra mientras el apartado siga abierto.
+export function assertVoucherUsable(
+  layaway: { id: string; folio: string; status: string } | null,
+  code: string,
+  onlineOrderId?: string
+) {
+  if (layaway && (layaway.status === "NUEVO" || layaway.status === "LISTO") && layaway.id !== onlineOrderId) {
+    throw new Error(`El vale ${code} guarda los abonos del apartado ${layaway.folio}: se usa al entregarlo.`);
+  }
 }
 
 // Anular una venta: lo que se pagó con vales vuelve a su saldo.
