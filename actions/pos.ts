@@ -2367,7 +2367,8 @@ export type CreateSaleReturnInput = {
 };
 
 // Devolución o cambio de piezas de una venta cobrada, dentro de los días de
-// cambio. Exige motivo y PIN de alguien con VENTA_CANCELAR (como anular).
+// cambio. Exige motivo y PIN de alguien con DEVOLUCION_REALIZAR (gerente o
+// administrador por omisión).
 //   - Reembolso: su parte de lo cobrado (lib/return-math.ts). En efectivo
 //     sale de la caja del turno abierto como RETIRO ligado; con VALE se emite
 //     un vale de saldo a favor para el cambio (se cobra como forma de pago).
@@ -2385,7 +2386,9 @@ export const createSaleReturn = safeAction(async function createSaleReturn(input
   if (!Array.isArray(input.items)) throw new Error("Elige al menos una pieza para devolver.");
   const authorizer = await findEmployeeByPin((input.authorizingPin ?? "").trim());
   if (!authorizer) throw new Error("PIN de autorización incorrecto.");
-  await requireCancelAuthorizer(authorizer.id, input.branchId);
+  if (!(await hasPermission(authorizer.id, input.branchId, "DEVOLUCION_REALIZAR"))) {
+    throw new Error("Ese PIN no puede autorizar devoluciones: pide el de un gerente o administrador.");
+  }
   const { storeReturnDays } = await getBusinessSettings();
 
   const result = await prisma.$transaction(async (tx) => {

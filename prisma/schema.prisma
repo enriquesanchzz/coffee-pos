@@ -479,6 +479,7 @@ model Branch {
   branchProducts   BranchProduct[]
   stockLocations   StockLocation[]
   shifts           Shift[]
+  expenses         Expense[]
   sales            Sale[]
   purchaseOrders   PurchaseOrder[]
   suppliers        Supplier[]
@@ -1172,6 +1173,7 @@ model Employee {
   saleItemVoids             SaleItemVoid[]      @relation("SaleItemVoidBy")
   saleItemVoidsAuthorized   SaleItemVoid[]      @relation("SaleItemVoidAuthorizedBy")
   saleReturns               SaleReturn[]        @relation("SaleReturnBy")
+  expenses                  Expense[]
   saleReturnsAuthorized     SaleReturn[]        @relation("SaleReturnAuthorizedBy")
 
   @@map("employees")
@@ -1501,9 +1503,56 @@ model CashMovement {
   // del turno en que se hizo, así el efectivo esperado del corte cuadra.
   saleReturnId String?          @unique
   saleReturn   SaleReturn?      @relation(fields: [saleReturnId], references: [id])
+  // Retiro que es un gasto del negocio (Caja → retiro "es un gasto", o
+  // Compras → Gastos pagado con efectivo de la caja).
+  expense      Expense?
 
   @@index([shiftId])
   @@map("cash_movements")
+}
+
+// Gastos de operación (renta, nómina, servicios…) para la utilidad neta
+// (Reportes → Gastos y utilidad). Las compras de mercancía e insumos NO van
+// aquí: ya cuentan como costo de lo vendido en la utilidad.
+enum ExpenseCategory {
+  RENTA
+  NOMINA
+  SERVICIOS
+  MANTENIMIENTO
+  PUBLICIDAD
+  COMISIONES
+  IMPUESTOS
+  OPERACION
+  OTRO
+}
+
+model Expense {
+  id             String          @id @default(cuid())
+  branchId       String
+  branch         Branch          @relation(fields: [branchId], references: [id])
+  // Día al que corresponde el gasto (para el reporte), sin hora.
+  date           DateTime        @db.Date
+  category       ExpenseCategory
+  description    String
+  amount         Decimal         @db.Decimal(10, 2)
+  paymentMethod  PaymentMethod
+  // null = de los dos negocios.
+  businessUnit   BusinessUnit?
+  // Gasto fijo: "Copiar gastos fijos del mes anterior" lo repite.
+  isFixed        Boolean         @default(false)
+  // Copia de qué gasto fijo (para no copiarlo dos veces al mismo mes).
+  copiedFromId   String?
+  // Pagado con efectivo de la caja: el retiro del turno.
+  cashMovementId String?         @unique
+  cashMovement   CashMovement?   @relation(fields: [cashMovementId], references: [id])
+  createdById    String
+  createdBy      Employee        @relation(fields: [createdById], references: [id])
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@index([branchId, date])
+  @@index([copiedFromId])
+  @@map("expenses")
 }
 
 // =========================================================================
@@ -1857,7 +1906,7 @@ model SaleItem {
 // Devolución o cambio de productos de una venta ya cobrada (actions/returns.ts).
 // La venta sigue COMPLETADA; la devolución resta en reportes y su
 // reembolso sale del turno en que se hizo (efectivo = RETIRO ligado).
-// Exige motivo y PIN de alguien con VENTA_CANCELAR, y solo dentro de los
+// Exige motivo y PIN de alguien con DEVOLUCION_REALIZAR, y solo dentro de los
 // días de cambio de la configuración (storeReturnDays).
 model SaleReturn {
   id             String        @id @default(cuid())

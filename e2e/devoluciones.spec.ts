@@ -84,7 +84,7 @@ test("devolución en efectivo: regresa la pieza al inventario y sale de la caja"
   // Un barista no autoriza devoluciones.
   await page.fill("#return-pin", PIN.luis);
   await page.getByRole("button", { name: "Registrar devolución de $150.00" }).click();
-  await expect(page.getByText(/pide el de un gerente o administrador/)).toBeVisible();
+  await expect(page.getByText(/no puede autorizar devoluciones/)).toBeVisible();
   await page.fill("#return-pin", PIN.ana);
   await page.getByRole("button", { name: "Registrar devolución de $150.00" }).click();
   await expect(page.getByTestId("devolucion-lista")).toContainText("$150.00 en efectivo");

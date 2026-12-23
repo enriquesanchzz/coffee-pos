@@ -22,8 +22,8 @@ dentro de `storeReturnDays` días.
      devolución.
    - **Tarjeta / Transferencia**: solo se registra. La devolución se hace en
      la terminal o en el banco.
-4. Se capturan el motivo y el **PIN de alguien con permiso para anular
-   ventas** (gerente o administrador).
+4. Se capturan el motivo y el **PIN de alguien con el permiso
+   `DEVOLUCION_REALIZAR`** (gerente o administrador por omisión).
 
 ## Reglas
 
