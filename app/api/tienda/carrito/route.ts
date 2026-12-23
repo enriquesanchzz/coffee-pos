@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getStoreVariants } from "@/lib/online-store";
+import { getStoreComplements } from "@/lib/complements";
 import { getSavedCartLines, saveCart, SavedCartError } from "@/lib/saved-carts";
 import { jsonError, jsonOk, readJsonObject } from "@/lib/public-json";
 
@@ -18,7 +19,10 @@ export async function GET(request: Request) {
     .filter((id) => /^[A-Za-z0-9_-]{1,40}$/.test(id))
     .slice(0, 50);
   const variants = ids.length ? await getStoreVariants(ids) : [];
-  return NextResponse.json({ variants }, { headers: { "Cache-Control": "no-store" } });
+  // Con &sugerencias=1: "Agrega a tu pedido" (lib/complements.ts).
+  const complements =
+    params.get("sugerencias") === "1" && variants.length ? await getStoreComplements(variants.map((v) => v.productId)) : undefined;
+  return NextResponse.json({ variants, complements }, { headers: { "Cache-Control": "no-store" } });
 }
 
 // POST: guarda el carrito al llegar a "Revisar pedido" (para recordárselo si

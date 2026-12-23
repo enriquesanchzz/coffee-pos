@@ -80,6 +80,8 @@ export default defineConfig({
       SLACK_WEBHOOK_BASE: `http://127.0.0.1:${SLACK_MOCK_PORT}`,
       // Las pruebas disparan el envío diario a mano.
       WHATSAPP_SCHEDULER: "off",
+      // "Combínalo con" sin caché: cada prueba ve sus propias ventas.
+      COMPLEMENT_CACHE_SECONDS: "0",
     },
   },
 });

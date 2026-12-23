@@ -19,6 +19,8 @@ import { cn, formatCurrency } from "@/lib/utils";
 import { displayAddress, mapsUrl, onlyLeftLabel, paymentMethodsPhrase } from "@/lib/store-text";
 import { piecesLabel, tintClass } from "@/lib/store-look";
 import { useStoreCart } from "./store-cart";
+import { ComplementRow } from "./complement-row";
+import type { StoreProduct } from "@/lib/online-store";
 import { DeliveryOption } from "./delivery-option";
 import { QuantityStepper } from "./quantity-stepper";
 import { StoreCrumbs } from "./store-crumbs";
@@ -70,6 +72,8 @@ export function StoreCheckout({
   const [loadError, setLoadError] = useState(false);
   // Productos que ya no se venden en línea: se quitan del carrito y se avisa.
   const [removedCount, setRemovedCount] = useState(0);
+  // "Agrega a tu pedido": se piden con el primer carrito y se quitan las que ya lleva.
+  const [complements, setComplements] = useState<StoreProduct[]>([]);
 
   const [fulfillment, setFulfillment] = useState<"RECOGER" | "ENVIO">(config.pickupEnabled ? "RECOGER" : "ENVIO");
   const [name, setName] = useState(customer?.name ?? "");
@@ -132,10 +136,11 @@ export function StoreCheckout({
       return;
     }
     let cancelled = false;
-    fetch(`/api/tienda/carrito?ids=${encodeURIComponent(idsKey)}`)
+    fetch(`/api/tienda/carrito?ids=${encodeURIComponent(idsKey)}&sugerencias=1`)
       .then((r) => r.json())
-      .then((data: { variants: VariantInfo[] }) => {
+      .then((data: { variants: VariantInfo[]; complements?: StoreProduct[] }) => {
         if (cancelled) return;
+        setComplements(data.complements ?? []);
         const map = new Map(data.variants.map((v) => [v.id, v]));
         const gone = idsKey.split(",").filter((id) => !map.has(id));
         if (gone.length) {
@@ -611,6 +616,13 @@ export function StoreCheckout({
           Seguir comprando
         </Link>
       </form>
+      <div className="mt-4 md:col-span-2">
+        <ComplementRow
+          title="Agrega a tu pedido"
+          products={complements.filter((p) => !p.variants.some((v) => lines.some((l) => l.variantId === v.id)))}
+          testId="agrega-a-tu-pedido"
+        />
+      </div>
     </div>
   );
 }

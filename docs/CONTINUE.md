@@ -3445,3 +3445,18 @@ Es el ítem 8 de la lista de funcionalidades. La guía está en `docs/carritos-a
   - Correr `npx prisma migrate deploy` (migración `20261223210000_carritos_abandonados`).
   - Dar de alta la plantilla `carrito_pendiente` si se enciende el envío automático.
 
+## Venta complementaria (23/12/2026)
+
+Es el ítem 9 de la lista de funcionalidades. La guía está en `docs/venta-complementaria.md`.
+
+- **Cálculo:**
+  - Cuenta los pares de productos por compra: ventas COMPLETADAS, más los pedidos en línea abiertos que aún no se cobran. Mira los últimos 180 días.
+  - Un par cuenta con 2 compras o más.
+  - Si no alcanza, completa con lo más vendido de la misma categoría principal.
+  - Excluye lo agotado y lo que ya está en el carrito.
+- **Caché:** 15 min en memoria (`COMPLEMENT_CACHE_SECONDS`; las e2e usan 0 en `playwright.config.ts`).
+- **Pantallas:**
+  - "Combínalo con" en `app/tienda/producto/[productId]`.
+  - "Agrega a tu pedido" en el carrito, con `&sugerencias=1` en `GET /api/tienda/carrito`.
+- **Pendiente posible:** que Administración elija a mano los complementos de un producto; sugerencias en el POS.
+
