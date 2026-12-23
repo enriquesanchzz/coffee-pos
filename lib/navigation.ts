@@ -50,6 +50,7 @@ export const COMPRAS_SECTIONS: NavChild[] = [
 
 export const REPORTES_SECTIONS: NavChild[] = [
   { href: "/reportes?view=utilidad", label: "Utilidad" },
+  { href: "/reportes/conciliacion", label: "Conciliación" },
   { href: "/reportes?view=recetas", label: "Recetas" },
   { href: "/reportes?view=inventario", label: "Inventario" },
   { href: "/reportes?view=estadisticas", label: "Estadísticas" },

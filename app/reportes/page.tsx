@@ -16,6 +16,7 @@ import { getCustomerDemographics } from "@/lib/customers";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { SectionLayout, SectionLinksNav } from "@/components/layout/section-nav";
 import { REPORTES_SECTIONS } from "@/lib/navigation";
+import { CONCILIACION_HREF } from "@/lib/reconciliation-shared";
 import { UtilidadReport } from "@/components/reportes/utilidad-report";
 import { RecetasReport } from "@/components/reportes/recetas-report";
 import { InventarioReport } from "@/components/reportes/inventario-report";
@@ -71,11 +72,13 @@ export default async function ReportesPage({
     <AuthenticatedShell isAdmin employeeName={employee.name} contentClassName="overflow-hidden">
       <SectionLayout
         title="Reportes"
-        description="Utilidad, costo de recetas, inventario, estadísticas y clientes."
+        description="Utilidad, conciliación de pagos, costo de recetas, inventario, estadísticas y clientes."
         nav={
           <SectionLinksNav
             label="Reportes"
-            sections={REPORTES_SECTIONS.filter((s) => visible.includes(s.href.split("view=")[1] as ReportesView))}
+            sections={REPORTES_SECTIONS.filter((s) =>
+              s.href === CONCILIACION_HREF ? canUtilidad : visible.includes(s.href.split("view=")[1] as ReportesView)
+            )}
             active={`/reportes?view=${requestedView}`}
           />
         }

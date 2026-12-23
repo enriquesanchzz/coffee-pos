@@ -478,19 +478,20 @@ model Branch {
   taxMode                  String            @default("NINGUNO")
   taxRatePercent           Decimal           @default(16) @db.Decimal(5, 2)
 
-  employeeBranches EmployeeBranch[]
-  branchProducts   BranchProduct[]
-  stockLocations   StockLocation[]
-  shifts           Shift[]
-  expenses         Expense[]
-  auditLogs        AuditLog[]
-  sales            Sale[]
-  purchaseOrders   PurchaseOrder[]
-  suppliers        Supplier[]
-  movements        InventoryMovement[] @relation("MovementBranch")
-  transfersOut     InventoryMovement[] @relation("TransferOutBranch")
-  transfersIn      InventoryMovement[] @relation("TransferInBranch")
-  physicalCounts   PhysicalCount[]
+  employeeBranches       EmployeeBranch[]
+  branchProducts         BranchProduct[]
+  stockLocations         StockLocation[]
+  shifts                 Shift[]
+  expenses               Expense[]
+  auditLogs              AuditLog[]
+  paymentReconciliations PaymentReconciliation[]
+  sales                  Sale[]
+  purchaseOrders         PurchaseOrder[]
+  suppliers              Supplier[]
+  movements              InventoryMovement[]     @relation("MovementBranch")
+  transfersOut           InventoryMovement[]     @relation("TransferOutBranch")
+  transfersIn            InventoryMovement[]     @relation("TransferInBranch")
+  physicalCounts         PhysicalCount[]
 
   @@map("branches")
 }
@@ -1171,24 +1172,26 @@ model Employee {
   branches                  EmployeeBranch[]
   inventoryMovements        InventoryMovement[]
   sales                     Sale[]
-  cashiersShifts            Shift[]             @relation("ShiftCashier")
-  shiftsOpeningConfirmed    Shift[]             @relation("ShiftOpeningConfirmedBy")
-  shiftsClosingConfirmed    Shift[]             @relation("ShiftClosingConfirmedBy")
+  cashiersShifts            Shift[]                 @relation("ShiftCashier")
+  shiftsOpeningConfirmed    Shift[]                 @relation("ShiftOpeningConfirmedBy")
+  shiftsClosingConfirmed    Shift[]                 @relation("ShiftClosingConfirmedBy")
   cashMovements             CashMovement[]
   purchaseOrders            PurchaseOrder[]
-  physicalCounts            PhysicalCount[]     @relation("CountPerformedBy")
-  approvedCounts            PhysicalCount[]     @relation("CountApprovedBy")
-  manualDiscountsAuthorized ManualDiscount[]    @relation("ManualDiscountAuthorizedBy")
-  transfersInitiated        TransferManifest[]  @relation("TransferInitiatedBy")
-  transfersReceived         TransferManifest[]  @relation("TransferReceivedBy")
-  saleItemVoids             SaleItemVoid[]      @relation("SaleItemVoidBy")
-  saleItemVoidsAuthorized   SaleItemVoid[]      @relation("SaleItemVoidAuthorizedBy")
-  saleReturns               SaleReturn[]        @relation("SaleReturnBy")
+  physicalCounts            PhysicalCount[]         @relation("CountPerformedBy")
+  approvedCounts            PhysicalCount[]         @relation("CountApprovedBy")
+  manualDiscountsAuthorized ManualDiscount[]        @relation("ManualDiscountAuthorizedBy")
+  transfersInitiated        TransferManifest[]      @relation("TransferInitiatedBy")
+  transfersReceived         TransferManifest[]      @relation("TransferReceivedBy")
+  saleItemVoids             SaleItemVoid[]          @relation("SaleItemVoidBy")
+  saleItemVoidsAuthorized   SaleItemVoid[]          @relation("SaleItemVoidAuthorizedBy")
+  saleReturns               SaleReturn[]            @relation("SaleReturnBy")
   expenses                  Expense[]
   auditLogs                 AuditLog[]
+  paymentReconciliations    PaymentReconciliation[]
+  verifiedPayments          SalePayment[]           @relation("SalePaymentVerifiedBy")
   recoveryCodes             RecoveryCode[]
   adminSessions             AdminSession[]
-  saleReturnsAuthorized     SaleReturn[]        @relation("SaleReturnAuthorizedBy")
+  saleReturnsAuthorized     SaleReturn[]            @relation("SaleReturnAuthorizedBy")
 
   @@map("employees")
 }
@@ -2044,22 +2047,29 @@ model SaleItemModifier {
 }
 
 model SalePayment {
-  id        String        @id @default(cuid())
-  saleId    String
-  sale      Sale          @relation(fields: [saleId], references: [id])
-  method    PaymentMethod
-  amount    Decimal       @db.Decimal(10, 2) // incluye tipAmount
+  id           String        @id @default(cuid())
+  saleId       String
+  sale         Sale          @relation(fields: [saleId], references: [id])
+  method       PaymentMethod
+  amount       Decimal       @db.Decimal(10, 2) // incluye tipAmount
   // Parte de `amount` que es propina — en pago dividido cada persona deja
   // la suya; permite separar en el corte propinas en efectivo vs tarjeta/
   // transferencia (las que hay que pagar al personal en efectivo).
-  tipAmount Decimal       @default(0) @db.Decimal(10, 2)
-  note      String? // ej. banco/referencia cuando method = TRANSFERENCIA
+  tipAmount    Decimal       @default(0) @db.Decimal(10, 2)
+  note         String? // ej. banco/referencia cuando method = TRANSFERENCIA
   // method = VALE: el vale con que se pagó (se le regresa el saldo si la
   // venta se anula).
-  voucherId String?
-  voucher   Voucher?      @relation(fields: [voucherId], references: [id])
+  voucherId    String?
+  voucher      Voucher?      @relation(fields: [voucherId], references: [id])
+  // Conciliación de pagos: la transferencia (o el pago con tarjeta) ya se
+  // vio en el banco. Una transferencia sin confirmar puede ser un
+  // comprobante falso.
+  verifiedAt   DateTime?
+  verifiedById String?
+  verifiedBy   Employee?     @relation("SalePaymentVerifiedBy", fields: [verifiedById], references: [id], onDelete: SetNull)
 
   @@index([saleId])
+  @@index([method, verifiedAt])
   @@map("sale_payments")
 }
 
@@ -2311,4 +2321,29 @@ model AdminSession {
 
   @@index([employeeId, revokedAt])
   @@map("admin_sessions")
+}
+
+// Conciliación de pagos (Reportes → Conciliación): por día y método
+// (tarjeta o transferencia), lo que la terminal o el banco dicen que
+// entró contra lo que el sistema cobró. El efectivo se cuadra en el corte.
+model PaymentReconciliation {
+  id             String        @id @default(cuid())
+  branchId       String
+  branch         Branch        @relation(fields: [branchId], references: [id])
+  date           DateTime      @db.Date
+  method         PaymentMethod
+  // Lo que el sistema esperaba al conciliar (cobros − reembolsos del día).
+  expected       Decimal       @db.Decimal(10, 2)
+  // Lo que reporta la terminal / llegó al banco, ya sin comisión.
+  received       Decimal       @db.Decimal(10, 2)
+  // Comisión que cobró el banco o la terminal.
+  fee            Decimal       @default(0) @db.Decimal(10, 2)
+  note           String?
+  reconciledById String?
+  reconciledBy   Employee?     @relation(fields: [reconciledById], references: [id], onDelete: SetNull)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@unique([branchId, date, method])
+  @@map("payment_reconciliations")
 }
