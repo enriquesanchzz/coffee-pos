@@ -3394,3 +3394,20 @@ Es el ítem 5 de la lista de funcionalidades. La guía de uso está en `docs/con
   - `e2e/conciliacion.spec.ts`: diferencia con nota y luego cuadra; anulación posterior que deja el día en "Cambió, revisar"; confirmar y desconfirmar una transferencia; un barista no entra.
 - **Deploy:** `npx prisma migrate deploy`, con la migración `20261223150000_conciliacion_pagos`.
 
+## Recompra: ritmo personal, resultados e historial (23/12/2026)
+
+Es el ítem 6 de la lista de funcionalidades. Ya existían Clientes → Recordatorios ("Te extrañamos" y "Resurtido" a días fijos) y su envío automático. Este cambio los mejora. La guía está en `docs/recordatorios-recompra.md`.
+
+- **Ritmo personal** (`lib/reminder-cadence.ts`):
+  - Con dos o más resurtidos de un producto, el recordatorio de Pet Shop sale a la mediana del intervalo de ese cliente, con un mínimo de 7 días y un máximo de 180.
+  - Las compras con menos de 3 días entre sí cuentan como un solo resurtido.
+  - Un producto con 0 días sigue apagado.
+  - `getDueReminders` ahora regresa `cadenceDays` y `basis` por producto.
+  - Se controla con `Branch.reminderPersonalCadence` (encendido de fábrica). `ReminderSettings` lo acepta como opcional.
+- **Resultados** (`lib/reminder-results.ts`): recordatorios mandados en los últimos 90 días (`CustomerReminder` con ENVIADO) y quiénes compraron de esa área en los 14 días siguientes, con el total vendido.
+- **Historial en la ficha del cliente:** `WhatsAppMessage` junto con los `CustomerReminder` atendidos a mano (los automáticos no se duplican).
+- **Pruebas:**
+  - `tests/unit/recompra.test.ts`.
+  - `e2e/recordatorios.spec.ts`: ritmo personal, apagado, producto en 0, resultados y mensajes en la ficha.
+- **Deploy:** `npx prisma migrate deploy`, migración `20261223170000_recompra_ritmo`.
+

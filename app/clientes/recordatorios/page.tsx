@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import { requireAdminPage } from "@/lib/admin-page";
 import { getBusinessSettings } from "@/lib/settings";
 import { getDueReminders } from "@/lib/reminders";
+import { getReminderResults } from "@/lib/reminder-results";
+import { RESULT_PERIOD_DAYS, RESULT_WINDOW_DAYS } from "@/lib/reminder-results-shared";
+import { formatCurrency } from "@/lib/utils";
 import { getWhatsAppConfig, isWhatsAppReady } from "@/lib/whatsapp";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { PageHeader } from "@/components/layout/page-header";
@@ -17,7 +20,7 @@ export default async function RecordatoriosPage() {
   const employee = await requireAdminPage("/clientes/recordatorios");
 
   const settings = await getBusinessSettings();
-  const [reminders, whatsapp] = await Promise.all([getDueReminders(settings), getWhatsAppConfig()]);
+  const [reminders, whatsapp, results] = await Promise.all([getDueReminders(settings), getWhatsAppConfig(), getReminderResults()]);
   const autoReminders = isWhatsAppReady(whatsapp) && whatsapp.sendReminders;
   const cafe = reminders.filter((r) => r.kind === "CAFE_TE_EXTRANAMOS");
   const petShop = reminders.filter((r) => r.kind === "PET_SHOP_RESURTIDO");
@@ -71,6 +74,46 @@ export default async function RecordatoriosPage() {
           </CardHeader>
           <CardContent>
             <ReminderList reminders={petShop} emptyText="Nadie pendiente." />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Resultados</CardTitle>
+            <p className="text-sm text-muted-foreground">
+              Recordatorios mandados en los últimos {RESULT_PERIOD_DAYS} días (a mano o automáticos) y cuántos de esos
+              clientes compraron en los {RESULT_WINDOW_DAYS} días siguientes.
+            </p>
+          </CardHeader>
+          <CardContent>
+            <table className="w-full text-sm" data-testid="recordatorios-resultados">
+              <thead className="text-left text-xs text-muted-foreground">
+                <tr>
+                  <th className="py-1 font-medium">Recordatorio</th>
+                  <th className="py-1 text-right font-medium">Mandados</th>
+                  <th className="py-1 text-right font-medium">Regresaron</th>
+                  <th className="py-1 text-right font-medium">Vendido</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {(
+                  [
+                    ["Cafetería · Te extrañamos", results.CAFE_TE_EXTRANAMOS],
+                    ["Pet Shop · Resurtido", results.PET_SHOP_RESURTIDO],
+                  ] as const
+                ).map(([label, r]) => (
+                  <tr key={label}>
+                    <td className="py-2">{label}</td>
+                    <td className="py-2 text-right tabular-nums">{r.sent}</td>
+                    <td className="py-2 text-right tabular-nums">
+                      {r.returned}
+                      {r.sent > 0 && <span className="text-muted-foreground"> ({r.rate}%)</span>}
+                    </td>
+                    <td className="py-2 text-right tabular-nums">{formatCurrency(r.revenue)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </CardContent>
         </Card>
 

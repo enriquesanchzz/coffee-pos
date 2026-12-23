@@ -31,6 +31,7 @@ async function branchInfo() {
     reminderCafeMessage: branch?.reminderCafeMessage?.trim() || DEFAULT_SETTINGS.reminderCafeMessage,
     reminderPetShopDays: branch?.reminderPetShopDays ?? DEFAULT_SETTINGS.reminderPetShopDays,
     reminderPetShopMessage: branch?.reminderPetShopMessage?.trim() || DEFAULT_SETTINGS.reminderPetShopMessage,
+    reminderPersonalCadence: branch?.reminderPersonalCadence ?? DEFAULT_SETTINGS.reminderPersonalCadence,
   };
 }
 

@@ -57,6 +57,7 @@ export async function getBusinessSettings(): Promise<BusinessSettings> {
     reminderCafeDays: branch.reminderCafeDays,
     reminderCafeMessage: branch.reminderCafeMessage?.trim() || d.reminderCafeMessage,
     reminderPetShopDays: branch.reminderPetShopDays,
+    reminderPersonalCadence: branch.reminderPersonalCadence,
     reminderPetShopMessage: branch.reminderPetShopMessage?.trim() || d.reminderPetShopMessage,
     maxManualDiscountPercent: branch.maxManualDiscountPercent,
     shortagePolicy: SHORTAGE_POLICIES.includes(branch.shortagePolicy as ShortagePolicy)

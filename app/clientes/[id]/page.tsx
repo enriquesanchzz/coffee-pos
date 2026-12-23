@@ -13,6 +13,7 @@ import { PetsEditor } from "@/components/clientes/pets-editor";
 import { formatCurrency } from "@/lib/utils";
 import { formatDateTime } from "@/lib/time";
 import { orNotFound } from "@/lib/not-found";
+import { getCustomerMessages } from "@/lib/reminder-results";
 
 export const metadata: Metadata = { title: "Detalle de cliente" };
 
@@ -34,7 +35,11 @@ export default async function DetalleClientePage({
   }
 
   const { id } = await params;
-  const [customer, allergenTags] = await Promise.all([orNotFound(getCustomerDetail(id)), getKnownAllergenTags()]);
+  const [customer, allergenTags, messages] = await Promise.all([
+    orNotFound(getCustomerDetail(id)),
+    getKnownAllergenTags(),
+    getCustomerMessages(id),
+  ]);
 
   return (
     <AuthenticatedShell isAdmin employeeName={employee.name} crumb={customer.name}>
@@ -172,6 +177,34 @@ export default async function DetalleClientePage({
                   <span>{formatCurrency(sale.total)}</span>
                 </div>
               ))}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Mensajes</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                Lo que se le ha mandado por WhatsApp: recordatorios, avisos de pedidos, cumpleaños y tarjeta.
+              </p>
+            </CardHeader>
+            <CardContent>
+              {messages.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Todavía no se le ha mandado nada.</p>
+              ) : (
+                <ul className="divide-y divide-border text-sm" data-testid="cliente-mensajes">
+                  {messages.map((m) => (
+                    <li key={m.id} className="flex flex-col gap-0.5 py-2">
+                      <span className="flex flex-wrap justify-between gap-2">
+                        <span className="font-medium">{m.label}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {formatDateTime(m.at)} · {m.status}
+                        </span>
+                      </span>
+                      {m.text && <span className="whitespace-pre-line text-muted-foreground">{m.text}</span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </CardContent>
           </Card>
         </div>

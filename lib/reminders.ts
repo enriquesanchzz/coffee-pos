@@ -4,6 +4,7 @@ import { DEFAULT_BRANCH_ID } from "./constants";
 import { zonedDateKey } from "./time";
 import type { BusinessSettings } from "./settings-shared";
 import { toWhatsAppNumber } from "./utils";
+import { personalCadence, resolveReminderDays, type CadenceBasis } from "./reminder-cadence";
 
 // Recordatorios por WhatsApp (Clientes → Recordatorios). No se mandan
 // solos: no hay WhatsApp Business API todavía, así que la pantalla arma el
@@ -13,7 +14,9 @@ import { toWhatsAppNumber } from "./utils";
 //   Cafetería (Configuración → Recordatorios).
 // - Pet Shop (resurtido): pasaron N días desde que compró un producto de
 //   Pet Shop. Cada producto puede tener sus propios días y mensaje
-//   (Product.reminderDays/reminderMessage); 0 días = nunca para ese.
+//   (Product.reminderDays/reminderMessage); 0 días = nunca para ese. Si el
+//   cliente ya lo resurtió al menos dos veces, toca a su propio ritmo
+//   (lib/reminder-cadence.ts; Branch.reminderPersonalCadence).
 //
 // Se calcula al abrir la pantalla, no hay tarea de fondo. Un recordatorio
 // atendido (mandado u omitido, CustomerReminder) no vuelve a salir hasta que
@@ -29,7 +32,9 @@ export type DueReminder = {
   // Días desde la última compra (Cafetería) o desde la más reciente de los
   // productos que toca recordar (Pet Shop).
   daysSince: number;
-  products: { id: string; name: string; daysSince: number }[];
+  // cadenceDays: a los cuántos días toca; basis: de dónde salen (su ritmo
+  // personal, los días del producto o los generales).
+  products: { id: string; name: string; daysSince: number; cadenceDays: number; basis: CadenceBasis }[];
   message: string;
   whatsAppHref: string | null;
 };
@@ -58,7 +63,9 @@ function waHref(phone: string | null, message: string) {
 export type ReminderSettings = Pick<
   BusinessSettings,
   "businessName" | "reminderCafeDays" | "reminderCafeMessage" | "reminderPetShopDays" | "reminderPetShopMessage"
->;
+> &
+  // Sin el campo (llamadas viejas): encendido.
+  Partial<Pick<BusinessSettings, "reminderPersonalCadence">>;
 
 export async function getDueReminders(settings: ReminderSettings, now: Date = new Date()): Promise<DueReminder[]> {
   const todayKey = zonedDateKey(now);
@@ -86,10 +93,18 @@ export async function getDueReminders(settings: ReminderSettings, now: Date = ne
       : Promise.resolve([]),
     settings.reminderPetShopDays > 0
       ? prisma.$queryRaw<
-          { customerId: string; productId: string; name: string; reminderDays: number | null; reminderMessage: string | null; last: Date }[]
+          {
+            customerId: string;
+            productId: string;
+            name: string;
+            reminderDays: number | null;
+            reminderMessage: string | null;
+            last: Date;
+            dates: Date[];
+          }[]
         >`
           SELECT s."customerId", p."id" AS "productId", p."name", p."reminderDays", p."reminderMessage",
-                 MAX(s."createdAt") AS "last"
+                 MAX(s."createdAt") AS "last", array_agg(s."createdAt") AS "dates"
           FROM "sales" s
           JOIN "sale_items" si ON si."saleId" = s."id"
           JOIN "product_variants" pv ON pv."id" = si."productVariantId"
@@ -120,15 +135,21 @@ export async function getDueReminders(settings: ReminderSettings, now: Date = ne
     .map((v) => ({ ...v, daysSince: daysBetween(zonedDateKey(v.last), todayKey) }))
     .filter((v) => v.daysSince >= settings.reminderCafeDays && !wasHandled(v.customerId, "CAFE_TE_EXTRANAMOS", null, v.last));
 
-  type PetDue = (typeof petPurchases)[number] & { daysSince: number };
+  type PetDue = (typeof petPurchases)[number] & { daysSince: number; cadenceDays: number; basis: CadenceBasis };
+  const usePersonal = settings.reminderPersonalCadence ?? true;
   const petDueByCustomer = new Map<string, PetDue[]>();
   for (const p of petPurchases) {
-    const days = p.reminderDays ?? settings.reminderPetShopDays;
-    if (days <= 0) continue;
+    const cadence = resolveReminderDays({
+      productDays: p.reminderDays,
+      generalDays: settings.reminderPetShopDays,
+      personal: personalCadence(p.dates.map((d) => zonedDateKey(d))),
+      usePersonal,
+    });
+    if (!cadence) continue;
     const daysSince = daysBetween(zonedDateKey(p.last), todayKey);
-    if (daysSince < days || wasHandled(p.customerId, "PET_SHOP_RESURTIDO", p.productId, p.last)) continue;
+    if (daysSince < cadence.days || wasHandled(p.customerId, "PET_SHOP_RESURTIDO", p.productId, p.last)) continue;
     const list = petDueByCustomer.get(p.customerId) ?? [];
-    list.push({ ...p, daysSince });
+    list.push({ ...p, daysSince, cadenceDays: cadence.days, basis: cadence.basis });
     petDueByCustomer.set(p.customerId, list);
   }
 
@@ -189,7 +210,7 @@ export async function getDueReminders(settings: ReminderSettings, now: Date = ne
       customerName: c.name,
       phone: c.phone,
       daysSince: items[0].daysSince,
-      products: items.map((i) => ({ id: i.productId, name: i.name, daysSince: i.daysSince })),
+      products: items.map((i) => ({ id: i.productId, name: i.name, daysSince: i.daysSince, cadenceDays: i.cadenceDays, basis: i.basis })),
       message,
       whatsAppHref: waHref(c.phone, message),
     });

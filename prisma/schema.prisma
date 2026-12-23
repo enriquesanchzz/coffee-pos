@@ -458,6 +458,9 @@ model Branch {
   reminderCafeMessage      String?
   reminderPetShopDays      Int               @default(30)
   reminderPetShopMessage   String?
+  // Resurtido a su ritmo: con dos o más resurtidos de un producto, el
+  // recordatorio sale cuando le toca a ese cliente (lib/reminder-cadence.ts).
+  reminderPersonalCadence  Boolean           @default(true)
   // Descuentos: tope del descuento manual como % del subtotal (null = sin tope)
   maxManualDiscountPercent Int?
   // Inventario: qué pasa al vender sin insumos suficientes

@@ -69,6 +69,7 @@ export type BusinessSettings = {
   reminderCafeMessage: string;
   reminderPetShopDays: number;
   reminderPetShopMessage: string;
+  reminderPersonalCadence: boolean;
   maxManualDiscountPercent: number | null;
   shortagePolicy: ShortagePolicy;
   pinMaxAttempts: number;
@@ -177,6 +178,7 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   reminderCafeDays: 30,
   reminderCafeMessage: DEFAULT_REMINDER_CAFE_MESSAGE,
   reminderPetShopDays: 30,
+  reminderPersonalCadence: true,
   reminderPetShopMessage: DEFAULT_REMINDER_PET_SHOP_MESSAGE,
   maxManualDiscountPercent: null,
   shortagePolicy: "CONFIRMAR",
