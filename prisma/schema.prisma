@@ -209,47 +209,47 @@ enum OnlineOrderFulfillment {
 // queda en saleId), pero mientras está NUEVO o LISTO aparta sus piezas
 // (la tienda muestra existencias menos lo apartado).
 model OnlineOrder {
-  id               String                 @id @default(cuid())
+  id                 String                 @id @default(cuid())
   // Folio corto para hablar del pedido ("PDP-4821").
-  folio            String                 @unique
+  folio              String                 @unique
   // Para la página pública del pedido (/tienda/pedido/<token>): no adivinable.
-  publicToken      String                 @unique @default(cuid())
-  status           OnlineOrderStatus      @default(NUEVO)
-  kind             OnlineOrderKind        @default(PEDIDO)
-  fulfillment      OnlineOrderFulfillment
-  customerId       String?
-  customer         Customer?              @relation(fields: [customerId], references: [id])
-  name             String
-  phone            String
-  address          String?
-  notes            String?
-  subtotal         Decimal                @db.Decimal(10, 2)
-  deliveryFee      Decimal                @default(0) @db.Decimal(10, 2)
-  saleId           String?                @unique
-  sale             Sale?                  @relation(fields: [saleId], references: [id])
-  cancelReason     String?
-  readyAt          DateTime?
-  closedAt         DateTime?
-  createdAt        DateTime               @default(now())
-  updatedAt        DateTime               @updatedAt
+  publicToken        String                 @unique @default(cuid())
+  status             OnlineOrderStatus      @default(NUEVO)
+  kind               OnlineOrderKind        @default(PEDIDO)
+  fulfillment        OnlineOrderFulfillment
+  customerId         String?
+  customer           Customer?              @relation(fields: [customerId], references: [id])
+  name               String
+  phone              String
+  address            String?
+  notes              String?
+  subtotal           Decimal                @db.Decimal(10, 2)
+  deliveryFee        Decimal                @default(0) @db.Decimal(10, 2)
+  saleId             String?                @unique
+  sale               Sale?                  @relation(fields: [saleId], references: [id])
+  cancelReason       String?
+  readyAt            DateTime?
+  closedAt           DateTime?
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
   // Apartado: fecha límite para liquidarlo, quién lo hizo y el vale donde
   // se juntan los abonos (paga la venta al entregarlo; si se cancela queda
   // como saldo a favor del cliente).
-  dueAt            DateTime?
-  createdById      String?
-  createdBy        Employee?              @relation("LayawayCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  voucherId        String?                @unique
-  voucher          Voucher?               @relation(fields: [voucherId], references: [id])
+  dueAt              DateTime?
+  createdById        String?
+  createdBy          Employee?              @relation("LayawayCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  voucherId          String?                @unique
+  voucher            Voucher?               @relation(fields: [voucherId], references: [id])
   // Zona de envío que eligió el cliente (y su nombre, por si se renombra).
-  deliveryZoneId   String?
-  deliveryZone     DeliveryZone?          @relation(fields: [deliveryZoneId], references: [id], onDelete: SetNull)
-  deliveryZoneName String?
+  deliveryZoneId     String?
+  deliveryZone       DeliveryZone?          @relation(fields: [deliveryZoneId], references: [id], onDelete: SetNull)
+  deliveryZoneName   String?
   // Entrega programada: día elegido ("YYYY-MM-DD" en la zona horaria del
   // negocio). Null = sin fecha (recoger, o zona sin días de reparto).
   deliveryDate       String?
   // "No se pudo entregar": intentos fallidos, el último y su motivo. Se
   // limpia (salvo el conteo) al reprogramar. El pedido sigue abierto.
-  deliveryAttempts   Int       @default(0)
+  deliveryAttempts   Int                    @default(0)
   deliveryFailedAt   DateTime?
   deliveryFailReason String?
 
@@ -271,22 +271,22 @@ model OnlineOrder {
 // venta; su precio es el costo de la zona. Apagada, no se ofrece en la
 // tienda ni en caja; no se borra porque los pedidos la recuerdan.
 model DeliveryZone {
-  id        String         @id @default(cuid())
-  branchId  String
-  branch    Branch         @relation(fields: [branchId], references: [id])
-  name      String
-  area      String?
-  fee       Decimal        @db.Decimal(10, 2)
-  isActive  Boolean        @default(true)
+  id           String         @id @default(cuid())
+  branchId     String
+  branch       Branch         @relation(fields: [branchId], references: [id])
+  name         String
+  area         String?
+  fee          Decimal        @db.Decimal(10, 2)
+  isActive     Boolean        @default(true)
   // Entregas programadas (lib/delivery-schedule-shared.ts): días de la
   // semana que se reparte en esta zona (0 = domingo). Vacío = sin fecha:
   // se entrega en cuanto esté listo, como antes.
-  deliveryDays Int[]       @default([])
-  variantId String         @unique
-  variant   ProductVariant @relation(fields: [variantId], references: [id])
-  orders    OnlineOrder[]
-  createdAt DateTime       @default(now())
-  updatedAt DateTime       @updatedAt
+  deliveryDays Int[]          @default([])
+  variantId    String         @unique
+  variant      ProductVariant @relation(fields: [variantId], references: [id])
+  orders       OnlineOrder[]
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
 
   @@unique([branchId, name])
   @@map("delivery_zones")
@@ -1028,6 +1028,7 @@ model ProductVariant {
   recipes            Recipe[]
   modifierGroups     VariantModifierGroup[]
   saleItems          SaleItem[]
+  priceChanges       PriceChangeItem[]
   comboItems         ComboItem[]
   promotionVariants  PromotionVariant[]
   loyaltyTierRewards LoyaltyTier[]
@@ -1312,6 +1313,8 @@ model Employee {
   saleReturnsAuthorized     SaleReturn[]            @relation("SaleReturnAuthorizedBy")
   layawaysCreated           OnlineOrder[]           @relation("LayawayCreatedBy")
   flashSalesCreated         FlashSale[]             @relation("FlashSaleCreatedBy")
+  priceChangesMade          PriceChangeBatch[]      @relation("PriceChangeCreatedBy")
+  priceChangesReverted      PriceChangeBatch[]      @relation("PriceChangeRevertedBy")
   layawayPayments           LayawayPayment[]        @relation("LayawayPaymentBy")
   surveysFollowedUp         OrderSurvey[]           @relation("SurveyFollowUpBy")
   reviewsModerated          ProductReview[]         @relation("ReviewModeratedBy")
@@ -2663,4 +2666,38 @@ model FlashSaleProduct {
   @@unique([flashSaleId, productId])
   @@index([productId])
   @@map("flash_sale_products")
+}
+
+// Cambio de precios en lote (Productos → Cambiar precios, lib/bulk-prices.ts):
+// una regla (%, monto o precio fijo, con redondeo) aplicada a muchas
+// variantes a la vez. Se guarda el antes y el después de cada variante para
+// poder deshacerlo.
+model PriceChangeBatch {
+  id           String            @id @default(cuid())
+  // Regla en palabras, ej. "+10% · terminación en 9".
+  description  String
+  createdById  String?
+  createdBy    Employee?         @relation("PriceChangeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt    DateTime          @default(now())
+  revertedAt   DateTime?
+  revertedById String?
+  revertedBy   Employee?         @relation("PriceChangeRevertedBy", fields: [revertedById], references: [id], onDelete: SetNull)
+  items        PriceChangeItem[]
+
+  @@index([createdAt])
+  @@map("price_change_batches")
+}
+
+model PriceChangeItem {
+  id        String           @id @default(cuid())
+  batchId   String
+  batch     PriceChangeBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  variantId String
+  variant   ProductVariant   @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  oldPrice  Decimal          @db.Decimal(10, 2)
+  newPrice  Decimal          @db.Decimal(10, 2)
+
+  @@index([batchId])
+  @@index([variantId])
+  @@map("price_change_items")
 }

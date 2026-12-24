@@ -3558,3 +3558,18 @@ Es el ítem 15 de la lista de funcionalidades. La guía está en `docs/entregas-
   - cupo máximo de entregas por día y zona;
   - orden de paradas por mapa.
 
+## Cambio de precios en lote (24/12/2026)
+
+Es el ítem 16 de la lista de funcionalidades. La guía está en `docs/precios-en-lote.md`.
+
+- **Pantalla:** `/productos/precios`, enlazada desde Productos.
+  - Filtros, regla (%, monto o precio fijo) y redondeo (al peso, $5 o terminación en 9).
+  - Vista previa con margen y aplicación con confirmación.
+- **Modelos:** `PriceChangeBatch` y `PriceChangeItem`, para deshacer. Migración `20261228100000_precios_en_lote`.
+- **Deshacer:** no pisa precios cambiados después del lote.
+- **Bitácora:** "Cambió precios" en lote y al deshacer.
+- **Pendiente posible:**
+  - cambios programados a una fecha;
+  - cambiar precios por proveedor;
+  - ajustar también las opciones de modificadores.
+

@@ -31,6 +31,7 @@ en [`docs/adr-nomada-pos.md`](docs/adr-nomada-pos.md).
 | [`docs/opiniones.md`](docs/opiniones.md) | Encuesta después de la entrega, opiniones con estrellas en la tienda, seguimiento de calificaciones bajas y moderación. |
 | [`docs/ofertas-relampago.md`](docs/ofertas-relampago.md) | Ofertas relámpago de la tienda en línea: % por tiempo limitado, tope de piezas, cuenta regresiva y resultado por oferta. |
 | [`docs/entregas-programadas.md`](docs/entregas-programadas.md) | Entregas programadas por zona: días de reparto, fecha elegida al pedir, "no se pudo entregar", reprogramar y hoja de ruta. |
+| [`docs/precios-en-lote.md`](docs/precios-en-lote.md) | Cambio de precios en lote: %, monto o precio fijo con redondeo, vista previa con margen y deshacer. |
 | [`docs/CONTINUE.md`](docs/CONTINUE.md) | Estado exacto del repo, qué falta, y cómo retomar el desarrollo. **Léelo primero si vas a seguir construyendo.** |
 
 ## Stack
