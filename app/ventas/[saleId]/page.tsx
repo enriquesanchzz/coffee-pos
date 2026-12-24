@@ -18,6 +18,8 @@ import { buttonVariants } from "@/components/ui/button";
 import { VoidSaleButton } from "@/components/ventas/void-sale-button";
 import { getSaleForReturn } from "@/lib/returns";
 import type { PaymentMethod } from "@prisma/client";
+import { getSaleCorrectionView } from "@/lib/sale-corrections";
+import { SaleCorrections } from "@/components/ventas/sale-corrections";
 
 const REFUND_LABELS: Record<PaymentMethod, string> = {
   EFECTIVO: "en efectivo",
@@ -52,7 +54,7 @@ export default async function VentaDetallePage({
   const exists = await prisma.sale.findFirst({ where: { id: saleId, branchId: DEFAULT_BRANCH_ID }, select: { id: true } });
   if (!exists) notFound();
 
-  const [sale, extras, voids, returnInfo] = await Promise.all([
+  const [sale, extras, voids, returnInfo, corrections] = await Promise.all([
     getSaleReceiptDetail(saleId),
     getSaleAdminExtras(saleId),
     // Productos quitados/reducidos de la cuenta antes de cobrar (ver
@@ -63,6 +65,7 @@ export default async function VentaDetallePage({
       include: { employee: { select: { name: true } }, authorizedBy: { select: { name: true } } },
     }),
     getSaleForReturn(prisma, saleId),
+    getSaleCorrectionView(saleId),
   ]);
   const returns = returnInfo?.returns ?? [];
 
@@ -260,6 +263,11 @@ export default async function VentaDetallePage({
               ))}
             </CardContent>
           </Card>
+        )}
+
+        {/* Corregir forma de pago o cliente sin anular (lib/sale-corrections-shared.ts). */}
+        {corrections && sale.status === "COMPLETADA" && (
+          <SaleCorrections saleId={sale.id} employeeId={employee.id} view={corrections} />
         )}
       </div>
     </AuthenticatedShell>

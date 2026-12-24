@@ -299,7 +299,12 @@ export async function awardSalePoints(
 ): Promise<boolean> {
   await lockCustomer(tx, customerId);
   await lockLoyaltyConfig(tx, "shared");
-  const already = await tx.loyaltyPointsEntry.findFirst({ where: { saleId, reason: { in: ["VENTA", "CONVERSION"] } } });
+  // Por venta y cliente: al corregir el cliente de una venta cobrada
+  // (actions/sale-corrections.ts) el nuevo recibe los puntos aunque el
+  // anterior ya los hubiera recibido (y se le quitaron).
+  const already = await tx.loyaltyPointsEntry.findFirst({
+    where: { saleId, customerId, reason: { in: ["VENTA", "CONVERSION"] } },
+  });
   if (already) return false;
 
   // Clientes de antes de la tarjeta automática: se les crea aquí.

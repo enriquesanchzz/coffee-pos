@@ -28,6 +28,7 @@ export const AUDIT_ACTIONS = {
   "ventas.anular": "Anuló una venta",
   "ventas.devolucion": "Registró una devolución",
   "ventas.descuento_manual": "Autorizó un descuento manual",
+  "ventas.correccion": "Corrigió una venta cobrada",
   "caja.abrir": "Abrió turno de caja",
   "caja.cerrar": "Cerró turno de caja",
   "caja.movimiento": "Retiro o ingreso de caja",
