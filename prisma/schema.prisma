@@ -2752,3 +2752,23 @@ model KitComponent {
   @@index([componentVariantId])
   @@map("kit_components")
 }
+
+// Calendario de temporadas (lib/seasons-shared.ts): fechas que se repiten
+// cada año (Navidad, Día del Perro…). Avisa leadDays antes para preparar
+// inventario y promociones, y compara con lo vendido el año pasado.
+model Season {
+  id         String   @id @default(cuid())
+  name       String
+  startMonth Int
+  startDay   Int
+  // Si termina antes de empezar (ej. 20 dic – 6 ene), cruza el año.
+  endMonth   Int
+  endDay     Int
+  leadDays   Int      @default(21)
+  // Qué preparar (texto libre).
+  notes      String?
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+
+  @@map("seasons")
+}

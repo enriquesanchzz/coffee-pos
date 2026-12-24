@@ -7,6 +7,8 @@ import { getOpenShift } from "@/lib/catalog";
 import { getInventoryOverview } from "@/lib/inventory";
 import { getBusinessSettings } from "@/lib/settings";
 import { getDueReminders } from "@/lib/reminders";
+import { upcomingSeasons } from "@/lib/seasons";
+import { SEASONS_HREF, statusPhrase } from "@/lib/seasons-shared";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { LowStockCard } from "@/components/inventario/low-stock-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -46,7 +48,7 @@ export default async function AdministracionPage() {
     getInventoryOverview(),
     getBusinessSettings(),
   ]);
-  const reminders = await getDueReminders(settings);
+  const [reminders, seasons] = await Promise.all([getDueReminders(settings), upcomingSeasons(todayKey)]);
   // S4: un turno olvidado de ayer no debe verse como de hoy.
   const shiftHours = shift ? hoursSince(shift.openedAt) : 0;
   const shiftOverdue = shift !== null && shiftHours >= settings.shiftWarnHours;
@@ -117,6 +119,25 @@ export default async function AdministracionPage() {
         </div>
 
         <LowStockCard items={lowStockItems} />
+
+        {/* Temporadas en curso o por empezar (lib/seasons-shared.ts). */}
+        {seasons.length > 0 && (
+          <Card data-testid="temporadas-resumen">
+            <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-6 text-sm">
+              <ul className="flex flex-col gap-0.5">
+                {seasons.map((s) => (
+                  <li key={s.id}>
+                    <span className="font-medium">{s.name}</span>
+                    <span className="text-muted-foreground"> · {statusPhrase(s)}</span>
+                  </li>
+                ))}
+              </ul>
+              <Link href={SEASONS_HREF} className={buttonVariants({ variant: "outline", size: "sm", className: "h-9" })}>
+                Preparar temporada
+              </Link>
+            </CardContent>
+          </Card>
+        )}
 
         {reminders.length > 0 && (
           <Card>
