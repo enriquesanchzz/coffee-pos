@@ -50,6 +50,7 @@ export async function getCatalogQuality(now = new Date(), opts: { searches?: boo
             name: true,
             price: true,
             stockItemId: true,
+            _count: { select: { kitComponents: true } },
             stockItem: {
               select: {
                 expirationAlertDays: true,
@@ -68,11 +69,13 @@ export async function getCatalogQuality(now = new Date(), opts: { searches?: boo
     prisma.product.findMany({ where: STORE_PRODUCT_WHERE, select: { id: true } }),
   ]);
   const inStore = new Set(storeIds.map((p) => p.id));
+  // Con inventario propio o kit (su existencia sale de sus piezas).
+  const sellsPieces = (v: { stockItemId: string | null; _count: { kitComponents: number } }) => !!v.stockItemId || v._count.kitComponents > 0;
 
   const stockItemIds = products.flatMap((p) => p.variants.map((v) => v.stockItemId).filter((id): id is string => !!id));
   const storeVariants = products
     .filter((p) => inStore.has(p.id))
-    .flatMap((p) => p.variants.filter((v) => v.stockItemId && v.price.toNumber() > 0).map((v) => ({ id: v.id, stockItemId: v.stockItemId })));
+    .flatMap((p) => p.variants.filter((v) => sellsPieces(v) && v.price.toNumber() > 0).map((v) => ({ id: v.id, stockItemId: v.stockItemId })));
   const [stockInfo, available] = await Promise.all([getVariantStockInfo(stockItemIds), availableByVariant(prisma, storeVariants)]);
 
   const issues: QualityIssue[] = [];
@@ -84,7 +87,7 @@ export async function getCatalogQuality(now = new Date(), opts: { searches?: boo
     if (inStore.has(p.id)) {
       if (!hasPhoto(p)) issues.push({ ...base, kind: "sin-foto", detail: "Visible en la tienda en línea" });
       if (!hasDescription(p)) issues.push({ ...base, kind: "sin-descripcion", detail: "Ficha de la tienda sin descripción ni puntos clave" });
-      const sellable = p.variants.filter((v) => v.stockItemId && v.price.toNumber() > 0);
+      const sellable = p.variants.filter((v) => sellsPieces(v) && v.price.toNumber() > 0);
       if (sellable.length > 0 && sellable.every((v) => (available.get(v.id) ?? 0) <= 0)) {
         issues.push({ ...base, kind: "agotado-visible", detail: sellable.length === 1 ? "Sin existencia" : `Ninguna de sus ${sellable.length} opciones tiene existencia` });
       }

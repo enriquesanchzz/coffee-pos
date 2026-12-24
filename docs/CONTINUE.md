@@ -3584,3 +3584,13 @@ Es el ítem 17 de la lista de funcionalidades. La guía está en `docs/correccio
 - **Cambio en `awardSalePoints`:** la revisión de puntos ya dados es por venta y cliente.
 - **Pendiente posible:** redistribuir montos entre formas de pago en un pago dividido.
 
+## Kits por componentes (24/12/2026)
+
+Es el ítem 18 de la lista de funcionalidades. La guía está en `docs/kits.md`.
+
+- **Pantalla:** `/productos/kits`, con un botón "Kits" en Productos → Pet Shop.
+- **Modelo:** `Product.isKit` y `KitComponent`. Migración `20261230100000_kits`.
+- **Caja:** al venderse descuenta cada pieza (`resolveSaleItems`).
+- **Tienda:** la existencia del kit sale de sus piezas, y un pedido aparta las piezas (`reservedByVariant`).
+- **Pendiente posible:** kits en apartados, y que "Avísame" avise al reponer una pieza de un kit.
+

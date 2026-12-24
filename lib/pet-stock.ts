@@ -32,7 +32,8 @@ async function petCategoryId(db: Db) {
 // cambio).
 export async function ensurePetStockItems(db: Db = prisma) {
   const variants = await db.productVariant.findMany({
-    where: { product: { type: "REVENTA_DIRECTA", category: { businessUnit: "PET_SHOP" } } },
+    // Los kits no tienen inventario propio (descuentan sus piezas).
+    where: { product: { type: "REVENTA_DIRECTA", isKit: false, category: { businessUnit: "PET_SHOP" } } },
     include: { product: true, stockItem: true },
   });
   if (variants.length === 0) return;

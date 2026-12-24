@@ -1,5 +1,6 @@
 "use server";
 
+import { kitComponentsByVariant } from "@/lib/kit-pieces";
 import { safeAction } from "@/lib/safe-action";
 import { revalidatePath } from "next/cache";
 import {
@@ -767,7 +768,16 @@ async function resolveSaleItems(
     // Pet Shop de reventa: su propio artículo de inventario, 1 pieza por
     // unidad vendida (lib/pet-stock.ts) — con faltantes y anulación igual
     // que los insumos.
-    if (variant.stockItemId) {
+    // Kit (lib/kits-shared.ts): no tiene inventario propio, descuenta cada
+    // pieza (cantidad de la pieza × kits). Anular y devolver usan este mismo
+    // cálculo, así que regresan las piezas.
+    const kitPieces = (await kitComponentsByVariant(tx, [variant.id])).get(variant.id);
+    if (kitPieces) {
+      for (const piece of kitPieces) {
+        if (!piece.stockItemId) throw new Error(`Una pieza del kit ${variant.product.name} no tiene inventario.`);
+        addConsumption(piece.stockItemId, new Prisma.Decimal(piece.quantity * item.quantity));
+      }
+    } else if (variant.stockItemId) {
       addConsumption(variant.stockItemId, new Prisma.Decimal(item.quantity));
     }
 

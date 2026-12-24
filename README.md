@@ -33,6 +33,7 @@ en [`docs/adr-nomada-pos.md`](docs/adr-nomada-pos.md).
 | [`docs/entregas-programadas.md`](docs/entregas-programadas.md) | Entregas programadas por zona: días de reparto, fecha elegida al pedir, "no se pudo entregar", reprogramar y hoja de ruta. |
 | [`docs/precios-en-lote.md`](docs/precios-en-lote.md) | Cambio de precios en lote: %, monto o precio fijo con redondeo, vista previa con margen y deshacer. |
 | [`docs/correccion-ventas.md`](docs/correccion-ventas.md) | Corregir una venta cobrada: forma de pago (con el turno abierto) y cliente (los puntos pasan al nuevo), con motivo y bitácora. |
+| [`docs/kits.md`](docs/kits.md) | Kits por componentes: productos de Pet Shop armados con piezas que ya se venden; descuentan cada pieza y su existencia sale de las piezas. |
 | [`docs/CONTINUE.md`](docs/CONTINUE.md) | Estado exacto del repo, qué falta, y cómo retomar el desarrollo. **Léelo primero si vas a seguir construyendo.** |
 
 ## Stack
