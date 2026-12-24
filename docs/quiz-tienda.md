@@ -4,7 +4,7 @@ Una página de la tienda en línea (`/tienda/quiz`) para quien no sabe qué eleg
 
 ## Dónde está
 
-- **Catálogo:** una tarjeta *"¿No sabes qué elegir?"* debajo del buscador. Se oculta mientras el cliente busca o filtra.
+- **Catálogo:** una tarjeta *"¿No sabes qué elegir?"* a lo ancho, después de los primeros 4 productos, para no empujarlos fuera de la primera pantalla del celular. Se oculta mientras el cliente busca o filtra.
 - **Directo:** `/tienda/quiz`, para compartir en redes o WhatsApp. Está en el sitemap.
 - **Tienda apagada:** igual que la portada, manda al registro.
 

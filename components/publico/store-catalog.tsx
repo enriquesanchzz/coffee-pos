@@ -5,7 +5,7 @@ import { FlashCountdown } from "./flash-countdown";
 import { hasCatCategory, StoreHero } from "./store-hero";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Heart, Search, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import type { StoreCollection, StoreProduct } from "@/lib/online-store";
 import { matchesSearch } from "@/lib/search";
@@ -226,20 +226,6 @@ export function StoreCatalog({
           </ul>
         </section>
       )}
-      {/* Quiz "¿Qué le compro?" (lib/store-quiz.ts), mientras no se busque ni se filtre. */}
-      {!anyFilter && (
-        <Link
-          href="/tienda/quiz"
-          className="flex min-h-14 items-center gap-3 rounded-pdp-card border border-pdp-border bg-pdp-surface px-4 py-3 text-sm hover:border-pdp-ink/60"
-          data-testid="quiz-link"
-        >
-          <Sparkles className="h-5 w-5 flex-shrink-0 text-pdp-honey" strokeWidth={2} aria-hidden="true" />
-          <span className="flex flex-col">
-            <span className="font-semibold">¿No sabes qué elegir?</span>
-            <span className="text-pdp-text-2">Contesta unas preguntas y te recomendamos productos para tu mascota.</span>
-          </span>
-        </Link>
-      )}
       {(categories.length > 1 || collections.length > 0) && (
         <CategoryChips
           label="Colecciones y categorías"
@@ -426,7 +412,13 @@ export function StoreCatalog({
       ) : (
         <ul className="grid grid-cols-2 gap-x-3.5 gap-y-5 md:grid-cols-3 min-[1100px]:grid-cols-4">
           {visible.map((p, i) => (
-            <ProductCard key={p.id} product={p} eager={i < 4} onAdded={setAnnounce} onFavorite={setAnnounce} />
+            <Fragment key={p.id}>
+              <ProductCard product={p} eager={i < 4} onAdded={setAnnounce} onFavorite={setAnnounce} />
+              {/* Quiz "¿Qué le compro?" (lib/store-quiz.ts): a lo ancho después de
+                  la primera fila (o al final si hay menos), para no empujar los
+                  productos fuera de la primera pantalla; no mientras se busca o filtra. */}
+              {!anyFilter && i === Math.min(visible.length, QUIZ_AFTER) - 1 && <QuizCard />}
+            </Fragment>
           ))}
         </ul>
       )}
@@ -435,6 +427,27 @@ export function StoreCatalog({
       </p>
       <CartBar />
     </div>
+  );
+}
+
+// Productos antes de la tarjeta del quiz: dos filas en celular, una en pantallas anchas.
+const QUIZ_AFTER = 4;
+
+function QuizCard() {
+  return (
+    <li className="col-span-full">
+      <Link
+        href="/tienda/quiz"
+        className="flex min-h-14 items-center gap-3 rounded-pdp-card border border-pdp-border bg-pdp-surface px-4 py-3 text-sm hover:border-pdp-ink/60"
+        data-testid="quiz-link"
+      >
+        <Sparkles className="h-5 w-5 flex-shrink-0 text-pdp-honey" strokeWidth={2} aria-hidden="true" />
+        <span className="flex flex-col">
+          <span className="font-semibold">¿No sabes qué elegir?</span>
+          <span className="text-pdp-text-2">Contesta unas preguntas y te recomendamos productos para tu mascota.</span>
+        </span>
+      </Link>
+    </li>
   );
 }
 
