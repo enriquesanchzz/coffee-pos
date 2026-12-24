@@ -3603,3 +3603,11 @@ Es el ítem 19 de la lista de funcionalidades. La guía está en `docs/temporada
 - **Por temporada:** las ventas del año pasado, cómo va este año contra el anterior y lo más vendido contra la existencia de hoy.
 - **Pendiente posible:** fechas que cambian cada año (Buen Fin, Día del Padre) calculadas solas, y crear una colección u oferta desde la temporada.
 
+## Horas pico y cajeros (24/12/2026)
+
+Es el ítem 20 de la lista de funcionalidades. La guía está en `docs/horas-pico.md`.
+
+- **Pantalla:** `/reportes/horas`, con el mismo permiso que Estadísticas.
+- **Contenido:** mapa de calor por día y hora (ventas promedio por semana), horas más fuertes, horas para reforzar (fuertes con una sola persona cobrando) y una tabla por cajero.
+- **Sin migración.** Las reglas puras están en `lib/peak-hours-shared.ts`.
+
