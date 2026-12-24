@@ -13,6 +13,8 @@ import { countOpenFeedback } from "@/lib/feedback";
 import { FEEDBACK_HREF } from "@/lib/feedback-shared";
 import { getChecklistSummary } from "@/lib/checklists";
 import { CHECKLISTS_HREF } from "@/lib/checklists-shared";
+import { countRecentErrors } from "@/lib/error-log";
+import { ERRORS_HREF } from "@/lib/error-log-shared";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { LowStockCard } from "@/components/inventario/low-stock-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -52,11 +54,12 @@ export default async function AdministracionPage() {
     getInventoryOverview(),
     getBusinessSettings(),
   ]);
-  const [reminders, seasons, feedback, checklists] = await Promise.all([
+  const [reminders, seasons, feedback, checklists, recentErrors] = await Promise.all([
     getDueReminders(settings),
     upcomingSeasons(todayKey),
     countOpenFeedback(),
     getChecklistSummary(todayKey),
+    countRecentErrors(),
   ]);
   // S4: un turno olvidado de ayer no debe verse como de hoy.
   const shiftHours = shift ? hoursSince(shift.openedAt) : 0;
@@ -145,6 +148,20 @@ export default async function AdministracionPage() {
               </ul>
               <Link href={CHECKLISTS_HREF} className={buttonVariants({ variant: "outline", size: "sm", className: "h-9" })}>
                 Ver checklists
+              </Link>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Errores del sistema pendientes de las últimas 24 h (lib/error-log.ts). */}
+        {recentErrors.kinds > 0 && (
+          <Card data-testid="errores-resumen">
+            <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-6 text-sm">
+              <span>
+                Sistema: {recentErrors.kinds} error{recentErrors.kinds === 1 ? "" : "es"} sin revisar en las últimas 24 horas.
+              </span>
+              <Link href={ERRORS_HREF} className={buttonVariants({ variant: "outline", size: "sm", className: "h-9" })}>
+                Ver errores
               </Link>
             </CardContent>
           </Card>

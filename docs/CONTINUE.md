@@ -3657,3 +3657,12 @@ Es la segunda parte del ítem 25 de la lista de funcionalidades. La guía está 
 - **Productos:** el borrado real está en `lib/product-delete.ts`; `canHardDeleteProduct` lo prueba sin guardar.
 - **Base de datos:** migración `20270105100000_papelera`.
 
+## Registro de errores del sistema (24/12/2026)
+
+Es el ítem 26 de la lista de funcionalidades. La guía está en `docs/registro-errores.md`.
+
+- **Pantalla:** `/administracion/errores`, para revisar, marcar resuelto, borrar resueltos y probar el registro. Aviso en el Resumen.
+- **Captura:** `instrumentation.ts` envuelve `console.error` y exporta `onRequestError`; `app/error.tsx` manda los errores del navegador de empleados con sesión.
+- **`safeAction`:** los `TypeError` y demás errores de programación ya no muestran su mensaje técnico: se anotan con la pantalla de origen (Next cambia los nombres de las funciones al compilar).
+- **Base de datos:** migración `20270106100000_registro_errores`.
+
