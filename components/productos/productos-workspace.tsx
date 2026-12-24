@@ -28,6 +28,7 @@ import { BUSINESS_UNIT_LABELS } from "@/lib/business-unit";
 import { BusinessUnitSelect } from "./business-unit-select";
 import { CategoryIconPicker } from "./category-icon-picker";
 import { PetVariantPanel } from "./pet-variant-panel";
+import { WholesalePriceCard } from "./wholesale-price-card";
 import { PetProductTools } from "./pet-product-tools";
 import {
   deleteProduct as deleteProductAction,
@@ -425,6 +426,10 @@ export function ProductosWorkspace({
                         tracksExpiration={selectedProduct.tracksExpiration}
                       />
                     ) : null;
+                  })()}
+                  {editingDetail && !isLoadingDetail && (() => {
+                    const variant = selectedProduct.variants.find((v) => v.id === editingDetail.variantId);
+                    return variant ? <WholesalePriceCard key={variant.id} employeeId={employeeId} variant={variant} /> : null;
                   })()}
                   {editingDetail && !isLoadingDetail && (
                     <EditRecipeForm

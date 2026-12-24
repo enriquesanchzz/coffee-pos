@@ -131,6 +131,7 @@ export function CheckoutForm({
 }) {
   const { lines, subtotal, clear, orderType, tableNumber, activeTabId, onlineOrder } = useCartStore();
   const activeTabBaseTotal = activeTabSummary?.total;
+  const pricingCustomerId = selectedCustomer?.id ?? activeTabSummary?.customer?.id ?? undefined;
   // Configuración → Cobro / Descuentos / Impuestos.
   const settings = useBusinessSettings();
   const paymentMethods = settings.paymentMethods.map((value) => ({ value, label: PAYMENT_METHOD_LABELS[value] }));
@@ -218,7 +219,9 @@ export function CheckoutForm({
     let cancelled = false;
     setIsPreviewLoading(true);
     setPreviewError(null);
-    previewSaleTotal(employeeId, lines.map(cartLineToSaleItemInput), onlineOrder?.id)
+    // Con cliente (o el de la cuenta abierta): si es mayorista, precio de
+    // mayoreo — el mismo que se cobra en createSale/closeTab.
+    previewSaleTotal(employeeId, lines.map(cartLineToSaleItemInput), onlineOrder?.id, pricingCustomerId)
       .then(
         ({
           subtotal: serverSubtotal,
@@ -253,7 +256,7 @@ export function CheckoutForm({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lines, employeeId, open, onlineOrder?.id]);
+  }, [lines, employeeId, open, onlineOrder?.id, pricingCustomerId]);
 
   const [discountMode, setDiscountMode] = useState<DiscountMode>("NINGUNO");
   const [codeInput, setCodeInput] = useState("");

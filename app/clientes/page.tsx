@@ -101,6 +101,9 @@ export default async function ClientesPage({
                 <div>
                   <p>
                     {customer.name}
+                    {customer.isWholesale ? (
+                      <span className="ml-1 rounded-full border px-1.5 py-0.5 text-[10px] font-medium">Mayorista</span>
+                    ) : null}
                     {customer.tags.map((t) => (
                       <span key={t} className="ml-1 rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
                         {t}

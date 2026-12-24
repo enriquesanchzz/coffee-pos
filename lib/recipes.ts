@@ -170,6 +170,9 @@ export type RecipeOverviewVariant = {
   color: string | null;
   note: string | null;
   barcode: string | null;
+  // Mayoreo (lib/wholesale-shared.ts).
+  wholesalePrice: number | null;
+  wholesaleMinQty: number | null;
   // Pet Shop de reventa: existencias propias (null si no lleva inventario
   // propio, p. ej. bebidas con receta).
   stock: VariantStockInfo | null;
@@ -270,6 +273,8 @@ export async function getRecipeOverview(): Promise<RecipeOverviewProduct[]> {
       color: variant.color,
       note: variant.note,
       barcode: variant.barcode,
+      wholesalePrice: variant.wholesalePrice?.toNumber() ?? null,
+      wholesaleMinQty: variant.wholesaleMinQty,
       neckCm: variant.neckCm?.toNumber() ?? null,
       chestCm: variant.chestCm?.toNumber() ?? null,
       backCm: variant.backCm?.toNumber() ?? null,

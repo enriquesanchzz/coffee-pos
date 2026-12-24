@@ -3666,3 +3666,12 @@ Es el ítem 26 de la lista de funcionalidades. La guía está en `docs/registro-
 - **`safeAction`:** los `TypeError` y demás errores de programación ya no muestran su mensaje técnico: se anotan con la pantalla de origen (Next cambia los nombres de las funciones al compilar).
 - **Base de datos:** migración `20270106100000_registro_errores`.
 
+## Mayoreo (24/12/2026)
+
+Es el primero de los pendientes de prioridad baja. La guía está en `docs/mayoreo.md`.
+
+- **Captura:** precio de mayoreo y cantidad mínima en cada presentación (tarjeta en Productos); casilla *Cliente mayorista* en la ficha del cliente.
+- **Cobro:** se aplica en `resolveSaleItems` como una promoción automática ("Precio de mayoreo"), así que no se junta con otras rebajas. La vista previa del POS recibe el cliente para calcular igual que el cobro.
+- **Pendiente:** precio de mayoreo en la tienda en línea y escalones de precio.
+- **Base de datos:** migración `20270107100000_mayoreo`.
+

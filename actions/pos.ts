@@ -45,6 +45,7 @@ import { computeReturnRefund } from "@/lib/return-math";
 import { saleFolio } from "@/lib/folio";
 import { recordAudit } from "@/lib/audit";
 import { awardSalePoints, getSaleLoyaltySummary, lockCustomer, revertSalePoints, withdrawReleasedCouponIfUnearned, type SaleLoyaltySummary } from "@/lib/loyalty-points";
+import { WHOLESALE_PROMOTION_NAME, wholesaleUnitPrice } from "@/lib/wholesale-shared";
 
 export type CreateSaleExtraIngredientInput = {
   ingredientId: string;
@@ -359,6 +360,8 @@ type ResolvedSaleItem = {
   // "descontable" por DiscountCode/ManualDiscount (no se apilan).
   comboId: string | null;
   hasAutomaticPromotion: boolean;
+  // Se cobró a precio de mayoreo (SaleItem.isWholesale).
+  isWholesale?: boolean;
   // Para cupones con alcance (DiscountCode.businessUnit / productVariantId).
   businessUnit: BusinessUnit;
   variantPrice: Prisma.Decimal;
@@ -601,7 +604,9 @@ async function applyPromotions(
 // - onlineOrderId: pedido de la tienda que se está cobrando. Sus piezas se
 //   cobran al precio del pedido si subió (lib/online-order-price.ts) y sus
 //   variantes pasan aunque se hayan desactivado después de pedir.
-type ResolveOptions = { strict?: boolean; onlineOrderId?: string };
+// - customerId: cliente de la venta; si es mayorista paga precio de
+//   mayoreo (lib/wholesale-shared.ts).
+type ResolveOptions = { strict?: boolean; onlineOrderId?: string; customerId?: string | null };
 
 async function orderPriceCapsFor(db: Prisma.TransactionClient, onlineOrderId: string | undefined) {
   if (!onlineOrderId) return null;
@@ -749,6 +754,10 @@ async function resolveSaleItems(
 
   const saleItemsData: ResolvedSaleItem[] = [];
   const orderCaps = await orderPriceCapsFor(tx, options.onlineOrderId);
+  const isWholesaleCustomer = options.customerId
+    ? ((await tx.customer.findUnique({ where: { id: options.customerId }, select: { isWholesale: true } }))?.isWholesale ?? false)
+    : false;
+  let wholesaleSaving = new Prisma.Decimal(0);
 
   for (const item of items) {
     if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
@@ -842,7 +851,25 @@ async function resolveSaleItems(
       )
     );
     const unitPrice = listPrice.add(modifierTotal).add(extrasTotal);
-    const lineTotal = unitPrice.mul(item.quantity);
+    let lineTotal = unitPrice.mul(item.quantity);
+
+    // Mayoreo: como un 2x1, unitPrice se queda con el precio normal y
+    // lineTotal baja; la línea ya no entra a otras promociones ni a
+    // descuentos. Un pedido de la tienda se cobra a su propio precio.
+    const wholesale = orderCaps?.has(variant.id)
+      ? null
+      : wholesaleUnitPrice({
+          listPrice: listPrice.toNumber(),
+          wholesalePrice: variant.wholesalePrice?.toNumber() ?? null,
+          minQty: variant.wholesaleMinQty,
+          quantity: item.quantity,
+          isWholesaleCustomer,
+        });
+    if (wholesale !== null) {
+      const wholesaleTotal = new Prisma.Decimal(wholesale).add(modifierTotal).add(extrasTotal).mul(item.quantity);
+      wholesaleSaving = wholesaleSaving.add(lineTotal.sub(wholesaleTotal));
+      lineTotal = wholesaleTotal;
+    }
 
     saleItemsData.push({
       productVariantId: variant.id,
@@ -855,7 +882,8 @@ async function resolveSaleItems(
       modifiers: modifierOptions.map((opt) => ({ modifierOptionId: opt.id, priceDelta: opt.priceDelta })),
       extraIngredients: resolvedExtras,
       comboId: null,
-      hasAutomaticPromotion: false,
+      hasAutomaticPromotion: wholesale !== null,
+      isWholesale: wholesale !== null,
       businessUnit: variant.product.category.businessUnit,
       variantPrice: listPrice,
     });
@@ -892,6 +920,9 @@ async function resolveSaleItems(
     new Date()
   );
   const subtotal = saleItemsData.reduce((sum, item) => sum.add(item.lineTotal), new Prisma.Decimal(0));
+  if (wholesaleSaving.greaterThan(0)) {
+    appliedPromotions.unshift({ name: WHOLESALE_PROMOTION_NAME, saving: wholesaleSaving.toNumber() });
+  }
 
   return { saleItemsData, consumption, subtotal, discountableSubtotal, appliedPromotions };
 }
@@ -1065,6 +1096,7 @@ async function persistSaleItems(tx: Prisma.TransactionClient, saleId: string, sa
         lineTotal: item.lineTotal,
         notes: item.notes,
         comboId: item.comboId,
+        isWholesale: item.isWholesale ?? false,
         modifiers: {
           create: item.modifiers.map((m) => ({ modifierOptionId: m.modifierOptionId, priceDelta: m.priceDelta })),
         },
@@ -1162,7 +1194,9 @@ export const previewSaleTotal = safeAction(async function previewSaleTotal(
   employeeId: string,
   items: CreateSaleItemInput[],
   // Pedido en línea que se está cobrando (precio del pedido y sus apartados).
-  onlineOrderId?: string
+  onlineOrderId?: string,
+  // Cliente elegido: si es mayorista, precio de mayoreo.
+  customerId?: string
 ): Promise<{
   subtotal: number;
   discountableSubtotal: number;
@@ -1180,6 +1214,7 @@ export const previewSaleTotal = safeAction(async function previewSaleTotal(
   const { subtotal, discountableSubtotal, appliedPromotions, consumption } = await resolveSaleItems(prisma, items, {
     strict: true,
     onlineOrderId,
+    customerId,
   });
   const shortages = await findShortages(prisma, consumption, onlineOrderId);
   return {
@@ -1213,7 +1248,7 @@ export const previewDiscountCode = safeAction(async function previewDiscountCode
   await requirePermission(input.employeeId, DEFAULT_BRANCH_ID, "DESCUENTO_APLICAR_CODIGO");
   const roundLines =
     input.items.length > 0 ? resolvedToDiscountLines(
-          (await resolveSaleItems(prisma, input.items, { onlineOrderId: input.onlineOrderId })).saleItemsData
+          (await resolveSaleItems(prisma, input.items, { onlineOrderId: input.onlineOrderId, customerId: input.customerId })).saleItemsData
         ) : [];
   const tabLines = input.tabId ? await persistedDiscountLines(prisma, input.tabId) : [];
   // Mismo criterio que closeTab: si no se eligió cliente, cuenta el de la
@@ -1266,6 +1301,7 @@ export const createSale = safeAction(async function createSale(input: CreateSale
     const { saleItemsData, consumption, subtotal, discountableSubtotal } = await resolveSaleItems(tx, input.items, {
       strict: true,
       onlineOrderId: input.onlineOrderId,
+      customerId: input.customerId,
     });
     await assertStockOrAllowed(tx, consumption, input.allowShortage, input.employeeId, input.branchId, input.onlineOrderId);
 
@@ -1514,7 +1550,7 @@ export const openTab = safeAction(async function openTab(input: OpenTabInput) {
       }
     }
 
-    const { saleItemsData, consumption, subtotal } = await resolveSaleItems(tx, input.items, { strict: true });
+    const { saleItemsData, consumption, subtotal } = await resolveSaleItems(tx, input.items, { strict: true, customerId: input.customerId });
     await assertStockOrAllowed(tx, consumption, input.allowShortage, input.employeeId, input.branchId);
 
     const createdSale = await tx.sale.create({
@@ -1624,7 +1660,7 @@ export const addItemsToTab = safeAction(async function addItemsToTab(input: AddI
       return existing;
     }
 
-    const { saleItemsData, consumption, subtotal } = await resolveSaleItems(tx, input.items, { strict: true });
+    const { saleItemsData, consumption, subtotal } = await resolveSaleItems(tx, input.items, { strict: true, customerId: existing.customerId });
     await assertStockOrAllowed(tx, consumption, input.allowShortage, input.employeeId, input.branchId);
 
     await persistSaleItems(tx, existing.id, saleItemsData);
@@ -1687,7 +1723,7 @@ export const closeTab = safeAction(async function closeTab(input: CloseTabInput)
     if (tabCustomerId) await lockCustomer(tx, tabCustomerId);
 
     if (input.items && input.items.length > 0) {
-      const { saleItemsData, consumption, subtotal: roundSubtotal } = await resolveSaleItems(tx, input.items, { strict: true });
+      const { saleItemsData, consumption, subtotal: roundSubtotal } = await resolveSaleItems(tx, input.items, { strict: true, customerId: tabCustomerId });
       await assertStockOrAllowed(tx, consumption, input.allowShortage, input.employeeId, input.branchId);
       await persistSaleItems(tx, existing.id, saleItemsData);
       await applyConsumption(tx, consumption, {
@@ -2209,6 +2245,9 @@ export const updateTabItemQuantity = safeAction(async function updateTabItemQuan
     if (!reconstructed) {
       throw new Error("Este producto ya no existe, no se puede ajustar — quítalo.");
     }
+    // Una línea de mayoreo conserva su precio por pieza (lineTotal ÷
+    // cantidad), no regresa al precio normal.
+    const perUnit = item.isWholesale ? item.lineTotal.div(item.quantity) : item.unitPrice;
     // Subir la cantidad es libre; bajarla es quitar piezas ya registradas.
     if (input.quantity < item.quantity) {
       const authorizedById = await authorizeTabCorrection(item, input.employeeId, input.branchId, input.authorizingPin);
@@ -2217,7 +2256,7 @@ export const updateTabItemQuantity = safeAction(async function updateTabItemQuan
           saleId: item.saleId,
           description: voidDescription(item),
           quantity: item.quantity - input.quantity,
-          amount: item.unitPrice.mul(item.quantity - input.quantity),
+          amount: perUnit.mul(item.quantity - input.quantity).toDecimalPlaces(2),
           employeeId: input.employeeId,
           authorizedById,
         },
@@ -2234,7 +2273,7 @@ export const updateTabItemQuantity = safeAction(async function updateTabItemQuan
       saleId: item.saleId,
     });
 
-    const newLineTotal = item.unitPrice.mul(input.quantity);
+    const newLineTotal = perUnit.mul(input.quantity).toDecimalPlaces(2);
     const lineTotalDelta = newLineTotal.sub(item.lineTotal);
 
     await tx.saleItem.update({

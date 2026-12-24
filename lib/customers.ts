@@ -10,6 +10,7 @@ export type CustomerListItem = {
   phone: string | null;
   email: string | null;
   tags: string[];
+  isWholesale: boolean;
   // Resumen corto de puntos, ej. "Cafetería 45 pts · Fiel / Pet Shop 3 pts".
   loyaltyLine: string;
 };
@@ -61,6 +62,7 @@ export async function getCustomers(
         phone: customer.phone,
         email: customer.email,
         tags: customer.tags,
+        isWholesale: customer.isWholesale,
         loyaltyLine: loyaltyLine(await getLoyaltySummary(prisma, customer.id)),
       }))
     ),
@@ -120,6 +122,7 @@ export type CustomerDetail = {
   birthDate: string | null;
   gender: string | null;
   tags: string[];
+  isWholesale: boolean;
   // Se fusionó con otro (Clientes → Limpieza): la ficha manda a ese.
   mergedIntoId: string | null;
   pets: CustomerPet[];
@@ -187,6 +190,7 @@ export async function getCustomerDetail(id: string): Promise<CustomerDetail> {
     birthDate: customer.birthDate?.toISOString() ?? null,
     gender: customer.gender,
     tags: customer.tags,
+    isWholesale: customer.isWholesale,
     mergedIntoId: customer.mergedIntoId,
     pets: customer.pets.map(toCustomerPet),
     loyalty: await getLoyaltySummary(prisma, customer.id),
@@ -241,6 +245,8 @@ export type CustomerOption = {
   // Se registró en línea y falta confirmar su teléfono en caja (activa su
   // cupón de bienvenida, ver confirmWebCustomer).
   webPending: boolean;
+  // Mayorista: precio de mayoreo en caja (lib/wholesale-shared.ts).
+  isWholesale: boolean;
 };
 
 // Lo que hace falta cargar de un cliente para toCustomerOption.
@@ -262,6 +268,7 @@ export function toCustomerOption(
     gender: customer.gender,
     pets: customer.pets.map(toCustomerPet),
     webPending: customer.source === "WEB" && !customer.webConfirmedAt,
+    isWholesale: customer.isWholesale,
   };
 }
 

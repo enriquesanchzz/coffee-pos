@@ -213,6 +213,7 @@ export function CustomerPicker({
           address: null,
           loyaltyCode: created.loyaltyCardCode,
           webPending: false,
+          isWholesale: false,
           birthDate: null,
           gender: null,
           pets: [],
@@ -653,6 +654,11 @@ function CustomerChip({
         )}
         {customer.webPending && (
           <span className="flex-shrink-0 rounded-full bg-primary px-1.5 text-xs text-primary-foreground">Registro web</span>
+        )}
+        {customer.isWholesale && (
+          <span className="flex-shrink-0 rounded-full border px-1.5 text-xs font-medium" data-testid="chip-mayorista">
+            Mayorista
+          </span>
         )}
         {loyaltyChipText(loyalty) && (
           // Lo primero que se recorta si no cabe (el detalle los muestra completos).
