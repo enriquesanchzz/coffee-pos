@@ -50,6 +50,10 @@ export default async function PrivacidadPage() {
             <strong>Cuenta en línea:</strong> tu contraseña (la guardamos cifrada: nadie en la tienda puede verla) y los
             productos que guardas como favoritos.
           </li>
+          <li>
+            <strong>Buzón de quejas y sugerencias:</strong> tu mensaje y, solo si pides respuesta, tu nombre y
+            WhatsApp.
+          </li>
         </ul>
         <p>No recabamos datos personales sensibles ni datos financieros: los pagos se hacen en persona.</p>
 
@@ -60,7 +64,7 @@ export default async function PrivacidadPage() {
           <li>Identificarte en caja.</li>
           <li>Dejarte entrar a tu cuenta con tu teléfono y contraseña desde cualquier celular.</li>
           <li>Recibir, preparar y entregar tus pedidos en línea, y avisarte cómo van.</li>
-          <li>Atender cambios, devoluciones y aclaraciones.</li>
+          <li>Atender cambios, devoluciones y aclaraciones, y responder lo que nos escribas en el buzón.</li>
           <li>Avisarte si un producto contiene algo a lo que tu mascota es alérgica.</li>
           <li>Darte cupones de cumpleaños tuyos y de tus mascotas.</li>
         </ul>

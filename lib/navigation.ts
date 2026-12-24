@@ -79,6 +79,7 @@ export const CLIENTES_SECTIONS: NavChild[] = [
   { href: "/clientes/avisame", label: "Avísame" },
   { href: "/clientes/carritos", label: "Carritos" },
   { href: "/clientes/opiniones", label: "Opiniones" },
+  { href: "/clientes/buzon", label: "Buzón" },
   { href: "/clientes/cumpleanos", label: "Cumpleaños" },
   { href: "/clientes/lealtad", label: "Lealtad" },
 ];

@@ -126,6 +126,9 @@ export async function StoreShell({
             <Link href="/terminos" className={footerLink}>
               Términos y cambios
             </Link>
+            <Link href="/tienda/buzon" className={footerLink}>
+              Quejas y sugerencias
+            </Link>
           </p>
         </div>
       </footer>
