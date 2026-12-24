@@ -36,6 +36,28 @@ export const setCustomerTags = safeAction(async function setCustomerTags(input: 
   return tags;
 });
 
+// Mayorista: paga el precio de mayoreo de cada producto (lib/wholesale-shared.ts).
+export const setCustomerWholesale = safeAction(async function setCustomerWholesale(input: { customerId: string; isWholesale: boolean }) {
+  const actorId = await requireActor();
+  const customer = await prisma.customer.findFirst({ where: { id: input.customerId, mergedIntoId: null }, select: { name: true, isWholesale: true } });
+  if (!customer) throw new Error("Ese cliente ya no existe.");
+  const isWholesale = input.isWholesale === true;
+  if (customer.isWholesale !== isWholesale) {
+    await prisma.customer.update({ where: { id: input.customerId }, data: { isWholesale } });
+    await recordAudit({
+      action: "clientes.mayorista",
+      actorId,
+      entityType: "Customer",
+      entityId: input.customerId,
+      summary: `${customer.name}: ${isWholesale ? "ahora es mayorista" : "ya no es mayorista"}`,
+    });
+  }
+  revalidatePath(`/clientes/${input.customerId}`);
+  revalidatePath("/clientes");
+  revalidatePath("/pos");
+  return isWholesale;
+});
+
 export const mergeCustomersAction = safeAction(async function mergeCustomersAction(input: { keepId: string; dropId: string }): Promise<MergeSummary> {
   const actorId = await requireActor();
   const result = await prisma.$transaction(

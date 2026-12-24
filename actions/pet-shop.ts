@@ -26,6 +26,7 @@ import { assertSessionEmployee } from "@/lib/session";
 import { requireAdminRole, requirePermission } from "@/lib/permissions";
 import { generateInternalEan13, normalizeBarcode } from "@/lib/barcode";
 import { addPetStockEntry, ensurePetStockItems } from "@/lib/pet-stock";
+import { parseWholesale } from "@/lib/wholesale-shared";
 
 // Pet Shop: código de barras por variante, entradas de mercancía y
 // "comestible" (caducidad). Ver lib/pet-stock.ts.
@@ -54,6 +55,39 @@ export const setVariantBarcode = safeAction(async function setVariantBarcode(inp
   await prisma.productVariant.update({ where: { id: input.variantId }, data: { barcode: code } });
   refresh();
   return { barcode: code };
+});
+
+// Mayoreo de una variante (lib/wholesale-shared.ts). Vacío lo quita.
+export const setVariantWholesale = safeAction(async function setVariantWholesale(input: {
+  employeeId: string;
+  variantId: string;
+  wholesalePrice: string;
+  wholesaleMinQty: string;
+}) {
+  await requireProductAdmin(input.employeeId);
+  const variant = await prisma.productVariant.findUnique({
+    where: { id: input.variantId },
+    select: { id: true, name: true, price: true, wholesalePrice: true, wholesaleMinQty: true, product: { select: { name: true } } },
+  });
+  if (!variant) throw new Error("La variante ya no existe.");
+  const next = parseWholesale(input, variant.price.toNumber());
+  await prisma.productVariant.update({ where: { id: variant.id }, data: next });
+  const before = { precio: variant.wholesalePrice?.toNumber() ?? null, desde: variant.wholesaleMinQty };
+  const after = { precio: next.wholesalePrice, desde: next.wholesaleMinQty };
+  if (before.precio !== after.precio || before.desde !== after.desde) {
+    await recordAudit({
+      action: "catalogo.mayoreo",
+      actorId: input.employeeId,
+      summary: `${variant.product.name} (${variant.name}): ${
+        after.precio === null ? "sin mayoreo" : `mayoreo $${after.precio.toFixed(2)}${after.desde ? ` desde ${after.desde} pzas` : " solo mayoristas"}`
+      }`,
+      entityType: "ProductVariant",
+      entityId: variant.id,
+      details: { antes: before, despues: after },
+    });
+  }
+  refresh();
+  return next;
 });
 
 // Genera un código interno (EAN-13 de uso en tienda) para productos sin

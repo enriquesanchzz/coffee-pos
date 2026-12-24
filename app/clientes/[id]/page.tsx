@@ -5,6 +5,7 @@ import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { requireAdminPage } from "@/lib/admin-page";
 import { getCustomerDetail, getCustomerTagCounts, getKnownAllergenTags } from "@/lib/customers";
 import { CustomerTagsEditor } from "@/components/clientes/customer-tags-editor";
+import { WholesaleToggle } from "@/components/clientes/wholesale-toggle";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { CustomerForm } from "@/components/clientes/customer-form";
@@ -47,7 +48,10 @@ export default async function DetalleClientePage({
   return (
     <AuthenticatedShell isAdmin employeeName={employee.name} crumb={customer.name}>
         <div className="mx-auto flex max-w-xl flex-col gap-4 p-6">
-          <h1 className="text-lg font-semibold">{customer.name}</h1>
+          <h1 className="flex flex-wrap items-center gap-2 text-lg font-semibold">
+            {customer.name}
+            {customer.isWholesale ? <span className="rounded-full border px-2 py-0.5 text-xs font-medium">Mayorista</span> : null}
+          </h1>
 
           <Card>
             <CardHeader>
@@ -135,6 +139,15 @@ export default async function DetalleClientePage({
             </CardHeader>
             <CardContent>
               <CustomerTagsEditor customerId={customer.id} initial={customer.tags} known={knownTags.map((t) => t.tag)} />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Mayoreo</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <WholesaleToggle customerId={customer.id} initial={customer.isWholesale} />
             </CardContent>
           </Card>
 

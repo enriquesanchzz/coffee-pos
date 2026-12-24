@@ -1022,6 +1022,12 @@ model ProductVariant {
   // gerente ajusta el precio o descarta la alerta.
   costAtLastPriceReview Decimal? @db.Decimal(10, 2)
 
+  // Mayoreo (lib/wholesale-shared.ts): precio por pieza para clientes
+  // mayoristas (Customer.isWholesale) o, si hay wholesaleMinQty, para
+  // cualquiera que lleve esa cantidad o más en una línea. Null = sin mayoreo.
+  wholesalePrice  Decimal? @db.Decimal(10, 2)
+  wholesaleMinQty Int?
+
   // Código de barras: el del fabricante (capturado/escaneado) o uno interno
   // generado (EAN-13 de uso en tienda, prefijo 20). Escanearlo en el POS
   // agrega la variante a la cuenta.
@@ -1820,6 +1826,9 @@ model CustomerReminder {
 model Customer {
   id                String          @id @default(cuid())
   name              String
+  // Mayorista (veterinaria, criador, estética…): paga el precio de
+  // mayoreo de cada producto sin importar la cantidad.
+  isWholesale       Boolean         @default(false)
   birthDate         DateTime?
   // Cuándo se capturó o cambió birthDate: un cupón de cumpleaños solo se
   // entrega si la fecha ya estaba registrada antes de ese cumpleaños (que
@@ -2059,6 +2068,8 @@ model SaleItem {
   productVariant   ProductVariant? @relation(fields: [productVariantId], references: [id])
   comboId          String?
   combo            Combo?          @relation(fields: [comboId], references: [id])
+  // Se cobró a precio de mayoreo (lib/wholesale-shared.ts).
+  isWholesale      Boolean         @default(false)
   recipeVersionId  String? // snapshot de qué versión de receta se usó
   recipeVersion    RecipeVersion?  @relation(fields: [recipeVersionId], references: [id])
   quantity         Int             @default(1)
