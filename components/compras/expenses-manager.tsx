@@ -144,7 +144,7 @@ export function ExpensesManager({
       try {
         await removeExpense({ employeeId, expenseId: row.id });
         if (editing?.id === row.id) reset();
-        notify("Gasto quitado.");
+        notify("Gasto quitado (queda 30 días en la papelera).");
       } catch (err) {
         setError(err instanceof Error ? err.message : "No se pudo quitar el gasto.");
       }

@@ -143,7 +143,7 @@ export function PetsEditor({
     startTransition(async () => {
       try {
         applyPets(await deletePet({ employeeId, customerId, petId: pet.id }));
-        notify(`${pet.name} eliminado.`);
+        notify(`${pet.name} se mandó a la papelera.`);
         setConfirmDeleteId(null);
       } catch (err) {
         setError(err instanceof Error ? err.message : "No se pudo eliminar la mascota.");

@@ -37,7 +37,7 @@ test("el alta de un producto se puede cancelar o regresar", async ({ page }) => 
   await expect(page.getByRole("heading", { name: "Nuevo producto" })).toHaveCount(0);
 });
 
-test("eliminar un producto sin ventas lo borra con sus existencias", async ({ page }) => {
+test("eliminar un producto sin ventas lo manda a la papelera; borrarlo para siempre quita sus existencias", async ({ page }) => {
   const name = `Hueso Borrar ${STAMP}`;
   const category = await petCategory();
   await loginAdmin(page);
@@ -54,7 +54,16 @@ test("eliminar un producto sin ventas lo borra con sus existencias", async ({ pa
   await openPetProduct(page, name);
   await page.getByRole("button", { name: "Eliminar producto" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Eliminar", exact: true }).click();
-  await expect(page.getByText(`${name} eliminado.`)).toBeVisible();
+  await expect(page.getByText(`${name} se mandó a la papelera (30 días para recuperarlo).`)).toBeVisible();
+  // En la papelera: sigue existiendo, oculto e inactivo.
+  const trashed = await db.product.findUniqueOrThrow({ where: { id: product.id } });
+  expect(trashed.deletedAt).not.toBeNull();
+  expect(trashed.isActive).toBe(false);
+
+  await page.goto("/administracion/papelera");
+  await page.getByRole("button", { name: `Borrar para siempre ${name}` }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Borrar para siempre" }).click();
+  await expect(page.getByText(`${name} se borró para siempre.`)).toBeVisible();
 
   expect(await db.product.findUnique({ where: { id: product.id } })).toBeNull();
   expect(await db.productVariant.count({ where: { productId: product.id } })).toBe(0);

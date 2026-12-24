@@ -3648,3 +3648,12 @@ Es la primera parte del ítem 25 de la lista de funcionalidades. La papelera va 
 - **Etiquetas:** `Customer.tags`. Se editan en la ficha y se filtran en la lista (`?etiqueta=`).
 - **Base de datos:** migración `20270104100000_limpieza_clientes`.
 
+## Papelera (24/12/2026)
+
+Es la segunda parte del ítem 25 de la lista de funcionalidades. La guía está en `docs/papelera.md`.
+
+- **Pantalla:** `/administracion/papelera`, para restaurar o borrar para siempre. Lo vencido (30 días) se limpia al abrirla.
+- **Qué llega:** productos sin ventas (ocultos con `Product.deletedAt`; se borran de verdad al vencer), insumos, gastos, temporadas, colecciones y mascotas (copia en `TrashItem.data`).
+- **Productos:** el borrado real está en `lib/product-delete.ts`; `canHardDeleteProduct` lo prueba sin guardar.
+- **Base de datos:** migración `20270105100000_papelera`.
+

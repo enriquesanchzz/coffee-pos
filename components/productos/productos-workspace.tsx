@@ -503,7 +503,7 @@ function ProductDangerZone({
         setConfirmOpen(false);
         notify(
           result === "deleted"
-            ? `${product.name} eliminado.`
+            ? `${product.name} se mandó a la papelera (30 días para recuperarlo).`
             : `${product.name} ya tiene ventas u otros registros: se archivó (no aparece en caja ni en la tienda).`
         );
         onDeleted();
@@ -548,8 +548,9 @@ function ProductDangerZone({
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen} title={`Eliminar ${product.name}`}>
         <div className="flex flex-col gap-3">
           <p className="text-sm text-muted-foreground">
-            Se borra con sus variantes{product.businessUnit === "PET_SHOP" ? ", fotos y existencias" : " y recetas"}. Si ya se
-            vendió alguna vez, en lugar de borrarse se archiva para no perder el historial de ventas.
+            Va a la papelera con sus variantes{product.businessUnit === "PET_SHOP" ? ", fotos y existencias" : " y recetas"}: se
+            puede recuperar 30 días en Administración → Papelera. Si ya se vendió alguna vez, en lugar de eso se archiva para no
+            perder el historial de ventas.
           </p>
           {error && <Alert variant="error">{error}</Alert>}
           <div className="flex flex-wrap gap-2">

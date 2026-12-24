@@ -59,7 +59,7 @@ export type KitRow = {
 
 export async function listKits(): Promise<KitRow[]> {
   const products = await prisma.product.findMany({
-    where: { isKit: true },
+    where: { isKit: true, deletedAt: null },
     orderBy: [{ isActive: "desc" }, { name: "asc" }],
     select: {
       id: true,

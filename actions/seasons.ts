@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { moveToTrash } from "@/lib/trash";
+import { snapshotRow } from "@/lib/trash-shared";
 import { safeAction } from "@/lib/safe-action";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
@@ -40,6 +42,19 @@ export const setSeasonActive = safeAction(async function setSeasonActive(input: 
 
 export const deleteSeason = safeAction(async function deleteSeason(input: { employeeId: string; seasonId: string }) {
   await requireSeasonEditor(input.employeeId);
-  await prisma.season.deleteMany({ where: { id: input.seasonId } });
+  const season = await prisma.season.findUnique({ where: { id: input.seasonId } });
+  if (season) {
+    await prisma.$transaction(async (tx) => {
+      await tx.season.delete({ where: { id: season.id } });
+      await moveToTrash(tx, {
+        kind: "TEMPORADA",
+        entityId: season.id,
+        label: season.name,
+        detail: `${season.startDay}/${season.startMonth} al ${season.endDay}/${season.endMonth}`,
+        data: snapshotRow(season),
+        actorId: input.employeeId,
+      });
+    });
+  }
   refresh();
 });

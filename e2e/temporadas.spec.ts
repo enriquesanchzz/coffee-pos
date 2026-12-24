@@ -132,6 +132,6 @@ test("crea, edita y borra una temporada", async ({ page }) => {
   await page.goto("/promociones/temporadas");
   await card.getByRole("button", { name: `Borrar ${NUEVA}` }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Borrar" }).click();
-  await expect(page.getByText(`${NUEVA} borrada.`)).toBeVisible();
+  await expect(page.getByText(`${NUEVA} se mandó a la papelera.`)).toBeVisible();
   expect(await db.season.count({ where: { name: NUEVA } })).toBe(0);
 });

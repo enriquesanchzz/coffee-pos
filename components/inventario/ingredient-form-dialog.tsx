@@ -144,7 +144,7 @@ export function IngredientFormDialog({
         await deleteIngredient({ employeeId, ingredientId: ingredient.id });
         onSaved();
         handleOpenChange(false);
-        notify("Insumo eliminado.");
+        notify("Insumo mandado a la papelera.");
       } catch (err) {
         setError(err instanceof Error ? err.message : "No se pudo borrar el insumo.");
         setConfirmingDelete(false);

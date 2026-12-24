@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { BusinessUnit, ExpenseCategory, Prisma, type PaymentMethod } from "@prisma/client";
+import { moveToTrash } from "@/lib/trash";
+import { snapshotRow } from "@/lib/trash-shared";
 import { safeAction } from "@/lib/safe-action";
 import { recordAudit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
@@ -152,7 +154,18 @@ export const removeExpense = safeAction(async function removeExpense(input: { em
   await requireAdminRole(input.employeeId, DEFAULT_BRANCH_ID);
   const existing = await prisma.expense.findUnique({ where: { id: input.expenseId } });
   if (!existing || existing.branchId !== DEFAULT_BRANCH_ID) throw new Error("El gasto no existe.");
-  await prisma.expense.delete({ where: { id: existing.id } });
+  // A la papelera (30 días para recuperarlo).
+  await prisma.$transaction(async (tx) => {
+    await tx.expense.delete({ where: { id: existing.id } });
+    await moveToTrash(tx, {
+      kind: "GASTO",
+      entityId: existing.id,
+      label: existing.description,
+      detail: `$${existing.amount.toFixed(2)} · ${dbDateToKey(existing.date)}`,
+      data: snapshotRow(existing),
+      actorId: input.employeeId,
+    });
+  });
   await recordAudit({
     action: "gastos.quitar",
     actorId: input.employeeId,
