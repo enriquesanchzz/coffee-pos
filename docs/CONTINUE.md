@@ -3620,3 +3620,12 @@ Es el ítem 22 de la lista de funcionalidades. El 21, material para redes, se de
 - **Atención:** Clientes → Buzón, con estados Nuevo, En proceso y Resuelto, y una nota obligatoria para resolver.
 - **Base de datos:** modelo `Feedback`, migración `20270101100000_buzon`.
 
+## Checklists del negocio (24/12/2026)
+
+Es el ítem 23 de la lista de funcionalidades. La guía está en `docs/checklists.md`.
+
+- **Marcar:** `/checklists`, en el menú del POS, para cualquier empleado.
+- **Editar e historial:** `/configuracion/checklists`, en Administración.
+- **Resumen de Administración:** tarjeta con el avance del día.
+- **Base de datos:** migración `20270102100000_checklists`, que crea las tablas y carga las listas de Apertura, Cierre y Revisión semanal.
+

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { usePathname } from "next/navigation";
 import {
   PackageCheck,
+  ListChecks,
   ShoppingBag,
   Receipt,
   ShoppingCart,
@@ -42,6 +43,7 @@ const ICONS: Record<NavIconName, LucideIcon> = {
   caja: Wallet,
   pedidos: ShoppingBag,
   apartados: PackageCheck,
+  checklists: ListChecks,
   administracion: LayoutDashboard,
   ventas: Receipt,
   clientes: Users,

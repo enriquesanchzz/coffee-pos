@@ -1318,6 +1318,7 @@ model Employee {
   verifiedPayments          SalePayment[]           @relation("SalePaymentVerifiedBy")
   recoveryCodes             RecoveryCode[]
   adminSessions             AdminSession[]
+  checklistChecks           ChecklistCheck[]
   saleReturnsAuthorized     SaleReturn[]            @relation("SaleReturnAuthorizedBy")
   layawaysCreated           OnlineOrder[]           @relation("LayawayCreatedBy")
   flashSalesCreated         FlashSale[]             @relation("FlashSaleCreatedBy")
@@ -2800,4 +2801,52 @@ model Feedback {
 
   @@index([status, createdAt])
   @@map("feedback")
+}
+
+// Checklists del negocio (apertura, cierre, revisión semanal). Se marcan en
+// /checklists y se editan en Administración → Checklists. Se "reinician"
+// solos: cada marca es de un periodo (el día, o el lunes de la semana).
+// Ver lib/checklists-shared.ts y docs/checklists.md.
+model Checklist {
+  id        String          @id @default(cuid())
+  name      String
+  // DIARIA | SEMANAL
+  frequency String
+  sortOrder Int             @default(0)
+  isActive  Boolean         @default(true)
+  createdAt DateTime        @default(now())
+  items     ChecklistItem[]
+
+  @@map("checklists")
+}
+
+model ChecklistItem {
+  id          String           @id @default(cuid())
+  checklistId String
+  checklist   Checklist        @relation(fields: [checklistId], references: [id], onDelete: Cascade)
+  label       String
+  sortOrder   Int              @default(0)
+  // Un punto que se quita se desactiva (su historial se queda).
+  isActive    Boolean          @default(true)
+  createdAt   DateTime         @default(now())
+  checks      ChecklistCheck[]
+
+  @@index([checklistId, sortOrder])
+  @@map("checklist_items")
+}
+
+model ChecklistCheck {
+  id         String        @id @default(cuid())
+  itemId     String
+  item       ChecklistItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  // YYYY-MM-DD del día (DIARIA) o del lunes de la semana (SEMANAL), en la
+  // zona de la sucursal.
+  periodKey  String
+  employeeId String
+  employee   Employee      @relation(fields: [employeeId], references: [id])
+  checkedAt  DateTime      @default(now())
+
+  @@unique([itemId, periodKey])
+  @@index([periodKey])
+  @@map("checklist_checks")
 }
