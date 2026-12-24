@@ -13,6 +13,7 @@ export const AUDIT_CATEGORIES = {
   compras: "Compras",
   gastos: "Gastos",
   pagos: "Conciliación de pagos",
+  clientes: "Clientes",
 } as const;
 
 export type AuditCategory = keyof typeof AUDIT_CATEGORIES;
@@ -57,6 +58,8 @@ export const AUDIT_ACTIONS = {
   "apartados.crear": "Hizo un apartado",
   "apartados.abono": "Recibió un abono de apartado",
   "apartados.cancelar": "Canceló un apartado",
+  "clientes.fusionar": "Fusionó clientes duplicados",
+  "clientes.importar": "Importó clientes",
 } as const;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;

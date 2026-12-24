@@ -83,6 +83,7 @@ export const CLIENTES_SECTIONS: NavChild[] = [
   { href: "/clientes/buzon", label: "Buzón" },
   { href: "/clientes/cumpleanos", label: "Cumpleaños" },
   { href: "/clientes/lealtad", label: "Lealtad" },
+  { href: "/clientes/limpieza", label: "Limpieza" },
 ];
 
 // Administración = Resumen del día + Configuración dividida por tipo de

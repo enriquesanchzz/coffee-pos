@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireAdminPage } from "@/lib/admin-page";
-import { getCustomers } from "@/lib/customers";
+import { getCustomers, getCustomerTagCounts } from "@/lib/customers";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { PageHeader } from "@/components/layout/page-header";
 import { ClientesLayout } from "@/components/clientes/clientes-layout";
@@ -14,17 +14,20 @@ export const metadata: Metadata = { title: "Clientes" };
 export default async function ClientesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; page?: string }>;
+  searchParams: Promise<{ q?: string; page?: string; etiqueta?: string }>;
 }) {
   const employee = await requireAdminPage("/clientes");
 
   const params = await searchParams;
   const query = params.q?.trim() ?? "";
-  const { items: customers, total, page, pageCount } = await getCustomers({
-    query,
-    page: Number(params.page) || 1,
-  });
-  const pageHref = (p: number) => `/clientes?${new URLSearchParams({ ...(query ? { q: query } : {}), page: String(p) })}`;
+  const tag = params.etiqueta?.trim().toLowerCase() ?? "";
+  const [{ items: customers, total, page, pageCount }, tagCounts] = await Promise.all([
+    getCustomers({ query, tag, page: Number(params.page) || 1 }),
+    getCustomerTagCounts(),
+  ]);
+  const pageHref = (p: number) =>
+    `/clientes?${new URLSearchParams({ ...(query ? { q: query } : {}), ...(tag ? { etiqueta: tag } : {}), page: String(p) })}`;
+  const tagHref = (t: string) => `/clientes?${new URLSearchParams({ ...(query ? { q: query } : {}), ...(t ? { etiqueta: t } : {}) })}`;
 
   return (
     <AuthenticatedShell isAdmin employeeName={employee.name} contentClassName="overflow-hidden">
@@ -39,6 +42,7 @@ export default async function ClientesPage({
             placeholder="Buscar…"
             aria-label="Buscar clientes"
           />
+          {tag ? <input type="hidden" name="etiqueta" value={tag} /> : null}
           <Button type="submit" variant="outline">
             Buscar
           </Button>
@@ -46,11 +50,29 @@ export default async function ClientesPage({
         <p className="-mt-2 text-xs text-muted-foreground">
           Por nombre, teléfono, email o código de tarjeta.
         </p>
+        {tagCounts.length > 0 && (
+          <nav aria-label="Filtrar por etiqueta" className="-mt-1 flex flex-wrap gap-1 text-xs">
+            <Link href={tagHref("")} className={`rounded-full border px-2 py-0.5 ${tag ? "hover:bg-muted" : "bg-foreground text-background"}`}>
+              Todas
+            </Link>
+            {tagCounts.slice(0, 15).map(({ tag: t, count }) => (
+              <Link
+                key={t}
+                href={tagHref(t)}
+                aria-current={t === tag ? "true" : undefined}
+                className={`rounded-full border px-2 py-0.5 ${t === tag ? "bg-foreground text-background" : "hover:bg-muted"}`}
+              >
+                {t} · {count}
+              </Link>
+            ))}
+          </nav>
+        )}
 
         <Card>
           <CardHeader>
             <CardTitle>
               {query ? `${total} resultado${total === 1 ? "" : "s"} para “${query}”` : `${total} cliente${total === 1 ? "" : "s"}`}
+              {tag ? ` con la etiqueta “${tag}”` : ""}
             </CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
@@ -77,7 +99,14 @@ export default async function ClientesPage({
                 className="-mx-2 flex items-center justify-between rounded-md px-2 py-2 text-sm hover:bg-muted"
               >
                 <div>
-                  <p>{customer.name}</p>
+                  <p>
+                    {customer.name}
+                    {customer.tags.map((t) => (
+                      <span key={t} className="ml-1 rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                        {t}
+                      </span>
+                    ))}
+                  </p>
                   <p className="text-xs text-muted-foreground">
                     {customer.phone ?? customer.email ?? "sin contacto"}
                   </p>

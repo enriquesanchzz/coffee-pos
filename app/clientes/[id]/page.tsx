@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { hasPermission } from "@/lib/permissions";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { requireAdminPage } from "@/lib/admin-page";
-import { getCustomerDetail, getKnownAllergenTags } from "@/lib/customers";
+import { getCustomerDetail, getCustomerTagCounts, getKnownAllergenTags } from "@/lib/customers";
+import { CustomerTagsEditor } from "@/components/clientes/customer-tags-editor";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { CustomerForm } from "@/components/clientes/customer-form";
@@ -35,11 +36,13 @@ export default async function DetalleClientePage({
   }
 
   const { id } = await params;
-  const [customer, allergenTags, messages] = await Promise.all([
+  const [customer, allergenTags, messages, knownTags] = await Promise.all([
     orNotFound(getCustomerDetail(id)),
     getKnownAllergenTags(),
     getCustomerMessages(id),
+    getCustomerTagCounts(),
   ]);
+  if (customer.mergedIntoId) redirect(`/clientes/${customer.mergedIntoId}`);
 
   return (
     <AuthenticatedShell isAdmin employeeName={employee.name} crumb={customer.name}>
@@ -123,6 +126,15 @@ export default async function DetalleClientePage({
                   welcomeCouponCode={customer.welcomeCoupon && !customer.welcomeCoupon.used ? customer.welcomeCoupon.code : null}
                 />
               )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Etiquetas</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <CustomerTagsEditor customerId={customer.id} initial={customer.tags} known={knownTags.map((t) => t.tag)} />
             </CardContent>
           </Card>
 

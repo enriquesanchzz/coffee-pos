@@ -9,6 +9,7 @@ export type CustomerListItem = {
   name: string;
   phone: string | null;
   email: string | null;
+  tags: string[];
   // Resumen corto de puntos, ej. "Cafetería 45 pts · Fiel / Pet Shop 3 pts".
   loyaltyLine: string;
 };
@@ -26,9 +27,11 @@ function loyaltyLine(summary: LoyaltyProgramSummary[]) {
 export const CUSTOMERS_PAGE_SIZE = 25;
 
 export async function getCustomers(
-  { query = "", page = 1 }: { query?: string; page?: number } = {}
+  { query = "", page = 1, tag = "" }: { query?: string; page?: number; tag?: string } = {}
 ): Promise<{ items: CustomerListItem[]; total: number; page: number; pageCount: number }> {
   const customers = await prisma.customer.findMany({
+    // Los fusionados (Clientes → Limpieza) ya no aparecen.
+    where: { mergedIntoId: null, ...(tag ? { tags: { has: tag } } : {}) },
     orderBy: { name: "asc" },
     include: { loyaltyCard: { include: { tier: true } } },
   });
@@ -57,6 +60,7 @@ export async function getCustomers(
         name: customer.name,
         phone: customer.phone,
         email: customer.email,
+        tags: customer.tags,
         loyaltyLine: loyaltyLine(await getLoyaltySummary(prisma, customer.id)),
       }))
     ),
@@ -115,6 +119,9 @@ export type CustomerDetail = {
   address: string | null;
   birthDate: string | null;
   gender: string | null;
+  tags: string[];
+  // Se fusionó con otro (Clientes → Limpieza): la ficha manda a ese.
+  mergedIntoId: string | null;
   pets: CustomerPet[];
   loyalty: LoyaltyProgramSummary[];
   // Todos los cupones personales (bienvenida, recompensas, cumpleaños).
@@ -179,6 +186,8 @@ export async function getCustomerDetail(id: string): Promise<CustomerDetail> {
     address: customer.address,
     birthDate: customer.birthDate?.toISOString() ?? null,
     gender: customer.gender,
+    tags: customer.tags,
+    mergedIntoId: customer.mergedIntoId,
     pets: customer.pets.map(toCustomerPet),
     loyalty: await getLoyaltySummary(prisma, customer.id),
     coupons: customer.discountCodes.map((c) => ({
@@ -269,6 +278,7 @@ export async function searchCustomerOptions(query: string): Promise<CustomerOpti
   if (trimmed.length < CUSTOMER_SEARCH_MIN_LENGTH) return [];
   const digits = trimmed.replace(/\D/g, "");
   const candidates = await prisma.customer.findMany({
+    where: { mergedIntoId: null },
     select: { id: true, name: true, phone: true, loyaltyCard: { select: { code: true } } },
     orderBy: { name: "asc" },
   });
@@ -322,6 +332,7 @@ export type CustomerDemographics = {
 // siempre cuadre con totalCustomers.
 export async function getCustomerDemographics(): Promise<CustomerDemographics> {
   const customers = await prisma.customer.findMany({
+    where: { mergedIntoId: null },
     select: { birthDate: true, gender: true },
   });
 
@@ -356,3 +367,16 @@ export async function getKnownAllergenTags(): Promise<string[]> {
   ]);
   return Array.from(new Set([...products.flatMap((p) => p.allergenTags), ...pets.flatMap((p) => p.allergies)])).sort();
 }
+
+// Todas las etiquetas en uso, con cuántos clientes la tienen (filtro de la
+// lista y sugerencias al editar).
+export async function getCustomerTagCounts(): Promise<{ tag: string; count: number }[]> {
+  const rows = await prisma.$queryRaw<{ tag: string; count: bigint }[]>`
+    SELECT t.tag, COUNT(*)::bigint AS count
+    FROM "customers" c, unnest(c."tags") AS t(tag)
+    WHERE c."mergedIntoId" IS NULL
+    GROUP BY t.tag
+    ORDER BY COUNT(*) DESC, t.tag ASC`;
+  return rows.map((r) => ({ tag: r.tag, count: Number(r.count) }));
+}
+

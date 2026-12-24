@@ -26,11 +26,17 @@ export async function getPublicLoyaltyCard(
   code: string,
   visibleUnits: readonly BusinessUnit[] = BUSINESS_UNITS
 ): Promise<PublicLoyaltyCard | null> {
-  const card = await prisma.loyaltyCard.findUnique({
+  const found = await prisma.loyaltyCard.findUnique({
     where: { code },
     include: { customer: true },
   });
-  if (!card) return null;
+  if (!found) return null;
+  // Tarjeta de un cliente fusionado (Clientes → Limpieza): muestra al que
+  // se quedó, que ya tiene sus puntos y cupones.
+  const survivor = found.customer.mergedIntoId
+    ? await prisma.customer.findUnique({ where: { id: found.customer.mergedIntoId } })
+    : null;
+  const card = survivor ? { ...found, customerId: survivor.id, customer: survivor } : found;
 
   const webPending = card.customer.source === "WEB" && !card.customer.webConfirmedAt;
   const [programs, coupons, pendingWelcome] = await Promise.all([
