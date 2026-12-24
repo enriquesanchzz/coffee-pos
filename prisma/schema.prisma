@@ -2850,3 +2850,27 @@ model ChecklistCheck {
   @@index([periodKey])
   @@map("checklist_checks")
 }
+
+// Cajón de dinero conectado a la impresora de tickets (Configuración → Caja
+// y turnos). El servidor manda el pulso ESC/POS a la impresora: por la red
+// (IP:puerto) o por la cola de impresión de la computadora (USB). Ver
+// lib/cash-drawer.ts y docs/cajon.md.
+model CashDrawerConfig {
+  branchId     String    @id
+  // APAGADO | RED | USB
+  mode         String    @default("APAGADO")
+  host         String?
+  port         Int       @default(9100)
+  // Nombre de la impresora en la computadora (lpstat -p).
+  queue        String?
+  // Conector del cajón: 0 = pin 2 (casi todos), 1 = pin 5.
+  pin          Int       @default(0)
+  // Abrir solo al cobrar o devolver en efectivo y en retiros/ingresos.
+  openOnCash   Boolean   @default(true)
+  lastOpenedAt DateTime?
+  lastError    String?
+  lastErrorAt  DateTime?
+  updatedAt    DateTime  @updatedAt
+
+  @@map("cash_drawer_config")
+}

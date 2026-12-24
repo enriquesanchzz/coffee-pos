@@ -32,6 +32,7 @@ export const AUDIT_ACTIONS = {
   "caja.abrir": "Abrió turno de caja",
   "caja.cerrar": "Cerró turno de caja",
   "caja.movimiento": "Retiro o ingreso de caja",
+  "caja.cajon": "Abrió el cajón sin venta",
   "empleados.crear": "Dio de alta a un empleado",
   "empleados.editar": "Editó a un empleado",
   "empleados.gafete": "Cambió el gafete de un empleado",

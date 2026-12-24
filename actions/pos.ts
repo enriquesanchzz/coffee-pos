@@ -1,6 +1,7 @@
 "use server";
 
 import { kitComponentsByVariant } from "@/lib/kit-pieces";
+import { openCashDrawerAfterCash } from "@/lib/cash-drawer";
 import { safeAction } from "@/lib/safe-action";
 import { revalidatePath } from "next/cache";
 import {
@@ -1407,6 +1408,8 @@ export const createSale = safeAction(async function createSale(input: CreateSale
   });
 
   await consumePosIdentification();
+  // Cajón de dinero (lib/cash-drawer.ts): se abre al cobrar en efectivo.
+  if (input.payments.some((p) => p.method === "EFECTIVO" && p.amount > 0)) openCashDrawerAfterCash();
   revalidatePath("/pos");
   if (input.onlineOrderId) revalidatePath("/pedidos");
   return serializeSale(sale);
@@ -1825,6 +1828,7 @@ export const closeTab = safeAction(async function closeTab(input: CloseTabInput)
   });
 
   await consumePosIdentification();
+  if (input.payments.some((p) => p.method === "EFECTIVO" && p.amount > 0)) openCashDrawerAfterCash();
   revalidatePath("/pos");
   return serializeSale(sale);
 });
@@ -2627,6 +2631,7 @@ export const createSaleReturn = safeAction(async function createSaleReturn(input
     };
   });
 
+  if (result.refundMethod === "EFECTIVO" && Number(result.refundAmount) > 0) openCashDrawerAfterCash();
   revalidatePath("/caja");
   revalidatePath(`/ventas/${input.saleId}`);
   return result;
