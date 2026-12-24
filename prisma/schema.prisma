@@ -312,9 +312,16 @@ model OnlineOrderItem {
   variantName      String
   unitPrice        Decimal        @db.Decimal(10, 2)
   quantity         Int
+  // Oferta relámpago con la que se pidió (lib/flash-sales.ts): unitPrice
+  // ya es el de oferta y listPrice el normal de ese momento. Cuenta para
+  // el tope de piezas de la oferta mientras el pedido no se cancele.
+  flashSaleId      String?
+  flashSale        FlashSale?     @relation(fields: [flashSaleId], references: [id], onDelete: SetNull)
+  listPrice        Decimal?       @db.Decimal(10, 2)
 
   @@index([orderId])
   @@index([productVariantId])
+  @@index([flashSaleId])
   @@map("online_order_items")
 }
 
@@ -892,6 +899,7 @@ model Product {
   reminders      CustomerReminder[]
   collections    CollectionProduct[]
   reviews        ProductReview[]
+  flashSales     FlashSaleProduct[]
 
   @@map("products")
 }
@@ -1287,6 +1295,7 @@ model Employee {
   adminSessions             AdminSession[]
   saleReturnsAuthorized     SaleReturn[]            @relation("SaleReturnAuthorizedBy")
   layawaysCreated           OnlineOrder[]           @relation("LayawayCreatedBy")
+  flashSalesCreated         FlashSale[]             @relation("FlashSaleCreatedBy")
   layawayPayments           LayawayPayment[]        @relation("LayawayPaymentBy")
   surveysFollowedUp         OrderSurvey[]           @relation("SurveyFollowUpBy")
   reviewsModerated          ProductReview[]         @relation("ReviewModeratedBy")
@@ -2602,4 +2611,40 @@ model ProductReview {
   @@index([productId, status])
   @@index([status, createdAt])
   @@map("product_reviews")
+}
+
+// Oferta relámpago de la tienda en línea (lib/flash-sales.ts): un % de
+// descuento sobre el precio de sus productos, de una hora a otra, con
+// cuenta regresiva en la tienda. Opcional: tope de piezas en oferta por
+// producto (al llegar, el producto vuelve a su precio). Se cancela, no se
+// borra: los pedidos la referencian.
+model FlashSale {
+  id              String             @id @default(cuid())
+  name            String
+  discountPercent Int
+  startsAt        DateTime
+  endsAt          DateTime
+  // Piezas en oferta por producto; null = sin tope (hasta agotar existencias).
+  unitLimit       Int?
+  cancelledAt     DateTime?
+  createdById     String?
+  createdBy       Employee?          @relation("FlashSaleCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt       DateTime           @default(now())
+  products        FlashSaleProduct[]
+  orderItems      OnlineOrderItem[]
+
+  @@index([startsAt, endsAt])
+  @@map("flash_sales")
+}
+
+model FlashSaleProduct {
+  id          String    @id @default(cuid())
+  flashSaleId String
+  flashSale   FlashSale @relation(fields: [flashSaleId], references: [id], onDelete: Cascade)
+  productId   String
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([flashSaleId, productId])
+  @@index([productId])
+  @@map("flash_sale_products")
 }

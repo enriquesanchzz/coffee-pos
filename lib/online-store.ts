@@ -9,6 +9,8 @@ import { generateWelcomeCouponCode } from "./welcome-coupon";
 import { isSecondHand, normalizeSize } from "./store-taxonomy";
 import { type GarmentMeasures } from "./store-sheet";
 import { deliveryFeeFor } from "./delivery-zones-shared";
+import { activeFlashOffers, type FlashOffer } from "./flash-offers";
+import { flashPrice } from "./flash-sales-shared";
 
 // Tienda en línea de Pata de Perro (patadeperro.club/tienda). Solo Pet Shop
 // de reventa (productos con su propio inventario, lib/pet-stock.ts). Se paga
@@ -66,7 +68,9 @@ export async function ensureDeliveryProduct(db: Db) {
 export type StoreVariant = {
   id: string;
   name: string;
+  // Con oferta relámpago: price es el de oferta y listPrice el normal.
   price: number;
+  listPrice?: number;
   available: number;
   size: string | null;
 } & GarmentMeasures;
@@ -105,9 +109,33 @@ export type StoreProduct = {
   chewLevel: ChewLevel | null;
   // Opiniones publicadas (lib/reviews.ts): promedio y cuántas. Sin opiniones: no viene.
   rating?: { average: number; count: number };
+  // Oferta relámpago vigente (lib/flash-offers.ts). endsAt en ms; remaining
+  // = piezas que quedan en oferta (null = sin tope).
+  flash?: StoreFlash;
   keyPoints: string[];
   variants: StoreVariant[];
 };
+
+export type StoreFlash = { name: string; percent: number; endsAt: number; remaining: number | null };
+
+function toStoreFlash(offer: FlashOffer): StoreFlash {
+  return { name: offer.name, percent: offer.percent, endsAt: offer.endsAt.getTime(), remaining: offer.remaining };
+}
+
+// Precio de oferta en las variantes del producto que tiene oferta vigente.
+async function withFlashOffers(products: StoreProduct[]): Promise<StoreProduct[]> {
+  const offers = await activeFlashOffers(prisma, products.map((p) => p.id));
+  if (offers.size === 0) return products;
+  return products.map((p) => {
+    const offer = offers.get(p.id);
+    if (!offer) return p;
+    return {
+      ...p,
+      flash: toStoreFlash(offer),
+      variants: p.variants.map((v) => ({ ...v, listPrice: v.price, price: flashPrice(v.price, offer.percent) })),
+    };
+  });
+}
 
 export const STORE_PRODUCT_WHERE = {
   isActive: true,
@@ -348,7 +376,9 @@ export async function getStoreCatalog(): Promise<StoreProduct[]> {
     soldByProduct(variants.map((v) => v.id)),
     ratingsByProduct(products.map((p) => p.id)),
   ]);
-  return toStoreProducts(products, available, tints, sold).map((p) => (ratings.has(p.id) ? { ...p, rating: ratings.get(p.id) } : p));
+  return withFlashOffers(
+    toStoreProducts(products, available, tints, sold).map((p) => (ratings.has(p.id) ? { ...p, rating: ratings.get(p.id) } : p))
+  );
 }
 
 export async function getStoreProduct(productId: string): Promise<StoreProduct | null> {
@@ -358,7 +388,7 @@ export async function getStoreProduct(productId: string): Promise<StoreProduct |
   });
   if (!product) return null;
   const [available, tints] = await Promise.all([availableByVariant(prisma, product.variants), categoryTints()]);
-  return toStoreProducts([product], available, tints)[0] ?? null;
+  return (await withFlashOffers(toStoreProducts([product], available, tints)))[0] ?? null;
 }
 
 // Para el carrito (guardado en el navegador): precios y existencias
@@ -368,17 +398,26 @@ export async function getStoreVariants(variantIds: string[]) {
     where: { id: { in: variantIds.slice(0, 50) }, ...STORE_VARIANT_WHERE, product: STORE_PRODUCT_WHERE },
     include: { product: true },
   });
-  const [available, tints] = await Promise.all([availableByVariant(prisma, variants), categoryTints()]);
-  return variants.map((v) => ({
-    id: v.id,
-    productId: v.productId,
-    productName: v.product.name,
-    variantName: v.name,
-    imageUrl: v.product.imageUrl,
-    tint: tints.get(v.product.categoryId) ?? 0,
-    price: v.price.toNumber(),
-    available: available.get(v.id) ?? 0,
-  }));
+  const [available, tints, offers] = await Promise.all([
+    availableByVariant(prisma, variants),
+    categoryTints(),
+    activeFlashOffers(prisma, [...new Set(variants.map((v) => v.productId))]),
+  ]);
+  return variants.map((v) => {
+    const offer = offers.get(v.productId);
+    const price = v.price.toNumber();
+    return {
+      id: v.id,
+      productId: v.productId,
+      productName: v.product.name,
+      variantName: v.name,
+      imageUrl: v.product.imageUrl,
+      tint: tints.get(v.product.categoryId) ?? 0,
+      price: offer ? flashPrice(price, offer.percent) : price,
+      ...(offer ? { listPrice: price, flash: toStoreFlash(offer) } : {}),
+      available: available.get(v.id) ?? 0,
+    };
+  });
 }
 
 // Para "Avísame cuando llegue" (lib/stock-alerts.ts): existencia actual de
@@ -528,6 +567,11 @@ export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: st
             throw new OrderError("Algún producto de tu carrito ya no está disponible. Revisa tu carrito.");
           }
           const available = await availableByVariant(tx, variants);
+          // Oferta relámpago: se cobra la vigente al pedir (dentro de la
+          // transacción, para que dos pedidos no se pasen del tope).
+          const offers = await activeFlashOffers(tx, [...new Set(variants.map((v) => v.productId))]);
+          const offerUnits = new Map<string, number>();
+          const prices = new Map<string, { unitPrice: Prisma.Decimal; listPrice: Prisma.Decimal | null; flashSaleId: string | null }>();
           let subtotal = new Prisma.Decimal(0);
           for (const v of variants) {
             const qty = quantities.get(v.id)!;
@@ -539,7 +583,21 @@ export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: st
                   : `De ${v.product.name} (${v.name}) solo quedan ${left}.`
               );
             }
-            subtotal = subtotal.add(v.price.mul(qty));
+            const offer = offers.get(v.productId);
+            if (offer) {
+              const used = (offerUnits.get(v.productId) ?? 0) + qty;
+              if (offer.remaining !== null && used > offer.remaining) {
+                throw new OrderError(
+                  `De ${v.product.name} quedan ${offer.remaining} ${offer.remaining === 1 ? "pieza" : "piezas"} en oferta. Baja la cantidad para llevártela${offer.remaining === 1 ? "" : "s"} a precio de oferta.`
+                );
+              }
+              offerUnits.set(v.productId, used);
+              const unitPrice = new Prisma.Decimal(flashPrice(v.price.toNumber(), offer.percent));
+              prices.set(v.id, { unitPrice, listPrice: v.price, flashSaleId: offer.saleId });
+            } else {
+              prices.set(v.id, { unitPrice: v.price, listPrice: null, flashSaleId: null });
+            }
+            subtotal = subtotal.add(prices.get(v.id)!.unitPrice.mul(qty));
           }
           const deliveryFee = zone
             ? deliveryFeeFor(subtotal.toNumber(), zone.fee.toNumber(), branch.storeFreeDeliveryFrom?.toNumber() ?? null)
@@ -587,7 +645,9 @@ export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: st
                   productVariantId: v.id,
                   productName: v.product.name,
                   variantName: v.name,
-                  unitPrice: v.price,
+                  unitPrice: prices.get(v.id)!.unitPrice,
+                  listPrice: prices.get(v.id)!.listPrice,
+                  flashSaleId: prices.get(v.id)!.flashSaleId,
                   quantity: quantities.get(v.id)!,
                 })),
               },

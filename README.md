@@ -29,6 +29,7 @@ en [`docs/adr-nomada-pos.md`](docs/adr-nomada-pos.md).
 | [`docs/analitica-tienda.md`](docs/analitica-tienda.md) | Analítica propia de la tienda en línea: visitas, fuentes, embudo por producto y búsquedas sin resultado. |
 | [`docs/calidad-catalogo.md`](docs/calidad-catalogo.md) | Calidad del catálogo: margen negativo o bajo, sin costo, caducados o por caducar, y fotos, descripción y existencia en la tienda. |
 | [`docs/opiniones.md`](docs/opiniones.md) | Encuesta después de la entrega, opiniones con estrellas en la tienda, seguimiento de calificaciones bajas y moderación. |
+| [`docs/ofertas-relampago.md`](docs/ofertas-relampago.md) | Ofertas relámpago de la tienda en línea: % por tiempo limitado, tope de piezas, cuenta regresiva y resultado por oferta. |
 | [`docs/CONTINUE.md`](docs/CONTINUE.md) | Estado exacto del repo, qué falta, y cómo retomar el desarrollo. **Léelo primero si vas a seguir construyendo.** |
 
 ## Stack

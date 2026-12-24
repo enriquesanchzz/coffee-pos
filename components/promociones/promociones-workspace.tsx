@@ -1,7 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { FLASH_SALES_HREF } from "@/lib/flash-sales-shared";
 import type { ComboListItem, PromotionListItem, VariantOption, ProductOption } from "@/lib/promotions";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -117,6 +119,9 @@ export function PromocionesWorkspace({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link href={FLASH_SALES_HREF} className={buttonVariants({ variant: "outline", size: "sm" })}>
+            Ofertas relámpago (tienda)
+          </Link>
           <Button variant="outline" size="sm" onClick={openNewCombo}>
             + Paquete
           </Button>

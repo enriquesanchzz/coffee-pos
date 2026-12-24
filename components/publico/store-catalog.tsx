@@ -1,6 +1,7 @@
 "use client";
 
 import { LoyaltyStrip, type LoyaltyStripData } from "./loyalty-strip";
+import { FlashCountdown } from "./flash-countdown";
 import { hasCatCategory, StoreHero } from "./store-hero";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -163,6 +164,11 @@ export function StoreCatalog({
     setPriceKey((k) => k + 1);
   };
   const sortLabel = SORT_OPTIONS.find((o) => o.value === sort)?.label;
+  // Ofertas relámpago vigentes con existencias (lib/flash-offers.ts), en una
+  // fila arriba del catálogo mientras no se busque ni se filtre.
+  const flashProducts = products
+    .filter((p) => p.flash && p.variants.some((v) => v.available > 0))
+    .sort((a, b) => a.flash!.endsAt - b.flash!.endsAt);
   const anyFilter = !!query.trim() || panelFilters > 0 || filters.onlyFavorites || category !== null || activeCollection !== null;
 
   return (
@@ -203,6 +209,23 @@ export function StoreCatalog({
         </div>
       </div>
       <LoyaltyStrip data={loyalty} />
+      {flashProducts.length > 0 && !anyFilter && (
+        <section aria-labelledby="ofertas-relampago" className="flex flex-col gap-2" data-testid="ofertas-relampago">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <h2 id="ofertas-relampago" className="text-lg font-semibold">
+              Ofertas relámpago
+            </h2>
+            {new Set(flashProducts.map((p) => p.flash!.endsAt)).size === 1 && (
+              <FlashCountdown endsAt={flashProducts[0].flash!.endsAt} className="text-sm font-semibold" />
+            )}
+          </div>
+          <ul className="-mx-5 flex snap-x gap-3.5 overflow-x-auto px-5 pb-1 [&>li]:w-[min(46%,220px)] [&>li]:flex-shrink-0 [&>li]:snap-start">
+            {flashProducts.map((p) => (
+              <ProductCard key={p.id} product={p} onAdded={setAnnounce} onFavorite={setAnnounce} />
+            ))}
+          </ul>
+        </section>
+      )}
       {(categories.length > 1 || collections.length > 0) && (
         <CategoryChips
           label="Colecciones y categorías"

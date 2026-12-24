@@ -9,6 +9,8 @@ import { productBadge, productMeta, quickAddVariant, tintClass } from "@/lib/sto
 import { useStoreCart } from "./store-cart";
 import { PillBadge } from "./pill-badge";
 import { FavoriteButton } from "./favorite-button";
+import { FlashCountdown } from "./flash-countdown";
+import { FEW_LEFT } from "@/lib/flash-sales-shared";
 
 // Tarjeta del catálogo, toda en el color de su categoría: la foto (sin
 // filtros, sobre blanco) con "Pieza única" o "Segunda mano" si aplica
@@ -40,6 +42,7 @@ export function ProductCard({
   const soldOut = product.variants.every((v) => v.available <= 0);
   const prices = product.variants.map((v) => v.price);
   const min = Math.min(...prices);
+  const minList = product.flash ? Math.min(...product.variants.map((v) => v.listPrice ?? v.price)) : null;
   const tint = tintClass(product.tint);
   const badge = productBadge(product);
   const meta = productMeta(product);
@@ -64,6 +67,11 @@ export function ProductCard({
             )}
           </span>
         </Link>
+        {product.flash && (
+          <PillBadge tone="ink" className="pointer-events-none absolute bottom-2 left-2 font-semibold">
+            −{product.flash.percent}%<span className="sr-only"> de descuento</span>
+          </PillBadge>
+        )}
         {badge && (
           <PillBadge
             tone={badge === "Pieza única" ? "honey" : "plain"}
@@ -90,8 +98,25 @@ export function ProductCard({
       )}
       <p className="mx-1 mt-1 text-[17px] font-bold tabular-nums text-pdp-ink">
         {prices.length > 1 && Math.max(...prices) !== min ? <span className="text-sm font-medium">Desde </span> : null}
+        {minList !== null && minList !== min && (
+          <s className="mr-1.5 text-sm font-medium text-pdp-text-2">
+            <span className="sr-only">Antes </span>
+            {formatCurrency(minList)}
+          </s>
+        )}
+        {minList !== null && <span className="sr-only">Ahora </span>}
         {formatCurrency(min)}
       </p>
+      {product.flash && !soldOut && (
+        <p className="mx-1 mt-0.5 flex flex-col text-[13px] font-semibold text-pdp-ink" data-testid="tarjeta-oferta">
+          <FlashCountdown endsAt={product.flash.endsAt} />
+          {product.flash.remaining !== null && product.flash.remaining <= FEW_LEFT && (
+            <span className="font-medium text-pdp-text-2">
+              {product.flash.remaining === 1 ? "Queda 1 en oferta" : `Quedan ${product.flash.remaining} en oferta`}
+            </span>
+          )}
+        </p>
+      )}
 
       <div className="mt-auto pt-2.5">
         {soldOut ? (
