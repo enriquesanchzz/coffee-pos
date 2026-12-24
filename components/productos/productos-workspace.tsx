@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { CATALOG_QUALITY_HREF } from "@/lib/catalog-quality-shared";
+import { BULK_PRICES_HREF } from "@/lib/bulk-prices-shared";
 import type {
   RecipeOverviewProduct,
   ProductCategoryOption,
@@ -183,6 +184,12 @@ export function ProductosWorkspace({
           </div>
         </div>
         <div className="flex flex-shrink-0 items-center gap-4">
+          <Link
+            href={BULK_PRICES_HREF}
+            className={buttonVariants({ variant: "outline", size: "sm", className: "whitespace-nowrap" })}
+          >
+            Cambiar precios
+          </Link>
           <Link
             href={CATALOG_QUALITY_HREF}
             className={buttonVariants({ variant: "outline", size: "sm", className: "whitespace-nowrap" })}
