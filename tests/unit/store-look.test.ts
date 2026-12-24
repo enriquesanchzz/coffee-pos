@@ -54,6 +54,7 @@ function item(
     conditionNote: null,
     breedExamples: [],
     chewLevel: null,
+    allergens: [],
     keyPoints: [],
     variants: prices.map(([price, available], i) => ({
       id: `${id}${i}`,

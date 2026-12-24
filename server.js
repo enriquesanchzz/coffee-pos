@@ -42,6 +42,8 @@ const PUBLIC_PATHS = [
   /^\/tienda\/carrito\/?$/,
   // Buzón de quejas y sugerencias (lib/feedback.ts).
   /^\/tienda\/buzon\/?$/,
+  // Quiz "¿Qué le compro?" (lib/store-quiz.ts).
+  /^\/tienda\/quiz\/?$/,
   /^\/tienda\/(producto|pedido)\/[A-Za-z0-9_-]+\/?$/,
   /^\/api\/tienda\/carrito$/,
   // Cuenta del cliente (teléfono + contraseña, lib/customer-account.ts).

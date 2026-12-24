@@ -111,6 +111,9 @@ export type StoreProduct = {
   conditionNote: string | null;
   breedExamples: string[];
   chewLevel: ChewLevel | null;
+  // Lo que contiene (Product.allergenTags), para "sin pollo" del quiz
+  // (lib/store-quiz.ts). Vacío = sin información.
+  allergens: string[];
   // Opiniones publicadas (lib/reviews.ts): promedio y cuántas. Sin opiniones: no viene.
   rating?: { average: number; count: number };
   // Oferta relámpago vigente (lib/flash-offers.ts). endsAt en ms; remaining
@@ -329,6 +332,7 @@ function toStoreProducts(
       conditionNote: p.conditionNote?.trim() || null,
       breedExamples: p.breedExamples,
       chewLevel: p.chewLevel,
+      allergens: p.allergenTags,
       keyPoints: p.keyPoints,
       variants: p.variants.map((v) => ({
         id: v.id,
