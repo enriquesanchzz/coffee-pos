@@ -3594,3 +3594,12 @@ Es el ítem 18 de la lista de funcionalidades. La guía está en `docs/kits.md`.
 - **Tienda:** la existencia del kit sale de sus piezas, y un pedido aparta las piezas (`reservedByVariant`).
 - **Pendiente posible:** kits en apartados, y que "Avísame" avise al reponer una pieza de un kit.
 
+## Calendario de temporadas (24/12/2026)
+
+Es el ítem 19 de la lista de funcionalidades. La guía está en `docs/temporadas.md`.
+
+- **Pantalla:** `/promociones/temporadas`, con un aviso en el Resumen de Administración.
+- **Modelo:** `Season`. Migración `20261231100000_temporadas`, que trae las temporadas de México.
+- **Por temporada:** las ventas del año pasado, cómo va este año contra el anterior y lo más vendido contra la existencia de hoy.
+- **Pendiente posible:** fechas que cambian cada año (Buen Fin, Día del Padre) calculadas solas, y crear una colección u oferta desde la temporada.
+
