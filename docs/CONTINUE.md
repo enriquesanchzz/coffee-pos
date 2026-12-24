@@ -3539,3 +3539,22 @@ Es el ítem 14 de la lista de funcionalidades. La guía está en `docs/ofertas-r
   - aviso por WhatsApp a quien tiene el producto en favoritos;
   - filtro "En oferta" en el catálogo;
   - ofertas en mostrador.
+
+## Entregas programadas (24/12/2026)
+
+Es el ítem 15 de la lista de funcionalidades. La guía está en `docs/entregas-programadas.md`.
+
+- **Esquema:**
+  - `DeliveryZone.deliveryDays` y `Branch.storeDeliveryCutoff`;
+  - en `OnlineOrder`: `deliveryDate`, `deliveryAttempts`, `deliveryFailedAt` y `deliveryFailReason`.
+  - Migración `20261227100000_entregas_programadas`.
+- **Tienda:** el carrito ofrece los próximos días de reparto de la zona y `placeOnlineOrder` revalida la fecha.
+- **Pedidos en línea:**
+  - "No se pudo entregar" con motivo, que el cliente ve en su pedido;
+  - "Reprogramar entrega";
+  - hoja de ruta imprimible en `/pedidos/ruta`.
+- **Pendiente posible:**
+  - aviso automático por WhatsApp al marcar "no se pudo entregar" (necesita una plantilla aprobada por Meta);
+  - cupo máximo de entregas por día y zona;
+  - orden de paradas por mapa.
+

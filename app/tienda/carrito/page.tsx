@@ -6,6 +6,7 @@ import { StoreCheckout } from "@/components/publico/store-checkout";
 import { openingHours, publicAddress } from "@/lib/store-text";
 import { getSignedInCustomer } from "@/lib/customer-account";
 import { loyaltyStripData } from "@/components/publico/loyalty-strip";
+import { todayKey, zoneDeliveryDates } from "@/lib/delivery-schedule";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { publicSiteName } = await getBusinessSettings();
@@ -23,7 +24,15 @@ export default async function TiendaCarritoPage() {
         config={{
           pickupEnabled: settings.storePickupEnabled,
           deliveryEnabled: settings.storeDeliveryEnabled,
-          zones: settings.deliveryZones.map(({ id, name, area, fee }) => ({ id, name, area, fee })),
+          // Entregas programadas: los próximos días de reparto de cada zona.
+          zones: settings.deliveryZones.map(({ id, name, area, fee, deliveryDays }) => ({
+            id,
+            name,
+            area,
+            fee,
+            dates: zoneDeliveryDates(deliveryDays, settings.storeDeliveryCutoff),
+          })),
+          today: todayKey(),
           freeDeliveryFrom: settings.storeFreeDeliveryFrom,
           storeAddress: publicAddress(settings),
           storeHours: openingHours(settings),

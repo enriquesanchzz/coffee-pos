@@ -1,4 +1,5 @@
 import "server-only";
+import { normalizeDeliveryDays } from "./delivery-schedule-shared";
 import { prisma } from "./prisma";
 import { DEFAULT_BRANCH_ID } from "./constants";
 import { setAppTimeZone } from "./time";
@@ -95,12 +96,14 @@ export async function getBusinessSettings(): Promise<BusinessSettings> {
     storePickupEnabled: branch.storePickupEnabled,
     storeDeliveryEnabled: branch.storeDeliveryEnabled && zones.length > 0,
     storeFreeDeliveryFrom: branch.storeFreeDeliveryFrom?.toNumber() ?? null,
+    storeDeliveryCutoff: isHHMM(branch.storeDeliveryCutoff) ? branch.storeDeliveryCutoff : null,
     deliveryZones: zones.map((z) => ({
       id: z.id,
       name: z.name,
       area: z.area?.trim() || null,
       fee: z.fee.toNumber(),
       variantId: z.variantId,
+      deliveryDays: normalizeDeliveryDays(z.deliveryDays),
     })),
     storePaymentMethods: branch.storePaymentMethods?.length ? branch.storePaymentMethods : d.storePaymentMethods,
     storeReturnDays: branch.storeReturnDays,

@@ -8,6 +8,9 @@ import { assertSessionEmployee } from "@/lib/session";
 import { requirePermission } from "@/lib/permissions";
 import { CUSTOMER_OPTION_INCLUDE, toCustomerOption, type CustomerOption } from "@/lib/customers";
 import { notifyOrderWhatsApp } from "@/lib/whatsapp-notify";
+import { cleanFailReason, DELIVERY_HORIZON_DAYS, isDateKey } from "@/lib/delivery-schedule-shared";
+import { todayKey } from "@/lib/delivery-schedule";
+import { addDaysToKey } from "@/lib/time";
 import { countOrders, deliveryVariantIdFor, listOnlineOrders, ORDER_INCLUDE, OPEN_ORDER_STATUSES, toOrderView, type OnlineOrderView } from "@/lib/online-store";
 
 // Pedidos de la tienda en línea, del lado de caja (cualquiera que venda:
@@ -20,6 +23,7 @@ async function requireSeller(employeeId: string) {
 
 function revalidateOrders() {
   revalidatePath("/pedidos");
+  revalidatePath("/pedidos/ruta");
   revalidatePath("/pos");
 }
 
@@ -79,6 +83,45 @@ export const cancelOnlineOrder = safeAction(async function cancelOnlineOrder(inp
   });
   if (count === 0) throw new Error("Ese pedido ya se cobró o se canceló; recarga la lista.");
   await notifyQuietly(input.orderId, "CANCELADO");
+  revalidateOrders();
+  return toOrderView(await prisma.onlineOrder.findUniqueOrThrow({ where: { id: input.orderId }, include: ORDER_INCLUDE }));
+});
+
+// "No se pudo entregar" (entregas programadas): el pedido sigue abierto con
+// el motivo, que el cliente ve en su página; se cuenta el intento.
+export const markOnlineOrderDeliveryFailed = safeAction(async function markOnlineOrderDeliveryFailed(input: {
+  employeeId: string;
+  orderId: string;
+  reason: string;
+}): Promise<OnlineOrderView> {
+  await requireSeller(input.employeeId);
+  const reason = cleanFailReason(input.reason);
+  const { count } = await prisma.onlineOrder.updateMany({
+    where: { id: input.orderId, kind: "PEDIDO", fulfillment: "ENVIO", status: { in: [...OPEN_ORDER_STATUSES] } },
+    data: { deliveryFailedAt: new Date(), deliveryFailReason: reason, deliveryAttempts: { increment: 1 } },
+  });
+  if (count === 0) throw new Error("Ese pedido ya no está abierto o no es con envío; recarga la lista.");
+  revalidateOrders();
+  return toOrderView(await prisma.onlineOrder.findUniqueOrThrow({ where: { id: input.orderId }, include: ORDER_INCLUDE }));
+});
+
+// Reprogramar: nueva fecha de entrega (de hoy a DELIVERY_HORIZON_DAYS días),
+// cualquiera que acuerde con el cliente; limpia el "no se pudo entregar".
+export const rescheduleOnlineOrderDelivery = safeAction(async function rescheduleOnlineOrderDelivery(input: {
+  employeeId: string;
+  orderId: string;
+  date: string;
+}): Promise<OnlineOrderView> {
+  await requireSeller(input.employeeId);
+  const today = todayKey();
+  if (!isDateKey(input.date) || input.date < today || input.date > addDaysToKey(today, DELIVERY_HORIZON_DAYS)) {
+    throw new Error(`Elige una fecha de hoy a ${DELIVERY_HORIZON_DAYS} días.`);
+  }
+  const { count } = await prisma.onlineOrder.updateMany({
+    where: { id: input.orderId, kind: "PEDIDO", fulfillment: "ENVIO", status: { in: [...OPEN_ORDER_STATUSES] } },
+    data: { deliveryDate: input.date, deliveryFailedAt: null, deliveryFailReason: null },
+  });
+  if (count === 0) throw new Error("Ese pedido ya no está abierto o no es con envío; recarga la lista.");
   revalidateOrders();
   return toOrderView(await prisma.onlineOrder.findUniqueOrThrow({ where: { id: input.orderId }, include: ORDER_INCLUDE }));
 });

@@ -2,6 +2,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { DEFAULT_BRANCH_ID } from "./constants";
+import { deliveryDaysPhrase, normalizeDeliveryDays } from "./delivery-schedule-shared";
 
 // Zonas de envío a domicilio (Administración → Envíos). Cada zona es una
 // variante del producto de sistema "Envío a domicilio" (lib/online-store.ts):
@@ -16,6 +17,8 @@ export type DeliveryZoneAdmin = {
   fee: number;
   isActive: boolean;
   orderCount: number;
+  // Días de reparto (0 = domingo); vacío = sin fecha de entrega.
+  deliveryDays: number[];
 };
 
 export type DeliveryAdminState = {
@@ -24,6 +27,8 @@ export type DeliveryAdminState = {
   // Para avisar que apagar el envío deja la tienda sin forma de entrega.
   storeOpen: boolean;
   pickupEnabled: boolean;
+  // Entregas programadas: hora límite para entregar el mismo día.
+  cutoff: string | null;
   zones: DeliveryZoneAdmin[];
 };
 
@@ -38,7 +43,13 @@ export async function getDeliveryAdminState(): Promise<DeliveryAdminState> {
   const [branch, zones] = await Promise.all([
     prisma.branch.findUnique({
       where: { id: DEFAULT_BRANCH_ID },
-      select: { storeDeliveryEnabled: true, storeFreeDeliveryFrom: true, onlineStoreEnabled: true, storePickupEnabled: true },
+      select: {
+        storeDeliveryEnabled: true,
+        storeFreeDeliveryFrom: true,
+        onlineStoreEnabled: true,
+        storePickupEnabled: true,
+        storeDeliveryCutoff: true,
+      },
     }),
     prisma.deliveryZone.findMany({
       where: { branchId: DEFAULT_BRANCH_ID },
@@ -51,6 +62,7 @@ export async function getDeliveryAdminState(): Promise<DeliveryAdminState> {
     freeFrom: branch?.storeFreeDeliveryFrom?.toNumber() ?? null,
     storeOpen: branch?.onlineStoreEnabled ?? false,
     pickupEnabled: branch?.storePickupEnabled ?? false,
+    cutoff: branch?.storeDeliveryCutoff ?? null,
     zones: zones.map((z) => ({
       id: z.id,
       name: z.name,
@@ -58,6 +70,7 @@ export async function getDeliveryAdminState(): Promise<DeliveryAdminState> {
       fee: z.fee.toNumber(),
       isActive: z.isActive,
       orderCount: z._count.orders,
+      deliveryDays: normalizeDeliveryDays(z.deliveryDays),
     })),
   };
 }
@@ -68,10 +81,11 @@ export async function deliverySnapshot(): Promise<Record<string, unknown>> {
   return {
     "Envío a domicilio": state.enabled ? "Encendido" : "Apagado",
     "Envío gratis desde": state.freeFrom,
+    "Entrega el mismo día hasta": state.cutoff ?? "No (desde el día siguiente)",
     ...Object.fromEntries(
       state.zones.map((z) => [
         `Zona ${z.name}`,
-        `$${z.fee} · ${z.isActive ? "activa" : "apagada"}${z.area ? ` · ${z.area}` : ""}`,
+        `$${z.fee} · ${z.isActive ? "activa" : "apagada"}${z.area ? ` · ${z.area}` : ""} · ${deliveryDaysPhrase(z.deliveryDays) ?? "sin días de reparto"}`,
       ])
     ),
   };
