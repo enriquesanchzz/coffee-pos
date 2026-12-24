@@ -11,6 +11,8 @@ import { upcomingSeasons } from "@/lib/seasons";
 import { SEASONS_HREF, statusPhrase } from "@/lib/seasons-shared";
 import { countOpenFeedback } from "@/lib/feedback";
 import { FEEDBACK_HREF } from "@/lib/feedback-shared";
+import { getChecklistSummary } from "@/lib/checklists";
+import { CHECKLISTS_HREF } from "@/lib/checklists-shared";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { LowStockCard } from "@/components/inventario/low-stock-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -50,10 +52,11 @@ export default async function AdministracionPage() {
     getInventoryOverview(),
     getBusinessSettings(),
   ]);
-  const [reminders, seasons, feedback] = await Promise.all([
+  const [reminders, seasons, feedback, checklists] = await Promise.all([
     getDueReminders(settings),
     upcomingSeasons(todayKey),
     countOpenFeedback(),
+    getChecklistSummary(todayKey),
   ]);
   // S4: un turno olvidado de ayer no debe verse como de hoy.
   const shiftHours = shift ? hoursSince(shift.openedAt) : 0;
@@ -125,6 +128,27 @@ export default async function AdministracionPage() {
         </div>
 
         <LowStockCard items={lowStockItems} />
+
+        {/* Checklists de hoy / esta semana (lib/checklists.ts). */}
+        {checklists.length > 0 && (
+          <Card data-testid="checklists-resumen">
+            <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-6 text-sm">
+              <ul className="flex flex-wrap gap-x-4 gap-y-1">
+                {checklists.map((c) => (
+                  <li key={c.id}>
+                    <span className="font-medium">{c.name}</span>{" "}
+                    <span className={c.complete ? "text-emerald-700" : "text-muted-foreground"}>
+                      {c.complete ? "✓ completa" : `${c.done} de ${c.total}`}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <Link href={CHECKLISTS_HREF} className={buttonVariants({ variant: "outline", size: "sm", className: "h-9" })}>
+                Ver checklists
+              </Link>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Buzón: mensajes nuevos o quejas sin resolver (lib/feedback.ts). */}
         {(feedback.fresh > 0 || feedback.complaints > 0) && (

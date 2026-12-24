@@ -29,6 +29,7 @@ export type NavIconName =
   | "caja"
   | "pedidos"
   | "apartados"
+  | "checklists"
   | "administracion"
   | "ventas"
   | "clientes"
@@ -93,6 +94,7 @@ export const ADMINISTRACION_SECTIONS: NavChild[] = [
   { href: "/configuracion", label: "Negocio" },
   { href: "/configuracion/cobro", label: "Cobro" },
   { href: "/configuracion/caja", label: "Caja y turnos" },
+  { href: "/configuracion/checklists", label: "Checklists" },
   { href: "/configuracion/impuestos", label: "Impuestos" },
   { href: "/configuracion/descuentos", label: "Descuentos" },
   { href: "/configuracion/costos", label: "Costos y precios" },
@@ -111,6 +113,7 @@ export const NAV_MODULES: NavModule[] = [
   { href: "/caja", label: "Caja", icon: "caja", adminOnly: false },
   { href: "/pedidos", label: "Pedidos en línea", icon: "pedidos", adminOnly: false },
   { href: "/apartados", label: "Apartados", icon: "apartados", adminOnly: false },
+  { href: "/checklists", label: "Checklists", icon: "checklists", adminOnly: false },
   {
     href: "/administracion",
     label: "Administración",

@@ -37,6 +37,7 @@ en [`docs/adr-nomada-pos.md`](docs/adr-nomada-pos.md).
 | [`docs/temporadas.md`](docs/temporadas.md) | Calendario de temporadas: fechas fuertes del año con aviso en el Resumen, ventas del año pasado y qué surtir. |
 | [`docs/horas-pico.md`](docs/horas-pico.md) | Horas pico: mapa de calor por día y hora, horas para reforzar y rendimiento por cajero. |
 | [`docs/buzon.md`](docs/buzon.md) | Buzón de quejas y sugerencias: formulario en la tienda, aviso a Slack y atención en Clientes → Buzón. |
+| [`docs/checklists.md`](docs/checklists.md) | Checklists de apertura, cierre y revisión semanal: se marcan en el POS, se reinician solas y tienen historial. |
 | [`docs/CONTINUE.md`](docs/CONTINUE.md) | Estado exacto del repo, qué falta, y cómo retomar el desarrollo. **Léelo primero si vas a seguir construyendo.** |
 
 ## Stack
