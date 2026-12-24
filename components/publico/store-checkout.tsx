@@ -36,6 +36,9 @@ type VariantInfo = {
   imageUrl: string | null;
   tint: number;
   price: number;
+  // Oferta relámpago vigente: precio normal y % (lib/flash-offers.ts).
+  listPrice?: number;
+  flash?: { percent: number; remaining: number | null };
   available: number;
 };
 
@@ -522,7 +525,26 @@ export function StoreCheckout({
                       <p className="text-sm text-pdp-text-2">{variant.variantName}</p>
                     )}
                     {variant.available === 1 && <p className="text-xs font-medium text-pdp-ink">Pieza única</p>}
-                    <p className="text-[17px] font-bold tabular-nums">{formatCurrency(variant.price * line.quantity)}</p>
+                    {variant.flash && variant.listPrice !== undefined && (
+                      <p className="text-xs font-semibold text-pdp-ink" data-testid="carrito-oferta">
+                        Oferta relámpago −{variant.flash.percent}%
+                        {variant.flash.remaining !== null && line.quantity > variant.flash.remaining
+                          ? ` · solo quedan ${variant.flash.remaining} en oferta`
+                          : ""}
+                      </p>
+                    )}
+                    <p className="text-[17px] font-bold tabular-nums">
+                      {variant.listPrice !== undefined && (
+                        <>
+                          <s className="mr-1.5 text-sm font-medium text-pdp-text-2">
+                            <span className="sr-only">Antes </span>
+                            {formatCurrency(variant.listPrice * line.quantity)}
+                          </s>
+                          <span className="sr-only">Ahora </span>
+                        </>
+                      )}
+                      {formatCurrency(variant.price * line.quantity)}
+                    </p>
                     <div className="mt-auto flex items-center justify-between gap-2">
                       {single ? (
                         <span className="text-sm text-pdp-text-2">1 pieza</span>

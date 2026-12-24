@@ -3524,3 +3524,18 @@ Es el ítem 13 de la lista de funcionalidades. La guía está en `docs/opiniones
 - **Pendiente posible:**
   - encuesta para ventas de mostrador (ticket con QR);
   - responder públicamente a una opinión.
+
+## Ofertas relámpago (24/12/2026)
+
+Es el ítem 14 de la lista de funcionalidades. La guía está en `docs/ofertas-relampago.md`.
+
+- **Modelos:** `FlashSale` y `FlashSaleProduct`, más `OnlineOrderItem.flashSaleId` y `listPrice`. Migración `20261226100000_ofertas_relampago`.
+- **Tienda:** `lib/flash-offers.ts` se aplica en `lib/online-store.ts`:
+  - `withFlashOffers` en catálogo y ficha;
+  - `getStoreVariants` en el carrito;
+  - `placeOnlineOrder`, con el tope revisado dentro de la transacción.
+- **Administración:** `/promociones/relampago`, con permiso PROMOCION_GESTIONAR.
+- **Pendiente posible:**
+  - aviso por WhatsApp a quien tiene el producto en favoritos;
+  - filtro "En oferta" en el catálogo;
+  - ofertas en mostrador.

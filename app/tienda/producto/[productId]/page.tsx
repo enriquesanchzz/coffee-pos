@@ -68,6 +68,8 @@ export default async function TiendaProductoPage({ params }: { params: Promise<{
       name: v.name,
       price: v.price.toFixed(2),
       priceCurrency: "MXN",
+      // Oferta relámpago: el precio de oferta vale hasta que termina.
+      priceValidUntil: product.flash ? new Date(product.flash.endsAt).toISOString() : undefined,
       availability: v.available > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
       url: origin ? `${origin}/tienda/producto/${product.id}` : undefined,
       seller: { "@type": "Organization", name: settings.publicSiteName },

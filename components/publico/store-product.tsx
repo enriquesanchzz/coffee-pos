@@ -17,6 +17,7 @@ import { ProductSheet } from "./product-sheet";
 import { StockAlertForm } from "./stock-alert-form";
 import { ComplementRow } from "./complement-row";
 import { ProductViewTracker } from "./store-analytics";
+import { FlashCountdown } from "./flash-countdown";
 import type { SizeGuideRow } from "@/lib/store-sheet";
 
 // Todo desde la configuración (Regla 0): formas de entrega encendidas,
@@ -100,9 +101,31 @@ export function StoreProductView({
               {favMessage}
             </p>
             <p className="mt-2 flex flex-wrap items-baseline gap-x-2">
-              <span className="text-[28px] font-bold tabular-nums">{formatCurrency(variant.price)}</span>
+              {variant.listPrice !== undefined && (
+                <s className="text-lg font-medium tabular-nums text-pdp-text-2">
+                  <span className="sr-only">Antes </span>
+                  {formatCurrency(variant.listPrice)}
+                </s>
+              )}
+              <span className="text-[28px] font-bold tabular-nums">
+                {variant.listPrice !== undefined && <span className="sr-only">Ahora </span>}
+                {formatCurrency(variant.price)}
+              </span>
               <span className="text-sm text-pdp-text-2">MXN · pagas {delivery.payMoment}</span>
             </p>
+            {product.flash && (
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-pdp-honey px-3 py-2 text-sm text-pdp-ink" data-testid="ficha-oferta">
+                <span className="font-semibold">
+                  {product.flash.name} · −{product.flash.percent}%
+                </span>
+                <FlashCountdown endsAt={product.flash.endsAt} className="font-semibold" />
+                {product.flash.remaining !== null && (
+                  <span>
+                    {product.flash.remaining === 1 ? "Queda 1 pieza en oferta" : `Quedan ${product.flash.remaining} piezas en oferta`}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
           <ProductSheet product={product} variant={variant} sizeGuide={sizeGuide} />
           {product.description && <ProductDescription text={product.description} />}
