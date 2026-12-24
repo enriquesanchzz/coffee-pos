@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { openCashDrawerAfterCash } from "@/lib/cash-drawer";
 import { safeAction } from "@/lib/safe-action";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
@@ -44,6 +45,7 @@ export const createLayawayAction = safeAction(async function createLayawayAction
 }) {
   await requireSeller(input.employeeId);
   const result = await createLayaway(input);
+  if (input.payment.method === "EFECTIVO" && input.payment.amount > 0) openCashDrawerAfterCash();
   revalidateLayaways();
   return result;
 });
@@ -56,6 +58,7 @@ export const addLayawayPaymentAction = safeAction(async function addLayawayPayme
 }) {
   await requireSeller(input.employeeId);
   const result = await addLayawayPayment({ ...input, shiftId: await shiftFor(input.shiftId) });
+  if (input.payment.method === "EFECTIVO" && input.payment.amount > 0) openCashDrawerAfterCash();
   revalidateLayaways();
   return result;
 });

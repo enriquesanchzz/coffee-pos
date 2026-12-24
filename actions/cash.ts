@@ -1,5 +1,6 @@
 "use server";
 
+import { openCashDrawerAfterCash } from "@/lib/cash-drawer";
 import { safeAction } from "@/lib/safe-action";
 import { recordAudit } from "@/lib/audit";
 import { revalidatePath } from "next/cache";
@@ -95,6 +96,7 @@ export const createCashMovement = safeAction(async function createCashMovement(i
     }
   });
 
+  openCashDrawerAfterCash();
   revalidatePath("/pos");
   revalidatePath("/caja");
 });

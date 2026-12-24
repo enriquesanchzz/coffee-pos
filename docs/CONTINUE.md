@@ -3629,3 +3629,13 @@ Es el ítem 23 de la lista de funcionalidades. La guía está en `docs/checklist
 - **Resumen de Administración:** tarjeta con el avance del día.
 - **Base de datos:** migración `20270102100000_checklists`, que crea las tablas y carga las listas de Apertura, Cierre y Revisión semanal.
 
+## Cajón de dinero (24/12/2026)
+
+Es el ítem 24 de la lista de funcionalidades. La guía está en `docs/cajon.md`.
+
+- **Configurar y probar:** Configuración → Caja y turnos → Cajón de dinero (en red por IP o USB por la cola de impresión con `lp -o raw`).
+- **Se abre solo** al cobrar, devolver o abonar en efectivo y en retiros e ingresos de caja; si falla, la venta no se afecta.
+- **Abrir sin venta:** botón "Abrir cajón" en Caja, con motivo, queda en la Bitácora (`caja.cajon`).
+- **Base de datos:** migración `20270103100000_cajon` (tabla `cash_drawer_config`, apagado por omisión).
+- **En el café:** después de actualizar, hay que configurar el cajón y apretar "Probar".
+

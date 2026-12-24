@@ -7,6 +7,7 @@ import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { ShiftOpenForm } from "@/components/pos/shift-open-form";
 import { ShiftSummary } from "@/components/caja/shift-summary";
+import { getCashDrawerConfig } from "@/lib/cash-drawer";
 
 export const metadata: Metadata = { title: "Caja" };
 
@@ -23,6 +24,7 @@ export default async function CajaPage() {
         <ShiftSummary
           shift={await getShiftDetail(shift.id)}
           employee={{ id: employee.id, name: employee.name }}
+          hasCashDrawer={(await getCashDrawerConfig()).mode !== "APAGADO"}
         />
       ) : (
         <div className="flex h-full items-center justify-center p-6">

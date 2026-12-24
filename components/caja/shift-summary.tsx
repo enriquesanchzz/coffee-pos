@@ -12,6 +12,7 @@ import { formatCurrency } from "@/lib/utils";
 import { CashMovementDialog } from "./cash-movement-dialog";
 import { CloseShiftDialog } from "./close-shift-dialog";
 import { CancelSaleDialog } from "./cancel-sale-dialog";
+import { OpenDrawerDialog } from "./open-drawer-dialog";
 
 const orderTypeLabels: Record<string, string> = {
   CONSUMO_LOCAL: "Mesa",
@@ -30,10 +31,14 @@ import { formatDateTime, hoursSince } from "@/lib/time";
 export function ShiftSummary({
   shift,
   employee,
+  hasCashDrawer = false,
 }: {
   shift: ShiftDetail;
   employee: { id: string; name: string };
+  // Hay un cajón configurado (Configuración → Caja y turnos).
+  hasCashDrawer?: boolean;
 }) {
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [movementOpen, setMovementOpen] = useState(false);
   const [closeOpen, setCloseOpen] = useState(false);
   const [saleToCancel, setSaleToCancel] = useState<ShiftSaleRow | null>(null);
@@ -153,6 +158,11 @@ export function ShiftSummary({
         <Button variant="outline" className="flex-1" onClick={() => setMovementOpen(true)}>
           Registrar retiro/ingreso
         </Button>
+        {hasCashDrawer ? (
+          <Button variant="outline" className="flex-1" onClick={() => setDrawerOpen(true)}>
+            Abrir cajón
+          </Button>
+        ) : null}
         <Button variant="destructive" className="flex-1" onClick={() => setCloseOpen(true)}>
           Cerrar turno
         </Button>
@@ -164,6 +174,7 @@ export function ShiftSummary({
         shiftId={shift.id}
         employeeId={employee.id}
       />
+      {hasCashDrawer ? <OpenDrawerDialog open={drawerOpen} onOpenChange={setDrawerOpen} employeeId={employee.id} /> : null}
       <CancelSaleDialog
         sale={saleToCancel}
         onOpenChange={(open) => {

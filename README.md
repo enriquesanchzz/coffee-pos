@@ -38,6 +38,7 @@ en [`docs/adr-nomada-pos.md`](docs/adr-nomada-pos.md).
 | [`docs/horas-pico.md`](docs/horas-pico.md) | Horas pico: mapa de calor por día y hora, horas para reforzar y rendimiento por cajero. |
 | [`docs/buzon.md`](docs/buzon.md) | Buzón de quejas y sugerencias: formulario en la tienda, aviso a Slack y atención en Clientes → Buzón. |
 | [`docs/checklists.md`](docs/checklists.md) | Checklists de apertura, cierre y revisión semanal: se marcan en el POS, se reinician solas y tienen historial. |
+| [`docs/cajon.md`](docs/cajon.md) | Cajón de dinero conectado a la impresora de tickets: se abre al cobrar en efectivo y con botón (motivo en la Bitácora). |
 | [`docs/CONTINUE.md`](docs/CONTINUE.md) | Estado exacto del repo, qué falta, y cómo retomar el desarrollo. **Léelo primero si vas a seguir construyendo.** |
 
 ## Stack
