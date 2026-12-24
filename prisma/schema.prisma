@@ -1315,6 +1315,7 @@ model Employee {
   flashSalesCreated         FlashSale[]             @relation("FlashSaleCreatedBy")
   priceChangesMade          PriceChangeBatch[]      @relation("PriceChangeCreatedBy")
   priceChangesReverted      PriceChangeBatch[]      @relation("PriceChangeRevertedBy")
+  saleCorrections           SaleCorrection[]        @relation("SaleCorrectionBy")
   layawayPayments           LayawayPayment[]        @relation("LayawayPaymentBy")
   surveysFollowedUp         OrderSurvey[]           @relation("SurveyFollowUpBy")
   reviewsModerated          ProductReview[]         @relation("ReviewModeratedBy")
@@ -2008,6 +2009,8 @@ model Sale {
   tierGrants     LoyaltyTierGrant[]
   itemVoids      SaleItemVoid[]
   returns        SaleReturn[]
+  // Correcciones después de cobrar (forma de pago, cliente).
+  corrections    SaleCorrection[]
   // Pedido de la tienda en línea que se cobró con esta venta.
   onlineOrder    OnlineOrder?
 
@@ -2700,4 +2703,29 @@ model PriceChangeItem {
   @@index([batchId])
   @@index([variantId])
   @@map("price_change_items")
+}
+
+enum SaleCorrectionKind {
+  PAGO // forma de pago de uno o más pagos
+  CLIENTE // cliente de la venta (los puntos pasan al nuevo)
+}
+
+// Corregir una venta ya cobrada (Ventas → detalle, lib/sale-corrections.ts):
+// sin anularla ni hacer devolución. Guarda el antes, el después y el motivo.
+model SaleCorrection {
+  id         String             @id @default(cuid())
+  saleId     String
+  sale       Sale               @relation(fields: [saleId], references: [id])
+  kind       SaleCorrectionKind
+  // En palabras, ej. "Pago 1: Efectivo → Tarjeta".
+  summary    String
+  before     Json
+  after      Json
+  reason     String
+  employeeId String?
+  employee   Employee?          @relation("SaleCorrectionBy", fields: [employeeId], references: [id], onDelete: SetNull)
+  createdAt  DateTime           @default(now())
+
+  @@index([saleId])
+  @@map("sale_corrections")
 }

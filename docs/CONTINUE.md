@@ -3573,3 +3573,14 @@ Es el ítem 16 de la lista de funcionalidades. La guía está en `docs/precios-e
   - cambiar precios por proveedor;
   - ajustar también las opciones de modificadores.
 
+## Corregir venta cobrada (24/12/2026)
+
+Es el ítem 17 de la lista de funcionalidades. La guía está en `docs/correccion-ventas.md`.
+
+- **Pantalla:** "Corregir la venta" en `/ventas/[saleId]`.
+- **Forma de pago:** solo con el turno abierto; sin tocar vales ni transferencias confirmadas.
+- **Cliente:** los puntos pasan del anterior al nuevo. No se permite con devoluciones, pedidos en línea ni cupones del cliente.
+- **Modelo:** `SaleCorrection`. Migración `20261229100000_correccion_ventas`. Acción de bitácora `ventas.correccion`.
+- **Cambio en `awardSalePoints`:** la revisión de puntos ya dados es por venta y cliente.
+- **Pendiente posible:** redistribuir montos entre formas de pago en un pago dividido.
+
