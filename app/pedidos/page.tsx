@@ -8,6 +8,8 @@ import { payMomentPhrase } from "@/lib/store-text";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { SectionLayout, SectionLinksNav } from "@/components/layout/section-nav";
 import { OnlineOrdersBoard } from "@/components/pedidos/online-orders-board";
+import { todayKey } from "@/lib/delivery-schedule";
+import { ROUTE_SHEET_HREF } from "@/lib/delivery-schedule-shared";
 
 export const metadata: Metadata = { title: "Pedidos en línea" };
 
@@ -34,6 +36,8 @@ export default async function PedidosPage({ searchParams }: { searchParams: Prom
     href: `/pedidos?estado=${s.key}`,
     label: s.key === "abiertos" ? `${s.label} (${counts.abiertos})` : s.label,
   }));
+  // Entregas programadas: la hoja de ruta del día (lib/delivery-schedule-shared.ts).
+  sections.push({ href: ROUTE_SHEET_HREF, label: "Hoja de ruta" });
 
   return (
     <AuthenticatedShell isAdmin={isAdmin} employeeName={employee.name} contentClassName="overflow-hidden">
@@ -53,6 +57,7 @@ export default async function PedidosPage({ searchParams }: { searchParams: Prom
           storeName={settings.publicSiteName}
           storeAddress={settings.address}
           isAdmin={isAdmin}
+          today={todayKey()}
         />
       </SectionLayout>
     </AuthenticatedShell>

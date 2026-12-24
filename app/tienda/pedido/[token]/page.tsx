@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
-import { CheckCircle2, Circle, XCircle } from "lucide-react";
+import { AlertTriangle, CalendarDays, CheckCircle2, Circle, XCircle } from "lucide-react";
+import { formatDeliveryDate } from "@/lib/delivery-schedule-shared";
+import { todayKey } from "@/lib/delivery-schedule";
 import { getBusinessSettings } from "@/lib/settings";
 import { getOrderByToken } from "@/lib/online-store";
 import { orNotFound } from "@/lib/not-found";
@@ -36,6 +38,8 @@ export default async function TiendaPedidoPage({ params }: { params: Promise<{ t
   const storeHours = openingHours(settings);
   const storeWhatsApp = contactPhone ? toWhatsAppNumber(contactPhone) : null;
   const firstName = order.name.split(" ")[0];
+  const open = order.status === "NUEVO" || order.status === "LISTO";
+  const failed = open && order.deliveryFailedAt !== null;
 
   return (
     <StoreShell settings={settings} wide={false}>
@@ -53,6 +57,14 @@ export default async function TiendaPedidoPage({ params }: { params: Promise<{ t
             <XCircle className="mt-0.5 h-4 w-4 flex-shrink-0 text-pdp-caramel-dark" strokeWidth={2} aria-hidden="true" />
             <span>
               Este pedido se canceló{order.cancelReason ? `: ${order.cancelReason}` : "."} Si tienes dudas, escríbenos.
+            </span>
+          </p>
+        ) : failed ? (
+          <p className="flex items-start gap-2 rounded-[18px] border-2 border-pdp-caramel-dark p-3 text-sm" data-testid="pedido-no-entregado">
+            <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-pdp-caramel-dark" strokeWidth={2} aria-hidden="true" />
+            <span>
+              No pudimos entregar tu pedido{order.deliveryFailReason ? `: ${order.deliveryFailReason.replace(/\.$/, "")}` : ""}. Te
+              escribimos por WhatsApp para acordar otro día de entrega.
             </span>
           </p>
         ) : (
@@ -114,6 +126,12 @@ export default async function TiendaPedidoPage({ params }: { params: Promise<{ t
           <p className="text-sm">
             Te lo llevamos a: {order.address}
             {order.deliveryZoneName ? ` (${order.deliveryZoneName})` : ""}. Pagas al recibir.
+          </p>
+        )}
+        {!pickup && order.deliveryDate && open && !failed && (
+          <p className="flex items-center gap-2 rounded-[18px] bg-pdp-honey px-3 py-2 text-sm font-semibold" data-testid="pedido-fecha-entrega">
+            <CalendarDays className="h-4 w-4 flex-shrink-0" strokeWidth={2} aria-hidden="true" />
+            Llega el {formatDeliveryDate(order.deliveryDate, todayKey())}
           </p>
         )}
         <p className="text-xs text-pdp-text-2">Guarda esta página para ver cómo va tu pedido.</p>

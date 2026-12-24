@@ -13,6 +13,7 @@ import { useToast } from "@/components/ui/toast";
 import { withActionErrors } from "@/lib/action-result";
 import { formatCurrency } from "@/lib/utils";
 import { ZONE_AREA_MAX, ZONE_NAME_MAX } from "@/lib/delivery-zones-shared";
+import { WEEKDAYS, deliveryDaysPhrase } from "@/lib/delivery-schedule-shared";
 import type { DeliveryAdminState, DeliveryZoneAdmin } from "@/lib/delivery-zones";
 import {
   deleteDeliveryZone as deleteDeliveryZoneAction,
@@ -30,6 +31,8 @@ const deleteDeliveryZone = withActionErrors(deleteDeliveryZoneAction);
 export function DeliverySettings({ state }: { state: DeliveryAdminState }) {
   const [enabled, setEnabled] = useSyncedState(state.enabled);
   const [freeFrom, setFreeFrom] = useSyncedState(state.freeFrom === null ? "" : String(state.freeFrom));
+  const [sameDay, setSameDay] = useSyncedState(state.cutoff !== null);
+  const [cutoff, setCutoff] = useSyncedState(state.cutoff ?? "12:00");
   const activeZones = state.zones.filter((z) => z.isActive).length;
 
   return (
@@ -38,7 +41,11 @@ export function DeliverySettings({ state }: { state: DeliveryAdminState }) {
         title="Envío a domicilio"
         description="Para la tienda en línea y las ventas a domicilio en caja. El costo depende de la zona; el envío gratis aplica en todas."
         onSave={() =>
-          updateDeliverySettings({ enabled, freeFrom: freeFrom.trim() === "" ? null : Number(freeFrom) })
+          updateDeliverySettings({
+            enabled,
+            freeFrom: freeFrom.trim() === "" ? null : Number(freeFrom),
+            cutoff: sameDay ? cutoff : null,
+          })
         }
       >
         <label className="flex items-start gap-2 text-sm">
@@ -64,6 +71,25 @@ export function DeliverySettings({ state }: { state: DeliveryAdminState }) {
           />
           <p className="text-xs text-muted-foreground">Compras de la tienda en línea desde este monto no pagan envío.</p>
         </div>
+        <fieldset className="flex flex-col gap-2">
+          <legend className="text-sm font-medium">Entregas programadas</legend>
+          <p className="text-xs text-muted-foreground">
+            En las zonas con días de reparto el cliente elige qué día recibe su pedido. Antes de la hora límite puede pedirlo para
+            hoy, si ese día se reparte en su zona.
+          </p>
+          <label className="flex flex-wrap items-center gap-2 text-sm">
+            <input type="checkbox" checked={sameDay} onChange={(e) => setSameDay(e.target.checked)} />
+            Entregar el mismo día si piden antes de
+            <Input
+              type="time"
+              aria-label="Hora límite para entregar el mismo día"
+              className="h-9 w-28"
+              value={cutoff}
+              disabled={!sameDay}
+              onChange={(e) => setCutoff(e.target.value)}
+            />
+          </label>
+        </fieldset>
         {enabled && activeZones === 0 && (
           <Alert variant="warning">Sin zonas activas no se ofrece el envío. Agrega o activa una zona abajo.</Alert>
         )}
@@ -148,6 +174,11 @@ function ZoneRow({ zone, onEdit }: { zone: DeliveryZoneAdmin; onEdit: () => void
             {zone.isActive ? <Badge variant="success">Activa</Badge> : <Badge variant="outline">Apagada</Badge>}
           </p>
           {zone.area && <p className="break-words text-sm text-muted-foreground">{zone.area}</p>}
+          <p className="text-sm text-muted-foreground">
+            {deliveryDaysPhrase(zone.deliveryDays)
+              ? `Reparto: ${deliveryDaysPhrase(zone.deliveryDays)}`
+              : "Sin días de reparto (sin fecha de entrega)"}
+          </p>
           <p className="text-sm">
             Envío <span className="font-semibold tabular-nums">{formatCurrency(zone.fee)}</span>
             {zone.orderCount > 0 && (
@@ -213,6 +244,7 @@ function ZoneForm({ zone, onDone }: { zone?: DeliveryZoneAdmin; onDone: () => vo
   const [name, setName] = useState(zone?.name ?? "");
   const [area, setArea] = useState(zone?.area ?? "");
   const [fee, setFee] = useState(zone ? String(zone.fee) : "");
+  const [days, setDays] = useState<number[]>(zone?.deliveryDays ?? []);
   const prefix = zone ? `zona-${zone.id}` : "zona-nueva";
 
   return (
@@ -222,7 +254,7 @@ function ZoneForm({ zone, onDone }: { zone?: DeliveryZoneAdmin; onDone: () => vo
       onSubmit={(e) => {
         e.preventDefault();
         run(
-          () => saveDeliveryZone({ id: zone?.id, name, area, fee: fee.trim() === "" ? NaN : Number(fee) }),
+          () => saveDeliveryZone({ id: zone?.id, name, area, fee: fee.trim() === "" ? NaN : Number(fee), deliveryDays: days }),
           zone ? `Zona ${name.trim()} guardada.` : `Zona ${name.trim()} agregada.`,
           onDone
         );
@@ -263,6 +295,25 @@ function ZoneForm({ zone, onDone }: { zone?: DeliveryZoneAdmin; onDone: () => vo
         />
         <p className="text-xs text-muted-foreground">El cliente lo ve al elegir su zona.</p>
       </div>
+      <fieldset className="flex flex-col gap-1">
+        <legend className="text-sm font-medium">Días de reparto (opcional)</legend>
+        <div className="flex flex-wrap gap-x-4 gap-y-1">
+          {[1, 2, 3, 4, 5, 6, 0].map((d) => (
+            <label key={d} className="flex min-h-9 items-center gap-1.5 text-sm capitalize">
+              <input
+                type="checkbox"
+                checked={days.includes(d)}
+                onChange={(e) => setDays((prev) => (e.target.checked ? [...prev, d] : prev.filter((x) => x !== d)))}
+              />
+              {WEEKDAYS[d]}
+            </label>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Con días, el cliente elige qué día recibe su pedido y aparece en la hoja de ruta de ese día. Sin días, se entrega en cuanto
+          esté listo.
+        </p>
+      </fieldset>
       {error && <Alert variant="error">{error}</Alert>}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={isPending}>

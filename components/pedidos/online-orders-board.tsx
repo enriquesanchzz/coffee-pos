@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { MessageCircle } from "lucide-react";
+import { CalendarDays, MessageCircle, TriangleAlert } from "lucide-react";
 import type { OnlineOrderView } from "@/lib/online-store";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -20,11 +20,16 @@ import { formatDateTime } from "@/lib/time";
 import { WHATSAPP_STATUS_LABELS, WHATSAPP_TEMPLATES } from "@/lib/whatsapp-templates";
 import {
   cancelOnlineOrder as cancelOnlineOrderAction,
+  markOnlineOrderDeliveryFailed as markOnlineOrderDeliveryFailedAction,
   markOnlineOrderReady as markOnlineOrderReadyAction,
+  rescheduleOnlineOrderDelivery as rescheduleOnlineOrderDeliveryAction,
 } from "@/actions/online-orders";
+import { FAIL_REASONS, FAIL_REASON_MAX, formatDeliveryDate } from "@/lib/delivery-schedule-shared";
 
 const markOnlineOrderReady = withActionErrors(markOnlineOrderReadyAction);
 const cancelOnlineOrder = withActionErrors(cancelOnlineOrderAction);
+const markOnlineOrderDeliveryFailed = withActionErrors(markOnlineOrderDeliveryFailedAction);
+const rescheduleOnlineOrderDelivery = withActionErrors(rescheduleOnlineOrderDeliveryAction);
 
 export const ORDER_STATUS: Record<OnlineOrderView["status"], { label: string; variant: "default" | "success" | "outline" | "destructive" | "warning" }> = {
   NUEVO: { label: "Nuevo", variant: "warning" },
@@ -40,6 +45,7 @@ export function OnlineOrdersBoard({
   storeName,
   storeAddress,
   isAdmin,
+  today,
 }: {
   employeeId: string;
   orders: OnlineOrderView[];
@@ -47,6 +53,7 @@ export function OnlineOrdersBoard({
   storeName: string;
   storeAddress: string | null;
   isAdmin: boolean;
+  today?: string;
 }) {
   // Los pedidos nuevos aparecen solos: OnlineOrdersProvider (shell)
   // refresca esta página cuando cambia el contador.
@@ -59,7 +66,14 @@ export function OnlineOrdersBoard({
         <ul className="flex flex-col gap-3">
           {orders.map((order) => (
             <li key={order.id}>
-              <OrderCard order={order} employeeId={employeeId} storeName={storeName} storeAddress={storeAddress} isAdmin={isAdmin} />
+              <OrderCard
+                order={order}
+                employeeId={employeeId}
+                storeName={storeName}
+                storeAddress={storeAddress}
+                isAdmin={isAdmin}
+                today={today}
+              />
             </li>
           ))}
         </ul>
@@ -68,8 +82,16 @@ export function OnlineOrdersBoard({
   );
 }
 
-function whatsAppMessage(order: OnlineOrderView, storeName: string, storeAddress: string | null, orderUrl: string) {
+function whatsAppMessage(order: OnlineOrderView, storeName: string, storeAddress: string | null, orderUrl: string, today?: string) {
   const first = order.name.split(" ")[0];
+  if (order.deliveryFailedAt) {
+    return `¡Hola, ${first}! Intentamos entregarte tu pedido ${order.folio} de ${storeName} y no pudimos${
+      order.deliveryFailReason ? ` (${order.deliveryFailReason.replace(/\.$/, "").toLowerCase()})` : ""
+    }. ¿Qué día te queda bien para llevártelo? ${orderUrl}`;
+  }
+  if (order.status === "LISTO" && order.fulfillment === "ENVIO" && order.deliveryDate && today && order.deliveryDate > today) {
+    return `¡Hola, ${first}! Tu pedido ${order.folio} de ${storeName} ya está listo y te lo llevamos el ${formatDeliveryDate(order.deliveryDate, today)}. Total a pagar al recibir: ${formatCurrency(order.total)}. ${orderUrl}`;
+  }
   if (order.status === "LISTO") {
     return order.fulfillment === "RECOGER"
       ? `¡Hola, ${first}! Tu pedido ${order.folio} de ${storeName} ya está listo. Pasa por él${storeAddress ? ` a ${storeAddress}` : ""}; el total es ${formatCurrency(order.total)}. ${orderUrl}`
@@ -84,12 +106,15 @@ function OrderCard({
   storeName,
   storeAddress,
   isAdmin,
+  today,
 }: {
   order: OnlineOrderView;
   employeeId: string;
   storeName: string;
   storeAddress: string | null;
   isAdmin: boolean;
+  // Hoy en la zona del negocio ("YYYY-MM-DD"), para fechas de entrega.
+  today?: string;
 }) {
   const router = useRouter();
   const notify = useToast();
@@ -97,6 +122,10 @@ function OrderCard({
   const [isPending, startTransition] = useTransition();
   const [cancelOpen, setCancelOpen] = useState(false);
   const [reason, setReason] = useState("");
+  const [failOpen, setFailOpen] = useState(false);
+  const [failReason, setFailReason] = useState("");
+  const [rescheduleOpen, setRescheduleOpen] = useState(false);
+  const [newDate, setNewDate] = useState("");
   const [whatsAppHref, setWhatsAppHref] = useState<string | null>(null);
   const open = order.status === "NUEVO" || order.status === "LISTO";
   // Aviso automático de la etapa actual (lib/whatsapp-notify.ts): si ya
@@ -109,8 +138,11 @@ function OrderCard({
     const digits = toWhatsAppNumber(order.phone);
     if (!digits || !open) return setWhatsAppHref(null);
     const url = `${publicOrigin()}/tienda/pedido/${order.publicToken}`;
-    setWhatsAppHref(`https://wa.me/${digits}?text=${encodeURIComponent(whatsAppMessage(order, storeName, storeAddress, url))}`);
-  }, [order, open, storeName, storeAddress]);
+    setWhatsAppHref(`https://wa.me/${digits}?text=${encodeURIComponent(whatsAppMessage(order, storeName, storeAddress, url, today))}`);
+  }, [order, open, storeName, storeAddress, today]);
+  const delivery = order.fulfillment === "ENVIO";
+  const failed = open && order.deliveryFailedAt !== null;
+  const late = open && !failed && !!order.deliveryDate && !!today && order.deliveryDate < today;
 
   function run(task: () => Promise<unknown>, ok: string) {
     setError(null);
@@ -119,6 +151,8 @@ function OrderCard({
         await task();
         notify(ok);
         setCancelOpen(false);
+        setFailOpen(false);
+        setRescheduleOpen(false);
         router.refresh();
       } catch (err) {
         setError(err instanceof Error ? err.message : "No se pudo guardar.");
@@ -136,6 +170,7 @@ function OrderCard({
               {order.folio}
               <Badge variant={status.variant}>{status.label}</Badge>
               <Badge variant="outline">{order.fulfillment === "RECOGER" ? "Recoge en tienda" : "Envío a domicilio"}</Badge>
+              {failed && <Badge variant="destructive">No se pudo entregar</Badge>}
             </p>
             <p className="text-xs text-muted-foreground">{formatDateTime(order.createdAt)}</p>
           </div>
@@ -150,6 +185,25 @@ function OrderCard({
             <p className="text-muted-foreground">
               Entregar en: {order.address}
               {order.deliveryZoneName ? ` · Zona ${order.deliveryZoneName}` : ""}
+            </p>
+          )}
+          {order.deliveryDate && open && (
+            <p className={late ? "font-medium text-destructive" : "font-medium"} data-testid="pedido-fecha">
+              <CalendarDays className="mr-1 inline h-4 w-4 align-[-3px]" aria-hidden="true" />
+              Entregar el {formatDeliveryDate(order.deliveryDate, today)}
+              {late ? " (ya pasó)" : ""}
+            </p>
+          )}
+          {failed && (
+            <p className="text-destructive">
+              <TriangleAlert className="mr-1 inline h-4 w-4 align-[-3px]" aria-hidden="true" />
+              No se pudo entregar{order.deliveryFailReason ? `: ${order.deliveryFailReason}` : ""}
+              {order.deliveryFailedAt ? ` (${formatDateTime(order.deliveryFailedAt)})` : ""}
+            </p>
+          )}
+          {open && order.deliveryAttempts > 0 && !failed && (
+            <p className="text-muted-foreground">
+              {order.deliveryAttempts === 1 ? "1 intento de entrega fallido" : `${order.deliveryAttempts} intentos de entrega fallidos`}
             </p>
           )}
           {order.notes && <p className="text-muted-foreground">Nota: {order.notes}</p>}
@@ -207,8 +261,33 @@ function OrderCard({
                 className={buttonVariants({ variant: autoSent ? "ghost" : "outline", className: "h-11" })}
               >
                 <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                {autoSent ? "Escribirle por WhatsApp" : order.status === "LISTO" ? "Avisar que está listo" : "Avisar que lo recibimos"}
+                {failed
+                  ? "Acordar otro día por WhatsApp"
+                  : autoSent
+                    ? "Escribirle por WhatsApp"
+                    : order.status === "LISTO"
+                      ? "Avisar que está listo"
+                      : "Avisar que lo recibimos"}
               </a>
+            )}
+            {delivery && order.status === "LISTO" && !failed && (
+              <Button type="button" variant="outline" className="h-11" disabled={isPending} onClick={() => setFailOpen(true)}>
+                No se pudo entregar
+              </Button>
+            )}
+            {delivery && (
+              <Button
+                type="button"
+                variant={failed ? "default" : "outline"}
+                className="h-11"
+                disabled={isPending}
+                onClick={() => {
+                  setNewDate(order.deliveryDate && today && order.deliveryDate >= today ? order.deliveryDate : (today ?? ""));
+                  setRescheduleOpen(true);
+                }}
+              >
+                {order.deliveryDate || failed ? "Reprogramar entrega" : "Programar entrega"}
+              </Button>
             )}
             <Link href={`/pos?pedido=${order.id}`} className={buttonVariants({ variant: "outline", className: "h-11" })}>
               Cobrar en caja
@@ -224,6 +303,84 @@ function OrderCard({
           </Link>
         )}
       </CardContent>
+
+      <Dialog open={failOpen} onOpenChange={setFailOpen} title={`No se pudo entregar ${order.folio}`}>
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(
+              () => markOnlineOrderDeliveryFailed({ employeeId, orderId: order.id, reason: failReason }),
+              `${order.folio}: entrega no realizada.`
+            );
+          }}
+        >
+          <p className="text-sm text-muted-foreground">
+            El pedido sigue abierto con sus piezas apartadas. El cliente ve el motivo en su pedido; luego acuerda con él otro día y
+            reprográmalo.
+          </p>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Motivos frecuentes">
+            {FAIL_REASONS.map((r) => (
+              <Button
+                key={r}
+                type="button"
+                size="sm"
+                variant={failReason === r ? "default" : "outline"}
+                aria-pressed={failReason === r}
+                onClick={() => setFailReason(r)}
+              >
+                {r}
+              </Button>
+            ))}
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor={`fail-reason-${order.id}`}>Motivo</Label>
+            <Input
+              id={`fail-reason-${order.id}`}
+              maxLength={FAIL_REASON_MAX}
+              value={failReason}
+              onChange={(e) => setFailReason(e.target.value)}
+              className="h-11"
+            />
+          </div>
+          {error && <Alert variant="error">{error}</Alert>}
+          <Button type="submit" className="h-11" disabled={isPending || !failReason.trim()}>
+            Guardar
+          </Button>
+        </form>
+      </Dialog>
+
+      <Dialog open={rescheduleOpen} onOpenChange={setRescheduleOpen} title={`Entrega de ${order.folio}`}>
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(
+              () => rescheduleOnlineOrderDelivery({ employeeId, orderId: order.id, date: newDate }),
+              `${order.folio}: entrega el ${formatDeliveryDate(newDate, today)}.`
+            );
+          }}
+        >
+          <p className="text-sm text-muted-foreground">
+            El día que acordaste con el cliente. Aparece en la hoja de ruta de ese día y en la página de su pedido.
+          </p>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor={`delivery-date-${order.id}`}>Fecha de entrega</Label>
+            <Input
+              id={`delivery-date-${order.id}`}
+              type="date"
+              min={today}
+              value={newDate}
+              onChange={(e) => setNewDate(e.target.value)}
+              className="h-11"
+            />
+          </div>
+          {error && <Alert variant="error">{error}</Alert>}
+          <Button type="submit" className="h-11" disabled={isPending || !newDate}>
+            Guardar fecha
+          </Button>
+        </form>
+      </Dialog>
 
       <Dialog open={cancelOpen} onOpenChange={setCancelOpen} title={`Cancelar ${order.folio}`}>
         <form

@@ -11,6 +11,8 @@ import { type GarmentMeasures } from "./store-sheet";
 import { deliveryFeeFor } from "./delivery-zones-shared";
 import { activeFlashOffers, type FlashOffer } from "./flash-offers";
 import { flashPrice } from "./flash-sales-shared";
+import { zoneDeliveryDates } from "./delivery-schedule";
+import { formatDeliveryDate } from "./delivery-schedule-shared";
 
 // Tienda en línea de Pata de Perro (patadeperro.club/tienda). Solo Pet Shop
 // de reventa (productos con su propio inventario, lib/pet-stock.ts). Se paga
@@ -456,6 +458,9 @@ export type PlaceOrderInput = {
   // Zona de envío (Administración → Envíos); con una sola zona activa se
   // puede omitir.
   deliveryZoneId?: string;
+  // Día de entrega "YYYY-MM-DD" si la zona tiene días de reparto
+  // (lib/delivery-schedule-shared.ts).
+  deliveryDate?: string;
   notes?: string;
   privacyAccepted: boolean;
   // Campo trampa (ver components/publico/signup-form.tsx).
@@ -508,12 +513,13 @@ export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: st
   const fulfillment = input.fulfillment;
   if (fulfillment !== "RECOGER" && fulfillment !== "ENVIO") throw new OrderError("Elige cómo recibir tu pedido.");
   if (fulfillment === "RECOGER" && !branch.storePickupEnabled) throw new OrderError("Por ahora no hay recoger en tienda.");
-  let zone: { id: string; name: string; fee: Prisma.Decimal } | null = null;
+  let zone: { id: string; name: string; fee: Prisma.Decimal; deliveryDays: number[] } | null = null;
+  let deliveryDate: string | null = null;
   if (fulfillment === "ENVIO") {
     const zones = branch.storeDeliveryEnabled
       ? await prisma.deliveryZone.findMany({
           where: { branchId: DEFAULT_BRANCH_ID, isActive: true },
-          select: { id: true, name: true, fee: true },
+          select: { id: true, name: true, fee: true, deliveryDays: true },
         })
       : [];
     if (zones.length === 0) throw new OrderError("Por ahora no hay envío a domicilio.");
@@ -527,6 +533,19 @@ export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: st
       throw new OrderError(
         input.deliveryZoneId ? "Ya no entregamos en esa zona. Elige otra." : "Elige tu zona de entrega."
       );
+    }
+    // Zona con días de reparto: el cliente elige uno de los próximos.
+    const dates = zoneDeliveryDates(zone.deliveryDays, branch.storeDeliveryCutoff);
+    if (dates.length > 0) {
+      if (typeof input.deliveryDate !== "string" || !input.deliveryDate) {
+        throw new OrderError("Elige qué día quieres recibir tu pedido.");
+      }
+      if (!dates.includes(input.deliveryDate)) {
+        throw new OrderError(
+          `Ya no podemos entregar ese día. El próximo día de entrega en ${zone.name} es el ${formatDeliveryDate(dates[0])}.`
+        );
+      }
+      deliveryDate = input.deliveryDate;
     }
   }
 
@@ -637,6 +656,7 @@ export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: st
               address,
               deliveryZoneId: zone?.id ?? null,
               deliveryZoneName: zone?.name ?? null,
+              deliveryDate,
               notes,
               subtotal,
               deliveryFee,
@@ -686,7 +706,13 @@ export type OnlineOrderView = {
   name: string;
   phone: string;
   address: string | null;
+  deliveryZoneId: string | null;
   deliveryZoneName: string | null;
+  // Entrega programada y "no se pudo entregar" (lib/delivery-schedule-shared.ts).
+  deliveryDate: string | null;
+  deliveryAttempts: number;
+  deliveryFailedAt: string | null;
+  deliveryFailReason: string | null;
   notes: string | null;
   subtotal: number;
   deliveryFee: number;
@@ -714,7 +740,12 @@ export function toOrderView(order: Prisma.OnlineOrderGetPayload<{ include: typeo
     name: order.name,
     phone: order.phone,
     address: order.address,
+    deliveryZoneId: order.deliveryZoneId,
     deliveryZoneName: order.deliveryZoneName,
+    deliveryDate: order.deliveryDate,
+    deliveryAttempts: order.deliveryAttempts,
+    deliveryFailedAt: order.deliveryFailedAt?.toISOString() ?? null,
+    deliveryFailReason: order.deliveryFailReason,
     notes: order.notes,
     subtotal,
     deliveryFee,

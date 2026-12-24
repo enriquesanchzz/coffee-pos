@@ -41,6 +41,8 @@ export type DeliveryZoneOption = {
   area: string | null;
   fee: number;
   variantId: string;
+  // Días de reparto (0 = domingo); vacío = sin fecha de entrega.
+  deliveryDays: number[];
 };
 
 export type BusinessSettings = {
@@ -122,6 +124,8 @@ export type BusinessSettings = {
   // hay al menos una zona activa. Envío gratis desde, en cualquier zona.
   storeDeliveryEnabled: boolean;
   storeFreeDeliveryFrom: number | null;
+  // Entregas programadas: hasta esta hora ("HH:MM") el pedido puede ser para hoy.
+  storeDeliveryCutoff: string | null;
   // Zonas activas, de la más barata a la más cara.
   deliveryZones: DeliveryZoneOption[];
   storePaymentMethods: PaymentMethod[];
@@ -222,6 +226,7 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   storePickupEnabled: true,
   storeDeliveryEnabled: false,
   storeFreeDeliveryFrom: null,
+  storeDeliveryCutoff: "12:00",
   deliveryZones: [],
   storePaymentMethods: ["EFECTIVO", "TARJETA", "TRANSFERENCIA"],
   storeReturnDays: 7,

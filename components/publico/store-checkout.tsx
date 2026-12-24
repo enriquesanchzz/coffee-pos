@@ -4,7 +4,8 @@ import { LoyaltyStrip, type LoyaltyStripData } from "./loyalty-strip";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, CircleCheck, MapPin, PawPrint, ShoppingBag, Store, Truck } from "lucide-react";
+import { CalendarDays, ChevronLeft, CircleCheck, MapPin, PawPrint, ShoppingBag, Store, Truck } from "lucide-react";
+import { formatDeliveryDate } from "@/lib/delivery-schedule-shared";
 import {
   collectErrors,
   errorSummary,
@@ -46,7 +47,10 @@ export type StoreCheckoutConfig = {
   pickupEnabled: boolean;
   deliveryEnabled: boolean;
   // Zonas activas (Administración → Envíos), de la más barata a la más cara.
-  zones: { id: string; name: string; area: string | null; fee: number }[];
+  // dates: próximos días de reparto de la zona ("YYYY-MM-DD"); vacío = sin fecha.
+  zones: { id: string; name: string; area: string | null; fee: number; dates?: string[] }[];
+  // Hoy en la zona del negocio, para decir "hoy"/"mañana".
+  today?: string;
   freeDeliveryFrom: number | null;
   storeAddress: string | null;
   storeHours: string | null;
@@ -86,6 +90,7 @@ export function StoreCheckout({
   const [address, setAddress] = useState("");
   // Con una sola zona se elige sola.
   const [zoneId, setZoneId] = useState(config.zones.length === 1 ? config.zones[0].id : "");
+  const [deliveryDate, setDeliveryDate] = useState("");
   const [notes, setNotes] = useState("");
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [website, setWebsite] = useState("");
@@ -175,6 +180,8 @@ export function StoreCheckout({
     .filter((i): i is { line: typeof i.line; variant: VariantInfo } => !!i.variant);
   const subtotal = items.reduce((sum, i) => sum + i.variant.price * i.line.quantity, 0);
   const zone = config.zones.find((z) => z.id === zoneId) ?? null;
+  const zoneDates = fulfillment === "ENVIO" ? (zone?.dates ?? []) : [];
+  const chosenDate = zoneDates.includes(deliveryDate) ? deliveryDate : "";
   // null: con envío y sin zona elegida todavía.
   const shipping =
     fulfillment === "ENVIO" ? (zone ? deliveryFeeFor(subtotal, zone.fee, config.freeDeliveryFrom) : null) : 0;
@@ -204,12 +211,13 @@ export function StoreCheckout({
       "order-name": requiredProblem(name, "Tu nombre es obligatorio."),
       "order-phone": phoneProblem(phone, { required: true, label: "Tu teléfono", requiredMessage: "Tu teléfono es obligatorio." }),
       "order-zone": fulfillment === "ENVIO" && !zone ? "Elige tu zona de entrega." : null,
+      "order-date": zoneDates.length > 0 && !chosenDate ? "Elige qué día quieres recibir tu pedido." : null,
       "order-address": fulfillment === "ENVIO" ? requiredProblem(address, "La dirección de entrega es obligatoria.") : null,
     });
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
       setError(errorSummary(errors));
-      focusFirstError(errors, ["order-zone", "order-name", "order-phone", "order-address"]);
+      focusFirstError(errors, ["order-zone", "order-date", "order-name", "order-phone", "order-address"]);
       return;
     }
     // Respaldo del carrito, para recordárselo si no termina (no se espera).
@@ -239,6 +247,7 @@ export function StoreCheckout({
             phone,
             address: fulfillment === "ENVIO" ? address : undefined,
             deliveryZoneId: fulfillment === "ENVIO" ? zone?.id : undefined,
+            deliveryDate: chosenDate || undefined,
             notes,
             privacyAccepted,
             website,
@@ -274,7 +283,9 @@ export function StoreCheckout({
         ? config.storeAddress
           ? `Recoges en tienda: ${displayAddress(config.storeAddress)}`
           : "Recoges en tienda"
-        : `Envío a domicilio${zone && config.zones.length > 1 ? ` (${zone.name})` : ""}: ${address.trim()}`;
+        : `Envío a domicilio${zone && config.zones.length > 1 ? ` (${zone.name})` : ""}: ${address.trim()}${
+            chosenDate ? `. Llega el ${formatDeliveryDate(chosenDate, config.today)}` : ""
+          }`;
     return (
       <div className="mx-auto flex max-w-xl flex-col gap-5 pt-5">
         <div className="flex items-center gap-3">
@@ -484,6 +495,47 @@ export function StoreCheckout({
             <p className="text-sm text-pdp-text-2">
               {zone ? `Entregamos en: ${zone.name}${zone.area ? ` (${zone.area})` : ""}.` : "Te lo llevamos a domicilio."}
             </p>
+          )}
+          {zoneDates.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <p id="fecha-titulo" className="text-sm font-semibold">
+                ¿Qué día te lo llevamos?
+              </p>
+              <div
+                id="order-date"
+                role="radiogroup"
+                aria-labelledby="fecha-titulo"
+                tabIndex={-1}
+                aria-invalid={fieldErrors["order-date"] ? true : undefined}
+                aria-describedby={fieldErrors["order-date"] ? "order-date-error" : undefined}
+                className="grid grid-cols-2 gap-2 outline-none sm:grid-cols-3"
+                data-testid="fechas-entrega"
+              >
+                {zoneDates.map((d) => {
+                  // "Hoy" / "jueves 24 de diciembre", o "Lunes" / "28 de diciembre".
+                  const text = formatDeliveryDate(d, config.today);
+                  const [first, rest] = text.includes(", ")
+                    ? text.split(", ")
+                    : [text.slice(0, text.indexOf(" ")), text.slice(text.indexOf(" ") + 1)];
+                  return (
+                    <DeliveryOption
+                      key={d}
+                      name="fecha-entrega"
+                      value={d}
+                      checked={chosenDate === d}
+                      onChange={(v) => {
+                        setDeliveryDate(v);
+                        setFieldErrors((f) => withoutError(f, "order-date"));
+                      }}
+                      title={first.charAt(0).toUpperCase() + first.slice(1)}
+                      detail={rest}
+                      Icon={CalendarDays}
+                    />
+                  );
+                })}
+              </div>
+              <PdpFieldError id="order-date-error" live={false}>{fieldErrors["order-date"]}</PdpFieldError>
+            </div>
           )}
           <p className="flex items-center gap-2 text-sm font-medium text-pdp-ink">
             <CircleCheck className="h-5 w-5 flex-shrink-0 text-pdp-caramel-dark" strokeWidth={2} aria-hidden="true" />
