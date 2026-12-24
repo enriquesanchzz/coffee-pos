@@ -1726,6 +1726,7 @@ enum CustomerGender {
 enum CustomerSource {
   CAJA
   WEB
+  IMPORTADO
 }
 
 enum PetSpecies {
@@ -1843,6 +1844,16 @@ model Customer {
   passwordHash      String?
   passwordSetAt     DateTime?
   sessionVersion    Int             @default(0)
+  // Etiquetas libres (Clientes → ficha; filtro en la lista): "mayoreo",
+  // "vecino", "alergia nuez"… Ver lib/customer-cleanup-shared.ts.
+  tags              String[]        @default([])
+  // Fusión de duplicados (Clientes → Limpieza): el registro repetido queda
+  // apuntando al que se conservó, sin teléfono ni email, y fuera de listas
+  // y búsquedas. Su historial (ventas, puntos, mascotas…) pasa al otro.
+  mergedIntoId      String?
+  mergedInto        Customer?       @relation("CustomerMerge", fields: [mergedIntoId], references: [id])
+  mergedFrom        Customer[]      @relation("CustomerMerge")
+  mergedAt          DateTime?
 
   loyaltyCard      LoyaltyCard?
   favorites        CustomerFavorite[]
@@ -1862,6 +1873,7 @@ model Customer {
   onlineOrders     OnlineOrder[]
   whatsappMessages WhatsAppMessage[]
 
+  @@index([mergedIntoId])
   @@map("customers")
 }
 
@@ -2873,4 +2885,14 @@ model CashDrawerConfig {
   updatedAt    DateTime  @updatedAt
 
   @@map("cash_drawer_config")
+}
+
+// Clientes → Limpieza: pareja marcada como "no son la misma persona" para
+// que deje de aparecer como posible duplicado. pairKey = "idA|idB" ordenado.
+model CustomerDuplicateDismissal {
+  pairKey       String   @id
+  dismissedById String?
+  createdAt     DateTime @default(now())
+
+  @@map("customer_duplicate_dismissals")
 }

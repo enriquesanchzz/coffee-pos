@@ -3639,3 +3639,12 @@ Es el ítem 24 de la lista de funcionalidades. La guía está en `docs/cajon.md`
 - **Base de datos:** migración `20270103100000_cajon` (tabla `cash_drawer_config`, apagado por omisión).
 - **En el café:** después de actualizar, hay que configurar el cajón y apretar "Probar".
 
+## Limpieza de clientes (24/12/2026)
+
+Es la primera parte del ítem 25 de la lista de funcionalidades. La papelera va en otro PR. La guía está en `docs/limpieza-clientes.md`.
+
+- **Pantalla:** `/clientes/limpieza`, con posibles duplicados (fusionar o descartar), importar CSV con vista previa y conteo de etiquetas.
+- **Fusión:** `lib/customer-merge.ts`. Mueve todo el historial y suma puntos y sellos. El repetido queda con `mergedIntoId` y sale de listas, búsquedas, cumpleaños y envíos; su ficha redirige al que se quedó.
+- **Etiquetas:** `Customer.tags`. Se editan en la ficha y se filtran en la lista (`?etiqueta=`).
+- **Base de datos:** migración `20270104100000_limpieza_clientes`.
+

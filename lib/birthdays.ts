@@ -143,7 +143,7 @@ export async function issueDueBirthdayCoupons(now: Date = new Date()): Promise<n
   const todayKey = zonedDateKey(now);
 
   const customers = await prisma.customer.findMany({
-    where: { OR: [{ birthDate: { not: null } }, { pets: { some: { birthDate: { not: null } } } }] },
+    where: { mergedIntoId: null, OR: [{ birthDate: { not: null } }, { pets: { some: { birthDate: { not: null } } } }] },
     select: {
       id: true,
       birthDate: true,
@@ -252,7 +252,7 @@ export async function getUpcomingBirthdays(days = 30, now: Date = new Date()): P
   const lastKey = addDaysToKey(todayKey, days);
 
   const customers = await prisma.customer.findMany({
-    where: { OR: [{ birthDate: { not: null } }, { pets: { some: { birthDate: { not: null } } } }] },
+    where: { mergedIntoId: null, OR: [{ birthDate: { not: null } }, { pets: { some: { birthDate: { not: null } } } }] },
     select: {
       id: true,
       name: true,

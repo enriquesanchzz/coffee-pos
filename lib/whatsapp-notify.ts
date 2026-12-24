@@ -151,7 +151,7 @@ export async function runDailyWhatsApp(options: { now?: Date; force?: boolean } 
   if (config.sendReminders && budget > 0) {
     const due = await getDueReminders(info, now);
     const customers = await prisma.customer.findMany({
-      where: { id: { in: due.map((d) => d.customerId) }, whatsappOptInAt: { not: null }, phone: { not: null } },
+      where: { id: { in: due.map((d) => d.customerId) }, mergedIntoId: null, whatsappOptInAt: { not: null }, phone: { not: null } },
       select: { id: true, pets: { select: { name: true }, orderBy: { createdAt: "asc" } } },
     });
     const optedIn = new Map(customers.map((c) => [c.id, c]));
@@ -195,7 +195,7 @@ export async function runDailyWhatsApp(options: { now?: Date; force?: boolean } 
     const optedIn = new Set(
       (
         await prisma.customer.findMany({
-          where: { id: { in: birthdays.map((b) => b.customerId) }, whatsappOptInAt: { not: null } },
+          where: { id: { in: birthdays.map((b) => b.customerId) }, mergedIntoId: null, whatsappOptInAt: { not: null } },
           select: { id: true },
         })
       ).map((c) => c.id)
