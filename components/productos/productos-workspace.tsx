@@ -15,7 +15,7 @@ import type {
   ProductBasicInfo,
   IngredientCategoryOption,
 } from "@/lib/recipes";
-import { ChevronLeft, Coffee, PawPrint } from "lucide-react";
+import { ChevronLeft, Coffee, PawPrint, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CategoryDrilldown, type DrilldownCategory } from "@/components/catalog/category-drilldown";
 import { ProductCard } from "./product-card";
@@ -34,6 +34,7 @@ import {
   fetchVariantRecipeDetail as fetchVariantRecipeDetailAction,
   setProductActive as setProductActiveAction,
   updateProductCategory as updateProductCategoryAction,
+  createProductCategory as createProductCategoryAction,
 } from "@/actions/recipes";
 import { Alert } from "@/components/ui/alert";
 import { Dialog } from "@/components/ui/dialog";
@@ -48,6 +49,7 @@ import { useToast } from "@/components/ui/toast";
 // Ver lib/action-result.ts: convierte {__actionError} de vuelta en Error.
 const fetchVariantRecipeDetail = withActionErrors(fetchVariantRecipeDetailAction);
 const updateProductCategory = withActionErrors(updateProductCategoryAction);
+const createProductCategory = withActionErrors(createProductCategoryAction);
 const deleteProduct = withActionErrors(deleteProductAction);
 const setProductActive = withActionErrors(setProductActiveAction);
 
@@ -92,6 +94,11 @@ export function ProductosWorkspace({
   const [detailError, setDetailError] = useState<string | null>(null);
   const [ingredients] = useState(ingredientOptions.ingredients);
   const [editingCategory, setEditingCategory] = useState<DrilldownCategory | null>(null);
+  const [creatingCategory, setCreatingCategory] = useState(false);
+  // Categoría recién creada: la lista la abre en cuanto llega del servidor.
+  const [focusCategoryId, setFocusCategoryId] = useState<string | null>(null);
+  // "+ Nuevo producto" desde una categoría vacía la trae ya elegida.
+  const [newProductCategoryId, setNewProductCategoryId] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
   const selectedProduct = products.find((p) => p.id === selectedProductId) ?? null;
@@ -109,8 +116,16 @@ export function ProductosWorkspace({
     (p) => p.businessUnit === unit
   );
 
+  // Con productos visibles, o vacía y sin subcategorías (recién creada):
+  // si no, una categoría nueva no aparecería hasta tener su primer producto.
   const drilldownCategories: DrilldownCategory[] = categories
-    .filter((c) => visibleProducts.some((p) => p.categoryId === c.id))
+    .filter(
+      (c) =>
+        visibleProducts.some((p) => p.categoryId === c.id) ||
+        (c.businessUnit === unit &&
+          !products.some((p) => p.categoryId === c.id) &&
+          !categories.some((child) => child.parentId === c.id))
+    )
     .map((c) => ({ id: c.id, name: c.name, icon: c.icon, parentId: c.parentId, parentName: c.parentName }));
 
   function backToBrowse() {
@@ -158,9 +173,26 @@ export function ProductosWorkspace({
     setEditingVariantId(null);
   }
 
-  function productGrid(list: RecipeOverviewProduct[], emptyText: string) {
+  function startNewProduct(categoryId: string | null) {
+    setSelectedProductId(null);
+    setNewProductCategoryId(categoryId);
+    setMainView("new-product");
+  }
+
+  function productGrid(list: RecipeOverviewProduct[], emptyText: string, emptyCategoryId?: string) {
     if (list.length === 0) {
-      return <p className="text-sm text-muted-foreground">{emptyText}</p>;
+      const emptyCategory = emptyCategoryId ? categories.find((c) => c.id === emptyCategoryId) : null;
+      return (
+        <div className="flex flex-col items-start gap-3">
+          <p className="text-sm text-muted-foreground">{emptyText}</p>
+          {emptyCategory && !products.some((p) => p.categoryId === emptyCategory.id) && (
+            <Button variant="outline" onClick={() => startNewProduct(emptyCategory.id)}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Agregar producto en {emptyCategory.name}
+            </Button>
+          )}
+        </div>
+      );
     }
     return (
       <div className="grid auto-rows-min grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-3 pr-1 sm:gap-4">
@@ -211,10 +243,7 @@ export function ProductosWorkspace({
           </label>
           <Button
             className="whitespace-nowrap"
-            onClick={() => {
-              setSelectedProductId(null);
-              setMainView("new-product");
-            }}
+            onClick={() => startNewProduct(null)}
           >
             + Nuevo producto
           </Button>
@@ -258,10 +287,22 @@ export function ProductosWorkspace({
             searchPlaceholder="Buscar…"
             searchLabel="Buscar producto"
             onEditCategory={setEditingCategory}
+            focusCategoryId={focusCategoryId}
+            navFooter={
+              <button
+                type="button"
+                onClick={() => setCreatingCategory(true)}
+                className="flex min-h-11 w-full items-center gap-2 whitespace-nowrap rounded-full border border-dashed border-border px-3 py-2 text-left text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              >
+                <Plus className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
+                Nueva categoría
+              </button>
+            }
             renderLeaf={(categoryId) =>
               productGrid(
                 visibleProducts.filter((p) => p.categoryId === categoryId),
-                "Sin productos en esta categoría."
+                "Sin productos en esta categoría.",
+                categoryId
               )
             }
             renderSearchResults={(q) =>
@@ -277,6 +318,7 @@ export function ProductosWorkspace({
           <div className="h-full overflow-y-auto">
             <NewProductForm
               categories={categories}
+              initialCategoryId={newProductCategoryId}
               ingredientOptions={{
                 ingredients,
                 composedRecipes: ingredientOptions.composedRecipes,
@@ -405,6 +447,22 @@ export function ProductosWorkspace({
         )}
       </div>
 
+      {creatingCategory && (
+        <EditCategoryDialog
+          category={null}
+          defaultUnit={unit}
+          categories={categories}
+          employeeId={employeeId}
+          onClose={() => setCreatingCategory(false)}
+          onSaved={(id) => {
+            setCreatingCategory(false);
+            setQuery("");
+            setFocusCategoryId(id);
+            router.refresh();
+          }}
+        />
+      )}
+
       {editingCategory && (
         <EditCategoryDialog
           category={editingCategory}
@@ -508,28 +566,31 @@ function ProductDangerZone({
   );
 }
 
+// category = null: "+ Nueva categoría" (mismo formulario, en el negocio
+// que se está viendo).
 function EditCategoryDialog({
   category,
+  defaultUnit = "CAFE",
   categories,
   employeeId,
   onClose,
   onSaved,
 }: {
-  category: DrilldownCategory;
+  category: DrilldownCategory | null;
+  defaultUnit?: BusinessUnit;
   categories: ProductCategoryOption[];
   employeeId: string;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (categoryId: string) => void;
 }) {
-  const [name, setName] = useState(category.name);
-  const [shortName, setShortName] = useState(categories.find((c) => c.id === category.id)?.shortName ?? "");
-  const [icon, setIcon] = useState<string | null>(category.icon);
-  const [parentId, setParentId] = useState(category.parentId ?? "");
-  const [businessUnit, setBusinessUnit] = useState<BusinessUnit>(
-    categories.find((c) => c.id === category.id)?.businessUnit ?? "CAFE"
-  );
+  const isNew = category === null;
+  const current = category ? categories.find((c) => c.id === category.id) : undefined;
+  const [name, setName] = useState(category?.name ?? "");
+  const [shortName, setShortName] = useState(current?.shortName ?? "");
+  const [icon, setIcon] = useState<string | null>(category?.icon ?? null);
+  const [parentId, setParentId] = useState(category?.parentId ?? "");
+  const [businessUnit, setBusinessUnit] = useState<BusinessUnit>(current?.businessUnit ?? defaultUnit);
   const parentUnit = categories.find((c) => c.id === parentId)?.businessUnit ?? null;
-  const current = categories.find((c) => c.id === category.id);
   const [traits, setTraits] = useState<ProductTrait[]>(current?.traits ?? []);
   const [inheritTraits, setInheritTraits] = useState(current?.inheritTraits ?? true);
   const parentName = categories.find((c) => c.id === parentId)?.name ?? null;
@@ -537,15 +598,17 @@ function EditCategoryDialog({
   const [isPending, startTransition] = useTransition();
   const notify = useToast();
 
-  const parentOptions = categories.filter((c) => c.id !== category.id && !c.parentId);
+  // Al crear, solo las principales del negocio que se está viendo.
+  const parentOptions = categories.filter(
+    (c) => c.id !== category?.id && !c.parentId && (!isNew || c.businessUnit === businessUnit)
+  );
 
   function handleSave() {
     setError(null);
     startTransition(async () => {
       try {
-        await updateProductCategory({
+        const fields = {
           employeeId,
-          categoryId: category.id,
           name,
           icon: icon || undefined,
           parentId: parentId || undefined,
@@ -553,9 +616,16 @@ function EditCategoryDialog({
           shortName,
           traits,
           inheritTraits: !!parentId && inheritTraits,
-        });
-        onSaved();
-        notify("Categoría actualizada.");
+        };
+        if (category) {
+          await updateProductCategory({ ...fields, categoryId: category.id });
+          onSaved(category.id);
+          notify("Categoría actualizada.");
+        } else {
+          const created = await createProductCategory(fields);
+          onSaved(created.id);
+          notify("Categoría creada.");
+        }
       } catch (err) {
         setError(err instanceof Error ? err.message : "No se pudo guardar la categoría.");
       }
@@ -563,11 +633,17 @@ function EditCategoryDialog({
   }
 
   return (
-    <Dialog open onOpenChange={onClose} title="Editar categoría">
+    <Dialog open onOpenChange={onClose} title={isNew ? "Nueva categoría" : "Editar categoría"}>
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-1">
           <Label htmlFor="edit-category-name">Nombre</Label>
-          <Input id="edit-category-name" value={name} onChange={(e) => setName(e.target.value)} />
+          <Input
+            id="edit-category-name"
+            value={name}
+            maxLength={60}
+            autoFocus={isNew}
+            onChange={(e) => setName(e.target.value)}
+          />
         </div>
         {(parentUnit ?? businessUnit) === "PET_SHOP" && !parentId && (
           <div className="flex flex-col gap-1">
@@ -620,8 +696,8 @@ function EditCategoryDialog({
         )}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <div className="flex gap-2">
-          <Button onClick={handleSave} disabled={isPending}>
-            {isPending ? "Guardando..." : "Guardar"}
+          <Button onClick={handleSave} disabled={isPending || !name.trim()}>
+            {isPending ? "Guardando..." : isNew ? "Crear categoría" : "Guardar"}
           </Button>
           <Button type="button" variant="ghost" onClick={onClose}>
             Cancelar

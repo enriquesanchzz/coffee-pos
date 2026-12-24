@@ -111,6 +111,7 @@ const EMPTY_NEW_CATEGORY: NewCategoryDraft = { name: "", parentId: "", sameAsPar
 
 export function NewProductForm({
   categories,
+  initialCategoryId,
   ingredientOptions,
   employeeId,
   targetFoodCostPercent,
@@ -119,6 +120,8 @@ export function NewProductForm({
   onCancel,
 }: {
   categories: ProductCategoryOption[];
+  // Desde una categoría vacía: negocio y categoría ya elegidos.
+  initialCategoryId?: string | null;
   ingredientOptions: {
     ingredients: IngredientOption[];
     composedRecipes: ComposedRecipeOption[];
@@ -130,8 +133,9 @@ export function NewProductForm({
   onSaved: (newProductId: string) => void;
   onCancel: () => void;
 }) {
-  const [unit, setUnit] = useState<BusinessUnit | null>(null);
-  const [categoryId, setCategoryId] = useState("");
+  const initialCategory = categories.find((c) => c.id === initialCategoryId) ?? null;
+  const [unit, setUnit] = useState<BusinessUnit | null>(initialCategory?.businessUnit ?? null);
+  const [categoryId, setCategoryId] = useState(initialCategory?.id ?? "");
   const [newCategory, setNewCategory] = useState<NewCategoryDraft>(EMPTY_NEW_CATEGORY);
   const [name, setName] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);

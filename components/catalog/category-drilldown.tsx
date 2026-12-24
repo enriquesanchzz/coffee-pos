@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, Pencil, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
@@ -18,7 +18,9 @@ export type DrilldownCategory = {
 
 type TopEntry =
   | { kind: "standalone"; category: DrilldownCategory }
-  | { kind: "parent"; id: string; name: string; icon: string | null; children: DrilldownCategory[] };
+  // own: la categoría padre también tiene productos propios (Juguetes con
+  // sus subcategorías): se muestran debajo de las tarjetas.
+  | { kind: "parent"; id: string; name: string; icon: string | null; children: DrilldownCategory[]; own?: DrilldownCategory };
 
 // Agrupa en árbol de 2 niveles — misma idea que buildNavEntries de
 // components/pos/catalog-browser.tsx (ahora compartida entre POS y
@@ -27,7 +29,7 @@ type TopEntry =
 // es responsabilidad del caller (mismo criterio que getCatalog() hoy).
 function buildTopEntries(categories: DrilldownCategory[]): TopEntry[] {
   const standalones: TopEntry[] = [];
-  const parents = new Map<string, { kind: "parent"; id: string; name: string; icon: string | null; children: DrilldownCategory[] }>();
+  const parents = new Map<string, Extract<TopEntry, { kind: "parent" }>>();
 
   for (const category of categories) {
     if (!category.parentId) {
@@ -53,7 +55,15 @@ function buildTopEntries(categories: DrilldownCategory[]): TopEntry[] {
     group.children.push(category);
   }
 
-  const entries: TopEntry[] = [...standalones, ...Array.from(parents.values())];
+  // Una categoría con productos propios y subcategorías sale una sola vez.
+  const merged = standalones.filter((entry) => {
+    if (entry.kind !== "standalone") return true;
+    const group = parents.get(entry.category.id);
+    if (!group) return true;
+    group.own = entry.category;
+    return false;
+  });
+  const entries: TopEntry[] = [...merged, ...Array.from(parents.values())];
   entries.sort((a, b) => {
     const nameA = a.kind === "standalone" ? a.category.name : a.name;
     const nameB = b.kind === "standalone" ? b.category.name : b.name;
@@ -81,6 +91,8 @@ export function CategoryDrilldown({
   renderSearchResults,
   onEditCategory,
   navHeader,
+  navFooter,
+  focusCategoryId,
   topRow,
   onSearchSubmit,
 }: {
@@ -95,6 +107,10 @@ export function CategoryDrilldown({
   onEditCategory?: (category: DrilldownCategory) => void;
   /** Nivel previo a las categorías en la misma columna (Productos: Cafetería / Pet Shop). */
   navHeader?: React.ReactNode;
+  /** Después de las categorías, en la misma columna (Productos: "+ Nueva categoría"). */
+  navFooter?: React.ReactNode;
+  /** Abre esta categoría en cuanto aparezca en la lista (recién creada). */
+  focusCategoryId?: string | null;
   /** Fila sobre las categorías/productos, oculta al buscar (POS: "Más vendidos"). */
   topRow?: React.ReactNode;
   /** Enter en el buscador (POS: agrega el único resultado). */
@@ -108,6 +124,27 @@ export function CategoryDrilldown({
     return first.kind === "standalone" ? first.category.id : first.id;
   });
   const [activeSubId, setActiveSubId] = useState<string | null>(null);
+
+  // Se aplica una sola vez por id: la lista se recalcula en cada render
+  // del caller y no debe regresar al usuario a esa categoría cada vez.
+  const appliedFocus = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusCategoryId || appliedFocus.current === focusCategoryId) return;
+    for (const entry of topEntries) {
+      if (entry.kind === "standalone" && entry.category.id === focusCategoryId) {
+        setActiveTopId(entry.category.id);
+        setActiveSubId(null);
+      } else if (entry.kind === "parent" && entry.own?.id === focusCategoryId) {
+        setActiveTopId(entry.id);
+        setActiveSubId(null);
+      } else if (entry.kind === "parent" && entry.children.some((c) => c.id === focusCategoryId)) {
+        setActiveTopId(entry.id);
+        setActiveSubId(focusCategoryId);
+      } else continue;
+      appliedFocus.current = focusCategoryId;
+      return;
+    }
+  }, [focusCategoryId, topEntries]);
 
   const activeTop = topEntries.find((e) => (e.kind === "standalone" ? e.category.id : e.id) === activeTopId) ?? null;
 
@@ -152,10 +189,10 @@ export function CategoryDrilldown({
                 <CategoryIcon icon={icon} className="h-4 w-4 flex-shrink-0" />
                 <span className="min-w-0 break-words leading-snug">{name}</span>
               </button>
-              {onEditCategory && entry.kind === "standalone" && (
+              {onEditCategory && (entry.kind === "standalone" || entry.own) && (
                 <button
                   type="button"
-                  onClick={() => onEditCategory(entry.category)}
+                  onClick={() => onEditCategory(entry.kind === "standalone" ? entry.category : entry.own!)}
                   // Siempre presente: en touch y con teclado no hay hover
                   // (E10). Con mouse se atenúa hasta pasar por encima.
                   className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0"
@@ -168,6 +205,7 @@ export function CategoryDrilldown({
             </div>
           );
         })}
+        {navFooter && <div className="flex flex-shrink-0 sm:mt-1">{navFooter}</div>}
       </nav>
 
       <div className="flex min-w-0 flex-1 flex-col gap-3 overflow-hidden p-2 sm:gap-4 sm:p-4">
@@ -204,6 +242,7 @@ export function CategoryDrilldown({
           ) : !activeTop ? (
             <p className="text-sm text-muted-foreground">No hay categorías todavía.</p>
           ) : activeTop.kind === "parent" && activeSubId === null ? (
+            <div className="flex flex-col gap-4">
             <div className="grid auto-rows-min grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-3 pr-1 sm:gap-4">
               {activeTop.children.map((child) => (
                 <Card
@@ -226,6 +265,13 @@ export function CategoryDrilldown({
                   <p className="text-sm font-medium leading-tight">{child.name}</p>
                 </Card>
               ))}
+            </div>
+            {activeTop.own && (
+              <section aria-label={`Productos de ${activeTop.name}`} className="flex flex-col gap-2">
+                <h3 className="text-sm font-semibold text-muted-foreground">Sin subcategoría</h3>
+                {renderLeaf(activeTop.own.id)}
+              </section>
+            )}
             </div>
           ) : (
             <div className="flex h-full flex-col gap-3">
