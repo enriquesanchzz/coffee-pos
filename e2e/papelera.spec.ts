@@ -71,14 +71,13 @@ test("una mascota borrada vuelve a la ficha del cliente", async ({ page }) => {
 
 test("lo vencido se borra solo al abrir la papelera", async ({ page }) => {
   const season = await db.season.create({ data: { name: `Vieja ${STAMP}`, startMonth: 1, startDay: 1, endMonth: 1, endDay: 31 } });
-  const { id: _id, ...row } = season;
   await db.season.delete({ where: { id: season.id } });
   await db.trashItem.create({
     data: {
       kind: "TEMPORADA",
       entityId: season.id,
       label: season.name,
-      data: JSON.parse(JSON.stringify({ id: season.id, ...row })),
+      data: JSON.parse(JSON.stringify(season)),
       deletedAt: new Date(Date.now() - 31 * 86400000),
       expiresAt: new Date(Date.now() - 86400000),
     },
