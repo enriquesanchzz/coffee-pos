@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { CATALOG_QUALITY_HREF } from "@/lib/catalog-quality-shared";
 import { BULK_PRICES_HREF } from "@/lib/bulk-prices-shared";
+import { KITS_HREF } from "@/lib/kits-shared";
 import type {
   RecipeOverviewProduct,
   ProductCategoryOption,
@@ -184,6 +185,11 @@ export function ProductosWorkspace({
           </div>
         </div>
         <div className="flex flex-shrink-0 items-center gap-4">
+          {unit === "PET_SHOP" && (
+            <Link href={KITS_HREF} className={buttonVariants({ variant: "outline", size: "sm", className: "whitespace-nowrap" })}>
+              Kits
+            </Link>
+          )}
           <Link
             href={BULK_PRICES_HREF}
             className={buttonVariants({ variant: "outline", size: "sm", className: "whitespace-nowrap" })}

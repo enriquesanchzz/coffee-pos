@@ -1,4 +1,5 @@
 import type { BusinessUnit, VariantTemperature } from "@prisma/client";
+import { kitAvailability } from "./kits-shared";
 import { prisma } from "./prisma";
 import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID, DELIVERY_CATEGORY_ID } from "./constants";
 import { DEFAULT_PRICE_ROUNDING_STEP, roundPrice } from "./price-rounding";
@@ -140,6 +141,7 @@ export async function getCatalog(
               modifierGroups: {
                 include: { options: { orderBy: { name: "asc" } } },
               },
+              kitComponents: { select: { quantity: true, component: { select: { stockItemId: true } } } },
             },
           },
         },
@@ -167,6 +169,13 @@ export async function getCatalog(
   ]);
 
   const stockByIngredient = new Map(stocks.map((s) => [s.ingredientId, Number(s.quantity)]));
+  const kitStock = (variant: { kitComponents: { quantity: number; component: { stockItemId: string | null } }[] }) =>
+    kitAvailability(
+      variant.kitComponents.map((c) => ({
+        quantity: c.quantity,
+        available: Math.floor(stockByIngredient.get(c.component.stockItemId ?? "") ?? 0),
+      }))
+    );
   const unavailableVariantIds = new Set<string>();
   for (const recipe of recipes) {
     if (!recipe.productVariantId) continue;
@@ -183,6 +192,8 @@ export async function getCatalog(
         if (variant.stockItemId && (stockByIngredient.get(variant.stockItemId) ?? 0) <= 0) {
           unavailableVariantIds.add(variant.id);
         }
+        // Kit: sin piezas para armar uno (lib/kits-shared.ts).
+        if (variant.kitComponents.length > 0 && kitStock(variant) <= 0) unavailableVariantIds.add(variant.id);
       }
     }
   }
@@ -212,7 +223,11 @@ export async function getCatalog(
             name: variant.name,
             price: Number(variant.price),
             barcode: variant.barcode,
-            stock: variant.stockItemId ? Math.max(0, Math.floor(stockByIngredient.get(variant.stockItemId) ?? 0)) : null,
+            stock: variant.stockItemId
+              ? Math.max(0, Math.floor(stockByIngredient.get(variant.stockItemId) ?? 0))
+              : variant.kitComponents.length > 0
+                ? kitStock(variant)
+                : null,
             sizeLabel: variant.name,
             temperature: variant.temperature,
             modifierGroups: variant.modifierGroups.map((group) => ({

@@ -13,6 +13,8 @@ import { activeFlashOffers, type FlashOffer } from "./flash-offers";
 import { flashPrice } from "./flash-sales-shared";
 import { zoneDeliveryDates } from "./delivery-schedule";
 import { formatDeliveryDate } from "./delivery-schedule-shared";
+import { kitComponentsByVariant, kitsContaining, type KitPiece } from "./kit-pieces";
+import { kitAvailability, pieceDemand } from "./kits-shared";
 
 // Tienda en línea de Pata de Perro (patadeperro.club/tienda). Solo Pet Shop
 // de reventa (productos con su propio inventario, lib/pet-stock.ts). Se paga
@@ -115,6 +117,8 @@ export type StoreProduct = {
   // = piezas que quedan en oferta (null = sin tope).
   flash?: StoreFlash;
   keyPoints: string[];
+  // Kit (lib/kits-shared.ts): lo que trae. Solo en la página del producto.
+  kitPieces?: { label: string; quantity: number }[];
   variants: StoreVariant[];
 };
 
@@ -147,24 +151,33 @@ export const STORE_PRODUCT_WHERE = {
   branchProducts: { some: { branchId: DEFAULT_BRANCH_ID, isActive: true } },
 } satisfies Prisma.ProductWhereInput;
 
+// Con inventario propio, o kit con sus piezas (lib/kits-shared.ts).
 const STORE_VARIANT_WHERE = {
   isActive: true,
-  stockItemId: { not: null },
+  OR: [{ stockItemId: { not: null } }, { product: { isKit: true }, kitComponents: { some: {} } }],
   price: { gt: 0 },
 } satisfies Prisma.ProductVariantWhereInput;
 
-// Piezas apartadas por pedidos abiertos, por variante.
+// Piezas apartadas por pedidos abiertos, por variante. Un kit pedido
+// aparta sus piezas: cuenta en cada una (cantidad de la pieza × kits).
 async function reservedByVariant(db: Db, variantIds: string[], excludeOrderId?: string) {
   if (variantIds.length === 0) return new Map<string, number>();
+  const inKits = await kitsContaining(db, variantIds);
+  const kitIds = [...new Set(inKits.map((k) => k.kitVariantId))];
   const rows = await db.onlineOrderItem.groupBy({
     by: ["productVariantId"],
     where: {
-      productVariantId: { in: variantIds },
+      productVariantId: { in: [...variantIds, ...kitIds] },
       order: { status: { in: [...OPEN_ORDER_STATUSES] }, ...(excludeOrderId ? { id: { not: excludeOrderId } } : {}) },
     },
     _sum: { quantity: true },
   });
-  return new Map(rows.map((r) => [r.productVariantId, r._sum.quantity ?? 0]));
+  const ordered = new Map(rows.map((r) => [r.productVariantId, r._sum.quantity ?? 0]));
+  const reserved = new Map(variantIds.map((id) => [id, ordered.get(id) ?? 0]));
+  for (const k of inKits) {
+    reserved.set(k.componentVariantId, (reserved.get(k.componentVariantId) ?? 0) + (ordered.get(k.kitVariantId) ?? 0) * k.quantity);
+  }
+  return reserved;
 }
 
 // Para la caja (actions/pos.ts findShortages): las piezas apartadas no se
@@ -208,21 +221,60 @@ function storeProductInclude() {
 }
 
 export async function availableByVariant(db: Db, variants: { id: string; stockItemId: string | null }[]) {
-  const stockIds = variants.map((v) => v.stockItemId).filter((id): id is string => !!id);
+  return (await storeAvailability(db, variants)).byVariant;
+}
+
+// Lo disponible de cada variante y de cada pieza suelta (existencia menos
+// apartados). Un kit vale lo que alcancen sus piezas.
+async function storeAvailability(db: Db, variants: { id: string; stockItemId: string | null }[]) {
+  const kits = await kitComponentsByVariant(
+    db,
+    variants.map((v) => v.id)
+  );
+  const pieces = new Map<string, string | null>();
+  for (const v of variants) if (!kits.has(v.id)) pieces.set(v.id, v.stockItemId);
+  for (const list of kits.values()) for (const c of list) pieces.set(c.componentVariantId, c.stockItemId);
+  const stockIds = [...pieces.values()].filter((id): id is string => !!id);
   const [stocks, reserved] = await Promise.all([
     db.inventoryStock.findMany({
       where: { ingredientId: { in: stockIds }, stockLocationId: DEFAULT_STOCK_LOCATION_ID },
       select: { ingredientId: true, quantity: true },
     }),
-    reservedByVariant(
-      db,
-      variants.map((v) => v.id)
-    ),
+    reservedByVariant(db, [...pieces.keys()]),
   ]);
   const onHand = new Map(stocks.map((s) => [s.ingredientId, Math.floor(s.quantity.toNumber())]));
-  return new Map(
-    variants.map((v) => [v.id, Math.max(0, (onHand.get(v.stockItemId ?? "") ?? 0) - (reserved.get(v.id) ?? 0))])
+  const pieceAvailable = new Map(
+    [...pieces.entries()].map(([id, stockItemId]) => [id, Math.max(0, (onHand.get(stockItemId ?? "") ?? 0) - (reserved.get(id) ?? 0))])
   );
+  const byVariant = new Map(
+    variants.map((v) => {
+      const list = kits.get(v.id);
+      return [
+        v.id,
+        list
+          ? kitAvailability(list.map((c) => ({ quantity: c.quantity, available: pieceAvailable.get(c.componentVariantId) ?? 0 })))
+          : pieceAvailable.get(v.id) ?? 0,
+      ];
+    })
+  );
+  return { byVariant, pieceAvailable, kits };
+}
+
+// Un carrito con un kit y sus piezas sueltas (o dos kits con la misma
+// pieza) puede pasar la revisión por producto y pedir más piezas de las que
+// hay: se revisa la suma por pieza.
+function shortPiece(
+  lines: { variantId: string; quantity: number }[],
+  pieceAvailable: Map<string, number>,
+  kits: Map<string, KitPiece[]>
+) {
+  if (kits.size === 0) return null;
+  const labels = new Map([...kits.values()].flat().map((c) => [c.componentVariantId, c.label]));
+  for (const [id, need] of pieceDemand(lines, kits)) {
+    const left = pieceAvailable.get(id) ?? 0;
+    if (need > left) return { label: labels.get(id) ?? "un producto", left };
+  }
+  return null;
 }
 
 // Piezas vendidas por producto en los últimos 60 días: la "rotación" del
@@ -389,8 +441,14 @@ export async function getStoreProduct(productId: string): Promise<StoreProduct |
     include: storeProductInclude(),
   });
   if (!product) return null;
-  const [available, tints] = await Promise.all([availableByVariant(prisma, product.variants), categoryTints()]);
-  return (await withFlashOffers(toStoreProducts([product], available, tints)))[0] ?? null;
+  const [available, tints, kits] = await Promise.all([
+    availableByVariant(prisma, product.variants),
+    categoryTints(),
+    product.isKit ? kitComponentsByVariant(prisma, product.variants.slice(0, 1).map((v) => v.id)) : null,
+  ]);
+  const result = (await withFlashOffers(toStoreProducts([product], available, tints)))[0] ?? null;
+  const pieces = kits?.get(product.variants[0]?.id ?? "");
+  return result && pieces ? { ...result, kitPieces: pieces.map((p) => ({ label: p.label, quantity: p.quantity })) } : result;
 }
 
 // Para el carrito (guardado en el navegador): precios y existencias
@@ -585,7 +643,17 @@ export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: st
           if (variants.length !== quantities.size) {
             throw new OrderError("Algún producto de tu carrito ya no está disponible. Revisa tu carrito.");
           }
-          const available = await availableByVariant(tx, variants);
+          const { byVariant: available, pieceAvailable, kits } = await storeAvailability(tx, variants);
+          const short = shortPiece(
+            [...quantities.entries()].map(([variantId, quantity]) => ({ variantId, quantity })),
+            pieceAvailable,
+            kits
+          );
+          if (short) {
+            throw new OrderError(
+              `Tu carrito lleva más ${short.label} de las que hay (quedan ${short.left}), contando las que vienen en kits. Baja alguna cantidad.`
+            );
+          }
           // Oferta relámpago: se cobra la vigente al pedir (dentro de la
           // transacción, para que dos pedidos no se pasen del tope).
           const offers = await activeFlashOffers(tx, [...new Set(variants.map((v) => v.productId))]);

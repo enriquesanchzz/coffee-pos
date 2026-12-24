@@ -67,7 +67,7 @@ export async function getSaleForReturn(db: Db, saleId: string): Promise<SaleForR
       items: {
         orderBy: { createdAt: "asc" },
         include: {
-          productVariant: { include: { product: { select: { name: true, condition: true } } } },
+          productVariant: { include: { product: { select: { name: true, condition: true, isKit: true } } } },
           combo: { select: { name: true } },
           returnItems: { select: { quantity: true } },
         },
@@ -117,7 +117,8 @@ export async function getSaleForReturn(db: Db, saleId: string): Promise<SaleForR
         productName: item.productVariant?.product.name ?? "(producto eliminado)",
         variantName: item.productVariant ? variantLabel(item.productVariant) : "",
         comboName: item.combo?.name ?? null,
-        resale: Boolean(item.productVariant?.stockItemId),
+        // Un kit regresa sus piezas al inventario (o a merma).
+        resale: Boolean(item.productVariant?.stockItemId || item.productVariant?.product.isKit),
       };
     }),
     returns: sale.returns.map((r) => ({

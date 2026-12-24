@@ -889,6 +889,10 @@ model Product {
   tracksExpiration  Boolean         @default(false)
   // Tienda en línea (solo Pet Shop de reventa): si se muestra y su texto.
   showOnline        Boolean         @default(true)
+  // Kit de Pet Shop (lib/kits.ts): no tiene inventario propio; se arma con
+  // piezas de otros productos (KitComponent) y al venderlo descuenta cada
+  // una. Su existencia es la de la pieza que alcance para menos kits.
+  isKit             Boolean         @default(false)
   // Tienda en línea: "Recomendados" pone primero los destacados.
   featured          Boolean         @default(false)
   // Tienda en línea: para qué tamaño de perro es (filtro "Tamaño de perro").
@@ -1034,6 +1038,10 @@ model ProductVariant {
   loyaltyTierRewards LoyaltyTier[]
   discountCodes      DiscountCode[]
   onlineOrderItems   OnlineOrderItem[]
+  // Kit (Product.isKit): las piezas que lo forman. Componente: los kits
+  // donde va (lib/kits.ts).
+  kitComponents      KitComponent[]         @relation("KitOf")
+  partOfKits         KitComponent[]         @relation("KitComponentOf")
 
   @@map("product_variants")
 }
@@ -2728,4 +2736,19 @@ model SaleCorrection {
 
   @@index([saleId])
   @@map("sale_corrections")
+}
+
+// Pieza de un kit (Product.isKit): al vender el kit se descuenta
+// quantity × kits de la variante componente (lib/kits.ts).
+model KitComponent {
+  id                 String         @id @default(cuid())
+  kitVariantId       String
+  kitVariant         ProductVariant @relation("KitOf", fields: [kitVariantId], references: [id], onDelete: Cascade)
+  componentVariantId String
+  component          ProductVariant @relation("KitComponentOf", fields: [componentVariantId], references: [id])
+  quantity           Int
+
+  @@unique([kitVariantId, componentVariantId])
+  @@index([componentVariantId])
+  @@map("kit_components")
 }

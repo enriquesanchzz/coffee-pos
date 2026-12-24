@@ -128,6 +128,16 @@ export function StoreProductView({
             )}
           </div>
           <ProductSheet product={product} variant={variant} sizeGuide={sizeGuide} />
+          {product.kitPieces && product.kitPieces.length > 0 && (
+            <div className="rounded-lg border border-border p-3 text-sm">
+              <h2 className="font-medium">Este kit trae</h2>
+              <ul className="mt-1 list-disc pl-5">
+                {product.kitPieces.map((p) => (
+                  <li key={p.label}>{p.quantity > 1 ? `${p.quantity} × ${p.label}` : p.label}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           {product.description && <ProductDescription text={product.description} />}
 
           {product.variants.length > 1 && (

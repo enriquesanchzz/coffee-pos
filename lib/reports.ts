@@ -1,4 +1,5 @@
 import "server-only";
+import { kitComponentsByVariant } from "./kit-pieces";
 import { Prisma, type BusinessUnit, type PaymentMethod, type VariantTemperature } from "@prisma/client";
 import { netByUnit, BUSINESS_UNITS } from "./business-unit";
 import { prisma } from "./prisma";
@@ -100,6 +101,15 @@ export async function getProfitReport(from: Date, to: Date): Promise<ProfitRepor
         if (recipeCost.greaterThan(0)) unitCost = recipeCost;
       } else if (item.productVariant?.stockItemId) {
         unitCost = await supplierCost(item.productVariant.stockItemId);
+      } else if (item.productVariant?.product.isKit) {
+        // Kit: la suma de sus piezas; sin costo si alguna no lo tiene.
+        const pieces = (await kitComponentsByVariant(prisma, [item.productVariant.id])).get(item.productVariant.id) ?? [];
+        let kitCost: Prisma.Decimal | null = pieces.length > 0 ? new Prisma.Decimal(0) : null;
+        for (const piece of pieces) {
+          const pieceCost = piece.stockItemId ? await supplierCost(piece.stockItemId) : null;
+          kitCost = kitCost && pieceCost ? kitCost.add(pieceCost.mul(piece.quantity)) : null;
+        }
+        unitCost = kitCost;
       }
 
       let cost: number | null = null;
