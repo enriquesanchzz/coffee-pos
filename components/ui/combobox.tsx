@@ -60,6 +60,18 @@ export function Combobox({
   const [query, setQuery] = React.useState("");
   const [activeIndex, setActiveIndex] = React.useState(0);
   const listRef = React.useRef<HTMLUListElement>(null);
+  // Cierre diferido al salir (deja terminar el clic en una opción). Se
+  // cancela si se vuelve al campo antes: si no, cerraba la lista mientras
+  // ya se estaba escribiendo de nuevo.
+  const closeTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const openList = () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    closeTimer.current = null;
+    setOpen(true);
+  };
+  React.useEffect(() => () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+  }, []);
 
   const selected = value ? options.find((o) => o.value === value) ?? null : null;
   const filtered = query.trim()
@@ -97,7 +109,7 @@ export function Combobox({
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      if (!open) setOpen(true);
+      if (!open) openList();
       else setActiveIndex((i) => Math.min(i + 1, itemCount - 1));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
@@ -138,11 +150,17 @@ export function Combobox({
         placeholder={selected && !open ? selected.label : placeholder}
         onChange={(e) => {
           updateQuery(e.target.value);
-          setOpen(true);
+          openList();
         }}
-        onFocus={() => setOpen(true)}
-        onClick={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 120)}
+        onFocus={openList}
+        onClick={openList}
+        onBlur={() => {
+          if (closeTimer.current) clearTimeout(closeTimer.current);
+          closeTimer.current = setTimeout(() => {
+            closeTimer.current = null;
+            setOpen(false);
+          }, 120);
+        }}
         onKeyDown={handleKeyDown}
         className={cn(
           "flex h-10 w-full rounded-md border border-border bg-background py-2 pl-3 pr-8 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50",
