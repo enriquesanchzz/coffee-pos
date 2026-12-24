@@ -897,6 +897,56 @@ export const updateProductCategory = safeAction(async function updateProductCate
   revalidatePath("/tienda", "layout");
 });
 
+export type CreateProductCategoryInput = Omit<UpdateProductCategoryInput, "categoryId">;
+
+// "+ Nueva categoría" de la lista de categorías en /productos: mismas
+// reglas que la categoría nueva dentro de Nuevo producto, sin producto.
+export const createProductCategory = safeAction(async function createProductCategory(
+  input: CreateProductCategoryInput
+): Promise<{ id: string }> {
+  await assertSessionEmployee(input.employeeId);
+  const name = input.name.trim();
+  if (!name) throw new Error("El nombre de la categoría es obligatorio.");
+  if (name.length > 60) throw new Error("El nombre puede tener hasta 60 caracteres.");
+  const shortName = input.shortName?.trim();
+  if (shortName && shortName.length > 24) throw new Error("El nombre corto puede tener hasta 24 caracteres.");
+
+  await requirePermission(input.employeeId, DEFAULT_BRANCH_ID, "PRODUCTO_CREAR");
+  await requireAdminRole(input.employeeId, DEFAULT_BRANCH_ID);
+
+  const parent = input.parentId
+    ? await prisma.productCategory.findUniqueOrThrow({
+        where: { id: input.parentId },
+        select: { id: true, parentId: true, businessUnit: true },
+      })
+    : null;
+  if (parent?.parentId) throw new Error("Las subcategorías van dentro de una categoría principal.");
+  const businessUnit = parent ? parent.businessUnit : isBusinessUnit(input.businessUnit) ? input.businessUnit : "CAFE";
+
+  const taken = await prisma.productCategory.findFirst({
+    where: { name: { equals: name, mode: "insensitive" } },
+    select: { name: true },
+  });
+  if (taken) throw new Error(`Ya existe la categoría "${taken.name}".`);
+
+  const inheritTraits = !!parent && input.inheritTraits !== false;
+  const category = await prisma.productCategory.create({
+    data: {
+      name,
+      shortName: !parent && shortName ? shortName : null,
+      icon: input.icon || null,
+      parentId: parent?.id ?? null,
+      businessUnit,
+      traits: inheritTraits ? [] : normalizeTraits(input.traits ?? [], businessUnit),
+      inheritTraits,
+    },
+    select: { id: true },
+  });
+
+  revalidatePath("/productos");
+  return { id: category.id };
+});
+
 // Vista de producto (tabla con todas sus variantes): precio y si está
 // activa, varias a la vez. La receta, modificadores y demás campos se
 // siguen editando al abrir cada variante (updateVariantRecipe).
