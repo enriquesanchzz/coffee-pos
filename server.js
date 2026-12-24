@@ -40,6 +40,8 @@ const PUBLIC_PATHS = [
   /^\/robots\.txt$/,
   /^\/tienda\/?$/,
   /^\/tienda\/carrito\/?$/,
+  // Buzón de quejas y sugerencias (lib/feedback.ts).
+  /^\/tienda\/buzon\/?$/,
   /^\/tienda\/(producto|pedido)\/[A-Za-z0-9_-]+\/?$/,
   /^\/api\/tienda\/carrito$/,
   // Cuenta del cliente (teléfono + contraseña, lib/customer-account.ts).
@@ -63,7 +65,8 @@ const PUBLIC_POST_PATHS = [
   /^\/api\/registro$/,
   // evento: analítica anónima de la tienda (lib/store-analytics.ts).
   // encuesta: opinión del pedido entregado (lib/reviews.ts).
-  /^\/api\/tienda\/(pedido|avisame|carrito|evento|encuesta)$/,
+  // buzon: quejas y sugerencias (lib/feedback.ts).
+  /^\/api\/tienda\/(pedido|avisame|carrito|evento|encuesta|buzon)$/,
   /^\/api\/whatsapp\/webhook$/,
   /^\/api\/cuenta\/(entrar|salir|contrasena|favoritos)$/,
 ];

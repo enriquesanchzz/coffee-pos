@@ -36,6 +36,7 @@ en [`docs/adr-nomada-pos.md`](docs/adr-nomada-pos.md).
 | [`docs/kits.md`](docs/kits.md) | Kits por componentes: productos de Pet Shop armados con piezas que ya se venden; descuentan cada pieza y su existencia sale de las piezas. |
 | [`docs/temporadas.md`](docs/temporadas.md) | Calendario de temporadas: fechas fuertes del año con aviso en el Resumen, ventas del año pasado y qué surtir. |
 | [`docs/horas-pico.md`](docs/horas-pico.md) | Horas pico: mapa de calor por día y hora, horas para reforzar y rendimiento por cajero. |
+| [`docs/buzon.md`](docs/buzon.md) | Buzón de quejas y sugerencias: formulario en la tienda, aviso a Slack y atención en Clientes → Buzón. |
 | [`docs/CONTINUE.md`](docs/CONTINUE.md) | Estado exacto del repo, qué falta, y cómo retomar el desarrollo. **Léelo primero si vas a seguir construyendo.** |
 
 ## Stack

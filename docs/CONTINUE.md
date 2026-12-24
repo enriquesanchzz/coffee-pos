@@ -3611,3 +3611,12 @@ Es el ítem 20 de la lista de funcionalidades. La guía está en `docs/horas-pic
 - **Contenido:** mapa de calor por día y hora (ventas promedio por semana), horas más fuertes, horas para reforzar (fuertes con una sola persona cobrando) y una tabla por cajero.
 - **Sin migración.** Las reglas puras están en `lib/peak-hours-shared.ts`.
 
+## Buzón de quejas y sugerencias (24/12/2026)
+
+Es el ítem 22 de la lista de funcionalidades. El 21, material para redes, se descartó. La guía está en `docs/buzon.md`.
+
+- **Página pública:** `/tienda/buzon`, enlazada al pie de las páginas para clientes y permitida en la puerta pública de `server.js`.
+- **Avisos:** llega un mensaje a Slack y aparece una tarjeta en el Resumen de Administración.
+- **Atención:** Clientes → Buzón, con estados Nuevo, En proceso y Resuelto, y una nota obligatoria para resolver.
+- **Base de datos:** modelo `Feedback`, migración `20270101100000_buzon`.
+

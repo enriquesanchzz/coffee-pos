@@ -1855,6 +1855,7 @@ model Customer {
   pets             Pet[]
   stockAlerts      StockAlert[]
   savedCarts       SavedCart[]
+  feedback         Feedback[]
   birthdayGrants   BirthdayGrant[]
   reminders        CustomerReminder[]
   onlineOrders     OnlineOrder[]
@@ -2771,4 +2772,32 @@ model Season {
   createdAt  DateTime @default(now())
 
   @@map("seasons")
+}
+
+// Buzón de quejas y sugerencias (/tienda/buzon). Se atiende en
+// Clientes → Buzón; ver lib/feedback-shared.ts y docs/buzon.md.
+model Feedback {
+  id           String    @id @default(cuid())
+  // QUEJA | SUGERENCIA | FELICITACION
+  kind         String
+  // TIENDA_EN_LINEA | CAFETERIA | PET_SHOP | ENTREGA | ATENCION | OTRO
+  topic        String
+  message      String
+  name         String?
+  // 10 dígitos (normalizePhoneMx). Si lo deja, quiere que le respondan.
+  phone        String?
+  orderFolio   String?
+  customerId   String?
+  customer     Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  // NUEVO | EN_PROCESO | RESUELTO
+  status       String    @default("NUEVO")
+  // Qué se hizo (solo para el equipo).
+  internalNote String?
+  attendedById String?
+  resolvedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([status, createdAt])
+  @@map("feedback")
 }

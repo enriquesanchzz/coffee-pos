@@ -1,4 +1,5 @@
 import { formatCurrency } from "./utils";
+import { FEEDBACK_KINDS, FEEDBACK_TOPICS, type FeedbackKind, type FeedbackTopic } from "./feedback-shared";
 
 // Mensaje de Slack de un pedido en línea nuevo (lib/slack.ts lo manda).
 // Puro, para probarlo sin red ni base de datos.
@@ -91,4 +92,30 @@ export function buildTestSlackMessage(siteName: string): SlackPayload {
     text: `Prueba de conexión de ${siteName}`,
     blocks: [section(`:white_check_mark: *Prueba de conexión.* Aquí llegarán los pedidos en línea de ${slackEscape(siteName)}.`)],
   };
+}
+
+// Buzón de quejas y sugerencias (lib/feedback.ts).
+export function buildFeedbackSlackMessage(
+  item: {
+    kind: FeedbackKind;
+    topic: FeedbackTopic;
+    message: string;
+    name: string | null;
+    phone: string | null;
+    orderFolio: string | null;
+  },
+  siteName: string,
+): SlackPayload {
+  const kind = FEEDBACK_KINDS[item.kind];
+  const icon = item.kind === "QUEJA" ? ":warning:" : item.kind === "SUGERENCIA" ? ":bulb:" : ":tada:";
+  const who = item.name?.trim() ? slackEscape(item.name.trim()) : "Anónimo";
+  const contact = item.phone ? ` · ${formatPhoneMx(item.phone)}` : " · no dejó contacto";
+  const message = item.message.length > 600 ? `${item.message.slice(0, 600)}…` : item.message;
+  const blocks: SlackPayload["blocks"] = [
+    section(`${icon} *${kind} en el buzón* — ${FEEDBACK_TOPICS[item.topic]}`),
+    section(`*${who}*${contact}${item.orderFolio ? ` · pedido ${slackEscape(item.orderFolio)}` : ""}`),
+    section(`>${slackEscape(message).replace(/\n/g, "\n>")}`),
+    { type: "context", elements: [{ type: "mrkdwn", text: `${slackEscape(siteName)} · se atiende en Clientes → Buzón` }] },
+  ];
+  return { text: `${kind} en el buzón (${FEEDBACK_TOPICS[item.topic]}) — ${who}`, blocks };
 }

@@ -9,6 +9,8 @@ import { getBusinessSettings } from "@/lib/settings";
 import { getDueReminders } from "@/lib/reminders";
 import { upcomingSeasons } from "@/lib/seasons";
 import { SEASONS_HREF, statusPhrase } from "@/lib/seasons-shared";
+import { countOpenFeedback } from "@/lib/feedback";
+import { FEEDBACK_HREF } from "@/lib/feedback-shared";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { LowStockCard } from "@/components/inventario/low-stock-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -48,7 +50,11 @@ export default async function AdministracionPage() {
     getInventoryOverview(),
     getBusinessSettings(),
   ]);
-  const [reminders, seasons] = await Promise.all([getDueReminders(settings), upcomingSeasons(todayKey)]);
+  const [reminders, seasons, feedback] = await Promise.all([
+    getDueReminders(settings),
+    upcomingSeasons(todayKey),
+    countOpenFeedback(),
+  ]);
   // S4: un turno olvidado de ayer no debe verse como de hoy.
   const shiftHours = shift ? hoursSince(shift.openedAt) : 0;
   const shiftOverdue = shift !== null && shiftHours >= settings.shiftWarnHours;
@@ -119,6 +125,23 @@ export default async function AdministracionPage() {
         </div>
 
         <LowStockCard items={lowStockItems} />
+
+        {/* Buzón: mensajes nuevos o quejas sin resolver (lib/feedback.ts). */}
+        {(feedback.fresh > 0 || feedback.complaints > 0) && (
+          <Card data-testid="buzon-resumen">
+            <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-6 text-sm">
+              <span>
+                Buzón: {feedback.fresh} mensaje{feedback.fresh === 1 ? "" : "s"} nuevo{feedback.fresh === 1 ? "" : "s"}
+                {feedback.complaints > 0 &&
+                  ` · ${feedback.complaints} queja${feedback.complaints === 1 ? "" : "s"} sin resolver`}
+                .
+              </span>
+              <Link href={FEEDBACK_HREF} className={buttonVariants({ variant: "outline", size: "sm", className: "h-9" })}>
+                Ver buzón
+              </Link>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Temporadas en curso o por empezar (lib/seasons-shared.ts). */}
         {seasons.length > 0 && (
