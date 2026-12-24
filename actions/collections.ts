@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { moveToTrash } from "@/lib/trash";
+import { snapshotRow } from "@/lib/trash-shared";
 import { safeAction } from "@/lib/safe-action";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
@@ -95,9 +97,23 @@ export const saveCollection = safeAction(async function saveCollection(input: Sa
 });
 
 export const deleteCollection = safeAction(async function deleteCollection(id: string) {
-  await requireConfigActor();
-  // Los productos se quedan; solo se borra la agrupación.
-  await prisma.collection.delete({ where: { id } });
+  const actor = await requireConfigActor();
+  // Los productos se quedan; solo se borra la agrupación (a la papelera,
+  // con la lista de productos para poder restaurarla igual).
+  const collection = await prisma.collection.findUnique({ where: { id }, include: { products: true } });
+  if (!collection) throw new Error("La colección ya no existe.");
+  const { products, ...row } = collection;
+  await prisma.$transaction(async (tx) => {
+    await tx.collection.delete({ where: { id } });
+    await moveToTrash(tx, {
+      kind: "COLECCION",
+      entityId: id,
+      label: collection.name,
+      detail: `${products.length} producto(s)`,
+      data: { ...snapshotRow(row), products: products.map((p) => ({ productId: p.productId, sortOrder: p.sortOrder })) },
+      actorId: actor.id,
+    });
+  });
   revalidatePath("/configuracion/colecciones");
   revalidatePath("/tienda", "layout");
 });

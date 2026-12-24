@@ -867,6 +867,9 @@ model Product {
   category          ProductCategory @relation(fields: [categoryId], references: [id])
   type              ProductType     @default(RECETA)
   isActive          Boolean         @default(true)
+  // En la papelera (Administración → Papelera): oculto en todas partes;
+  // se restaura o se borra de verdad a los 30 días. Ver lib/trash.ts.
+  deletedAt         DateTime?
   // true  -> perecedero: al cancelar una venta ya cobrada, el inventario NO
   //          se reintegra, se registra como pérdida (ej. bebidas, postres,
   //          café en grano). Requiere autorización de gerente + justificación.
@@ -1319,6 +1322,7 @@ model Employee {
   recoveryCodes             RecoveryCode[]
   adminSessions             AdminSession[]
   checklistChecks           ChecklistCheck[]
+  trashedItems              TrashItem[]             @relation("TrashDeletedBy")
   saleReturnsAuthorized     SaleReturn[]            @relation("SaleReturnAuthorizedBy")
   layawaysCreated           OnlineOrder[]           @relation("LayawayCreatedBy")
   flashSalesCreated         FlashSale[]             @relation("FlashSaleCreatedBy")
@@ -2895,4 +2899,26 @@ model CustomerDuplicateDismissal {
   createdAt     DateTime @default(now())
 
   @@map("customer_duplicate_dismissals")
+}
+
+// Papelera (Administración → Papelera): lo que se borra se guarda aquí 30
+// días para poder recuperarlo. `data` es la copia de lo borrado (gastos,
+// temporadas, colecciones, insumos, mascotas); un producto no se borra
+// mientras está aquí, solo se oculta (Product.deletedAt). Ver lib/trash.ts.
+model TrashItem {
+  id          String    @id @default(cuid())
+  // GASTO | TEMPORADA | COLECCION | INSUMO | MASCOTA | PRODUCTO
+  kind        String
+  entityId    String
+  label       String
+  detail      String?
+  data        Json
+  deletedById String?
+  deletedBy   Employee? @relation("TrashDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+  deletedAt   DateTime  @default(now())
+  expiresAt   DateTime
+
+  @@index([expiresAt])
+  @@index([kind, entityId])
+  @@map("trash_items")
 }

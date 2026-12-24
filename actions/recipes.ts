@@ -1,6 +1,8 @@
 "use server";
 
 import { safeAction } from "@/lib/safe-action";
+import { canHardDeleteProduct } from "@/lib/product-delete";
+import { moveToTrash } from "@/lib/trash";
 import { recordAudit } from "@/lib/audit";
 import { diffFields } from "@/lib/audit-shared";
 import { revalidatePath } from "next/cache";
@@ -1038,47 +1040,23 @@ export const deleteProduct = safeAction(async function deleteProduct(input: { em
     include: { variants: { select: { id: true, stockItemId: true } } },
   });
   if (!product) throw new Error("El producto ya no existe.");
-  const variantIds = product.variants.map((v) => v.id);
-  const stockItemIds = product.variants.map((v) => v.stockItemId).filter((id): id is string => !!id);
 
+  // Sin historial → a la papelera (30 días para recuperarlo; después se
+  // borra de verdad, lib/trash.ts). Con historial → se archiva como antes.
   let result: DeleteProductResult["result"] = "deleted";
-  try {
+  if (await canHardDeleteProduct(product.id)) {
     await prisma.$transaction(async (tx) => {
-      const versions = await tx.recipeVersion.findMany({
-        where: { recipe: { productVariantId: { in: variantIds } } },
-        select: { id: true },
+      await tx.product.update({ where: { id: product.id }, data: { isActive: false, showOnline: false, deletedAt: new Date() } });
+      await moveToTrash(tx, {
+        kind: "PRODUCTO",
+        entityId: product.id,
+        label: product.name,
+        detail: `${product.variants.length} presentación(es)`,
+        data: { isActive: product.isActive, showOnline: product.showOnline },
+        actorId: input.employeeId,
       });
-      const versionIds = versions.map((v) => v.id);
-      await tx.recipeCostHistory.deleteMany({ where: { recipeVersionId: { in: versionIds } } });
-      await tx.recipeIngredient.deleteMany({ where: { recipeVersionId: { in: versionIds } } });
-      await tx.recipeVersion.deleteMany({ where: { id: { in: versionIds } } });
-      await tx.recipe.deleteMany({ where: { productVariantId: { in: variantIds } } });
-      await tx.modifierOption.deleteMany({ where: { group: { productVariantId: { in: variantIds } } } });
-      await tx.variantModifierGroup.deleteMany({ where: { productVariantId: { in: variantIds } } });
-      await tx.branchProduct.deleteMany({ where: { productId: product.id } });
-      // Pet Shop: su artículo de inventario propio (entradas, lotes, mínimos).
-      if (stockItemIds.length > 0) {
-        await tx.inventoryMovement.deleteMany({ where: { ingredientId: { in: stockItemIds }, relatedSaleItemId: null } });
-        await tx.ingredientBatch.deleteMany({ where: { ingredientId: { in: stockItemIds } } });
-        await tx.inventoryStock.deleteMany({ where: { ingredientId: { in: stockItemIds } } });
-        await tx.reorderPoint.deleteMany({ where: { ingredientId: { in: stockItemIds } } });
-        await tx.ingredientSupplier.deleteMany({ where: { ingredientId: { in: stockItemIds } } });
-        await tx.ingredientCostHistory.deleteMany({ where: { ingredientId: { in: stockItemIds } } });
-      }
-      // Ventas, pedidos, combos, promociones, compras, conteos, etc. lo
-      // impiden con su llave foránea → se archiva (abajo).
-      await tx.productVariant.deleteMany({ where: { productId: product.id } });
-      await tx.product.delete({ where: { id: product.id } });
-      if (stockItemIds.length > 0) {
-        await tx.ingredient.deleteMany({ where: { id: { in: stockItemIds } } });
-      }
     });
-  } catch (err) {
-    // Llave foránea (P2003 / 23503): tiene historial.
-    const isForeignKey =
-      (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2003") ||
-      (err instanceof Error && /foreign key|23503/i.test(err.message));
-    if (!isForeignKey) throw err;
+  } else {
     await prisma.product.update({ where: { id: product.id }, data: { isActive: false, showOnline: false } });
     result = "archived";
   }
@@ -1086,7 +1064,7 @@ export const deleteProduct = safeAction(async function deleteProduct(input: { em
   await recordAudit({
     action: "catalogo.borrar",
     actorId: input.employeeId,
-    summary: result === "deleted" ? `Borró ${product.name}` : `Archivó ${product.name} (tiene historial)`,
+    summary: result === "deleted" ? `Mandó ${product.name} a la papelera` : `Archivó ${product.name} (tiene historial)`,
     entityType: "Product",
     entityId: product.id,
     details: { resultado: result },

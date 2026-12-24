@@ -208,7 +208,8 @@ export type RecipeOverviewProduct = {
 export async function getRecipeOverview(): Promise<RecipeOverviewProduct[]> {
   const products = await prisma.product.findMany({
     // El envío se maneja por zonas en Administración → Envíos.
-    where: { id: { not: DELIVERY_PRODUCT_ID } },
+    // Los de la papelera (Administración → Papelera) no se listan.
+    where: { id: { not: DELIVERY_PRODUCT_ID }, deletedAt: null },
     orderBy: { name: "asc" },
     include: {
       category: { include: { parent: true } },

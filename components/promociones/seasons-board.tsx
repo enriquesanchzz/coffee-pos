@@ -313,7 +313,7 @@ export function SeasonsBoard({ seasons, employeeId }: { seasons: SeasonView[]; e
         onConfirm={() => {
           const s = removing;
           if (!s) return;
-          run(() => deleteSeason({ employeeId, seasonId: s.id }), `${s.name} borrada.`, () => setRemoving(null));
+          run(() => deleteSeason({ employeeId, seasonId: s.id }), `${s.name} se mandó a la papelera.`, () => setRemoving(null));
         }}
       />
     </div>

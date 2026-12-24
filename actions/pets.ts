@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import type { PetSpecies } from "@prisma/client";
+import { moveToTrash } from "@/lib/trash";
+import { snapshotRow } from "@/lib/trash-shared";
 import { safeAction } from "@/lib/safe-action";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
@@ -132,7 +134,22 @@ export const deletePet = safeAction(async function deletePet(input: {
   await assertSessionEmployee(input.employeeId);
   await requirePermission(input.employeeId, DEFAULT_BRANCH_ID, "CLIENTE_CONFIGURAR");
 
-  await prisma.pet.deleteMany({ where: { id: input.petId, customerId: input.customerId } });
+  const pet = await prisma.pet.findFirst({ where: { id: input.petId, customerId: input.customerId }, include: { customer: { select: { name: true } } } });
+  if (pet) {
+    const { customer, ...row } = pet;
+    // A la papelera (30 días para recuperarla).
+    await prisma.$transaction(async (tx) => {
+      await tx.pet.delete({ where: { id: pet.id } });
+      await moveToTrash(tx, {
+        kind: "MASCOTA",
+        entityId: pet.id,
+        label: pet.name,
+        detail: `de ${customer.name}`,
+        data: snapshotRow(row),
+        actorId: input.employeeId,
+      });
+    });
+  }
   revalidateCustomer(input.customerId);
   return petsOf(input.customerId);
 });

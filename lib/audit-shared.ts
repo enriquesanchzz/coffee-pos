@@ -14,6 +14,7 @@ export const AUDIT_CATEGORIES = {
   gastos: "Gastos",
   pagos: "Conciliación de pagos",
   clientes: "Clientes",
+  papelera: "Papelera",
 } as const;
 
 export type AuditCategory = keyof typeof AUDIT_CATEGORIES;
@@ -60,6 +61,8 @@ export const AUDIT_ACTIONS = {
   "apartados.cancelar": "Canceló un apartado",
   "clientes.fusionar": "Fusionó clientes duplicados",
   "clientes.importar": "Importó clientes",
+  "papelera.restaurar": "Restauró algo de la papelera",
+  "papelera.borrar": "Borró para siempre algo de la papelera",
 } as const;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;

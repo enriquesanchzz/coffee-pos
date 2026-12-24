@@ -341,7 +341,7 @@ function CollectionDialog({
         <ConfirmDialog
           open={confirmDelete}
           title={`Eliminar ${collection.name}`}
-          message="Se borra la colección; los productos no se tocan."
+          message="La colección va a la papelera (30 días para recuperarla); los productos no se tocan."
           confirmLabel="Eliminar"
           destructive
           onCancel={() => setConfirmDelete(false)}

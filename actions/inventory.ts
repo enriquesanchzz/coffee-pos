@@ -1,5 +1,7 @@
 "use server";
 
+import { moveToTrash } from "@/lib/trash";
+import { snapshotRow } from "@/lib/trash-shared";
 import { safeAction } from "@/lib/safe-action";
 import { recordAudit } from "@/lib/audit";
 import { revalidatePath } from "next/cache";
@@ -203,7 +205,18 @@ export const deleteIngredient = safeAction(async function deleteIngredient(input
   }
 
   try {
-    await prisma.ingredient.delete({ where: { id: input.ingredientId } });
+    // A la papelera (30 días para recuperarlo).
+    await prisma.$transaction(async (tx) => {
+      const row = await tx.ingredient.delete({ where: { id: input.ingredientId } });
+      await moveToTrash(tx, {
+        kind: "INSUMO",
+        entityId: row.id,
+        label: row.name,
+        detail: row.baseUnit,
+        data: snapshotRow(row),
+        actorId: input.employeeId,
+      });
+    });
     await recordAudit({
       action: "inventario.borrar",
       actorId: input.employeeId,
