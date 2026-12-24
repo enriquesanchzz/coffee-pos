@@ -43,6 +43,7 @@ en [`docs/adr-nomada-pos.md`](docs/adr-nomada-pos.md).
 | [`docs/papelera.md`](docs/papelera.md) | Papelera: productos, insumos, gastos, temporadas, colecciones y mascotas borrados se recuperan durante 30 días. |
 | [`docs/registro-errores.md`](docs/registro-errores.md) | Registro de errores del sistema: fallas del servidor, tareas automáticas y pantallas, agrupadas, en Administración → Errores. |
 | [`docs/mayoreo.md`](docs/mayoreo.md) | Mayoreo: precio por pieza desde una cantidad, o siempre para clientes mayoristas. |
+| [`docs/quiz-tienda.md`](docs/quiz-tienda.md) | Quiz "¿Qué le compro?" de la tienda: preguntas sobre la mascota y productos recomendados. |
 | [`docs/CONTINUE.md`](docs/CONTINUE.md) | Estado exacto del repo, qué falta, y cómo retomar el desarrollo. **Léelo primero si vas a seguir construyendo.** |
 
 ## Stack

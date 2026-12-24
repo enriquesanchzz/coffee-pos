@@ -3675,3 +3675,12 @@ Es el primero de los pendientes de prioridad baja. La guía está en `docs/mayor
 - **Pendiente:** precio de mayoreo en la tienda en línea y escalones de precio.
 - **Base de datos:** migración `20270107100000_mayoreo`.
 
+## Quiz "¿Qué le compro?" (24/12/2026)
+
+Segundo de los pendientes de prioridad baja. Comisionistas se descartó. La guía está en `docs/quiz-tienda.md`.
+
+- **Qué es:** la página `/tienda/quiz`, con acceso desde el catálogo. Pregunta mascota, tamaño, mordida, categoría, ingredientes y presupuesto, y recomienda hasta 6 productos.
+- **Sin captura nueva:** usa el tamaño de perro, la mordida, los ingredientes, la categoría y el precio que ya tienen los productos.
+- **Sin base de datos:** no hay migración y no se guardan respuestas.
+- **Quedan:** sin conexión y varias sucursales.
+

@@ -6,7 +6,7 @@ import { hasCatCategory, StoreHero } from "./store-hero";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Heart, Search, SlidersHorizontal, X } from "lucide-react";
+import { Heart, Search, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import type { StoreCollection, StoreProduct } from "@/lib/online-store";
 import { matchesSearch } from "@/lib/search";
 import { cn, formatCurrency } from "@/lib/utils";
@@ -225,6 +225,20 @@ export function StoreCatalog({
             ))}
           </ul>
         </section>
+      )}
+      {/* Quiz "¿Qué le compro?" (lib/store-quiz.ts), mientras no se busque ni se filtre. */}
+      {!anyFilter && (
+        <Link
+          href="/tienda/quiz"
+          className="flex min-h-14 items-center gap-3 rounded-pdp-card border border-pdp-border bg-pdp-surface px-4 py-3 text-sm hover:border-pdp-ink/60"
+          data-testid="quiz-link"
+        >
+          <Sparkles className="h-5 w-5 flex-shrink-0 text-pdp-honey" strokeWidth={2} aria-hidden="true" />
+          <span className="flex flex-col">
+            <span className="font-semibold">¿No sabes qué elegir?</span>
+            <span className="text-pdp-text-2">Contesta unas preguntas y te recomendamos productos para tu mascota.</span>
+          </span>
+        </Link>
       )}
       {(categories.length > 1 || collections.length > 0) && (
         <CategoryChips
