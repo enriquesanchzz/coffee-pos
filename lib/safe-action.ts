@@ -1,5 +1,6 @@
 import "server-only";
 import { unstable_rethrow } from "next/navigation";
+import { headers } from "next/headers";
 import { Prisma } from "@prisma/client";
 import type { ActionError } from "./action-result";
 import { SessionExpiredError } from "./session";
@@ -23,9 +24,29 @@ export function safeAction<A extends unknown[], R>(
       if (err instanceof SessionExpiredError) {
         return { __actionError: err.message, redirectTo: err.redirectTo };
       }
-      return { __actionError: toUserMessage(err) };
+      return { __actionError: toUserMessage(err, await actionLabel()) };
     }
   };
+}
+
+// Errores de programación (no mensajes de negocio): se registran en
+// Administración → Errores y al usuario se le da un mensaje genérico.
+const UNEXPECTED = [TypeError, ReferenceError, RangeError, SyntaxError, EvalError, URIError];
+
+// Al compilar, Next cambia los nombres de las funciones: para saber de
+// dónde vino el error se usa la pantalla que llamó la acción.
+async function actionLabel() {
+  try {
+    const referer = (await headers()).get("referer");
+    if (referer) return `en ${new URL(referer).pathname.slice(0, 120)}`;
+  } catch {
+    // Sin petición (pruebas o tareas): sin pantalla.
+  }
+  return "sin pantalla";
+}
+
+function logUnexpected(name: string, err: unknown) {
+  console.error(`[acción] ${name}:`, err);
 }
 
 // Mensajes en lenguaje del negocio para las restricciones únicas (QA-024)
@@ -52,7 +73,7 @@ function uniqueMessage(model: string | undefined, fields: string): string {
   return "Ya existe un registro con esos datos.";
 }
 
-function toUserMessage(err: unknown): string {
+function toUserMessage(err: unknown, name: string): string {
   if (err instanceof Prisma.PrismaClientKnownRequestError) {
     if (err.code === "P2002") {
       const target = (err.meta?.target as string[] | string | undefined) ?? "";
@@ -63,16 +84,24 @@ function toUserMessage(err: unknown): string {
     if (err.code === "P2025") {
       return "El registro ya no existe o fue modificado por alguien más.";
     }
-    console.error(err);
+    logUnexpected(name, err);
     return "Ocurrió un error al guardar en la base de datos. Intenta de nuevo.";
   }
   if (err instanceof Prisma.PrismaClientValidationError) {
-    console.error(err);
+    logUnexpected(name, err);
     return "Datos inválidos. Revisa la información capturada.";
+  }
+  if (err instanceof Prisma.PrismaClientInitializationError || err instanceof Prisma.PrismaClientUnknownRequestError || err instanceof Prisma.PrismaClientRustPanicError) {
+    logUnexpected(name, err);
+    return "No se pudo conectar con la base de datos. Intenta de nuevo.";
+  }
+  if (err instanceof Error && UNEXPECTED.some((E) => err.constructor === E)) {
+    logUnexpected(name, err);
+    return "Ocurrió un error inesperado. Intenta de nuevo.";
   }
   if (err instanceof Error && err.message) {
     return err.message;
   }
-  console.error(err);
+  logUnexpected(name, err);
   return "Ocurrió un error inesperado. Intenta de nuevo.";
 }

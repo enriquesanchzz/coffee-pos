@@ -41,6 +41,7 @@ en [`docs/adr-nomada-pos.md`](docs/adr-nomada-pos.md).
 | [`docs/cajon.md`](docs/cajon.md) | Cajón de dinero conectado a la impresora de tickets: se abre al cobrar en efectivo y con botón (motivo en la Bitácora). |
 | [`docs/limpieza-clientes.md`](docs/limpieza-clientes.md) | Clientes duplicados (fusionar sin perder historial), importar clientes desde CSV y etiquetas de clientes. |
 | [`docs/papelera.md`](docs/papelera.md) | Papelera: productos, insumos, gastos, temporadas, colecciones y mascotas borrados se recuperan durante 30 días. |
+| [`docs/registro-errores.md`](docs/registro-errores.md) | Registro de errores del sistema: fallas del servidor, tareas automáticas y pantallas, agrupadas, en Administración → Errores. |
 | [`docs/CONTINUE.md`](docs/CONTINUE.md) | Estado exacto del repo, qué falta, y cómo retomar el desarrollo. **Léelo primero si vas a seguir construyendo.** |
 
 ## Stack

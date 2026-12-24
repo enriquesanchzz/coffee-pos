@@ -1323,6 +1323,7 @@ model Employee {
   adminSessions             AdminSession[]
   checklistChecks           ChecklistCheck[]
   trashedItems              TrashItem[]             @relation("TrashDeletedBy")
+  resolvedErrors            SystemError[]           @relation("SystemErrorResolvedBy")
   saleReturnsAuthorized     SaleReturn[]            @relation("SaleReturnAuthorizedBy")
   layawaysCreated           OnlineOrder[]           @relation("LayawayCreatedBy")
   flashSalesCreated         FlashSale[]             @relation("FlashSaleCreatedBy")
@@ -2921,4 +2922,27 @@ model TrashItem {
   @@index([expiresAt])
   @@index([kind, entityId])
   @@map("trash_items")
+}
+
+// Registro de errores del sistema (lib/error-log.ts). Un renglón por error
+// distinto (fingerprint); si se repite, sube count y lastSeenAt. Marcarlo
+// resuelto lo saca de pendientes; si vuelve a pasar, se reabre.
+model SystemError {
+  id           String    @id @default(cuid())
+  fingerprint  String    @unique
+  source       String // ACCION | PAGINA | API | TAREA | SERVIDOR | NAVEGADOR
+  context      String?
+  message      String
+  stack        String?
+  path         String?
+  count        Int       @default(1)
+  firstSeenAt  DateTime  @default(now())
+  lastSeenAt   DateTime  @default(now())
+  resolvedAt   DateTime?
+  resolvedById String?
+  resolvedBy   Employee? @relation("SystemErrorResolvedBy", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([lastSeenAt])
+  @@index([resolvedAt])
+  @@map("system_errors")
 }
