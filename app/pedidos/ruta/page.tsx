@@ -13,6 +13,7 @@ import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { SectionLayout, SectionLinksNav } from "@/components/layout/section-nav";
 import { PrintButton } from "@/components/pedidos/print-button";
 import { buttonVariants } from "@/components/ui/button";
+import { zoneLabel } from "@/lib/delivery-zones-shared";
 
 export const metadata: Metadata = { title: "Hoja de ruta" };
 
@@ -79,9 +80,9 @@ export default async function HojaDeRutaPage({ searchParams }: { searchParams: P
           </div>
 
           {groups.map((group) => (
-            <section key={group.zone} aria-label={`Zona ${group.zone}`} className="flex flex-col gap-2 print:break-inside-avoid">
+            <section key={group.zone} aria-label={zoneLabel(group.zone)} className="flex flex-col gap-2 print:break-inside-avoid">
               <h3 className="flex justify-between gap-2 border-b border-border pb-1 font-semibold">
-                <span>Zona {group.zone}</span>
+                <span>{zoneLabel(group.zone)}</span>
                 <span className="tabular-nums text-muted-foreground">
                   {group.stops.length} · {formatCurrency(group.toCollect)}
                 </span>

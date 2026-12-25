@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deliveryFeeFor, deliveryFeeSummary, zonesPhrase } from "../../lib/delivery-zones-shared";
+import { deliveryFeeFor, deliveryFeeSummary, zoneLabel, zonesPhrase } from "../../lib/delivery-zones-shared";
 import { buildOrderSlackMessage } from "../../lib/slack-message";
 
 test("el envío cuesta lo de la zona, salvo que llegue al envío gratis general", () => {
@@ -40,4 +40,12 @@ test("el aviso de Slack dice la zona del envío", () => {
     "Pata de Perro"
   );
   assert.match(JSON.stringify(msg.blocks), /Envío a domicilio · Norte\\nCalle 5/);
+});
+
+test("'Zona X' sin repetir 'Zona' cuando el nombre ya empieza así", () => {
+  assert.equal(zoneLabel("Centro y colonias"), "Zona Centro y colonias");
+  assert.equal(zoneLabel("Zona Urbana de Ciudad Guzmán"), "Zona Urbana de Ciudad Guzmán");
+  assert.equal(zoneLabel("  zona norte "), "zona norte");
+  // "Zonas" o "Zonamérica" no son el prefijo.
+  assert.equal(zoneLabel("Zonas altas"), "Zona Zonas altas");
 });

@@ -76,7 +76,11 @@ export async function StoreShell({
                 className="h-11 w-11 flex-shrink-0 rounded-xl bg-pdp-bg object-contain"
               />
             ) : null}
-            <span className="truncate text-[19px] font-bold text-pdp-surface">{settings.publicSiteName}</span>
+            {/* En celular, junto al logo, "Mi tarjeta" y el carrito, el nombre se
+                cortaba a "Pata de Pe…": baja a dos líneas en vez de cortarse. */}
+            <span className="line-clamp-2 break-words text-[17px] font-bold leading-tight text-pdp-surface sm:text-[19px]">
+              {settings.publicSiteName}
+            </span>
           </Link>
           <StoreNav
             storeEnabled={settings.storeOpen}

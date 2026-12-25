@@ -25,6 +25,7 @@ import {
   rescheduleOnlineOrderDelivery as rescheduleOnlineOrderDeliveryAction,
 } from "@/actions/online-orders";
 import { FAIL_REASONS, FAIL_REASON_MAX, formatDeliveryDate } from "@/lib/delivery-schedule-shared";
+import { zoneLabel } from "@/lib/delivery-zones-shared";
 
 const markOnlineOrderReady = withActionErrors(markOnlineOrderReadyAction);
 const cancelOnlineOrder = withActionErrors(cancelOnlineOrderAction);
@@ -184,7 +185,7 @@ function OrderCard({
           {order.address && (
             <p className="text-muted-foreground">
               Entregar en: {order.address}
-              {order.deliveryZoneName ? ` · Zona ${order.deliveryZoneName}` : ""}
+              {order.deliveryZoneName ? ` · ${zoneLabel(order.deliveryZoneName)}` : ""}
             </p>
           )}
           {order.deliveryDate && open && (
