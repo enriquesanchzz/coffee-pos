@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "./prisma";
 import { getStoreCatalog, type StoreProduct } from "./online-store";
 import { COMPLEMENT_DAYS, COMPLEMENT_LIMIT, coPurchaseCounts, pickComplements } from "./complements-shared";
+import { sqlUtc } from "@/lib/sql-time";
 
 // Venta complementaria en la tienda en línea ("Combínalo con" en el
 // producto y "Agrega a tu pedido" en el carrito). Sale de lo que la gente
@@ -25,7 +26,7 @@ async function baskets(): Promise<string[][]> {
       FROM sale_items si
       JOIN sales s ON s.id = si."saleId"
       JOIN product_variants pv ON pv.id = si."productVariantId"
-      WHERE s.status = 'COMPLETADA' AND s."createdAt" >= ${since}
+      WHERE s.status = 'COMPLETADA' AND s."createdAt" >= ${sqlUtc(since)}
       GROUP BY si."saleId"
       HAVING count(DISTINCT pv."productId") > 1`,
     // Pedidos aún sin cobrar (los cobrados ya están en sus ventas).
@@ -34,7 +35,7 @@ async function baskets(): Promise<string[][]> {
       FROM online_order_items oi
       JOIN online_orders o ON o.id = oi."orderId"
       JOIN product_variants pv ON pv.id = oi."productVariantId"
-      WHERE o.status <> 'CANCELADO' AND o."saleId" IS NULL AND o."createdAt" >= ${since}
+      WHERE o.status <> 'CANCELADO' AND o."saleId" IS NULL AND o."createdAt" >= ${sqlUtc(since)}
       GROUP BY oi."orderId"
       HAVING count(DISTINCT pv."productId") > 1`,
   ]);
