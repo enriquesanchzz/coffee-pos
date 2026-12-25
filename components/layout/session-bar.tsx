@@ -54,7 +54,10 @@ export function SessionBar({
           >
             <ShoppingBag className="h-4 w-4" aria-hidden="true" />
             <span className="sr-only">Pedidos en línea: </span>
-            {newOrdersLabel(newOrders)}
+            {/* En celular solo el número: con el texto completo se encimaba
+                con el selector de zona (390 px). */}
+            <span className="sm:hidden">{newOrders}</span>
+            <span className="hidden sm:inline">{newOrdersLabel(newOrders)}</span>
           </Link>
         )}
         {pathname === "/pos" && <PosShortcutLegend />}

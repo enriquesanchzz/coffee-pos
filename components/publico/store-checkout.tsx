@@ -216,7 +216,6 @@ export function StoreCheckout({
     });
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
-      setError(errorSummary(errors));
       focusFirstError(errors, ["order-zone", "order-date", "order-name", "order-phone", "order-address"]);
       return;
     }
@@ -271,9 +270,14 @@ export function StoreCheckout({
     requestAnimationFrame(() => errorRef.current?.focus());
   }
 
-  const errorBox = error && (
+  // El resumen de campos se calcula de los errores que quedan: al corregir
+  // la zona (o el campo) desaparece, en vez de seguir diciendo "Revisa el
+  // campo marcado." hasta el siguiente intento.
+  const fieldCount = Object.keys(fieldErrors).length;
+  const shownError = error ?? (fieldCount > 0 ? errorSummary(fieldErrors) : null);
+  const errorBox = shownError && (
     <div ref={errorRef} tabIndex={-1} className="outline-none">
-      <PdpAlert>{error}</PdpAlert>
+      <PdpAlert>{shownError}</PdpAlert>
     </div>
   );
 
