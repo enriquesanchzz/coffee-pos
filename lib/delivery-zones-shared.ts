@@ -30,3 +30,11 @@ export function deliveryFeeSummary(zones: Pick<DeliveryZoneOption, "fee">[]): { 
   const min = Math.min(...fees);
   return { fee: min, varies: Math.max(...fees) !== min };
 }
+
+// "Zona Centro", pero no "Zona Zona Urbana…" cuando el nombre ya empieza con
+// "Zona" (como la zona de la tienda). Avisos, tablero de pedidos, hoja de
+// ruta y bitácora.
+export function zoneLabel(name: string): string {
+  const n = name.trim();
+  return /^zona\b/i.test(n) ? n : `Zona ${n}`;
+}

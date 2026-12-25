@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { DEFAULT_BRANCH_ID } from "./constants";
 import { deliveryDaysPhrase, normalizeDeliveryDays } from "./delivery-schedule-shared";
+import { zoneLabel } from "@/lib/delivery-zones-shared";
 
 // Zonas de envío a domicilio (Administración → Envíos). Cada zona es una
 // variante del producto de sistema "Envío a domicilio" (lib/online-store.ts):
@@ -84,7 +85,7 @@ export async function deliverySnapshot(): Promise<Record<string, unknown>> {
     "Entrega el mismo día hasta": state.cutoff ?? "No (desde el día siguiente)",
     ...Object.fromEntries(
       state.zones.map((z) => [
-        `Zona ${z.name}`,
+        zoneLabel(z.name),
         `$${z.fee} · ${z.isActive ? "activa" : "apagada"}${z.area ? ` · ${z.area}` : ""} · ${deliveryDaysPhrase(z.deliveryDays) ?? "sin días de reparto"}`,
       ])
     ),

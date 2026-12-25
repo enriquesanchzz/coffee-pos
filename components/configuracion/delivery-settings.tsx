@@ -12,7 +12,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
 import { withActionErrors } from "@/lib/action-result";
 import { formatCurrency } from "@/lib/utils";
-import { ZONE_AREA_MAX, ZONE_NAME_MAX } from "@/lib/delivery-zones-shared";
+import { ZONE_AREA_MAX, ZONE_NAME_MAX, zoneLabel } from "@/lib/delivery-zones-shared";
 import { WEEKDAYS, deliveryDaysPhrase } from "@/lib/delivery-schedule-shared";
 import type { DeliveryAdminState, DeliveryZoneAdmin } from "@/lib/delivery-zones";
 import {
@@ -28,11 +28,6 @@ const saveDeliveryZone = withActionErrors(saveDeliveryZoneAction);
 const setDeliveryZoneActive = withActionErrors(setDeliveryZoneActiveAction);
 const deleteDeliveryZone = withActionErrors(deleteDeliveryZoneAction);
 
-// "Zona Centro agregada." pero no "Zona Zona Urbana… agregada." cuando el
-// nombre ya empieza con "Zona" (como la zona de la tienda).
-function zoneLabel(name: string) {
-  return /^zona\b/i.test(name.trim()) ? name.trim() : `Zona ${name.trim()}`;
-}
 
 export function DeliverySettings({ state }: { state: DeliveryAdminState }) {
   const [enabled, setEnabled] = useSyncedState(state.enabled);
