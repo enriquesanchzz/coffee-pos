@@ -113,6 +113,8 @@ test("el cliente elige su zona y paga el envío de esa zona", async ({ page }) =
   const zones = page.getByRole("radiogroup", { name: "Tu zona" });
   await expect(zones.getByRole("radio", { name: new RegExp(SUR) })).toBeVisible();
   await zones.getByRole("radio", { name: new RegExp(NORTE) }).check();
+  // El aviso de arriba se va al corregir el único campo marcado.
+  await expect(page.getByText("Revisa el campo marcado.")).toHaveCount(0);
   await expect(page.getByText("Colonia Norte, Las Lomas · Envío $50.00")).toBeVisible();
   await expect(page.getByText("$250.00")).toBeVisible();
   await page.getByRole("button", { name: "Revisar pedido" }).click();

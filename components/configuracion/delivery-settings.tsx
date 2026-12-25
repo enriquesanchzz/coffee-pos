@@ -28,6 +28,12 @@ const saveDeliveryZone = withActionErrors(saveDeliveryZoneAction);
 const setDeliveryZoneActive = withActionErrors(setDeliveryZoneActiveAction);
 const deleteDeliveryZone = withActionErrors(deleteDeliveryZoneAction);
 
+// "Zona Centro agregada." pero no "Zona Zona Urbana… agregada." cuando el
+// nombre ya empieza con "Zona" (como la zona de la tienda).
+function zoneLabel(name: string) {
+  return /^zona\b/i.test(name.trim()) ? name.trim() : `Zona ${name.trim()}`;
+}
+
 export function DeliverySettings({ state }: { state: DeliveryAdminState }) {
   const [enabled, setEnabled] = useSyncedState(state.enabled);
   const [freeFrom, setFreeFrom] = useSyncedState(state.freeFrom === null ? "" : String(state.freeFrom));
@@ -166,7 +172,7 @@ function ZoneRow({ zone, onEdit }: { zone: DeliveryZoneAdmin; onEdit: () => void
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   return (
-    <li className="flex flex-col gap-2 rounded-md border border-border p-3" aria-label={`Zona ${zone.name}`}>
+    <li className="flex flex-col gap-2 rounded-md border border-border p-3" aria-label={zoneLabel(zone.name)}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-2 font-medium">
@@ -202,7 +208,7 @@ function ZoneRow({ zone, onEdit }: { zone: DeliveryZoneAdmin; onEdit: () => void
             onClick={() =>
               run(
                 () => setDeliveryZoneActive({ id: zone.id, isActive: !zone.isActive }),
-                zone.isActive ? `Zona ${zone.name} apagada.` : `Zona ${zone.name} activa.`
+                zone.isActive ? `${zoneLabel(zone.name)} apagada.` : `${zoneLabel(zone.name)} activa.`
               )
             }
           >
@@ -232,7 +238,7 @@ function ZoneRow({ zone, onEdit }: { zone: DeliveryZoneAdmin; onEdit: () => void
         onCancel={() => setConfirmDelete(false)}
         onConfirm={() => {
           setConfirmDelete(false);
-          run(() => deleteDeliveryZone({ id: zone.id }), `Zona ${zone.name} borrada.`);
+          run(() => deleteDeliveryZone({ id: zone.id }), `${zoneLabel(zone.name)} borrada.`);
         }}
       />
     </li>
@@ -255,7 +261,7 @@ function ZoneForm({ zone, onDone }: { zone?: DeliveryZoneAdmin; onDone: () => vo
         e.preventDefault();
         run(
           () => saveDeliveryZone({ id: zone?.id, name, area, fee: fee.trim() === "" ? NaN : Number(fee), deliveryDays: days }),
-          zone ? `Zona ${name.trim()} guardada.` : `Zona ${name.trim()} agregada.`,
+          zone ? `${zoneLabel(name.trim())} guardada.` : `${zoneLabel(name.trim())} agregada.`,
           onDone
         );
       }}
