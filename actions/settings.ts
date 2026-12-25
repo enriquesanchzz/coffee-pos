@@ -632,6 +632,7 @@ export const updatePublicSiteSettings = safeAction(auditSettings("Sitio público
   publicSiteName: string;
   publicLogoUrl: string;
   publicFullAddress: string;
+  publicShowAddress?: boolean;
   publicEmail: string;
   publicHours: string;
   publicCity: string;
@@ -675,6 +676,7 @@ export const updatePublicSiteSettings = safeAction(auditSettings("Sitio público
       publicSiteName,
       publicLogoUrl: normalizeImageUrl(input.publicLogoUrl),
       publicFullAddress: publicFullAddress || null,
+      ...(input.publicShowAddress !== undefined ? { publicShowAddress: input.publicShowAddress } : {}),
       publicEmail: publicEmail || null,
       publicHours: publicHours || null,
       publicCity: publicCity || null,

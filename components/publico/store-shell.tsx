@@ -34,6 +34,7 @@ export async function StoreShell({
     | "webSignupEnabled"
     | "storeOpen"
     | "storeComingSoon"
+    | "publicShowAddress"
   >;
   children: React.ReactNode;
   wide?: boolean;
@@ -46,7 +47,8 @@ export async function StoreShell({
   const signedIn = customer !== null;
   // Todo del pie sale de la configuración (Regla 0): domicilio con ciudad,
   // horario armado y cada número con su etiqueta.
-  const address = publicAddress(settings);
+  // Negocio solo en línea: sin domicilio en el pie (Configuración → Sitio web).
+  const address = settings.publicShowAddress ? publicAddress(settings) : null;
   const hours = openingHours(settings);
   const whatsappSource = settings.whatsappPhone ?? settings.phone;
   const whatsapp = whatsappSource ? toWhatsAppNumber(whatsappSource) : null;

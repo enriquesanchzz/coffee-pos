@@ -32,9 +32,21 @@ Desde ese momento:
   - carritos guardados.
 - **Buscadores:** el sitemap solo trae la portada; los productos se agregan al abrir.
 
+## Solo en línea: sin domicilio
+
+En Configuración → Sitio web → **Sitio para clientes**, desmarca **"Mostrar el domicilio en el sitio"**:
+
+- **Pie de la tienda:** deja de mostrar el domicilio, en la portada y en todas las páginas.
+- **Siguen mostrándolo:**
+  - el aviso de privacidad y los términos, porque la ley pide el domicilio del responsable;
+  - "recoger en tienda", si está encendido.
+- **Portada de "En construcción":** ya no habla de la tienda física. Solo menciona la entrega que esté encendida: a domicilio, o a domicilio y para recoger.
+
 ## Detalles técnicos
 
-- **Base de datos:** `Branch.storeLaunchAt`; migración `20270108100000_tienda_proximamente`.
+- **Base de datos:**
+  - `Branch.storeLaunchAt`, migración `20270108100000_tienda_proximamente`;
+  - `Branch.publicShowAddress`, migración `20270109100000_domicilio_visible`.
 - **Reglas:** `lib/store-launch.ts`:
   - `storeComingSoon` y `storeOpenNow`;
   - la fecha capturada en la zona del negocio;

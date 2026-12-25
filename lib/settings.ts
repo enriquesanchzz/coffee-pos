@@ -95,6 +95,7 @@ export async function getBusinessSettings(): Promise<BusinessSettings> {
     webSignupEnabled: branch.webSignupEnabled,
     onlineStoreEnabled: branch.onlineStoreEnabled,
     storeLaunchAt: branch.storeLaunchAt?.getTime() ?? null,
+    publicShowAddress: branch.publicShowAddress,
     storeComingSoon: storeComingSoon(branch),
     storeOpen: storeOpenNow(branch),
     storePickupEnabled: branch.storePickupEnabled,

@@ -479,6 +479,11 @@ model Branch {
   // fecha el público ve "En construcción" con cuenta regresiva y registro,
   // sin poder comprar. null = sin fecha (manda onlineStoreEnabled).
   storeLaunchAt            DateTime?
+  // Pie de la tienda y portada: false = no se muestra el domicilio (negocio
+  // solo en línea). El aviso de privacidad y los términos lo siguen
+  // mostrando (la ley pide el domicilio del responsable), y también
+  // "recoger en tienda" si está encendido.
+  publicShowAddress        Boolean           @default(true)
   storePickupEnabled       Boolean           @default(true)
   // Envío a domicilio: se configura en Administración → Envíos, con su
   // costo por zona (DeliveryZone). Envío gratis desde este subtotal, en
