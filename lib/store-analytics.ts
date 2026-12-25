@@ -12,6 +12,7 @@ import {
   STORE_EVENT_KEEP_DAYS,
   STORE_EVENT_TYPES,
 } from "./store-analytics-shared";
+import { sqlUtc } from "@/lib/sql-time";
 
 // Analítica propia de la tienda en línea: visitas, de dónde llegan, embudo
 // por producto (vista → carrito → pedido) y búsquedas sin resultado.
@@ -125,7 +126,7 @@ export async function getStoreAnalytics(days: number, now = new Date()) {
       SELECT v.source AS source, count(*) AS visits, count(p.id) AS orders
       FROM store_events v
       LEFT JOIN store_events p ON p."sessionId" = v."sessionId" AND p.type = 'PEDIDO'
-      WHERE v.type = 'VISITA' AND v."createdAt" >= ${since} AND v."createdAt" <= ${now}
+      WHERE v.type = 'VISITA' AND v."createdAt" >= ${sqlUtc(since)} AND v."createdAt" <= ${sqlUtc(now)}
       GROUP BY v.source
       ORDER BY visits DESC, source
       LIMIT 20`,
@@ -147,12 +148,12 @@ export async function getStoreAnalytics(days: number, now = new Date()) {
       FROM online_order_items oi
       JOIN online_orders o ON o.id = oi."orderId"
       JOIN product_variants pv ON pv.id = oi."productVariantId"
-      WHERE o.kind = 'PEDIDO' AND o.status <> 'CANCELADO' AND o."createdAt" >= ${since} AND o."createdAt" <= ${now}
+      WHERE o.kind = 'PEDIDO' AND o.status <> 'CANCELADO' AND o."createdAt" >= ${sqlUtc(since)} AND o."createdAt" <= ${sqlUtc(now)}
       GROUP BY pv."productId"`,
     prisma.$queryRaw<{ query: string; searches: bigint; empty: bigint; last: Date }[]>`
       SELECT query, count(*) AS searches, count(*) FILTER (WHERE results = 0) AS empty, max("createdAt") AS last
       FROM store_events
-      WHERE type = 'BUSQUEDA' AND "createdAt" >= ${since} AND "createdAt" <= ${now} AND query IS NOT NULL
+      WHERE type = 'BUSQUEDA' AND "createdAt" >= ${sqlUtc(since)} AND "createdAt" <= ${sqlUtc(now)} AND query IS NOT NULL
       GROUP BY query
       ORDER BY searches DESC, query
       LIMIT 200`,

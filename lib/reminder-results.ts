@@ -3,6 +3,7 @@ import { prisma } from "./prisma";
 import { DEFAULT_BRANCH_ID } from "./constants";
 import { WHATSAPP_STATUS_LABELS, WHATSAPP_TEMPLATES } from "./whatsapp-templates";
 import { RESULT_PERIOD_DAYS, summarizeReminderResults, type ResultSale } from "./reminder-results-shared";
+import { sqlUtc } from "@/lib/sql-time";
 
 const DAY_MS = 86_400_000;
 
@@ -38,7 +39,7 @@ export async function getReminderResults(now: Date = new Date()) {
           WHERE s."branchId" = ${DEFAULT_BRANCH_ID}
             AND s."status" = 'COMPLETADA'
             AND s."customerId" = ANY(${customerIds})
-            AND s."createdAt" >= ${since}`;
+            AND s."createdAt" >= ${sqlUtc(since)}`;
   return summarizeReminderResults(
     sends.map((s) => ({ customerId: s.customerId, kind: s.kind, at: s.createdAt })),
     sales.map<ResultSale>((s) => ({ id: s.id, customerId: s.customerId, at: s.createdAt, total: Number(s.total), cafe: s.cafe, pet: s.pet }))
