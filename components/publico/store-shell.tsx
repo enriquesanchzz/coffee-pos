@@ -32,7 +32,8 @@ export async function StoreShell({
     | "publicHoursClose"
     | "whatsappPhone"
     | "webSignupEnabled"
-    | "onlineStoreEnabled"
+    | "storeOpen"
+    | "storeComingSoon"
   >;
   children: React.ReactNode;
   wide?: boolean;
@@ -40,7 +41,7 @@ export async function StoreShell({
 }) {
   const [customer, categories] = await Promise.all([
     getSignedInCustomer(),
-    settings.onlineStoreEnabled ? getStoreCategoryNames() : Promise.resolve([]),
+    settings.storeOpen ? getStoreCategoryNames() : Promise.resolve([]),
   ]);
   const signedIn = customer !== null;
   // Todo del pie sale de la configuración (Regla 0): domicilio con ciudad,
@@ -60,7 +61,7 @@ export async function StoreShell({
       <header className="pdp-dark bg-pdp-ink text-pdp-surface">
         <div className="mx-auto flex w-full max-w-[1200px] items-center justify-between gap-3 px-5 py-3">
           <Link
-            href={settings.onlineStoreEnabled ? "/tienda" : "/registro"}
+            href={settings.storeOpen || settings.storeComingSoon ? "/tienda" : "/registro"}
             className="inline-flex min-h-11 min-w-0 items-center gap-2.5"
           >
             {settings.publicLogoUrl ? (
@@ -76,7 +77,7 @@ export async function StoreShell({
             <span className="truncate text-[19px] font-bold text-pdp-surface">{settings.publicSiteName}</span>
           </Link>
           <StoreNav
-            storeEnabled={settings.onlineStoreEnabled}
+            storeEnabled={settings.storeOpen}
             signedIn={signedIn}
             signupEnabled={settings.webSignupEnabled}
             categories={categories}

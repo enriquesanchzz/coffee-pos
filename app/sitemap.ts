@@ -11,7 +11,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const origin = publicSiteOrigin() ?? `http://localhost:${process.env.PORT || 3000}`;
   const settings = await getBusinessSettings();
   const entries: MetadataRoute.Sitemap = [];
-  if (settings.onlineStoreEnabled) {
+  // Antes de abrir (lib/store-launch.ts) solo la portada "En construcción".
+  if (settings.storeComingSoon) entries.push({ url: `${origin}/tienda`, changeFrequency: "daily", priority: 1 });
+  if (settings.storeOpen) {
     entries.push({ url: `${origin}/tienda`, changeFrequency: "daily", priority: 1 });
     entries.push({ url: `${origin}/tienda/quiz`, changeFrequency: "weekly", priority: 0.5 });
     for (const p of await getStoreCatalog()) {

@@ -22,6 +22,7 @@ import {
   stockAlertMessage,
   withinStockAlertHours,
 } from "./stock-alerts-shared";
+import { storeOpenNow } from "./store-launch";
 
 // "Avísame cuando llegue" (tienda en línea). El cliente deja nombre y
 // WhatsApp en una opción agotada (app/api/tienda/avisame). Cuando vuelve a
@@ -69,8 +70,8 @@ export async function createStockAlert(raw: Record<string, unknown>) {
   // Bot: se responde como si nada.
   if (input.honeypot) return;
 
-  const branch = await prisma.branch.findUnique({ where: { id: DEFAULT_BRANCH_ID }, select: { onlineStoreEnabled: true } });
-  if (!branch?.onlineStoreEnabled) throw new StockAlertError("La tienda en línea no está disponible.");
+  const branch = await prisma.branch.findUnique({ where: { id: DEFAULT_BRANCH_ID }, select: { onlineStoreEnabled: true, storeLaunchAt: true } });
+  if (!branch || !storeOpenNow(branch)) throw new StockAlertError("La tienda en línea no está disponible.");
 
   const stock = (await getStoreVariantStock([input.variantId])).get(input.variantId);
   if (!stock) throw new StockAlertError("Ese producto ya no está en la tienda.");

@@ -3684,3 +3684,12 @@ Segundo de los pendientes de prioridad baja. Comisionistas se descartó. La guí
 - **Sin base de datos:** no hay migración y no se guardan respuestas.
 - **Quedan:** sin conexión y varias sucursales.
 
+## Tienda: "En construcción" antes de abrir (25/12/2026)
+
+La guía está en `docs/tienda-proximamente.md`.
+
+- **Antes de la fecha:** con fecha de apertura en Configuración → Sitio web (`Branch.storeLaunchAt`), la portada es "En construcción". Muestra la cuenta regresiva, el registro y cómo funcionan los niveles; no hay catálogo ni pedidos.
+- **Al llegar la fecha:** abre sola si "Tienda abierta" está marcada.
+- **En el código:** las páginas públicas usan `settings.storeOpen` (`lib/store-launch.ts`), no `onlineStoreEnabled`.
+- **Base de datos:** migración `20270108100000_tienda_proximamente`.
+

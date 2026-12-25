@@ -9,6 +9,8 @@ import { StoreCatalog } from "@/components/publico/store-catalog";
 import { StoreHero } from "@/components/publico/store-hero";
 import { loyaltyStripData } from "@/components/publico/loyalty-strip";
 import { getSignedInCustomer } from "@/lib/customer-account";
+import { getLoyaltyInfo } from "@/lib/loyalty-info";
+import { StoreComingSoon } from "@/components/publico/store-coming-soon";
 
 function ogImages(url: string | null | undefined) {
   const abs = absoluteUrl(url);
@@ -20,6 +22,11 @@ function ogImages(url: string | null | undefined) {
 export async function generateMetadata(): Promise<Metadata> {
   const [settings, products] = await Promise.all([getBusinessSettings(), getStoreCatalog()]);
   const { publicSiteName } = settings;
+  if (settings.storeComingSoon) {
+    const title = `Muy pronto · ${publicSiteName}`;
+    const description = `Estamos preparando la tienda en línea de ${publicSiteName}. Mientras, crea tu tarjeta de lealtad y junta puntos.`;
+    return { title: { absolute: title }, description, openGraph: { type: "website", siteName: publicSiteName, title, description } };
+  }
   const categories = [...new Set(products.map((p) => p.category.trim()))].filter(Boolean);
   const what =
     categories.length === 0
@@ -45,10 +52,19 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-// Tienda en línea (Pet Shop). Cerrada → la portada es el registro.
+// Tienda en línea (Pet Shop). Antes de la fecha de apertura: "En
+// construcción" con cuenta regresiva y registro (lib/store-launch.ts).
+// Cerrada → la portada es el registro.
 export default async function TiendaPage() {
   const settings = await getBusinessSettings();
-  if (!settings.onlineStoreEnabled) redirect("/registro");
+  if (settings.storeComingSoon) {
+    return (
+      <StoreShell settings={settings}>
+        <StoreComingSoon settings={settings} info={await getLoyaltyInfo(settings)} />
+      </StoreShell>
+    );
+  }
+  if (!settings.storeOpen) redirect("/registro");
   const [products, collections, me] = await Promise.all([
     getStoreCatalog(),
     getStoreCollections(settings.storeGiftMaxPrice),

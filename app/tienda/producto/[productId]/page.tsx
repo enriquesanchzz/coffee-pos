@@ -39,7 +39,7 @@ export async function generateMetadata({ params }: { params: Promise<{ productId
 
 export default async function TiendaProductoPage({ params }: { params: Promise<{ productId: string }> }) {
   const settings = await getBusinessSettings();
-  if (!settings.onlineStoreEnabled) redirect("/registro");
+  if (!settings.storeOpen) redirect(settings.storeComingSoon ? "/tienda" : "/registro");
   const { productId } = await params;
   const [product, customer, complements] = await Promise.all([
     orNotFound(getStoreProduct(productId)),

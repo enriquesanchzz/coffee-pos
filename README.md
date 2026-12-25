@@ -44,6 +44,7 @@ en [`docs/adr-nomada-pos.md`](docs/adr-nomada-pos.md).
 | [`docs/registro-errores.md`](docs/registro-errores.md) | Registro de errores del sistema: fallas del servidor, tareas automáticas y pantallas, agrupadas, en Administración → Errores. |
 | [`docs/mayoreo.md`](docs/mayoreo.md) | Mayoreo: precio por pieza desde una cantidad, o siempre para clientes mayoristas. |
 | [`docs/quiz-tienda.md`](docs/quiz-tienda.md) | Quiz "¿Qué le compro?" de la tienda: preguntas sobre la mascota y productos recomendados. |
+| [`docs/tienda-proximamente.md`](docs/tienda-proximamente.md) | Antes de abrir la tienda: "En construcción" con cuenta regresiva y registro, sin compras; abre sola en la fecha. |
 | [`docs/CONTINUE.md`](docs/CONTINUE.md) | Estado exacto del repo, qué falta, y cómo retomar el desarrollo. **Léelo primero si vas a seguir construyendo.** |
 
 ## Stack
