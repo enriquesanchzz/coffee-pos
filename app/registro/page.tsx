@@ -28,7 +28,7 @@ export default async function RegistroPage() {
           foto del sitio: el tinte caramelo claro con la huella. */}
       <div className="relative mt-4 flex h-[250px] items-center justify-center rounded-[32px_32px_32px_120px] bg-pdp-tint-1">
         <PawPrint className="h-24 w-24 text-pdp-caramel-dark" strokeWidth={1.5} aria-hidden="true" />
-        {settings.onlineStoreEnabled && (
+        {(settings.storeOpen || settings.storeComingSoon) && (
           <Link
             href="/tienda"
             aria-label="Volver a la tienda"

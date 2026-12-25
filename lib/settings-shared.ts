@@ -119,6 +119,11 @@ export type BusinessSettings = {
   webSignupEnabled: boolean;
   // Tienda en línea (lib/online-store.ts).
   onlineStoreEnabled: boolean;
+  // Apertura (lib/store-launch.ts): fecha en ms o null; storeComingSoon =
+  // todavía no llega; storeOpen = el público ve el catálogo y compra.
+  storeLaunchAt: number | null;
+  storeComingSoon: boolean;
+  storeOpen: boolean;
   storePickupEnabled: boolean;
   // Envío a domicilio (Administración → Envíos): encendido solo si además
   // hay al menos una zona activa. Envío gratis desde, en cualquier zona.
@@ -223,6 +228,9 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   publicHoursClose: null,
   webSignupEnabled: true,
   onlineStoreEnabled: false,
+  storeLaunchAt: null,
+  storeComingSoon: false,
+  storeOpen: false,
   storePickupEnabled: true,
   storeDeliveryEnabled: false,
   storeFreeDeliveryFrom: null,

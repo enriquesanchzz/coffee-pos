@@ -475,6 +475,10 @@ model Branch {
   // Tienda en línea (patadeperro.club/tienda, ver lib/online-store.ts).
   // Cerrada por defecto: se abre en Administración → Sitio web.
   onlineStoreEnabled       Boolean           @default(false)
+  // Apertura de la tienda en línea (lib/store-launch.ts): antes de esta
+  // fecha el público ve "En construcción" con cuenta regresiva y registro,
+  // sin poder comprar. null = sin fecha (manda onlineStoreEnabled).
+  storeLaunchAt            DateTime?
   storePickupEnabled       Boolean           @default(true)
   // Envío a domicilio: se configura en Administración → Envíos, con su
   // costo por zona (DeliveryZone). Envío gratis desde este subtotal, en

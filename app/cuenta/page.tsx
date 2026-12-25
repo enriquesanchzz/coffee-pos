@@ -42,7 +42,7 @@ export default async function CuentaPage({ searchParams }: { searchParams: Promi
 
   return (
     <StoreShell settings={settings} wide={false}>
-      <BackButton label="Volver" fallbackHref={settings.onlineStoreEnabled ? "/tienda" : "/registro"} className="mt-5" />
+      <BackButton label="Volver" fallbackHref={settings.storeOpen || settings.storeComingSoon ? "/tienda" : "/registro"} className="mt-5" />
       <div className="mb-6 mt-4">
         <h1 className="text-[30px] font-semibold leading-tight tracking-[-0.5px]">Hola, {me.name.split(" ")[0]}</h1>
         <p className="mt-1 text-sm text-pdp-text-2">Tu cuenta de {settings.publicSiteName}.</p>
@@ -66,7 +66,7 @@ export default async function CuentaPage({ searchParams }: { searchParams: Promi
         ) : (
           <p className="rounded-[18px] bg-pdp-surface p-4 text-sm">Pide en caja tu tarjeta digital y aquí la verás.</p>
         )}
-        {settings.onlineStoreEnabled && (
+        {settings.storeOpen && (
           <Link href="/tienda?favoritos=1" className={row}>
             <Heart className="h-5 w-5 flex-shrink-0 text-pdp-caramel-dark" strokeWidth={2} aria-hidden="true" />
             <span className="flex-1">

@@ -17,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
 // registro, como la portada.
 export default async function QuizPage() {
   const settings = await getBusinessSettings();
-  if (!settings.onlineStoreEnabled) redirect("/registro");
+  if (!settings.storeOpen) redirect(settings.storeComingSoon ? "/tienda" : "/registro");
   const products = await getStoreCatalog();
   return (
     <StoreShell settings={settings}>

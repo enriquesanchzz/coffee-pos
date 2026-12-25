@@ -15,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function TiendaCarritoPage() {
   const settings = await getBusinessSettings();
-  if (!settings.onlineStoreEnabled) redirect("/registro");
+  if (!settings.storeOpen) redirect(settings.storeComingSoon ? "/tienda" : "/registro");
   const me = await getSignedInCustomer();
 
   return (

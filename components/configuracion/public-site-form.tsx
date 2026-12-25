@@ -31,6 +31,7 @@ const WEEK = [
 ];
 const STORE_PAYMENTS: PaymentMethod[] = ["EFECTIVO", "TARJETA", "TRANSFERENCIA"];
 import { SettingsCard, useSyncedState } from "./settings-card";
+import { launchInputs } from "@/lib/store-launch";
 
 const updatePublicSiteSettings = withActionErrors(updatePublicSiteSettingsAction);
 const updateOnlineStoreSettings = withActionErrors(updateOnlineStoreSettingsAction);
@@ -240,6 +241,9 @@ export function OnlineStoreForm({ initial, siteUrl }: { initial: BusinessSetting
   const [returnDays, setReturnDays] = useSyncedState(String(initial.storeReturnDays));
   const [giftMax, setGiftMax] = useSyncedState(initial.storeGiftMaxPrice === null ? "" : String(initial.storeGiftMaxPrice));
   const [loyaltyText, setLoyaltyText] = useSyncedState(initial.storeLoyaltyText ?? "");
+  const launch = launchInputs(initial.storeLaunchAt);
+  const [launchDate, setLaunchDate] = useSyncedState(launch.date);
+  const [launchTime, setLaunchTime] = useSyncedState(launch.time);
 
   return (
     <SettingsCard
@@ -267,6 +271,8 @@ export function OnlineStoreForm({ initial, siteUrl }: { initial: BusinessSetting
           storeReturnDays: Number(returnDays || 0),
           storeGiftMaxPrice: giftMax.trim() === "" ? null : Number(giftMax),
           storeLoyaltyText: loyaltyText,
+          storeLaunchDate: launchDate,
+          storeLaunchTime: launchTime,
         })
       }
     >
@@ -280,6 +286,52 @@ export function OnlineStoreForm({ initial, siteUrl }: { initial: BusinessSetting
           </span>
         </span>
       </label>
+      <fieldset className="flex flex-col gap-2 text-sm" data-testid="apertura-tienda">
+        <legend className="mb-1 font-medium">Abre al público (opcional)</legend>
+        <p className="text-muted-foreground">
+          Hasta esa fecha, la portada muestra &ldquo;En construcción&rdquo; con una cuenta regresiva, el registro a la tarjeta y
+          cómo funcionan los niveles. Nadie puede ver productos ni comprar. Al llegar la fecha, la tienda abre sola si
+          &ldquo;Tienda abierta&rdquo; está marcada. Vacía = sin cuenta regresiva.
+        </p>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="flex flex-col gap-1">
+            <span>Fecha</span>
+            <input
+              type="date"
+              className="h-10 rounded-md border border-input bg-background px-3"
+              value={launchDate}
+              onChange={(e) => setLaunchDate(e.target.value)}
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span>Hora</span>
+            <input
+              type="time"
+              className="h-10 rounded-md border border-input bg-background px-3"
+              value={launchTime}
+              onChange={(e) => setLaunchTime(e.target.value)}
+            />
+          </label>
+          {launchDate && (
+            <button
+              type="button"
+              className="h-10 rounded-md border border-input px-3"
+              onClick={() => {
+                setLaunchDate("");
+                setLaunchTime("");
+              }}
+            >
+              Quitar fecha
+            </button>
+          )}
+        </div>
+        {initial.storeComingSoon && (
+          <p className="font-medium" data-testid="apertura-estado">
+            Ahora el público ve &ldquo;En construcción&rdquo;.
+            {!initial.onlineStoreEnabled && " Marca “Tienda abierta” para que abra sola en la fecha; si no, después mostrará el registro."}
+          </p>
+        )}
+      </fieldset>
       <fieldset className="flex flex-col gap-2 text-sm">
         <legend className="mb-1 font-medium">Cómo se entregan los pedidos</legend>
         <label className="flex items-start gap-2">

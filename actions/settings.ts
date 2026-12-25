@@ -19,6 +19,7 @@ import { earnRuleProblem } from "@/lib/loyalty-earn";
 import { activePrograms, loadLoyaltyConfig, lockLoyaltyConfig, syncAllPermanentDiscounts } from "@/lib/loyalty-points";
 import { issueDueBirthdayCoupons } from "@/lib/birthdays";
 import { isValidRoundingStep } from "@/lib/price-rounding";
+import { parseLaunchAt } from "@/lib/store-launch";
 
 // Configuración global simple (hoy solo el % de food cost objetivo) —
 // exclusiva de Administración, mismo patrón que actions/employees.ts:
@@ -697,8 +698,12 @@ export const updateOnlineStoreSettings = safeAction(auditSettings("Tienda en lí
   storeReturnDays: number;
   storeGiftMaxPrice: number | null;
   storeLoyaltyText: string;
+  // Apertura (lib/store-launch.ts): "" = sin fecha.
+  storeLaunchDate?: string;
+  storeLaunchTime?: string;
 }) {
   await requireConfigActor();
+  const launchAt = input.storeLaunchDate?.trim() ? parseLaunchAt(input.storeLaunchDate.trim(), input.storeLaunchTime ?? "") : null;
   if (input.onlineStoreEnabled && !input.storePickupEnabled && !(await deliveryAvailable(prisma))) {
     throw new Error(
       "Activa al menos una forma de entrega: recoger en tienda, o el envío a domicilio con una zona activa en Envíos."
@@ -724,6 +729,7 @@ export const updateOnlineStoreSettings = safeAction(auditSettings("Tienda en lí
       storeReturnDays: returnDays,
       storeGiftMaxPrice: giftMax,
       storeLoyaltyText: loyaltyText || null,
+      ...(input.storeLaunchDate !== undefined ? { storeLaunchAt: launchAt } : {}),
     },
   });
   revalidatePath("/", "layout");

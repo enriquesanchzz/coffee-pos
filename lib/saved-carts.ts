@@ -26,6 +26,7 @@ import {
   withinCartHours,
   type CartLine,
 } from "./saved-carts-shared";
+import { storeOpenNow } from "./store-launch";
 
 // Carritos sin terminar de la tienda en línea. El carrito vive en el
 // navegador; al llegar a "Revisar pedido" con nombre y teléfono se guarda
@@ -75,8 +76,8 @@ export async function saveCart(raw: Record<string, unknown>) {
   if (!name || !phone || lines.length === 0) return;
   if (typeof raw.website === "string" && raw.website.trim()) return;
 
-  const branch = await prisma.branch.findUnique({ where: { id: DEFAULT_BRANCH_ID }, select: { onlineStoreEnabled: true } });
-  if (!branch?.onlineStoreEnabled) return;
+  const branch = await prisma.branch.findUnique({ where: { id: DEFAULT_BRANCH_ID }, select: { onlineStoreEnabled: true, storeLaunchAt: true } });
+  if (!branch || !storeOpenNow(branch)) return;
   await takeSlot();
 
   const variants = new Map((await getStoreVariants(lines.map((l) => l.variantId))).map((v) => [v.id, v]));

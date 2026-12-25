@@ -4,6 +4,7 @@ import { prisma } from "./prisma";
 import { DEFAULT_BRANCH_ID } from "./constants";
 import { setAppTimeZone } from "./time";
 import { parseSizeGuide } from "./store-sheet";
+import { storeComingSoon, storeOpenNow } from "./store-launch";
 import { normalizePublicUnits } from "./public-business";
 import {
   DEFAULT_SETTINGS,
@@ -93,6 +94,9 @@ export async function getBusinessSettings(): Promise<BusinessSettings> {
     publicHoursClose: isHHMM(branch.publicHoursClose) ? branch.publicHoursClose : null,
     webSignupEnabled: branch.webSignupEnabled,
     onlineStoreEnabled: branch.onlineStoreEnabled,
+    storeLaunchAt: branch.storeLaunchAt?.getTime() ?? null,
+    storeComingSoon: storeComingSoon(branch),
+    storeOpen: storeOpenNow(branch),
     storePickupEnabled: branch.storePickupEnabled,
     storeDeliveryEnabled: branch.storeDeliveryEnabled && zones.length > 0,
     storeFreeDeliveryFrom: branch.storeFreeDeliveryFrom?.toNumber() ?? null,

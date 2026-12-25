@@ -68,7 +68,7 @@ export default async function TarjetaLealtadPage({
   return (
     <StoreShell settings={settings} wide={false}>
       <div className="flex flex-col gap-4 pt-5">
-        <BackButton label="Volver" fallbackHref={settings.onlineStoreEnabled ? "/tienda" : "/registro"} />
+        <BackButton label="Volver" fallbackHref={settings.storeOpen || settings.storeComingSoon ? "/tienda" : "/registro"} />
         {justRegistered && (
           <div role="status" className="rounded-pdp-panel bg-pdp-honey p-4 text-sm">
             <p className="text-base font-semibold">¡Listo, ya tienes tu tarjeta!</p>
@@ -155,7 +155,7 @@ export default async function TarjetaLealtadPage({
         )}
 
         {/* Regresar a la tienda o al carrito. */}
-        {settings.onlineStoreEnabled && (
+        {settings.storeOpen && (
           <div className="grid grid-cols-2 gap-3">
             <Link href="/tienda" className={primaryButton}>
               <Store className="h-4 w-4" strokeWidth={2} aria-hidden="true" />

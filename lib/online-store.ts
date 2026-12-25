@@ -15,6 +15,7 @@ import { zoneDeliveryDates } from "./delivery-schedule";
 import { formatDeliveryDate } from "./delivery-schedule-shared";
 import { kitComponentsByVariant, kitsContaining, type KitPiece } from "./kit-pieces";
 import { kitAvailability, pieceDemand } from "./kits-shared";
+import { storeComingSoon, storeOpenNow } from "./store-launch";
 
 // Tienda en línea de Pata de Perro (patadeperro.club/tienda). Solo Pet Shop
 // de reventa (productos con su propio inventario, lib/pet-stock.ts). Se paga
@@ -567,7 +568,8 @@ export function randomFolio(prefix = "PDP") {
 
 export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: string; publicToken: string; folio: string }> {
   const branch = await prisma.branch.findUnique({ where: { id: DEFAULT_BRANCH_ID } });
-  if (!branch?.onlineStoreEnabled) throw new OrderError("La tienda en línea no está recibiendo pedidos por ahora.");
+  if (branch && storeComingSoon(branch)) throw new OrderError("La tienda en línea todavía no abre. ¡Muy pronto!");
+  if (!branch || !storeOpenNow(branch)) throw new OrderError("La tienda en línea no está recibiendo pedidos por ahora.");
   if (typeof input.website === "string" && input.website.trim()) {
     throw new OrderError("No se pudo completar el pedido. Llámanos o visítanos.");
   }
