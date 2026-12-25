@@ -42,6 +42,7 @@ export function PublicSiteForm({ initial, siteUrl }: { initial: BusinessSettings
   const [signupEnabled, setSignupEnabled] = useSyncedState(initial.webSignupEnabled);
   const [units, setUnits] = useSyncedState<BusinessUnit[]>(initial.publicBusinessUnits);
   const [fullAddress, setFullAddress] = useSyncedState(initial.publicFullAddress ?? "");
+  const [showAddress, setShowAddress] = useSyncedState(initial.publicShowAddress);
   const [email, setEmail] = useSyncedState(initial.publicEmail ?? "");
   const [hours, setHours] = useSyncedState(initial.publicHours ?? "");
   const [city, setCity] = useSyncedState(initial.publicCity ?? "");
@@ -74,6 +75,7 @@ export function PublicSiteForm({ initial, siteUrl }: { initial: BusinessSettings
           publicSiteName: name,
           publicLogoUrl: logoUrl,
           publicFullAddress: fullAddress,
+          publicShowAddress: showAddress,
           publicEmail: email,
           publicHours: hours,
           publicCity: city,
@@ -117,6 +119,16 @@ export function PublicSiteForm({ initial, siteUrl }: { initial: BusinessSettings
           Sale en el aviso de privacidad, los términos, el pie de la tienda y en &quot;recoger en tienda&quot; (con
           link al mapa).
         </p>
+        <label className="mt-1 flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-0.5" checked={showAddress} onChange={(e) => setShowAddress(e.target.checked)} />
+          <span>
+            <span className="font-medium">Mostrar el domicilio en el sitio</span>
+            <span className="block text-muted-foreground">
+              Desmárcalo si por ahora solo venden en línea: el pie de la tienda deja de mostrarlo. El aviso de
+              privacidad y los términos lo siguen mostrando, porque la ley pide el domicilio del responsable.
+            </span>
+          </span>
+        </label>
       </div>
       <div className="flex flex-col gap-1">
         <Label htmlFor="public-city">Ciudad</Label>

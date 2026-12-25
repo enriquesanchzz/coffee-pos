@@ -26,6 +26,13 @@ export function launchDateLabel(launchAt: number, timeZone = getAppTimeZone()) {
   return hour === 0 && minute === "00" ? day : `${day} a las ${hour}:${minute}`;
 }
 
+// Cómo se entrega, según lo que esté encendido en Configuración.
+function deliveryWords(s: Pick<BusinessSettings, "storePickupEnabled" | "storeDeliveryEnabled">) {
+  if (s.storeDeliveryEnabled && s.storePickupEnabled) return ", a domicilio o para recoger";
+  if (s.storeDeliveryEnabled) return ", con envío a domicilio";
+  return "";
+}
+
 // Portada antes de la apertura (lib/store-launch.ts): "En construcción",
 // cuenta regresiva y, mientras, el registro a la tarjeta de lealtad con
 // cómo funcionan los niveles. No muestra productos ni deja comprar.
@@ -33,7 +40,10 @@ export function StoreComingSoon({
   settings,
   info,
 }: {
-  settings: Pick<BusinessSettings, "publicSiteName" | "storeLaunchAt" | "webSignupEnabled" | "welcomeCouponPercent">;
+  settings: Pick<
+    BusinessSettings,
+    "publicSiteName" | "storeLaunchAt" | "webSignupEnabled" | "welcomeCouponPercent" | "storePickupEnabled" | "storeDeliveryEnabled"
+  >;
   info: LoyaltyInfo;
 }) {
   const launchAt = settings.storeLaunchAt!;
@@ -52,8 +62,8 @@ export function StoreComingSoon({
           Estamos preparando nuestra tienda en línea
         </h1>
         <p className="mt-2 text-sm sm:text-base">
-          Abrimos el <span className="font-semibold">{launchDateLabel(launchAt)}</span>. Juguetes, accesorios y ropa para tu mejor amigo, a
-          domicilio o para recoger en {settings.publicSiteName}.
+          Abrimos el <span className="font-semibold">{launchDateLabel(launchAt)}</span>. Juguetes, accesorios y ropa para tu mejor
+          amigo{deliveryWords(settings)}.
         </p>
         <div className="mt-5">
           <LaunchCountdown launchAt={launchAt} />
@@ -74,8 +84,8 @@ export function StoreComingSoon({
             Regístrate antes de que abramos
           </h2>
           <p className="mt-1 text-sm text-pdp-text-2">
-            Tu tarjeta sirve desde hoy en la tienda física y, en cuanto abramos, también en línea: acumula puntos, sube de nivel y recibe
-            cupones, también en el cumpleaños de tus mascotas.
+            Crea tu tarjeta desde hoy y, en cuanto abramos, úsala en tus compras: acumula puntos, sube de nivel y recibe cupones, también
+            en el cumpleaños de tus mascotas.
           </p>
         </div>
         <ExistingCardNotice />

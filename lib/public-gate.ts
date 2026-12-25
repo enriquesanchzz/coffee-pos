@@ -35,6 +35,7 @@ export function publicSettings(settings: BusinessSettings): BusinessSettings {
     welcomeCouponPercent: settings.welcomeCouponPercent,
     onlineStoreEnabled: settings.onlineStoreEnabled,
     storeLaunchAt: settings.storeLaunchAt,
+    publicShowAddress: settings.publicShowAddress,
     storeComingSoon: settings.storeComingSoon,
     storeOpen: settings.storeOpen,
     storePickupEnabled: settings.storePickupEnabled,

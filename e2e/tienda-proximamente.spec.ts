@@ -13,12 +13,18 @@ const DAY = 24 * 3600_000;
 
 test.describe.configure({ mode: "serial" });
 
-let original: { onlineStoreEnabled: boolean; storeLaunchAt: Date | null; webSignupEnabled: boolean };
+let original: { onlineStoreEnabled: boolean; storeLaunchAt: Date | null; webSignupEnabled: boolean; publicShowAddress: boolean; publicFullAddress: string | null };
 let productId = "";
 
 test.beforeAll(async () => {
   const b = await db.branch.findUniqueOrThrow({ where: { id: BRANCH } });
-  original = { onlineStoreEnabled: b.onlineStoreEnabled, storeLaunchAt: b.storeLaunchAt, webSignupEnabled: b.webSignupEnabled };
+  original = {
+    onlineStoreEnabled: b.onlineStoreEnabled,
+    storeLaunchAt: b.storeLaunchAt,
+    webSignupEnabled: b.webSignupEnabled,
+    publicShowAddress: b.publicShowAddress,
+    publicFullAddress: b.publicFullAddress,
+  };
   const category = await db.productCategory.create({ data: { name: `Pronto ${RUN}`, businessUnit: "PET_SHOP" } });
   const stockCategory = await db.ingredientCategory.upsert({ where: { name: "Pet Shop" }, update: {}, create: { name: "Pet Shop" } });
   const p = await db.product.create({
@@ -120,4 +126,23 @@ test("la fecha se pone en Configuración y al llegar la tienda abre sola", async
   await expect(page.getByTestId("tienda-proximamente")).toHaveCount(0);
   await page.goto(`${PUBLIC}/tienda/producto/${productId}`);
   await expect(page).toHaveURL(new RegExp(`/tienda/producto/${productId}$`));
+});
+
+test("solo en línea: el domicilio sale del pie pero sigue en el aviso de privacidad", async ({ page }) => {
+  const ADDRESS = `Calle Pronto ${RUN}, Centro`;
+  await db.branch.update({ where: { id: BRANCH }, data: { publicFullAddress: ADDRESS, publicShowAddress: true } });
+  await page.goto(`${PUBLIC}/tienda`);
+  await expect(page.locator("footer")).toContainText(ADDRESS);
+
+  await loginAdmin(page);
+  await page.goto("/configuracion/sitio-web");
+  await page.getByLabel("Mostrar el domicilio en el sitio").uncheck();
+  // Primera tarjeta (Sitio para clientes); la segunda es la tienda.
+  await page.getByRole("button", { name: "Guardar" }).first().click();
+  await expect.poll(async () => (await db.branch.findUniqueOrThrow({ where: { id: BRANCH } })).publicShowAddress).toBe(false);
+
+  await page.goto(`${PUBLIC}/tienda`);
+  await expect(page.locator("footer")).not.toContainText(ADDRESS);
+  await page.goto(`${PUBLIC}/privacidad`);
+  await expect(page.getByText(`con domicilio en ${ADDRESS}`)).toBeVisible();
 });

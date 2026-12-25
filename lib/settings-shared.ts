@@ -122,6 +122,8 @@ export type BusinessSettings = {
   // Apertura (lib/store-launch.ts): fecha en ms o null; storeComingSoon =
   // todavía no llega; storeOpen = el público ve el catálogo y compra.
   storeLaunchAt: number | null;
+  // false = el pie de la tienda no muestra el domicilio (solo en línea).
+  publicShowAddress: boolean;
   storeComingSoon: boolean;
   storeOpen: boolean;
   storePickupEnabled: boolean;
@@ -229,6 +231,7 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   webSignupEnabled: true,
   onlineStoreEnabled: false,
   storeLaunchAt: null,
+  publicShowAddress: true,
   storeComingSoon: false,
   storeOpen: false,
   storePickupEnabled: true,
