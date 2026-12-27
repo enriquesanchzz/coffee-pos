@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { db, loginAdmin, startNewProduct } from "./helpers";
+import { addTestPhoto, db, loginAdmin, startNewProduct } from "./helpers";
 
 // Alta guiada (components/productos/new-product-form.tsx): negocio →
 // categoría (solo las del negocio) → producto con lo que pide la categoría →
@@ -49,6 +49,7 @@ test("ropa con tallas: medidas, costo con proveedor nuevo, existencias y código
   await expect(page.getByText("Esta categoría pide: Talla y medidas · Color · Estado de la pieza.")).toBeVisible();
 
   await page.getByLabel("Nombre", { exact: true }).fill(name);
+  await addTestPhoto(page);
   await page.getByLabel("Características (hasta 4, opcional)").fill("Lavable en lavadora");
   await page.getByLabel("Características (hasta 4, opcional)").press("Enter");
   await page.getByLabel("Estado de la pieza").selectOption("LIKE_NEW");
@@ -116,6 +117,8 @@ test("categoría sin características: solo nombre, precio, existencias y códig
   await expect(page.getByLabel("Talla", { exact: true })).toHaveCount(0);
   await expect(page.getByLabel("Color", { exact: true })).toHaveCount(0);
   await expect(page.getByText(/Ingredientes que pueden dar alergia/)).toHaveCount(0);
+  await addTestPhoto(page);
+  await page.getByLabel("Costo", { exact: true }).fill("50");
   await page.getByLabel("Precio", { exact: true }).fill("95");
   await page.getByLabel("Piezas").fill("3");
   await page.getByRole("group", { name: "Código del producto" }).getByRole("button", { name: "Usar el del producto" }).click();
@@ -138,6 +141,8 @@ test("comestible: ingredientes y caducidad obligatoria con existencias", async (
   await page.getByLabel("Ingredientes que pueden dar alergia (opcional)").fill("pollo");
   await page.getByLabel("Ingredientes que pueden dar alergia (opcional)").press("Enter");
   await page.getByRole("group", { name: /Tamaño de perro/ }).getByRole("button", { name: "Chico" }).click();
+  await addTestPhoto(page);
+  await page.getByLabel("Costo", { exact: true }).fill("30");
   await page.getByLabel("Precio", { exact: true }).fill("60");
   await page.getByLabel("Piezas").fill("10");
   await page.getByRole("button", { name: "Crear producto" }).click();
@@ -165,6 +170,8 @@ test("Cafetería: bebidas piden receta sin existencias ni código; postres solo 
   await startNewProduct(page, "Cafetería", POSTRES);
   const name = `Pay Alta ${STAMP}`;
   await page.getByLabel("Nombre", { exact: true }).fill(name);
+  // Café: la foto sí es obligatoria; el costo no se pide.
+  await addTestPhoto(page);
   await expect(page.getByLabel("Costo", { exact: true })).toHaveCount(0);
   await page.getByLabel("Precio", { exact: true }).fill("70");
   await expect(page.getByRole("heading", { name: /Existencias/ })).toHaveCount(0);
@@ -191,6 +198,8 @@ test("categoría nueva dentro de otra: hereda lo que pide y queda guardada", asy
   await expect(page.getByText("Esta categoría pide: Talla y medidas · Color · Estado de la pieza.")).toBeVisible();
   await page.getByLabel("Nombre", { exact: true }).fill(name);
   await page.getByLabel("Talla", { exact: true }).fill("L");
+  await addTestPhoto(page);
+  await page.getByLabel("Costo", { exact: true }).fill("70");
   await page.getByLabel("Precio", { exact: true }).fill("150");
   await page.getByRole("button", { name: "Crear producto" }).click();
   await expect.poll(async () => (await db.product.findFirst({ where: { name } }))?.id ?? null).not.toBeNull();
@@ -209,3 +218,52 @@ function checkDigit(body: string) {
     .forEach((d, i) => (sum += Number(d) * (i % 2 === 0 ? 3 : 1)));
   return String((10 - (sum % 10)) % 10);
 }
+
+test("foto y costo obligatorios; oculto en la tienda, alerta de stock bajo y ubicación", async ({ page }) => {
+  const name = `Shampoo Alta ${STAMP}`;
+  await loginAdmin(page);
+  await startNewProduct(page, "Pet Shop", LIMPIEZA);
+  await page.getByLabel("Nombre", { exact: true }).fill(name);
+  await page.getByLabel("Precio", { exact: true }).fill("120");
+  await page.getByLabel("Piezas").fill("3");
+  await page.getByRole("group", { name: "Código del producto" }).getByRole("button", { name: "Sin código" }).click();
+  await page.getByRole("button", { name: "Crear producto" }).click();
+  await expect(page.getByText("Sube al menos una foto del producto (paso 3).")).toBeVisible();
+  await addTestPhoto(page);
+  await page.getByRole("button", { name: "Crear producto" }).click();
+  await expect(page.getByText("Captura el costo por pieza.")).toBeVisible();
+  await page.getByLabel("Costo", { exact: true }).fill("60");
+  await page.getByLabel("Ocultar en la tienda en línea").check();
+  await page.getByLabel("Avisar cuando queden (opcional)").fill("3");
+  await page.getByLabel("Ubicación en almacén (opcional)").fill("  Estante   B2 ");
+  await page.getByRole("button", { name: "Crear producto" }).click();
+
+  await expect.poll(async () => (await db.product.findFirst({ where: { name } }))?.id ?? null).not.toBeNull();
+  const product = await db.product.findFirstOrThrow({ where: { name }, include: { variants: { include: { stockItem: true } } } });
+  expect(product.showOnline).toBe(false);
+  expect(product.imageUrl).toBeTruthy();
+  const item = product.variants[0].stockItem!;
+  expect(item.storageLocation).toBe("Estante B2");
+  const alert = await db.reorderPoint.findFirstOrThrow({ where: { ingredientId: item.id } });
+  expect(alert.manualThreshold.toNumber()).toBe(3);
+
+  // 3 piezas con alerta en 3: sale como stock bajo en Administración, con su ubicación.
+  await page.goto("/administracion");
+  const low = page.getByTestId("stock-bajo");
+  await expect(low.getByText(item.name, { exact: true })).toBeVisible();
+  await expect(low.getByText("📍 Estante B2")).toBeVisible();
+
+  // Se cambian desde la variante del producto; vacío quita la alerta.
+  await page.goto("/productos");
+  await page.getByRole("group", { name: "Negocio" }).getByRole("button", { name: "Pet Shop", exact: true }).click();
+  await page.getByRole("navigation", { name: "Categorías" }).getByRole("button", { name: LIMPIEZA, exact: true }).click();
+  await page.getByText(name, { exact: true }).click();
+  await page.getByRole("button", { name: /Única/ }).first().click();
+  await expect(page.getByLabel("Avisar cuando queden", { exact: true })).toHaveValue("3");
+  await page.getByLabel("Avisar cuando queden", { exact: true }).fill("");
+  await page.getByLabel("Ubicación en almacén", { exact: true }).fill("Bodega");
+  await page.getByRole("button", { name: "Guardar" }).nth(1).click();
+  await expect(page.getByText("Alerta y ubicación guardadas.")).toBeVisible();
+  await expect.poll(async () => (await db.ingredient.findUniqueOrThrow({ where: { id: item.id } })).storageLocation).toBe("Bodega");
+  expect(await db.reorderPoint.count({ where: { ingredientId: item.id } })).toBe(0);
+});

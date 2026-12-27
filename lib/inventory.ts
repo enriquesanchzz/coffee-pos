@@ -31,6 +31,8 @@ export type InventoryOverviewItem = {
   purchasePresentationSize: number | null;
   quantity: number;
   reorderThreshold: number | null;
+  // Dónde se guarda (estante, bodega…). Ver lib/stock-item-settings.ts.
+  storageLocation: string | null;
   isLow: boolean;
   // Subconjunto de isLow sin existencia (o en negativo) — alerta roja;
   // el resto de isLow (por debajo del mínimo pero aún con stock) es una
@@ -75,6 +77,7 @@ export async function getInventoryOverview(
       purchasePresentationSize: ingredient.purchasePresentationSize?.toNumber() ?? null,
       quantity,
       reorderThreshold,
+      storageLocation: ingredient.storageLocation,
       // Sin stock (o en negativo, posible si se vendió confirmando la
       // advertencia de insumos insuficientes) siempre cuenta como alerta,
       // aunque no haya ReorderPoint configurado (QA-003).

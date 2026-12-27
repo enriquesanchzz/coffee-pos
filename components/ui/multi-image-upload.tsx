@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ImageIcon, Star, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ImageIcon, Star, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/components/ui/toast";
@@ -9,7 +9,8 @@ import { cn } from "@/lib/utils";
 
 // Varias fotos (galería del producto). La primera es la principal: la que
 // ve el POS y la portada de la tienda. Se pueden subir varias a la vez,
-// quitar y elegir cuál es la principal. Mismo /api/uploads que ImageUpload.
+// quitar y ordenar: arrastrando (mouse) o con ◀ ▶ (touch y teclado); la
+// galería de la tienda sigue este orden. Mismo /api/uploads que ImageUpload.
 export const MAX_PRODUCT_PHOTOS = 8;
 
 export function MultiImageUpload({
@@ -29,6 +30,8 @@ export function MultiImageUpload({
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(0);
+  const [dragFrom, setDragFrom] = useState<number | null>(null);
+  const [dragOver, setDragOver] = useState<number | null>(null);
   const notify = useToast();
   // Las subidas terminan en cualquier orden: se acumulan sobre la lista más reciente.
   const latest = useRef(value);
@@ -69,15 +72,59 @@ export function MultiImageUpload({
     if (inputRef.current) inputRef.current.value = "";
   }
 
+  function move(from: number, to: number) {
+    if (to < 0 || to >= value.length || from === to) return;
+    const next = [...value];
+    const [item] = next.splice(from, 1);
+    next.splice(to, 0, item);
+    onChange(next);
+  }
+
   return (
     <div className="flex flex-col gap-1">
       <Label htmlFor={id}>{label}</Label>
       <ul className="flex flex-wrap gap-3">
         {value.map((url, i) => (
-          <li key={url} className="relative">
-            <div className={cn("h-24 w-24 overflow-hidden rounded-md border bg-muted", i === 0 && "ring-2 ring-primary")}>
+          <li
+            key={url}
+            className={cn("relative", dragFrom === i && "opacity-40")}
+            aria-label={i === 0 ? "Foto principal" : `Foto ${i + 1}`}
+            draggable={value.length > 1}
+            onDragStart={(e) => {
+              setDragFrom(i);
+              e.dataTransfer.effectAllowed = "move";
+            }}
+            onDragOver={(e) => {
+              if (dragFrom === null) return;
+              e.preventDefault();
+              setDragOver(i);
+            }}
+            onDragLeave={() => setDragOver((o) => (o === i ? null : o))}
+            onDrop={(e) => {
+              e.preventDefault();
+              if (dragFrom !== null) move(dragFrom, i);
+              setDragFrom(null);
+              setDragOver(null);
+            }}
+            onDragEnd={() => {
+              setDragFrom(null);
+              setDragOver(null);
+            }}
+          >
+            <div
+              className={cn(
+                "h-24 w-24 overflow-hidden rounded-md border bg-muted",
+                i === 0 && "ring-2 ring-primary",
+                value.length > 1 && "cursor-grab active:cursor-grabbing",
+                dragOver === i && dragFrom !== i && "ring-2 ring-offset-2 ring-foreground"
+              )}
+            >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={url} alt={i === 0 ? "Foto principal" : `Foto ${i + 1}`} className="h-full w-full object-cover" />
+              <img
+                src={url}
+                alt={i === 0 ? "Foto principal" : `Foto ${i + 1}`}
+                className="pointer-events-none h-full w-full object-cover"
+              />
             </div>
             {i === 0 ? (
               <span className="absolute bottom-1 left-1 rounded bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">
@@ -93,6 +140,30 @@ export function MultiImageUpload({
               >
                 <Star className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
+            )}
+            {value.length > 1 && (
+              <div className="absolute bottom-1 right-1 flex gap-0.5">
+                <button
+                  type="button"
+                  aria-label={`Mover la foto ${i + 1} a la izquierda`}
+                  title="Mover a la izquierda"
+                  disabled={i === 0}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded bg-background/90 shadow disabled:opacity-30"
+                  onClick={() => move(i, i - 1)}
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Mover la foto ${i + 1} a la derecha`}
+                  title="Mover a la derecha"
+                  disabled={i === value.length - 1}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded bg-background/90 shadow disabled:opacity-30"
+                  onClick={() => move(i, i + 1)}
+                >
+                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
             )}
             <button
               type="button"

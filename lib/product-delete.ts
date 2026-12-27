@@ -34,8 +34,9 @@ export async function hardDeleteProduct(tx: Tx, productId: string) {
     await tx.ingredientBatch.deleteMany({ where: { ingredientId: { in: stockItemIds } } });
     await tx.inventoryStock.deleteMany({ where: { ingredientId: { in: stockItemIds } } });
     await tx.reorderPoint.deleteMany({ where: { ingredientId: { in: stockItemIds } } });
-    await tx.ingredientSupplier.deleteMany({ where: { ingredientId: { in: stockItemIds } } });
+    // El historial apunta al costo por proveedor: va primero.
     await tx.ingredientCostHistory.deleteMany({ where: { ingredientId: { in: stockItemIds } } });
+    await tx.ingredientSupplier.deleteMany({ where: { ingredientId: { in: stockItemIds } } });
   }
   await tx.productVariant.deleteMany({ where: { productId: product.id } });
   await tx.product.delete({ where: { id: product.id } });
