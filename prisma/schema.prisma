@@ -505,6 +505,10 @@ model Branch {
   // Tienda en línea: franja de lealtad bajo el buscador y en el carrito
   // ("Gana puntos en cada compra"). Vacía = sin franja.
   storeLoyaltyText         String?
+  // Administración → Diseño de tienda: carrusel de banners en la portada.
+  storeBannersEnabled      Boolean            @default(true)
+  // Segundos que se ve cada banner antes de pasar al siguiente.
+  storeBannerSeconds       Int                @default(5)
   // Negocios que ve el cliente (tarjeta, registro, "Cómo funciona"): uno
   // apagado no muestra sus puntos, reglas, niveles ni cupones, y los cupones
   // de cumpleaños que serían suyos se dan en el otro (lib/public-business.ts).
@@ -980,6 +984,26 @@ model Collection {
   products    CollectionProduct[]
 
   @@map("collections")
+}
+
+// Banner de publicidad de la tienda (Administración → Diseño de tienda): se
+// ven en carrusel en la portada, en su orden, dentro de sus fechas.
+model StoreBanner {
+  id        String    @id @default(cuid())
+  imageUrl  String
+  // Qué dice el banner (lectores de pantalla y si la imagen no carga).
+  title     String
+  // Adónde lleva al tocarlo: /tienda/… o https://…; vacío = no es link.
+  linkUrl   String?
+  startsAt  DateTime?
+  endsAt    DateTime?
+  sortOrder Int       @default(0)
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([isActive, sortOrder])
+  @@map("store_banners")
 }
 
 model CollectionProduct {

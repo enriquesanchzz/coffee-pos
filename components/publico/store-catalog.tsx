@@ -42,6 +42,8 @@ import { useCartPrices } from "./use-cart-prices";
 import { useStoreFavorites } from "./store-favorites";
 import { pdpPrimaryButton, pdpSecondaryButton } from "./pdp-field";
 import { trackStoreEvent } from "./store-analytics";
+import { StoreBanners } from "./store-banners";
+import type { StoreBannerView } from "@/lib/store-banners-shared";
 
 const ALL = "__todas";
 type Pick<T extends string> = T | typeof ALL;
@@ -58,9 +60,14 @@ export function StoreCatalog({
   products,
   collections = [],
   loyalty = null,
+  banners = [],
+  bannerSeconds = 5,
 }: {
   products: StoreProduct[];
   collections?: StoreCollection[];
+  // Carrusel de Diseño de tienda; con banners vigentes reemplaza al encabezado.
+  banners?: StoreBannerView[];
+  bannerSeconds?: number;
   // Franja de lealtad bajo el buscador (sin sesión y con texto configurado).
   loyalty?: LoyaltyStripData | null;
 }) {
@@ -173,7 +180,13 @@ export function StoreCatalog({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Banner: con una colección destacada (y sin otra elegida), la promociona. */}
+      {banners.length > 0 ? (
+        <>
+          <h1 className="sr-only">Tienda en línea · Todo para consentir a tu peludo</h1>
+          <StoreBanners banners={banners} seconds={bannerSeconds} />
+        </>
+      ) : (
+      /* Banner: con una colección destacada (y sin otra elegida), la promociona. */
       <StoreHero
         cats={hasCatCategory(categories)}
         promo={
@@ -187,6 +200,7 @@ export function StoreCatalog({
             : null
         }
       />
+      )}
       {/* Fija arriba al bajar por el catálogo. */}
       <div className="sticky top-0 z-20 -mx-5 -my-2 bg-pdp-bg px-5 py-2">
         <div className="relative">

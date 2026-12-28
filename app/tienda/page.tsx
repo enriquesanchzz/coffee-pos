@@ -11,6 +11,8 @@ import { loyaltyStripData } from "@/components/publico/loyalty-strip";
 import { getSignedInCustomer } from "@/lib/customer-account";
 import { getLoyaltyInfo } from "@/lib/loyalty-info";
 import { StoreComingSoon } from "@/components/publico/store-coming-soon";
+import { getLiveStoreBanners } from "@/lib/store-banners";
+import { StoreBanners } from "@/components/publico/store-banners";
 
 function ogImages(url: string | null | undefined) {
   const abs = absoluteUrl(url);
@@ -65,21 +67,35 @@ export default async function TiendaPage() {
     );
   }
   if (!settings.storeOpen) redirect("/registro");
-  const [products, collections, me] = await Promise.all([
+  const [products, collections, me, banners] = await Promise.all([
     getStoreCatalog(),
     getStoreCollections(settings.storeGiftMaxPrice),
     getSignedInCustomer(),
+    getLiveStoreBanners(),
   ]);
 
   return (
     <StoreShell settings={settings}>
       {products.length === 0 ? (
         <>
-          <StoreHero />
+          {banners.banners.length > 0 ? (
+            <>
+              <h1 className="sr-only">Tienda en línea · Todo para consentir a tu peludo</h1>
+              <StoreBanners banners={banners.banners} seconds={banners.seconds} />
+            </>
+          ) : (
+            <StoreHero />
+          )}
           <p className="py-10 text-center text-sm text-pdp-text-2">Pronto tendremos productos aquí.</p>
         </>
       ) : (
-        <StoreCatalog products={products} collections={collections} loyalty={loyaltyStripData(settings, me !== null)} />
+        <StoreCatalog
+          products={products}
+          collections={collections}
+          loyalty={loyaltyStripData(settings, me !== null)}
+          banners={banners.banners}
+          bannerSeconds={banners.seconds}
+        />
       )}
     </StoreShell>
   );
