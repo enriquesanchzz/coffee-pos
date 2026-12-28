@@ -72,6 +72,17 @@ test.describe.serial("Pet Shop: códigos, existencias y caducidad", () => {
     await page.goto(href!);
     await expect(page.getByText("1 etiqueta de 50 × 25 mm")).toBeVisible();
     await expect(page.locator("[data-label] svg")).toHaveCount(1);
+    // Pata de perro: 4 deditos arriba del código, que cabe completo en cada medida.
+    await expect(page.locator("[data-label] svg [data-toe]")).toHaveCount(4);
+    for (const size of ["50x25", "40x30", "58x40", "62x29"]) {
+      await page.goto(href!.replace(/size=[^&]+/, `size=${size}`));
+      const label = (await page.locator("[data-label]").boundingBox())!;
+      const code = (await page.locator("[data-label] svg").boundingBox())!;
+      expect(code.y).toBeGreaterThanOrEqual(label.y);
+      expect(code.y + code.height).toBeLessThanOrEqual(label.y + label.height + 0.5);
+      expect(code.width).toBeLessThanOrEqual(label.width);
+      if (process.env.LABEL_SHOTS) await page.locator("[data-label]").screenshot({ path: `${process.env.LABEL_SHOTS}/pata-${size}.png` });
+    }
   });
 
   test("escanear el código en el POS agrega la variante y venderla descuenta la pieza", async ({ page }) => {

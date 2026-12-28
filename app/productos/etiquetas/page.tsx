@@ -5,6 +5,7 @@ import { requireAdminPage } from "@/lib/admin-page";
 import { formatCurrency } from "@/lib/utils";
 import { gs1CheckDigit } from "@/lib/barcode";
 import { labelSize } from "@/lib/label-sizes";
+import { withPawToes } from "@/lib/paw-label";
 import { TicketActions } from "@/components/receipts/ticket-actions";
 
 export const metadata: Metadata = { title: "Etiquetas de código de barras" };
@@ -47,10 +48,15 @@ export default async function EtiquetasPage({
     where: { id: { in: requested.map((r) => r.variantId) }, barcode: { not: null } },
     include: { product: { select: { name: true } } },
   });
+  // Los dedos salen de la altura que antes era de barras, para que el
+  // código no se encoja a lo ancho (el ancho de cada barra es lo que lee
+  // el escáner).
+  const toesMm = Math.max(2.5, size.height * 0.19);
+  const barsMm = Math.max(5, size.height * 0.42 - toesMm);
   const labels = requested.flatMap(({ variantId, count }) => {
     const variant = variants.find((v) => v.id === variantId);
     if (!variant?.barcode) return [];
-    const svg = barcodeSvg(variant.barcode, Math.max(6, size.height * 0.42));
+    const svg = withPawToes(barcodeSvg(variant.barcode, barsMm), barsMm, toesMm);
     return Array.from({ length: count }, () => ({ variant, svg }));
   });
 
