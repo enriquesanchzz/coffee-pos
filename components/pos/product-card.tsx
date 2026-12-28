@@ -30,6 +30,7 @@ export function ProductCard({
   const minPrice = prices.length > 0 ? Math.min(...prices) : 0;
   const maxPrice = prices.length > 0 ? Math.max(...prices) : 0;
   const hasPriceRange = minPrice !== maxPrice;
+  const onPromo = product.variants.some((v) => v.regularPrice !== undefined);
   const hue = tileHue(product.name);
   // Pet Shop: "Pieza única" / "Quedan N" (si tiene una sola presentación).
   const pieces = product.variants.length === 1 ? piecesLabel(product.variants[0].stock) : null;
@@ -76,7 +77,14 @@ export function ProductCard({
         <p className="text-base font-semibold leading-tight">{product.name}</p>
         <p className="text-sm text-muted-foreground">
           {hasPriceRange ? "Desde " : ""}
-          {formatCurrency(minPrice)}
+          {onPromo && (
+            <s className="mr-1">
+              <span className="sr-only">Antes </span>
+              {formatCurrency(Math.min(...product.variants.map((v) => v.regularPrice ?? v.price)))}
+            </s>
+          )}
+          <span className={onPromo ? "font-semibold text-foreground" : undefined}>{formatCurrency(minPrice)}</span>
+          {onPromo && <span className="ml-1 rounded-full bg-primary/10 px-1.5 text-[10px] font-semibold text-primary">Promo</span>}
         </p>
       </div>
     </Card>

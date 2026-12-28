@@ -14,6 +14,8 @@ import { getVariantStockInfo, type VariantStockInfo } from "./pet-stock";
 import { DEFAULT_BRANCH_ID, DELIVERY_CATEGORY_ID, DELIVERY_PRODUCT_ID } from "./constants";
 import { calculateRecipeVersionCost } from "./recipe-cost";
 import { getIngredientCategories, type IngredientCategoryOption } from "./inventory";
+import { promoActive, promoFields } from "./promo-price-shared";
+import { zonedDateKey } from "./time";
 
 export type { IngredientCategoryOption };
 
@@ -173,6 +175,12 @@ export type RecipeOverviewVariant = {
   // Mayoreo (lib/wholesale-shared.ts).
   wholesalePrice: number | null;
   wholesaleMinQty: number | null;
+  // Precio promocional (lib/promo-price-shared.ts). Fechas "YYYY-MM-DD" en la
+  // zona del negocio; null = sin límite. promoActive: vigente ahora.
+  promoPrice: number | null;
+  promoStartsOn: string | null;
+  promoEndsOn: string | null;
+  promoActive: boolean;
   // Pet Shop de reventa: existencias propias (null si no lleva inventario
   // propio, p. ej. bebidas con receta).
   stock: VariantStockInfo | null;
@@ -275,6 +283,10 @@ export async function getRecipeOverview(): Promise<RecipeOverviewProduct[]> {
       barcode: variant.barcode,
       wholesalePrice: variant.wholesalePrice?.toNumber() ?? null,
       wholesaleMinQty: variant.wholesaleMinQty,
+      promoPrice: variant.promoPrice?.toNumber() ?? null,
+      promoStartsOn: variant.promoStartsAt ? zonedDateKey(variant.promoStartsAt) : null,
+      promoEndsOn: variant.promoEndsAt ? zonedDateKey(variant.promoEndsAt) : null,
+      promoActive: promoActive(promoFields(variant)),
       neckCm: variant.neckCm?.toNumber() ?? null,
       chestCm: variant.chestCm?.toNumber() ?? null,
       backCm: variant.backCm?.toNumber() ?? null,

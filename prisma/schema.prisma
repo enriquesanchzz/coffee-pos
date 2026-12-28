@@ -1039,6 +1039,11 @@ model ProductVariant {
   // cualquiera que lleve esa cantidad o más en una línea. Null = sin mayoreo.
   wholesalePrice  Decimal? @db.Decimal(10, 2)
   wholesaleMinQty Int?
+  // Precio promocional (lib/promo-price-shared.ts): en la tienda (con el
+  // normal tachado) y en caja, dentro de sus fechas (null = sin límite).
+  promoPrice      Decimal?   @db.Decimal(10, 2)
+  promoStartsAt   DateTime?
+  promoEndsAt     DateTime?
 
   // Código de barras: el del fabricante (capturado/escaneado) o uno interno
   // generado (EAN-13 de uso en tienda, prefijo 20). Escanearlo en el POS

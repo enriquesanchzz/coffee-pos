@@ -16,6 +16,7 @@ import { formatDeliveryDate } from "./delivery-schedule-shared";
 import { kitComponentsByVariant, kitsContaining, type KitPiece } from "./kit-pieces";
 import { kitAvailability, pieceDemand } from "./kits-shared";
 import { storeComingSoon, storeOpenNow } from "./store-launch";
+import { currentPrice, promoActive, promoFields } from "./promo-price-shared";
 
 // Tienda en línea de Pata de Perro (patadeperro.club/tienda). Solo Pet Shop
 // de reventa (productos con su propio inventario, lib/pet-stock.ts). Se paga
@@ -142,7 +143,12 @@ async function withFlashOffers(products: StoreProduct[]): Promise<StoreProduct[]
     return {
       ...p,
       flash: toStoreFlash(offer),
-      variants: p.variants.map((v) => ({ ...v, listPrice: v.price, price: flashPrice(v.price, offer.percent) })),
+      // La oferta se calcula sobre el precio normal; si hay precio
+      // promocional más bajo, gana ese.
+      variants: p.variants.map((v) => {
+        const regular = v.listPrice ?? v.price;
+        return { ...v, listPrice: regular, price: Math.min(v.price, flashPrice(regular, offer.percent)) };
+      }),
     };
   });
 }
@@ -338,7 +344,10 @@ function toStoreProducts(
       variants: p.variants.map((v) => ({
         id: v.id,
         name: v.name,
-        price: v.price.toNumber(),
+        // Precio promocional vigente (lib/promo-price-shared.ts): el normal
+        // queda como listPrice, tachado.
+        price: currentPrice(promoFields(v)),
+        ...(promoActive(promoFields(v)) ? { listPrice: v.price.toNumber() } : {}),
         available: available.get(v.id) ?? 0,
         size: normalizeSize(v.size),
         neckCm: v.neckCm?.toNumber() ?? null,
@@ -471,6 +480,8 @@ export async function getStoreVariants(variantIds: string[]) {
   return variants.map((v) => {
     const offer = offers.get(v.productId);
     const price = v.price.toNumber();
+    const now = currentPrice(promoFields(v));
+    const withFlash = offer ? Math.min(now, flashPrice(price, offer.percent)) : now;
     return {
       id: v.id,
       productId: v.productId,
@@ -478,8 +489,9 @@ export async function getStoreVariants(variantIds: string[]) {
       variantName: v.name,
       imageUrl: v.product.imageUrl,
       tint: tints.get(v.product.categoryId) ?? 0,
-      price: offer ? flashPrice(price, offer.percent) : price,
-      ...(offer ? { listPrice: price, flash: toStoreFlash(offer) } : {}),
+      price: withFlash,
+      ...(withFlash < price ? { listPrice: price } : {}),
+      ...(offer ? { flash: toStoreFlash(offer) } : {}),
       available: available.get(v.id) ?? 0,
     };
   });
@@ -677,7 +689,10 @@ export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: st
               );
             }
             const offer = offers.get(v.productId);
-            if (offer) {
+            // Precio promocional vigente (lib/promo-price-shared.ts); la
+            // oferta relámpago solo si deja el precio más bajo.
+            const promo = currentPrice(promoFields(v));
+            if (offer && flashPrice(v.price.toNumber(), offer.percent) < promo) {
               const used = (offerUnits.get(v.productId) ?? 0) + qty;
               if (offer.remaining !== null && used > offer.remaining) {
                 throw new OrderError(
@@ -687,6 +702,8 @@ export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: st
               offerUnits.set(v.productId, used);
               const unitPrice = new Prisma.Decimal(flashPrice(v.price.toNumber(), offer.percent));
               prices.set(v.id, { unitPrice, listPrice: v.price, flashSaleId: offer.saleId });
+            } else if (promo < v.price.toNumber()) {
+              prices.set(v.id, { unitPrice: new Prisma.Decimal(promo), listPrice: v.price, flashSaleId: null });
             } else {
               prices.set(v.id, { unitPrice: v.price, listPrice: null, flashSaleId: null });
             }

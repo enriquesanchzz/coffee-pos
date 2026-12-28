@@ -29,6 +29,7 @@ import { BusinessUnitSelect } from "./business-unit-select";
 import { CategoryIconPicker } from "./category-icon-picker";
 import { PetVariantPanel } from "./pet-variant-panel";
 import { WholesalePriceCard } from "./wholesale-price-card";
+import { PromoPriceCard } from "./promo-price-card";
 import { PetProductTools } from "./pet-product-tools";
 import {
   deleteProduct as deleteProductAction,
@@ -429,7 +430,12 @@ export function ProductosWorkspace({
                   })()}
                   {editingDetail && !isLoadingDetail && (() => {
                     const variant = selectedProduct.variants.find((v) => v.id === editingDetail.variantId);
-                    return variant ? <WholesalePriceCard key={variant.id} employeeId={employeeId} variant={variant} /> : null;
+                    return variant ? (
+                      <>
+                        <PromoPriceCard key={`promo-${variant.id}`} employeeId={employeeId} variant={variant} />
+                        <WholesalePriceCard key={variant.id} employeeId={employeeId} variant={variant} />
+                      </>
+                    ) : null;
                   })()}
                   {editingDetail && !isLoadingDetail && (
                     <EditRecipeForm

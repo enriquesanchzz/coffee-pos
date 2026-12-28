@@ -46,6 +46,7 @@ import { saleFolio } from "@/lib/folio";
 import { recordAudit } from "@/lib/audit";
 import { awardSalePoints, getSaleLoyaltySummary, lockCustomer, revertSalePoints, withdrawReleasedCouponIfUnearned, type SaleLoyaltySummary } from "@/lib/loyalty-points";
 import { WHOLESALE_PROMOTION_NAME, wholesaleUnitPrice } from "@/lib/wholesale-shared";
+import { currentPrice, promoFields } from "@/lib/promo-price-shared";
 
 export type CreateSaleExtraIngredientInput = {
   ingredientId: string;
@@ -846,7 +847,8 @@ async function resolveSaleItems(
         orderCaps,
         variant.id,
         item.quantity,
-        variant.price.toNumber(),
+        // Precio promocional vigente (lib/promo-price-shared.ts).
+        currentPrice(promoFields(variant)),
         modifierOptions.length === 0 && resolvedExtras.length === 0
       )
     );

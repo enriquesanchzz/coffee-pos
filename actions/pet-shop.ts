@@ -28,6 +28,8 @@ import { generateInternalEan13, normalizeBarcode } from "@/lib/barcode";
 import { addPetStockEntry, ensurePetStockItems } from "@/lib/pet-stock";
 import { parseWholesale } from "@/lib/wholesale-shared";
 import { saveStockItemSettings } from "@/lib/stock-item-settings";
+import { parsePromoPrice } from "@/lib/promo-price-shared";
+import { zonedEndOfDay, zonedStartOfDay } from "@/lib/time";
 
 // Pet Shop: código de barras por variante, entradas de mercancía y
 // "comestible" (caducidad). Ver lib/pet-stock.ts.
@@ -117,6 +119,52 @@ export const setVariantStockSettings = safeAction(async function setVariantStock
   );
   refresh();
   return { ok: true };
+});
+
+// Precio promocional de una variante (lib/promo-price-shared.ts), para la
+// tienda y la caja. Vacío lo quita; fechas "YYYY-MM-DD" opcionales.
+export const setVariantPromo = safeAction(async function setVariantPromo(input: {
+  employeeId: string;
+  variantId: string;
+  promoPrice: string;
+  startsOn: string | null;
+  endsOn: string | null;
+}) {
+  await requireProductAdmin(input.employeeId);
+  const variant = await prisma.productVariant.findUnique({
+    where: { id: input.variantId },
+    select: { id: true, name: true, price: true, promoPrice: true, product: { select: { name: true } } },
+  });
+  if (!variant) throw new Error("La variante ya no existe.");
+  const promoPrice = parsePromoPrice(input.promoPrice, variant.price.toNumber());
+  const dateKey = /^\d{4}-\d{2}-\d{2}$/;
+  const startsOn = promoPrice === null ? null : input.startsOn || null;
+  const endsOn = promoPrice === null ? null : input.endsOn || null;
+  for (const d of [startsOn, endsOn]) if (d !== null && !dateKey.test(d)) throw new Error("Revisa las fechas.");
+  if (startsOn && endsOn && startsOn > endsOn) throw new Error("La fecha de fin debe ser igual o posterior a la de inicio.");
+  await prisma.productVariant.update({
+    where: { id: variant.id },
+    data: {
+      promoPrice,
+      promoStartsAt: startsOn ? zonedStartOfDay(startsOn) : null,
+      promoEndsAt: endsOn ? zonedEndOfDay(endsOn) : null,
+    },
+  });
+  await recordAudit({
+    action: "catalogo.promocion",
+    actorId: input.employeeId,
+    summary: `${variant.product.name} (${variant.name}): ${
+      promoPrice === null
+        ? "sin precio promocional"
+        : `promoción $${promoPrice.toFixed(2)} (normal $${variant.price.toFixed(2)})${startsOn || endsOn ? ` del ${startsOn ?? "hoy"} al ${endsOn ?? "sin fin"}` : ""}`
+    }`,
+    entityType: "ProductVariant",
+    entityId: variant.id,
+    details: { antes: variant.promoPrice?.toNumber() ?? null, despues: promoPrice, desde: startsOn, hasta: endsOn },
+  });
+  refresh();
+  revalidatePath("/tienda", "layout");
+  return { promoPrice };
 });
 
 // Genera un código interno (EAN-13 de uso en tienda) para productos sin
