@@ -13,6 +13,7 @@ import { receivePurchaseOrder as receivePurchaseOrderAction } from "@/actions/pu
 import { unitLabels } from "./enum-labels";
 import { withActionErrors } from "@/lib/action-result";
 import { useToast } from "@/components/ui/toast";
+import { LOT_NUMBER_MAX } from "@/lib/stock-item-settings-shared";
 
 // Ver lib/action-result.ts: convierte {__actionError} de vuelta en Error.
 const receivePurchaseOrder = withActionErrors(receivePurchaseOrderAction);
@@ -22,6 +23,7 @@ type LineState = {
   receivedQuantity: string;
   actualUnitCost: string;
   expirationDate: string;
+  lotNumber: string;
 };
 
 export function ReceiveOrderForm({
@@ -42,6 +44,7 @@ export function ReceiveOrderForm({
         receivedQuantity: String(roundQty(item.pendingQuantity / size)),
         actualUnitCost: String(roundQty(item.estimatedUnitCost * size)),
         expirationDate: "",
+        lotNumber: "",
       };
     })
   );
@@ -65,6 +68,7 @@ export function ReceiveOrderForm({
             receivedQuantity: Number(line.receivedQuantity) || 0,
             actualUnitCost: Number(line.actualUnitCost) || 0,
             expirationDate: line.expirationDate || undefined,
+            lotNumber: line.lotNumber || undefined,
           })),
         });
         router.refresh();
@@ -99,7 +103,7 @@ export function ReceiveOrderForm({
               {isFullyReceived ? (
                 <p className="text-xs text-muted-foreground">Ya se recibió por completo.</p>
               ) : (
-                <div className="flex items-end gap-2">
+                <div className="flex flex-wrap items-end gap-2">
                   <div className="flex flex-col gap-1">
                     <Label htmlFor={`qty-${item.id}`}>Cantidad recibida (esta pasada)</Label>
                     <Input
@@ -134,6 +138,19 @@ export function ReceiveOrderForm({
                         className="w-40"
                         value={line.expirationDate}
                         onChange={(e) => updateLine(item.id, { expirationDate: e.target.value })}
+                      />
+                    </div>
+                  )}
+                  {item.tracksExpiration && (
+                    <div className="flex flex-col gap-1">
+                      <Label htmlFor={`lot-${item.id}`}>Lote (opcional)</Label>
+                      <Input
+                        id={`lot-${item.id}`}
+                        className="w-36"
+                        maxLength={LOT_NUMBER_MAX}
+                        autoComplete="off"
+                        value={line.lotNumber}
+                        onChange={(e) => updateLine(item.id, { lotNumber: e.target.value })}
                       />
                     </div>
                   )}

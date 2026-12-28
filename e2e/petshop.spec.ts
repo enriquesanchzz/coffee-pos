@@ -51,8 +51,13 @@ test.describe.serial("Pet Shop: códigos, existencias y caducidad", () => {
     await page.fill("#stock-quantity", "5");
     await expect(page.getByRole("button", { name: "Agregar existencias" })).toBeDisabled();
     await page.fill("#stock-expiration", "2027-03-15");
+    // El lote queda ligado a esa caducidad.
+    await page.getByLabel("Lote (opcional)").fill("  L-2403  A ");
     await page.getByRole("button", { name: "Agregar existencias" }).click();
-    await expect(page.getByText("5 piezas · caduca")).toBeVisible();
+    await expect(page.getByText("5 piezas · lote L-2403 A · caduca")).toBeVisible();
+    const batch = await db.ingredientBatch.findFirstOrThrow({ where: { ingredientId: variant.stockItemId! }, orderBy: { receivedAt: "desc" } });
+    expect(batch.lotNumber).toBe("L-2403 A");
+    expect(batch.expirationDate?.toISOString().slice(0, 10)).toBe("2027-03-15");
   });
 
   test("la etiqueta de una variante se imprime a demanda, una a la vez", async ({ page }) => {

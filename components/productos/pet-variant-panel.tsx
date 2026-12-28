@@ -22,7 +22,7 @@ import {
   setVariantBarcode as setVariantBarcodeAction,
   setVariantStockSettings as setVariantStockSettingsAction,
 } from "@/actions/pet-shop";
-import { STORAGE_LOCATION_MAX } from "@/lib/stock-item-settings-shared";
+import { LOT_NUMBER_MAX, STORAGE_LOCATION_MAX } from "@/lib/stock-item-settings-shared";
 
 const addVariantStock = withActionErrors(addVariantStockAction);
 const generateVariantBarcode = withActionErrors(generateVariantBarcodeAction);
@@ -54,6 +54,7 @@ export function PetVariantPanel({
 
   const [quantity, setQuantity] = useState("");
   const [expiration, setExpiration] = useState("");
+  const [lotNumber, setLotNumber] = useState("");
   const [note, setNote] = useState("");
   const [stockError, setStockError] = useState<string | null>(null);
   const [isAdding, startAdding] = useTransition();
@@ -105,11 +106,13 @@ export function PetVariantPanel({
           variantId: variant.id,
           quantity: Number(quantity),
           expirationDate: expiration || undefined,
+          lotNumber: tracksExpiration ? lotNumber : undefined,
           note,
         });
         notify(`${quantity} ${Number(quantity) === 1 ? "pieza agregada" : "piezas agregadas"}.`);
         setQuantity("");
         setExpiration("");
+        setLotNumber("");
         setNote("");
         router.refresh();
       } catch (err) {
@@ -271,9 +274,10 @@ export function PetVariantPanel({
                 {stock.lots.map((lot) => {
                   const status = lotStatus(lot.date, todayKey);
                   return (
-                    <li key={lot.date ?? "sin-fecha"} className="flex items-center justify-between gap-2">
+                    <li key={`${lot.date ?? "sin-fecha"}|${lot.lotNumber ?? ""}`} className="flex items-center justify-between gap-2">
                       <span>
                         {lot.quantity} {lot.quantity === 1 ? "pieza" : "piezas"} ·{" "}
+                        {lot.lotNumber ? `lote ${lot.lotNumber} · ` : ""}
                         {lot.date ? `caduca ${formatExpiry(lot.date)}` : "sin fecha de caducidad"}
                       </span>
                       {status === "vencido" && <Badge variant="destructive">Vencido</Badge>}
@@ -314,6 +318,19 @@ export function PetVariantPanel({
                       type="date"
                       value={expiration}
                       onChange={(e) => setExpiration(e.target.value)}
+                      className="h-11"
+                    />
+                  </div>
+                )}
+                {tracksExpiration && (
+                  <div className="flex w-36 flex-col gap-1">
+                    <Label htmlFor="stock-lot">Lote (opcional)</Label>
+                    <Input
+                      id="stock-lot"
+                      maxLength={LOT_NUMBER_MAX}
+                      autoComplete="off"
+                      value={lotNumber}
+                      onChange={(e) => setLotNumber(e.target.value)}
                       className="h-11"
                     />
                   </div>

@@ -157,6 +157,8 @@ export type CreateVariantInput = {
   // caducidad si el producto es comestible). Ver addPetStockEntry.
   initialStock?: number;
   initialExpiration?: string;
+  // Número de lote de las existencias iniciales (perecederos).
+  initialLot?: string;
   // Alta guiada: medidas de la prenda (texto del formulario; vacío = sin dato).
   measures?: { neckCm: string; chestCm: string; backCm: string; weightMinKg: string; weightMaxKg: string };
   // Costo por pieza (Pet Shop de reventa): se guarda en su artículo de
@@ -548,7 +550,7 @@ export const createProductWithRecipe = safeAction(async function createProductWi
       data: { branchId: DEFAULT_BRANCH_ID, productId: product.id, isActive: true },
     });
 
-    const stockToAdd: { variantId: string; quantity: number; expirationDate?: string }[] = [];
+    const stockToAdd: { variantId: string; quantity: number; expirationDate?: string; lotNumber?: string }[] = [];
     const stockSettings: { variantId: string; lowStockAlert?: number; storageLocation?: string }[] = [];
     const costs: { variantId: string; cost: number }[] = [];
     for (const [index, variant] of input.variants.entries()) {
@@ -571,7 +573,12 @@ export const createProductWithRecipe = safeAction(async function createProductWi
         stockSettings.push({ variantId: createdVariant.id, lowStockAlert: variant.lowStockAlert, storageLocation: variant.storageLocation });
       }
       if (variant.initialStock && variant.initialStock > 0) {
-        stockToAdd.push({ variantId: createdVariant.id, quantity: variant.initialStock, expirationDate: variant.initialExpiration });
+        stockToAdd.push({
+          variantId: createdVariant.id,
+          quantity: variant.initialStock,
+          expirationDate: variant.initialExpiration,
+          lotNumber: variant.initialLot,
+        });
       }
 
       if (type === "RECETA") {
