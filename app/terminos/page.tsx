@@ -84,11 +84,17 @@ export default async function TerminosPage() {
             <li>
               Envío a domicilio
               {settings.deliveryZones.length === 1
-                ? ` en ${settings.deliveryZones[0].name}: ${formatCurrency(settings.deliveryZones[0].fee)}`
-                : `, según tu zona: ${settings.deliveryZones.map((z) => `${z.name} ${formatCurrency(z.fee)}`).join(", ")}`}
-              {settings.storeFreeDeliveryFrom !== null
-                ? `; gratis en compras desde ${formatCurrency(settings.storeFreeDeliveryFrom)}`
-                : ""}
+                ? ` en ${settings.deliveryZones[0].name}: ${formatCurrency(settings.deliveryZones[0].fee)}${
+                    settings.deliveryZones[0].freeFrom !== null
+                      ? `; gratis en compras desde ${formatCurrency(settings.deliveryZones[0].freeFrom)}`
+                      : ""
+                  }`
+                : `, según tu zona: ${settings.deliveryZones
+                    .map(
+                      (z) =>
+                        `${z.name} ${formatCurrency(z.fee)}${z.freeFrom !== null ? ` (gratis desde ${formatCurrency(z.freeFrom)})` : ""}`
+                    )
+                    .join(", ")}`}
               .
             </li>
           )}

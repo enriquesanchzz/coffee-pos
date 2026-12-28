@@ -40,6 +40,8 @@ export type DeliveryZoneOption = {
   name: string;
   area: string | null;
   fee: number;
+  // Envío gratis desde este subtotal en la zona; null = sin envío gratis.
+  freeFrom: number | null;
   variantId: string;
   // Días de reparto (0 = domingo); vacío = sin fecha de entrega.
   deliveryDays: number[];

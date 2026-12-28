@@ -277,6 +277,9 @@ model DeliveryZone {
   name         String
   area         String?
   fee          Decimal        @db.Decimal(10, 2)
+  // Envío gratis en compras desde este subtotal; null = sin envío gratis.
+  // (Antes era uno general, Branch.storeFreeDeliveryFrom, que ya no se usa.)
+  freeFrom     Decimal?       @db.Decimal(10, 2)
   isActive     Boolean        @default(true)
   // Entregas programadas (lib/delivery-schedule-shared.ts): días de la
   // semana que se reparte en esta zona (0 = domingo). Vacío = sin fecha:

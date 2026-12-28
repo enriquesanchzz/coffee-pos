@@ -16,7 +16,9 @@ const PRODUCT = `Correa Zonas ${STAMP}`;
 const PHONE = `35${STAMP}`;
 
 let variantId = "";
-let branchBefore: { onlineStoreEnabled: boolean; storePickupEnabled: boolean; storeDeliveryEnabled: boolean; storeFreeDeliveryFrom: unknown } | null = null;
+let branchBefore: { onlineStoreEnabled: boolean; storePickupEnabled: boolean; storeDeliveryEnabled: boolean } | null = null;
+
+let zonesFreeBefore: { id: string; freeFrom: unknown }[] = [];
 
 test.describe.configure({ mode: "serial" });
 
@@ -26,12 +28,14 @@ test.beforeAll(async () => {
     onlineStoreEnabled: branch.onlineStoreEnabled,
     storePickupEnabled: branch.storePickupEnabled,
     storeDeliveryEnabled: branch.storeDeliveryEnabled,
-    storeFreeDeliveryFrom: branch.storeFreeDeliveryFrom,
   };
   await db.branch.update({
     where: { id: BRANCH },
-    data: { onlineStoreEnabled: true, storePickupEnabled: true, storeDeliveryEnabled: true, storeFreeDeliveryFrom: null },
+    data: { onlineStoreEnabled: true, storePickupEnabled: true, storeDeliveryEnabled: true },
   });
+  // Sin envío gratis en las zonas de antes: cada prueba pone el suyo.
+  zonesFreeBefore = await db.deliveryZone.findMany({ select: { id: true, freeFrom: true } });
+  await db.deliveryZone.updateMany({ data: { freeFrom: null } });
   const category = await db.productCategory.create({ data: { name: `Zonas E2E ${STAMP}`, businessUnit: "PET_SHOP" } });
   const product = await db.product.create({
     data: {
@@ -59,6 +63,9 @@ test.afterAll(async () => {
   await db.productVariant.updateMany({ where: { id: { in: zones.map((z) => z.variantId) } }, data: { isActive: false } });
   await db.product.updateMany({ where: { name: PRODUCT }, data: { isActive: false, showOnline: false } });
   if (branchBefore) await db.branch.update({ where: { id: BRANCH }, data: branchBefore as never });
+  for (const z of zonesFreeBefore) {
+    await db.deliveryZone.updateMany({ where: { id: z.id }, data: { freeFrom: z.freeFrom as never } });
+  }
 });
 
 test("Administración agrega zonas con su costo y colonias", async ({ page }) => {
@@ -66,17 +73,21 @@ test("Administración agrega zonas con su costo y colonias", async ({ page }) =>
   await page.goto("/configuracion/envios");
   await expect(page.getByRole("heading", { name: "Envíos" })).toBeVisible();
 
-  for (const [name, fee, area] of [
-    [NORTE, "50", "Colonia Norte, Las Lomas"],
-    [SUR, "70", ""],
+  for (const [name, fee, area, freeFrom] of [
+    [NORTE, "50", "Colonia Norte, Las Lomas", ""],
+    [SUR, "70", "", "150"],
   ] as const) {
     await page.getByRole("button", { name: "Agregar zona" }).click();
     const form = page.getByRole("form", { name: "Zona nueva" });
     await form.getByLabel("Nombre de la zona").fill(name);
     await form.getByLabel("Costo de envío ($)").fill(fee);
     if (area) await form.getByLabel("Colonias que cubre (opcional)").fill(area);
+    if (freeFrom) await form.getByLabel("Envío gratis desde ($, opcional)").fill(freeFrom);
     await form.getByRole("button", { name: "Agregar zona" }).click();
     await expect(page.getByRole("listitem", { name: `Zona ${name}` })).toContainText(`$${fee}.00`);
+    await expect(page.getByRole("listitem", { name: `Zona ${name}` })).toContainText(
+      freeFrom ? `gratis desde $${freeFrom}.00` : "sin envío gratis"
+    );
   }
 
   // Nombre repetido.
@@ -127,6 +138,25 @@ test("el cliente elige su zona y paga el envío de esa zona", async ({ page }) =
   const order = await db.onlineOrder.findFirstOrThrow({ where: { phone: PHONE } });
   expect(order.deliveryFee.toNumber()).toBe(50);
   expect(order.deliveryZoneName).toBe(NORTE);
+});
+
+test("el envío gratis es de cada zona", async ({ page }) => {
+  const productId = (await db.productVariant.findUniqueOrThrow({ where: { id: variantId } })).productId;
+  await page.goto(`${PUBLIC}/tienda/producto/${productId}`);
+  await expect(page.getByText(/Gratis desde \$150\.00 según tu zona/)).toBeVisible();
+  await page.evaluate((id) => {
+    localStorage.setItem("pata-de-perro-carrito", JSON.stringify({ state: { lines: [{ variantId: id, quantity: 1 }] }, version: 0 }));
+  }, variantId);
+  await page.goto(`${PUBLIC}/tienda/carrito`);
+  await page.getByRole("radio", { name: /Envío a domicilio/ }).check();
+  const zones = page.getByRole("radiogroup", { name: "Tu zona" });
+  // $200 de compra: en Sur (gratis desde $150) no paga; en Norte, sí.
+  await zones.getByRole("radio", { name: new RegExp(SUR) }).check();
+  await expect(page.getByText("$200.00", { exact: true }).last()).toBeVisible();
+  await expect(page.getByRole("definition").filter({ hasText: "Gratis" })).toBeVisible();
+  await zones.getByRole("radio", { name: new RegExp(NORTE) }).check();
+  await expect(page.getByText("$250.00")).toBeVisible();
+  await expect(page.getByText("Te faltan $")).toHaveCount(0);
 });
 
 test("la caja cobra el envío de la zona del pedido", async ({ page }) => {

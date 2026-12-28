@@ -25,15 +25,15 @@ export default async function TiendaCarritoPage() {
           pickupEnabled: settings.storePickupEnabled,
           deliveryEnabled: settings.storeDeliveryEnabled,
           // Entregas programadas: los próximos días de reparto de cada zona.
-          zones: settings.deliveryZones.map(({ id, name, area, fee, deliveryDays }) => ({
+          zones: settings.deliveryZones.map(({ id, name, area, fee, freeFrom, deliveryDays }) => ({
             id,
             name,
             area,
             fee,
+            freeFrom,
             dates: zoneDeliveryDates(deliveryDays, settings.storeDeliveryCutoff),
           })),
           today: todayKey(),
-          freeDeliveryFrom: settings.storeFreeDeliveryFrom,
           storeAddress: publicAddress(settings),
           storeHours: openingHours(settings),
           paymentMethods: settings.storePaymentMethods,

@@ -39,12 +39,11 @@ test.beforeAll(async () => {
     onlineStoreEnabled: branch.onlineStoreEnabled,
     storePickupEnabled: branch.storePickupEnabled,
     storeDeliveryEnabled: branch.storeDeliveryEnabled,
-    storeFreeDeliveryFrom: branch.storeFreeDeliveryFrom,
     storeDeliveryCutoff: branch.storeDeliveryCutoff,
   };
   await db.branch.update({
     where: { id: BRANCH },
-    data: { onlineStoreEnabled: true, storePickupEnabled: true, storeDeliveryEnabled: true, storeFreeDeliveryFrom: null },
+    data: { onlineStoreEnabled: true, storePickupEnabled: true, storeDeliveryEnabled: true },
   });
   restoreZones = await onlyDeliveryZone(ZONE, 40);
   const category = await db.productCategory.create({ data: { name: `Ruta E2E ${STAMP}`, businessUnit: "PET_SHOP" } });

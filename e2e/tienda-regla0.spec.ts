@@ -20,7 +20,6 @@ const FIELDS = [
   "onlineStoreEnabled",
   "storePickupEnabled",
   "storeDeliveryEnabled",
-  "storeFreeDeliveryFrom",
   "storePaymentMethods",
   "storeReturnDays",
   "address",
@@ -39,14 +38,13 @@ let restoreZones: () => Promise<void> = async () => {};
 test.beforeAll(async () => {
   const branch = await db.branch.findUniqueOrThrow({ where: { id: BRANCH } });
   original = Object.fromEntries(FIELDS.map((f) => [f, branch[f]]));
-  restoreZones = await onlyDeliveryZone("zona urbana de Villa Ejemplo", 35);
+  restoreZones = await onlyDeliveryZone("zona urbana de Villa Ejemplo", 35, 150);
   await db.branch.update({
     where: { id: BRANCH },
     data: {
       onlineStoreEnabled: true,
       storePickupEnabled: false,
       storeDeliveryEnabled: true,
-      storeFreeDeliveryFrom: 150,
       storePaymentMethods: ["EFECTIVO", "TRANSFERENCIA"],
       storeReturnDays: 10,
       address: "CALLE EJEMPLO 10",

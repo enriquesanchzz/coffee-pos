@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deliveryFeeFor, deliveryFeeSummary, zoneLabel, zonesPhrase } from "../../lib/delivery-zones-shared";
+import { deliveryFeeFor, deliveryFeeSummary, freeDeliverySummary, zoneLabel, zonesPhrase } from "../../lib/delivery-zones-shared";
 import { buildOrderSlackMessage } from "../../lib/slack-message";
 
 test("el envío cuesta lo de la zona, salvo que llegue al envío gratis general", () => {
@@ -48,4 +48,12 @@ test("'Zona X' sin repetir 'Zona' cuando el nombre ya empieza así", () => {
   assert.equal(zoneLabel("  zona norte "), "zona norte");
   // "Zonas" o "Zonamérica" no son el prefijo.
   assert.equal(zoneLabel("Zonas altas"), "Zona Zonas altas");
+});
+
+test("envío gratis por zona: el más bajo y si cambia entre zonas", () => {
+  assert.deepEqual(freeDeliverySummary([]), { from: null, varies: false });
+  assert.deepEqual(freeDeliverySummary([{ freeFrom: null }, { freeFrom: null }]), { from: null, varies: false });
+  assert.deepEqual(freeDeliverySummary([{ freeFrom: 1200 }, { freeFrom: 1200 }]), { from: 1200, varies: false });
+  assert.deepEqual(freeDeliverySummary([{ freeFrom: 1200 }, { freeFrom: 800 }]), { from: 800, varies: true });
+  assert.deepEqual(freeDeliverySummary([{ freeFrom: 1200 }, { freeFrom: null }]), { from: 1200, varies: true });
 });

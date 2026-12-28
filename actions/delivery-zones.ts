@@ -10,12 +10,11 @@ import { requirePasswordSession, SessionExpiredError } from "@/lib/session";
 import { requirePermission } from "@/lib/permissions";
 import { deliveryAvailable, deliverySnapshot } from "@/lib/delivery-zones";
 import { DELIVERY_PRODUCT_ID, ensureDeliveryProduct } from "@/lib/online-store";
-import { ZONE_AREA_MAX, ZONE_FEE_MAX, ZONE_NAME_MAX } from "@/lib/delivery-zones-shared";
+import { FREE_FROM_MAX, ZONE_AREA_MAX, ZONE_FEE_MAX, ZONE_NAME_MAX } from "@/lib/delivery-zones-shared";
 import { isValidCutoff, normalizeDeliveryDays } from "@/lib/delivery-schedule-shared";
 
 // Administración → Envíos (lib/delivery-zones.ts): envío a domicilio
-// encendido o apagado, envío gratis desde (para todas las zonas) y las
-// zonas con su costo.
+// encendido o apagado y las zonas con su costo y su envío gratis.
 
 async function requireConfigActor() {
   const actor = await requirePasswordSession();
@@ -54,10 +53,8 @@ function done() {
 const audited = <A extends unknown[], R>(fn: (...args: A) => Promise<R>) => auditSettings("Envíos", fn, deliverySnapshot);
 
 export const updateDeliverySettings = safeAction(
-  audited(async function updateDeliverySettings(input: { enabled: boolean; freeFrom: number | null; cutoff?: string | null }) {
+  audited(async function updateDeliverySettings(input: { enabled: boolean; cutoff?: string | null }) {
     await requireConfigActor();
-    const freeFrom = input.freeFrom === null ? null : money(input.freeFrom, "El envío gratis desde", 100000);
-    if (freeFrom === 0) throw new Error("El envío gratis desde debe ser mayor a $0; déjalo vacío para no tenerlo.");
     const cutoff = typeof input.cutoff === "string" && input.cutoff.trim() ? input.cutoff.trim() : null;
     if (cutoff !== null && !isValidCutoff(cutoff)) throw new Error("La hora límite debe ser como 12:00.");
     await prisma.$transaction(async (tx) => {
@@ -65,7 +62,6 @@ export const updateDeliverySettings = safeAction(
         where: { id: DEFAULT_BRANCH_ID },
         data: {
           storeDeliveryEnabled: input.enabled,
-          storeFreeDeliveryFrom: freeFrom,
           ...(input.cutoff !== undefined ? { storeDeliveryCutoff: cutoff } : {}),
         },
       });
@@ -75,7 +71,15 @@ export const updateDeliverySettings = safeAction(
   })
 );
 
-export type SaveZoneInput = { id?: string; name: string; area: string; fee: number; deliveryDays?: number[] };
+export type SaveZoneInput = {
+  id?: string;
+  name: string;
+  area: string;
+  fee: number;
+  // Envío gratis desde este subtotal; null = sin envío gratis en la zona.
+  freeFrom?: number | null;
+  deliveryDays?: number[];
+};
 
 export const saveDeliveryZone = safeAction(
   audited(async function saveDeliveryZone(input: SaveZoneInput) {
@@ -87,6 +91,8 @@ export const saveDeliveryZone = safeAction(
     if (area.length > ZONE_AREA_MAX) throw new Error(`Las colonias pueden tener hasta ${ZONE_AREA_MAX} caracteres.`);
     const fee = money(input.fee, "El costo de envío", ZONE_FEE_MAX);
     const deliveryDays = normalizeDeliveryDays(input.deliveryDays ?? []);
+    const freeFrom = input.freeFrom == null ? null : money(input.freeFrom, "El envío gratis desde", FREE_FROM_MAX);
+    if (freeFrom === 0) throw new Error("El envío gratis desde debe ser mayor a $0; déjalo vacío para no tenerlo.");
 
     await prisma.$transaction(async (tx) => {
       const duplicate = await tx.deliveryZone.findFirst({
@@ -97,13 +103,13 @@ export const saveDeliveryZone = safeAction(
       if (input.id) {
         const zone = await tx.deliveryZone.findUnique({ where: { id: input.id } });
         if (!zone || zone.branchId !== DEFAULT_BRANCH_ID) throw new Error("No se encontró la zona.");
-        await tx.deliveryZone.update({ where: { id: zone.id }, data: { name, area: area || null, fee, deliveryDays } });
+        await tx.deliveryZone.update({ where: { id: zone.id }, data: { name, area: area || null, fee, freeFrom, deliveryDays } });
         await tx.productVariant.update({ where: { id: zone.variantId }, data: { name, price: fee } });
       } else {
         await ensureDeliveryProduct(tx);
         const variant = await tx.productVariant.create({ data: { productId: DELIVERY_PRODUCT_ID, name, price: fee } });
         await tx.deliveryZone.create({
-          data: { branchId: DEFAULT_BRANCH_ID, name, area: area || null, fee, deliveryDays, variantId: variant.id },
+          data: { branchId: DEFAULT_BRANCH_ID, name, area: area || null, fee, freeFrom, deliveryDays, variantId: variant.id },
         });
       }
     });

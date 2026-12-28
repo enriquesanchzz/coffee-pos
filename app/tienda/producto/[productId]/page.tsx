@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getBusinessSettings } from "@/lib/settings";
 import { getStoreProduct } from "@/lib/online-store";
-import { deliveryFeeSummary, zonesPhrase } from "@/lib/delivery-zones-shared";
+import { deliveryFeeSummary, freeDeliverySummary, zonesPhrase } from "@/lib/delivery-zones-shared";
 import { getSignedInCustomer } from "@/lib/customer-account";
 import { getStoreComplements } from "@/lib/complements";
 import { orNotFound } from "@/lib/not-found";
@@ -91,7 +91,8 @@ export default async function TiendaProductoPage({ params }: { params: Promise<{
           storeAddress: publicAddress(settings),
           deliveryFee: deliveryFeeSummary(settings.deliveryZones).fee,
           deliveryFeeVaries: deliveryFeeSummary(settings.deliveryZones).varies,
-          freeDeliveryFrom: settings.storeFreeDeliveryFrom,
+          freeDeliveryFrom: freeDeliverySummary(settings.deliveryZones).from,
+          freeDeliveryVaries: freeDeliverySummary(settings.deliveryZones).varies,
           deliveryArea: zonesPhrase(settings.deliveryZones),
           payMoment: payMomentPhrase(settings),
         }}
