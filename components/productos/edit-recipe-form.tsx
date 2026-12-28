@@ -77,6 +77,8 @@ export function EditRecipeForm({
   const [size, setSize] = useState(detail.size ?? "");
   const [color, setColor] = useState(detail.color ?? "");
   const [note, setNote] = useState(detail.note ?? "");
+  const properties = detail.productVariantProperties;
+  const [propertyValues, setPropertyValues] = useState<string[]>(properties.map((_, i) => detail.propertyValues[i] ?? ""));
   const [lines, setLines] = useState<LineDraft[]>(linesFromDetail(detail));
   const [milkOptions, setMilkOptions] = useState<ModifierOptionDraft[]>(optionsFromDetail(detail.milkOptions));
   const [extraOptions, setExtraOptions] = useState<ModifierOptionDraft[]>(optionsFromDetail(detail.extraOptions));
@@ -124,6 +126,7 @@ export function EditRecipeForm({
           size: size || undefined,
           color: color || undefined,
           note: note || undefined,
+          propertyValues: properties.length > 0 ? propertyValues : undefined,
         });
         onSaved();
         notify("Cambios guardados.");
@@ -220,6 +223,9 @@ export function EditRecipeForm({
             onColorChange={setColor}
             note={note}
             onNoteChange={setNote}
+            properties={properties}
+            propertyValues={propertyValues}
+            onPropertyValuesChange={setPropertyValues}
             lines={lines}
             onLinesChange={setLines}
             milkOptions={milkOptions}

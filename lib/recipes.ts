@@ -33,7 +33,14 @@ export type ProductCategoryOption = {
   inheritTraits: boolean;
 };
 
-export type ProductBasicInfo = { id: string; name: string; type: ProductType; categoryName: string };
+export type ProductBasicInfo = {
+  id: string;
+  name: string;
+  type: ProductType;
+  categoryName: string;
+  // En qué cambian sus variantes (lib/variant-properties-shared.ts).
+  variantProperties?: string[];
+};
 
 // Para la pantalla "+ Agregar variante" (punto 2, "Módulo Productos") —
 // solo lo necesario para el encabezado, no trae variantes.
@@ -42,7 +49,13 @@ export async function getProductBasicInfo(productId: string): Promise<ProductBas
     where: { id: productId },
     include: { category: true },
   });
-  return { id: product.id, name: product.name, type: product.type, categoryName: product.category.name };
+  return {
+    id: product.id,
+    name: product.name,
+    type: product.type,
+    categoryName: product.category.name,
+    variantProperties: product.variantProperties,
+  };
 }
 
 // systemToo: incluye "Envíos", la categoría del producto de sistema "Envío a
@@ -171,6 +184,8 @@ export type RecipeOverviewVariant = {
   size: string | null;
   color: string | null;
   note: string | null;
+  // Valores de las propiedades del producto, en orden.
+  propertyValues: string[];
   barcode: string | null;
   // Mayoreo (lib/wholesale-shared.ts).
   wholesalePrice: number | null;
@@ -210,6 +225,8 @@ export type RecipeOverviewProduct = {
   onlineDescription: string | null;
   // Fotos adicionales (la principal es imageUrl).
   imageUrls: string[];
+  // En qué cambian sus variantes (lib/variant-properties-shared.ts).
+  variantProperties: string[];
   variants: RecipeOverviewVariant[];
 };
 
@@ -269,6 +286,7 @@ export async function getRecipeOverview(): Promise<RecipeOverviewProduct[]> {
     keyPoints: product.keyPoints,
     onlineDescription: product.onlineDescription,
     imageUrls: product.imageUrls,
+    variantProperties: product.variantProperties,
     variants: product.variants.map((variant) => ({
       id: variant.id,
       name: variant.name,
@@ -280,6 +298,7 @@ export async function getRecipeOverview(): Promise<RecipeOverviewProduct[]> {
       size: variant.size,
       color: variant.color,
       note: variant.note,
+      propertyValues: variant.propertyValues,
       barcode: variant.barcode,
       wholesalePrice: variant.wholesalePrice?.toNumber() ?? null,
       wholesaleMinQty: variant.wholesaleMinQty,
@@ -335,6 +354,9 @@ export type VariantRecipeDetail = {
   size: string | null;
   color: string | null;
   note: string | null;
+  // Propiedades del producto y los valores de esta variante.
+  productVariantProperties: string[];
+  propertyValues: string[];
   // null si el producto es REVENTA_DIRECTA (no tiene receta que editar).
   recipeId: string | null;
   activeVersionNumber: number | null;
@@ -411,6 +433,8 @@ export async function getVariantRecipeDetail(
     size: variant.size,
     color: variant.color,
     note: variant.note,
+    productVariantProperties: variant.product.variantProperties,
+    propertyValues: variant.propertyValues,
     recipeId: recipe?.id ?? null,
     activeVersionNumber: version?.versionNumber ?? null,
     lines: (version?.ingredients ?? []).map((line) => ({

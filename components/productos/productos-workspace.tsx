@@ -401,6 +401,7 @@ export function ProductosWorkspace({
                       name: selectedProduct.name,
                       type: selectedProduct.type,
                       categoryName: selectedProduct.categoryName,
+                      variantProperties: selectedProduct.variantProperties,
                     } satisfies ProductBasicInfo
                   }
                   ingredientOptions={{

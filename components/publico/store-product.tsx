@@ -142,8 +142,17 @@ export function StoreProductView({
           )}
           {product.description && <ProductDescription text={product.description} />}
 
+          {product.variants.length > 1 && product.variantProperties && product.variantProperties.length > 0 && (
+            <p className="-mb-2 text-sm font-semibold" id="opcion-titulo">
+              {product.variantProperties.join(" · ")}
+            </p>
+          )}
           {product.variants.length > 1 && (
-            <div role="group" aria-label="Opción" className="flex flex-wrap gap-2">
+            <div
+              role="group"
+              aria-label={product.variantProperties?.length ? product.variantProperties.join(" y ") : "Opción"}
+              className="flex flex-wrap gap-2"
+            >
               {product.variants.map((v) => {
                 const active = v.id === variantId;
                 return (

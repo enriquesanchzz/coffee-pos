@@ -22,6 +22,13 @@ import { normalizeTraits } from "@/lib/product-traits";
 import { generateInternalEan13, normalizeBarcode } from "@/lib/barcode";
 import { DOG_SIZES } from "@/lib/store-look";
 import {
+  cleanPropertyValues,
+  duplicateCombination,
+  legacyFields,
+  normalizeProperties,
+  variantNameFromValues,
+} from "@/lib/variant-properties-shared";
+import {
   BREED_LENGTH,
   BREEDS_MAX,
   CHEW_LEVELS,
@@ -153,6 +160,9 @@ export type CreateVariantInput = {
   size?: string;
   color?: string;
   note?: string;
+  // Valor de cada propiedad del producto (Product.variantProperties), en
+  // orden. Con propiedades, el nombre puede venir vacío: sale de los valores.
+  propertyValues?: string[];
   // Pet Shop de reventa, al dar de alta: piezas con las que arranca (y su
   // caducidad si el producto es comestible). Ver addPetStockEntry.
   initialStock?: number;
@@ -357,6 +367,8 @@ async function saveInitialCosts(
 export type CreateProductWithRecipeInput = {
   employeeId: string;
   productName: string;
+  // En qué cambian las variantes, hasta 2 (lib/variant-properties-shared.ts).
+  variantProperties?: string[];
   imageUrl?: string;
   // Galería (la primera es la principal); si viene, reemplaza a imageUrl.
   // El alta guiada la pide: al menos una foto.
@@ -412,6 +424,21 @@ export const createProductWithRecipe = safeAction(async function createProductWi
   }
 
   const type = input.type ?? "RECETA";
+
+  // Propiedades: cada variante captura su valor y su nombre sale de ellos.
+  const variantProperties = normalizeProperties(input.variantProperties ?? []);
+  const propertyRows = input.variants.map((v, i) =>
+    variantProperties.length > 0 ? cleanPropertyValues(variantProperties, v.propertyValues ?? [], `Variante ${i + 1}`) : []
+  );
+  if (variantProperties.length > 0) {
+    const repeated = duplicateCombination(propertyRows);
+    if (repeated) throw new Error(`Hay dos variantes ${repeated}: cambia alguna.`);
+    input.variants = input.variants.map((v, i) => ({
+      ...v,
+      name: v.name.trim() || variantNameFromValues(propertyRows[i]),
+      ...legacyFields(variantProperties, propertyRows[i]),
+    }));
+  }
 
   for (const variant of input.variants) {
     if (!variant.name.trim()) {
@@ -543,6 +570,7 @@ export const createProductWithRecipe = safeAction(async function createProductWi
         conditionNote: conditionNote || null,
         breedExamples: cleanList(input.breedExamples ?? [], BREEDS_MAX, BREED_LENGTH),
         showOnline: input.showOnline ?? true,
+        variantProperties,
       },
     });
 
@@ -564,6 +592,7 @@ export const createProductWithRecipe = safeAction(async function createProductWi
           size: variant.size?.trim() || null,
           color: variant.color?.trim() || null,
           note: variant.note?.trim() || null,
+          propertyValues: propertyRows[index],
           ...(variantMeasures[index] ?? {}),
           barcode: variant.generateBarcode ? await freeInternalBarcode(tx) : manualCodes[index],
         },
@@ -645,7 +674,14 @@ export type AddVariantToProductInput = {
 export const addVariantToProduct = safeAction(async function addVariantToProduct(input: AddVariantToProductInput) {
   await assertSessionEmployee(input.employeeId);
 
-  const variant = input.variant;
+  // Producto con propiedades: los valores de la variante, en su orden; el
+  // nombre sale de ellos si no se escribe otro.
+  const owner = await prisma.product.findUnique({ where: { id: input.productId }, select: { variantProperties: true } });
+  const properties = owner?.variantProperties ?? [];
+  const values = properties.length > 0 ? cleanPropertyValues(properties, input.variant.propertyValues ?? []) : [];
+  const variant = properties.length > 0
+    ? { ...input.variant, name: input.variant.name.trim() || variantNameFromValues(values), ...legacyFields(properties, values) }
+    : input.variant;
   if (!variant.name.trim()) {
     throw new Error("La variante necesita un nombre.");
   }
@@ -674,6 +710,7 @@ export const addVariantToProduct = safeAction(async function addVariantToProduct
         size: variant.size?.trim() || null,
         color: variant.color?.trim() || null,
         note: variant.note?.trim() || null,
+        propertyValues: values,
       },
     });
 
@@ -722,6 +759,8 @@ export type UpdateVariantRecipeInput = {
   size?: string;
   color?: string;
   note?: string;
+  // Valores de las propiedades del producto (Product.variantProperties).
+  propertyValues?: string[];
   // Nivel producto (no de la variante) — se actualiza vía el producto
   // dueño de esta variante.
   imageUrl?: string;
@@ -741,6 +780,16 @@ export type UpdateVariantRecipeInput = {
 export const updateVariantRecipe = safeAction(async function updateVariantRecipe(input: UpdateVariantRecipeInput) {
   await assertSessionEmployee(input.employeeId);
 
+  const owner = await prisma.productVariant.findUnique({
+    where: { id: input.variantId },
+    select: { product: { select: { variantProperties: true } } },
+  });
+  const properties = owner?.product.variantProperties ?? [];
+  const values =
+    properties.length > 0 && input.propertyValues !== undefined ? cleanPropertyValues(properties, input.propertyValues) : null;
+  if (values) {
+    input = { ...input, name: input.name.trim() || variantNameFromValues(values), ...legacyFields(properties, values) };
+  }
   const name = input.name.trim();
   if (!name) {
     throw new Error("El nombre de la variante es obligatorio.");
@@ -770,6 +819,7 @@ export const updateVariantRecipe = safeAction(async function updateVariantRecipe
         size: input.size?.trim() || null,
         color: input.color?.trim() || null,
         note: input.note?.trim() || null,
+        ...(values ? { propertyValues: values } : {}),
       },
       include: { product: true },
     });

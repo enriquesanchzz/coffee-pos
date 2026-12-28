@@ -83,6 +83,8 @@ export type StoreVariant = {
 export type StoreProduct = {
   id: string;
   name: string;
+  // En qué cambian sus variantes, ej. ["Color", "Tamaño"] (vacío = libre).
+  variantProperties?: string[];
   imageUrl: string | null;
   // Galería completa (la principal primero).
   images: string[];
@@ -341,6 +343,7 @@ function toStoreProducts(
       chewLevel: p.chewLevel,
       allergens: p.allergenTags,
       keyPoints: p.keyPoints,
+      variantProperties: p.variantProperties,
       variants: p.variants.map((v) => ({
         id: v.id,
         name: v.name,

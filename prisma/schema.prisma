@@ -509,9 +509,9 @@ model Branch {
   // ("Gana puntos en cada compra"). Vacía = sin franja.
   storeLoyaltyText         String?
   // Administración → Diseño de tienda: carrusel de banners en la portada.
-  storeBannersEnabled      Boolean            @default(true)
+  storeBannersEnabled      Boolean           @default(true)
   // Segundos que se ve cada banner antes de pasar al siguiente.
-  storeBannerSeconds       Int                @default(5)
+  storeBannerSeconds       Int               @default(5)
   // Negocios que ve el cliente (tarjeta, registro, "Cómo funciona"): uno
   // apagado no muestra sus puntos, reglas, niveles ni cupones, y los cupones
   // de cumpleaños que serían suyos se dan en el otro (lib/public-business.ts).
@@ -926,6 +926,9 @@ model Product {
   conditionNote     String?
   // Ropa: razas de ejemplo a las que les queda ("Chihuahua", "Pug").
   breedExamples     String[]        @default([])
+  // En qué cambian sus variantes (lib/variant-properties-shared.ts): hasta 2
+  // propiedades, ej. ["Color", "Tamaño"]. Vacío = variantes con nombre libre.
+  variantProperties String[]        @default([])
   // Juguetes y accesorios: nivel de mordida y 3-4 puntos clave.
   chewLevel         ChewLevel?
   keyPoints         String[]        @default([])
@@ -1066,13 +1069,16 @@ model ProductVariant {
   // Mayoreo (lib/wholesale-shared.ts): precio por pieza para clientes
   // mayoristas (Customer.isWholesale) o, si hay wholesaleMinQty, para
   // cualquiera que lleve esa cantidad o más en una línea. Null = sin mayoreo.
-  wholesalePrice  Decimal? @db.Decimal(10, 2)
+  wholesalePrice  Decimal?  @db.Decimal(10, 2)
   wholesaleMinQty Int?
   // Precio promocional (lib/promo-price-shared.ts): en la tienda (con el
   // normal tachado) y en caja, dentro de sus fechas (null = sin límite).
-  promoPrice      Decimal?   @db.Decimal(10, 2)
+  promoPrice      Decimal?  @db.Decimal(10, 2)
   promoStartsAt   DateTime?
   promoEndsAt     DateTime?
+  // Valor de cada propiedad del producto (Product.variantProperties), en el
+  // mismo orden, ej. ["Rojo", "Chico"].
+  propertyValues  String[]  @default([])
 
   // Código de barras: el del fabricante (capturado/escaneado) o uno interno
   // generado (EAN-13 de uso en tienda, prefijo 20). Escanearlo en el POS
