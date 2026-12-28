@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import type { BusinessUnit, ChewLevel, DogSize, ItemCondition, ProductTrait, VariantTemperature } from "@prisma/client";
 import type { ProductCategoryOption, IngredientOption, ComposedRecipeOption, IngredientCategoryOption } from "@/lib/recipes";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,6 +10,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { cn, formatCurrency } from "@/lib/utils";
+import {
+  duplicateCombination,
+  normalizeProperties,
+  PROPERTIES_MAX,
+  PROPERTY_NAME_MAX,
+  PROPERTY_SUGGESTIONS,
+  PROPERTY_VALUE_MAX,
+  variantNameFromValues,
+} from "@/lib/variant-properties-shared";
 import { createProductWithRecipe as createProductWithRecipeAction, type RecipeLineInput } from "@/actions/recipes";
 import { emptyLine, initialLine, type LineDraft } from "./recipe-lines-editor";
 import { modifierOptionsToInput, type ModifierOptionDraft } from "./modifier-options-editor";
@@ -64,6 +73,8 @@ type VariantDraft = {
   storageLocation: string;
   codeMode: CodeMode;
   barcode: string;
+  // Valor de cada propiedad elegida (Color, Tamaño…), en orden.
+  propertyValues: string[];
 };
 
 function blankVariant(key: string, lines: LineDraft[]): VariantDraft {
@@ -91,6 +102,7 @@ function blankVariant(key: string, lines: LineDraft[]): VariantDraft {
     storageLocation: "",
     codeMode: "generar",
     barcode: "",
+    propertyValues: [],
   };
 }
 
@@ -157,6 +169,10 @@ export function NewProductForm({
   const [conditionNote, setConditionNote] = useState("");
   const [breeds, setBreeds] = useState<string[]>([]);
   const [hasVariants, setHasVariants] = useState(false);
+  // En qué cambian las variantes; null = lo que sugiere la categoría.
+  const [chosenProperties, setChosenProperties] = useState<string[] | null>(null);
+  const [customProperty, setCustomProperty] = useState("");
+  useEffect(() => setChosenProperties(null), [categoryId]);
   // Key fijo en el estado inicial (SSR + hidratación), ver recipe-lines-editor.tsx.
   const [variants, setVariants] = useState<VariantDraft[]>([blankVariant("variante-inicial", [initialLine()])]);
   const [supplierChoice, setSupplierChoice] = useState("");
@@ -189,9 +205,24 @@ export function NewProductForm({
   const canCost = tracksStock;
   const canBarcode = !prepared;
 
+  // Propiedades de las variantes (lib/variant-properties-shared.ts): la
+  // categoría sugiere Talla y/o Color; se pueden cambiar (hasta 2).
+  const suggestedProperties = [...(asks("TALLA") ? ["Talla"] : []), ...(asks("COLOR") ? ["Color"] : [])];
+  const properties = hasVariants && !prepared ? (chosenProperties ?? suggestedProperties) : [];
+  const valuesOf = (v: VariantDraft) => properties.map((_, i) => v.propertyValues[i] ?? "");
+  const variantName = (v: VariantDraft) => (properties.length > 0 ? variantNameFromValues(valuesOf(v)) : v.name.trim());
+
+  function toggleProperty(property: string) {
+    const current = properties;
+    const next = current.includes(property) ? current.filter((p) => p !== property) : [...current, property].slice(0, PROPERTIES_MAX);
+    setChosenProperties(next);
+    // Los valores capturados siguen a su propiedad.
+    setVariants((rows) => rows.map((v) => ({ ...v, propertyValues: next.map((p) => v.propertyValues[current.indexOf(p)] ?? "") })));
+  }
+
   const list = hasVariants ? variants : variants.slice(0, 1);
   const categoryReady = categoryId === NEW_CATEGORY ? !!newCategory.name.trim() : !!categoryId;
-  const productReady = categoryReady && !!name.trim() && (!hasVariants || variants.every((v) => v.name.trim()));
+  const productReady = categoryReady && !!name.trim() && (!hasVariants || variants.every((v) => (properties.length > 0 ? valuesOf(v).every((x) => x.trim()) : v.name.trim())));
   const pricesReady = productReady && list.every((v) => Number(v.price) > 0);
 
   // Pasos visibles (5 y 6 dependen de la categoría) numerados en orden.
@@ -210,13 +241,18 @@ export function NewProductForm({
   }
 
   function variantLabel(v: VariantDraft) {
-    return hasVariants ? v.name.trim() || "Variante sin nombre" : name.trim() || "Producto";
+    return hasVariants ? variantName(v) || "Variante sin nombre" : name.trim() || "Producto";
   }
 
   function handleSubmit() {
     setError(null);
     if (!pricesReady) {
       setError("Completa el nombre, las variantes y el precio de cada una.");
+      return;
+    }
+    const repeated = properties.length > 0 ? duplicateCombination(list.map(valuesOf)) : null;
+    if (repeated) {
+      setError(`Hay dos variantes ${repeated}: cambia alguna.`);
       return;
     }
     const comestible = asks("COMESTIBLE") && tracksStock;
@@ -255,6 +291,7 @@ export function NewProductForm({
         const created = await createProductWithRecipe({
           employeeId,
           productName: name,
+          variantProperties: properties,
           type: prepared ? "RECETA" : "REVENTA_DIRECTA",
           photos,
           showOnline: !hideOnline,
@@ -276,7 +313,8 @@ export function NewProductForm({
           supplierId: canCost && supplierChoice && supplierChoice !== NEW_SUPPLIER ? supplierChoice : undefined,
           newSupplierName: canCost && supplierChoice === NEW_SUPPLIER ? newSupplierName : undefined,
           variants: list.map((v) => ({
-            name: hasVariants ? v.name : SINGLE_VARIANT_NAME,
+            name: hasVariants ? variantName(v) : SINGLE_VARIANT_NAME,
+            propertyValues: properties.length > 0 ? valuesOf(v) : undefined,
             price: Number(v.price) || 0,
             lines: prepared ? linesToInput(v.lines) : [],
             temperature: prepared ? v.temperature || undefined : undefined,
@@ -318,7 +356,7 @@ export function NewProductForm({
   function variantDetails(v: VariantDraft) {
     return (
       <>
-        {(asks("TALLA") || asks("COLOR")) && (
+        {(asks("TALLA") || asks("COLOR")) && properties.length === 0 && (
           <div className="flex flex-wrap gap-3">
             {asks("TALLA") && (
               <div className="flex w-28 flex-col gap-1">
@@ -651,7 +689,7 @@ export function NewProductForm({
             label="¿Tiene variantes?"
             options={[
               { value: "no", label: "No, es uno solo" },
-              { value: "si", label: prepared ? "Sí (tamaños, temperaturas)" : "Sí (tallas, colores, tamaños)" },
+              { value: "si", label: prepared ? "Sí (tamaños, temperaturas)" : "Sí (color, tamaño, aroma…)" },
             ]}
             value={hasVariants ? "si" : "no"}
             onChange={(v) => setHasVariants(v === "si")}
@@ -659,19 +697,114 @@ export function NewProductForm({
 
           {hasVariants ? (
             <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/30 p-3">
+              {!prepared && (
+                <fieldset className="flex flex-col gap-2">
+                  <legend className="text-sm font-medium">¿En qué cambian? (hasta {PROPERTIES_MAX})</legend>
+                  <div className="flex flex-wrap gap-2" role="group" aria-label="Propiedades de las variantes">
+                    {[...new Set([...PROPERTY_SUGGESTIONS, ...properties])].map((p) => {
+                      const on = properties.includes(p);
+                      return (
+                        <button
+                          key={p}
+                          type="button"
+                          aria-pressed={on}
+                          disabled={!on && properties.length >= PROPERTIES_MAX}
+                          onClick={() => toggleProperty(p)}
+                          className={cn(
+                            "min-h-9 rounded-full border px-3 text-sm disabled:opacity-40",
+                            on ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-muted"
+                          )}
+                        >
+                          {p}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {properties.length < PROPERTIES_MAX && (
+                    <div className="flex flex-wrap items-end gap-2">
+                      <div className="flex flex-col gap-1">
+                        <Label htmlFor="otra-propiedad" className="text-xs">
+                          Otra
+                        </Label>
+                        <Input
+                          id="otra-propiedad"
+                          className="h-9 w-40"
+                          maxLength={PROPERTY_NAME_MAX}
+                          placeholder="ej. Diseño"
+                          value={customProperty}
+                          onChange={(e) => setCustomProperty(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              const [p] = normalizeProperties([customProperty]);
+                              if (p && !properties.includes(p)) toggleProperty(p);
+                              setCustomProperty("");
+                            }
+                          }}
+                        />
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-9"
+                        disabled={!customProperty.trim()}
+                        onClick={() => {
+                          const [p] = normalizeProperties([customProperty]);
+                          if (p && !properties.includes(p)) toggleProperty(p);
+                          setCustomProperty("");
+                        }}
+                      >
+                        Agregar
+                      </Button>
+                    </div>
+                  )}
+                  <p className="text-xs text-muted-foreground">
+                    {properties.length === 0
+                      ? "Sin propiedades, cada variante lleva un nombre libre."
+                      : `Cada variante captura su ${properties.map((p) => p.toLowerCase()).join(" y ")}; su nombre se arma solo.`}
+                  </p>
+                </fieldset>
+              )}
               <p className="text-sm font-medium">Variantes</p>
               {variants.map((v, index) => (
                 <div key={v.key} className="flex flex-col gap-3 rounded-md border border-border bg-background p-3">
                   <div className="flex items-end gap-2">
+                    {properties.length > 0 ? (
+                      <div className="flex flex-1 flex-col gap-1">
+                        <p className="text-sm font-medium">
+                          Variante {index + 1}
+                          {variantName(v) && <span className="font-normal text-muted-foreground"> · {variantName(v)}</span>}
+                        </p>
+                        <div className="flex flex-wrap gap-3">
+                          {properties.map((p, i) => (
+                            <div key={p} className="flex min-w-28 flex-1 flex-col gap-1">
+                              <Label htmlFor={`${v.key}-prop-${i}`}>{p}</Label>
+                              <Input
+                                id={`${v.key}-prop-${i}`}
+                                maxLength={PROPERTY_VALUE_MAX}
+                                value={v.propertyValues[i] ?? ""}
+                                onChange={(e) => {
+                                  const next = valuesOf(v);
+                                  next[i] = e.target.value;
+                                  updateVariant(v.key, { propertyValues: next });
+                                }}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ) : (
                     <div className="flex flex-1 flex-col gap-1">
                       <Label htmlFor={`${v.key}-name`}>Variante {index + 1}</Label>
                       <Input
                         id={`${v.key}-name`}
                         value={v.name}
                         onChange={(e) => updateVariant(v.key, { name: e.target.value })}
-                        placeholder={prepared ? "ej. Grande" : asks("TALLA") ? "ej. Talla M" : "ej. Azul"}
+                        placeholder={prepared ? "ej. Grande" : "ej. Edición especial"}
                       />
                     </div>
+                    )}
                     {variants.length > 1 && (
                       <Button
                         type="button"

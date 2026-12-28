@@ -59,9 +59,11 @@ test("ropa con tallas: medidas, costo con proveedor nuevo, existencias y código
   await expect(page.getByText("Temperatura", { exact: true })).toHaveCount(0);
 
   await page.getByRole("group", { name: "¿Tiene variantes?" }).getByRole("button", { name: /^Sí/ }).click();
-  await page.getByLabel("Variante 1").fill("Talla S");
+  // La ropa sugiere Talla y Color como propiedades; el nombre se arma solo.
+  const props = page.getByRole("group", { name: "Propiedades de las variantes" });
+  await expect(props.getByRole("button", { name: "Talla", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(props.getByRole("button", { name: "Color", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "+ Agregar variante" }).click();
-  await page.getByLabel("Variante 2").fill("Talla M");
   const talla = page.getByLabel("Talla", { exact: true });
   await talla.nth(0).fill("S");
   await talla.nth(1).fill("M");
@@ -80,10 +82,10 @@ test("ropa con tallas: medidas, costo con proveedor nuevo, existencias y código
   await page.getByLabel("Nombre del proveedor").fill(`Bazar Alta ${STAMP}`);
 
   // 5. Existencias y 6. Código
-  await page.getByLabel("Talla S", { exact: true }).fill("2");
-  await page.getByLabel("Talla M", { exact: true }).fill("1");
+  await page.getByLabel("S · Rojo", { exact: true }).fill("2");
+  await page.getByLabel("M · Rojo", { exact: true }).fill("1");
   await page
-    .getByRole("group", { name: "Código de Talla M" })
+    .getByRole("group", { name: "Código de M · Rojo" })
     .getByRole("button", { name: "Usar el del producto" })
     .click();
   await page.getByLabel("Código del fabricante").fill(`${factoryCode}${checkDigit(factoryCode)}`);
@@ -94,11 +96,16 @@ test("ropa con tallas: medidas, costo con proveedor nuevo, existencias y código
     where: { name },
     include: { variants: { orderBy: { name: "asc" }, include: { stockItem: { include: { suppliers: { include: { supplier: true } } } } } } },
   });
-  expect(product).toMatchObject({ type: "REVENTA_DIRECTA", condition: "LIKE_NEW", keyPoints: ["Lavable en lavadora"] });
-  const s = product.variants.find((v) => v.name === "Talla S")!;
-  const m = product.variants.find((v) => v.name === "Talla M")!;
-  expect([s.name, s.size, s.color, s.chestCm?.toNumber()]).toEqual(["Talla S", "S", "Rojo", 40]);
-  expect([m.name, m.size, m.chestCm?.toNumber()]).toEqual(["Talla M", "M", 46]);
+  expect(product).toMatchObject({
+    type: "REVENTA_DIRECTA",
+    condition: "LIKE_NEW",
+    keyPoints: ["Lavable en lavadora"],
+    variantProperties: ["Talla", "Color"],
+  });
+  const s = product.variants.find((v) => v.name === "S · Rojo")!;
+  const m = product.variants.find((v) => v.name === "M · Rojo")!;
+  expect([s.name, s.size, s.color, s.chestCm?.toNumber(), s.propertyValues]).toEqual(["S · Rojo", "S", "Rojo", 40, ["S", "Rojo"]]);
+  expect([m.name, m.size, m.chestCm?.toNumber()]).toEqual(["M · Rojo", "M", 46]);
   expect(s.barcode).toMatch(/^20\d{11}$/);
   expect(m.barcode).toBe(`${factoryCode}${checkDigit(factoryCode)}`);
   const [cost] = s.stockItem!.suppliers;
@@ -269,4 +276,57 @@ test("foto y costo obligatorios; oculto en la tienda, alerta de stock bajo y ubi
   await expect(page.getByText("Alerta y ubicación guardadas.")).toBeVisible();
   await expect.poll(async () => (await db.ingredient.findUniqueOrThrow({ where: { id: item.id } })).storageLocation).toBe("Bodega");
   expect(await db.reorderPoint.count({ where: { ingredientId: item.id } })).toBe(0);
+});
+
+test("propiedades libres: aroma y tamaño, sin repetir; se editan y se agregan variantes con ellas", async ({ page }) => {
+  const name = `Vela Alta ${STAMP}`;
+  await loginAdmin(page);
+  await startNewProduct(page, "Pet Shop", LIMPIEZA);
+  await page.getByLabel("Nombre", { exact: true }).fill(name);
+  await addTestPhoto(page);
+  await page.getByRole("group", { name: "¿Tiene variantes?" }).getByRole("button", { name: /^Sí/ }).click();
+  // Sin talla ni color en la categoría: ninguna propiedad elegida, nombre libre.
+  await expect(page.getByLabel("Variante 1")).toBeVisible();
+  const props = page.getByRole("group", { name: "Propiedades de las variantes" });
+  await props.getByRole("button", { name: "Aroma", exact: true }).click();
+  await page.getByLabel("Otra").fill("tamaño de frasco");
+  await page.getByRole("group", { name: /En qué cambian/ }).getByRole("button", { name: "Agregar", exact: true }).click();
+  await expect(props.getByRole("button", { name: "Tamaño de frasco" })).toHaveAttribute("aria-pressed", "true");
+  // Con 2 elegidas no se puede una tercera.
+  await expect(props.getByRole("button", { name: "Color", exact: true })).toBeDisabled();
+
+  await page.getByRole("button", { name: "+ Agregar variante" }).click();
+  await page.getByLabel("Aroma", { exact: true }).nth(0).fill("Lavanda");
+  await page.getByLabel("Tamaño de frasco", { exact: true }).nth(0).fill("Chico");
+  await page.getByLabel("Aroma", { exact: true }).nth(1).fill("lavanda");
+  await page.getByLabel("Tamaño de frasco", { exact: true }).nth(1).fill("chico");
+  for (const i of [0, 1]) {
+    await page.getByLabel("Costo", { exact: true }).nth(i).fill("40");
+    await page.getByLabel("Precio", { exact: true }).nth(i).fill("90");
+  }
+  await page.getByRole("button", { name: "Crear producto" }).click();
+  await expect(page.getByText("Hay dos variantes lavanda · chico: cambia alguna.")).toBeVisible();
+  await page.getByLabel("Tamaño de frasco", { exact: true }).nth(1).fill("Grande");
+  await page.getByRole("button", { name: "Crear producto" }).click();
+  await expect.poll(async () => (await db.product.findFirst({ where: { name } }))?.id ?? null).not.toBeNull();
+  const product = await db.product.findFirstOrThrow({ where: { name }, include: { variants: { orderBy: { name: "asc" } } } });
+  expect(product.variantProperties).toEqual(["Aroma", "Tamaño de frasco"]);
+  expect(product.variants.map((v) => v.name)).toEqual(["Lavanda · Chico", "lavanda · Grande"]);
+  expect(product.variants[0].color).toBeNull();
+
+  // Agregar otra variante al producto: pide aroma y tamaño, no talla ni color.
+  await page.goto("/productos");
+  await page.getByRole("group", { name: "Negocio" }).getByRole("button", { name: "Pet Shop", exact: true }).click();
+  await page.getByLabel("Buscar producto").fill(name);
+  await page.getByText(name, { exact: true }).first().click();
+  await page.getByRole("button", { name: "Agregar variante", exact: true }).click();
+  await expect(page.getByLabel("Talla (opcional)")).toHaveCount(0);
+  await page.getByLabel("Aroma", { exact: true }).fill("Coco");
+  await page.getByLabel("Tamaño de frasco", { exact: true }).fill("Chico");
+  await page.getByLabel("Precio", { exact: true }).fill("95");
+  await page.getByRole("button", { name: "Agregar variante", exact: true }).click();
+  await expect.poll(async () => (await db.productVariant.findFirst({ where: { productId: product.id, name: "Coco · Chico" } }))?.propertyValues ?? null).toEqual([
+    "Coco",
+    "Chico",
+  ]);
 });

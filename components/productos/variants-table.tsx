@@ -103,11 +103,13 @@ export function VariantsTable({
             <tbody>
               {product.variants.map((variant) => {
                 const draft = drafts[variant.id] ?? { price: variant.price.toFixed(2), isActive: variant.isActive };
+                // Con propiedades (Color, Tamaño…), sus valores; si no, talla y color.
                 const details = [
                   variant.temperature ? temperatureLabels[variant.temperature] : null,
                   variant.sizeOz ? `${variant.sizeOz} oz` : null,
-                  variant.size,
-                  variant.color,
+                  ...(product.variantProperties.length > 0
+                    ? product.variantProperties.map((p, i) => (variant.propertyValues[i] ? `${p}: ${variant.propertyValues[i]}` : null))
+                    : [variant.size, variant.color]),
                 ].filter(Boolean);
                 return (
                   <tr key={variant.id} className="border-b border-border last:border-0">

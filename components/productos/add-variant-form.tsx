@@ -42,6 +42,8 @@ export function AddVariantForm({
   const [size, setSize] = useState("");
   const [color, setColor] = useState("");
   const [note, setNote] = useState("");
+  const properties = product.variantProperties ?? [];
+  const [propertyValues, setPropertyValues] = useState<string[]>(properties.map(() => ""));
   const [lines, setLines] = useState<LineDraft[]>([emptyLine()]);
   const [milkOptions, setMilkOptions] = useState<ModifierOptionDraft[]>([]);
   const [extraOptions, setExtraOptions] = useState<ModifierOptionDraft[]>([]);
@@ -81,6 +83,7 @@ export function AddVariantForm({
             size: size || undefined,
             color: color || undefined,
             note: note || undefined,
+            propertyValues: properties.length > 0 ? propertyValues : undefined,
           },
         });
         onSaved();
@@ -120,6 +123,9 @@ export function AddVariantForm({
             onColorChange={setColor}
             note={note}
             onNoteChange={setNote}
+            properties={properties}
+            propertyValues={propertyValues}
+            onPropertyValuesChange={setPropertyValues}
             lines={lines}
             onLinesChange={setLines}
             milkOptions={milkOptions}

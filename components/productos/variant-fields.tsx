@@ -12,6 +12,7 @@ import { temperatureLabels } from "./enum-labels";
 import { RecipeLinesEditor, type LineDraft } from "./recipe-lines-editor";
 import { ModifierOptionsEditor, type ModifierOptionDraft } from "./modifier-options-editor";
 import { computeLinesCost } from "./recipe-cost";
+import { PROPERTY_VALUE_MAX } from "@/lib/variant-properties-shared";
 
 const TEMPERATURE_CHOICES: (VariantTemperature | "")[] = ["", "CALIENTE", "FRIO", "FRAPPE"];
 
@@ -51,6 +52,9 @@ export function VariantFields({
   employeeId,
   targetFoodCostPercent,
   recipeOnly = false,
+  properties = [],
+  propertyValues = [],
+  onPropertyValuesChange,
 }: {
   idPrefix: string;
   productType: ProductType;
@@ -85,6 +89,11 @@ export function VariantFields({
   // Alta guiada: solo temperatura, onzas, receta, leches y extras (el nombre
   // y el precio con su costo van en sus propios pasos).
   recipeOnly?: boolean;
+  // Propiedades del producto (lib/variant-properties-shared.ts): un campo por
+  // cada una en lugar de talla y color; el nombre sale de los valores.
+  properties?: string[];
+  propertyValues?: string[];
+  onPropertyValuesChange?: (v: string[]) => void;
 }) {
   const [confirmingLowerPrice, setConfirmingLowerPrice] = useState(false);
   const recipeCost = computeLinesCost(lines, ingredients, composedRecipes);
@@ -100,7 +109,7 @@ export function VariantFields({
             id={`${idPrefix}-name`}
             value={name}
             onChange={(e) => onNameChange(e.target.value)}
-            placeholder="ej. Chico"
+            placeholder={properties.length > 0 ? "Se arma con los valores" : "ej. Chico"}
           />
         </div>
         <div className="flex w-32 flex-col gap-1">
@@ -232,6 +241,28 @@ export function VariantFields({
             ingredientOptions={ingredients}
           />
         </>
+      ) : properties.length > 0 ? (
+        <div className="flex flex-wrap gap-4">
+          {properties.map((property, i) => (
+            <div key={property} className="flex min-w-32 flex-1 flex-col gap-1">
+              <Label htmlFor={`${idPrefix}-prop-${i}`}>{property}</Label>
+              <Input
+                id={`${idPrefix}-prop-${i}`}
+                maxLength={PROPERTY_VALUE_MAX}
+                value={propertyValues[i] ?? ""}
+                onChange={(e) => {
+                  const next = properties.map((_, j) => propertyValues[j] ?? "");
+                  next[i] = e.target.value;
+                  onPropertyValuesChange?.(next);
+                }}
+              />
+            </div>
+          ))}
+          <div className="flex min-w-32 flex-1 flex-col gap-1">
+            <Label htmlFor={`${idPrefix}-note`}>Nota (opcional)</Label>
+            <Input id={`${idPrefix}-note`} value={note} onChange={(e) => onNoteChange(e.target.value)} placeholder="ej. Edición limitada" />
+          </div>
+        </div>
       ) : (
         <div className="flex gap-4">
           <div className="flex flex-1 flex-col gap-1">
