@@ -3,6 +3,7 @@ import { kitAvailability } from "./kits-shared";
 import { prisma } from "./prisma";
 import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID, DELIVERY_CATEGORY_ID } from "./constants";
 import { DEFAULT_PRICE_ROUNDING_STEP, roundPrice } from "./price-rounding";
+import { currentPrice, promoActive, promoFields } from "./promo-price-shared";
 
 // Paso de redondeo de leches y extras calculados (Configuración → Costos y
 // precios). Lo usan getCatalog/getExtraIngredientOptions y el cobro
@@ -32,7 +33,10 @@ export type CatalogModifierGroup = {
 export type CatalogVariant = {
   id: string;
   name: string;
+  // El que se cobra hoy (con precio promocional vigente, ese).
   price: number;
+  // Precio normal cuando hay promocional vigente (lib/promo-price-shared.ts).
+  regularPrice?: number;
   // sizeLabel es siempre el `name` de la variante (ej. "Chico") —
   // temperature es un campo real (ProductVariant.temperature), no un
   // sufijo en el nombre. Si un producto tiene variantes con ambos
@@ -221,7 +225,8 @@ export async function getCatalog(
           return {
             id: variant.id,
             name: variant.name,
-            price: Number(variant.price),
+            price: currentPrice(promoFields(variant)),
+            ...(promoActive(promoFields(variant)) ? { regularPrice: Number(variant.price) } : {}),
             barcode: variant.barcode,
             stock: variant.stockItemId
               ? Math.max(0, Math.floor(stockByIngredient.get(variant.stockItemId) ?? 0))

@@ -42,7 +42,10 @@ export function ProductCard({
   const soldOut = product.variants.every((v) => v.available <= 0);
   const prices = product.variants.map((v) => v.price);
   const min = Math.min(...prices);
-  const minList = product.flash ? Math.min(...product.variants.map((v) => v.listPrice ?? v.price)) : null;
+  // Con oferta relámpago o precio promocional: el normal, tachado.
+  const minList = product.variants.some((v) => v.listPrice !== undefined)
+    ? Math.min(...product.variants.map((v) => v.listPrice ?? v.price))
+    : null;
   const tint = tintClass(product.tint);
   const badge = productBadge(product);
   const meta = productMeta(product);
