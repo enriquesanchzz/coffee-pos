@@ -266,6 +266,7 @@ export const addVariantStock = safeAction(async function addVariantStock(input: 
   variantId: string;
   quantity: number;
   expirationDate?: string; // AAAA-MM-DD
+  lotNumber?: string;
   note?: string;
 }) {
   await assertSessionEmployee(input.employeeId);
@@ -277,6 +278,7 @@ export const addVariantStock = safeAction(async function addVariantStock(input: 
       variantId: input.variantId,
       quantity: input.quantity,
       expirationDate: input.expirationDate,
+      lotNumber: input.lotNumber,
       employeeId: input.employeeId,
       note: `Entrada rápida (Productos)${input.note?.trim() ? `: ${input.note.trim()}` : ""}`,
     });

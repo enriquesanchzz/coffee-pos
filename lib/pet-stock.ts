@@ -2,6 +2,7 @@ import "server-only";
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID } from "./constants";
+import { cleanLotNumber } from "./stock-item-settings-shared";
 
 // Inventario de Pet Shop (dic 2026). Cada variante de un producto de
 // reventa de Pet Shop tiene su propio artículo de inventario (Ingredient,
@@ -58,7 +59,7 @@ export async function ensurePetStockItems(db: Db = prisma) {
   }
 }
 
-export type ExpiringLot = { date: string | null; quantity: number };
+export type ExpiringLot = { date: string | null; quantity: number; lotNumber?: string | null };
 export type VariantStockInfo = {
   onHand: number;
   // Lo que hay, repartido por caducidad (más próxima primero). Se asume
@@ -102,19 +103,28 @@ export async function getVariantStockInfo(stockItemIds: string[]): Promise<Map<s
   for (const id of stockItemIds) {
     const onHand = Math.max(0, stocks.find((s) => s.ingredientId === id)?.quantity.toNumber() ?? 0);
     let remaining = onHand;
-    const byDate = new Map<string | null, number>();
+    // Por caducidad y lote: el mismo día con dos lotes son dos renglones.
+    const byLot = new Map<string, ExpiringLot>();
     for (const batch of batches.filter((b) => b.ingredientId === id)) {
       if (remaining <= 0) break;
       const take = Math.min(batch.quantity.toNumber(), remaining);
       remaining -= take;
-      const key = batch.expirationDate ? batch.expirationDate.toISOString().slice(0, 10) : null;
-      byDate.set(key, (byDate.get(key) ?? 0) + take);
+      const date = batch.expirationDate ? batch.expirationDate.toISOString().slice(0, 10) : null;
+      const lotNumber = batch.lotNumber ?? null;
+      const key = `${date ?? ""}|${lotNumber ?? ""}`;
+      const lot = byLot.get(key);
+      if (lot) lot.quantity += take;
+      else byLot.set(key, { date, quantity: take, lotNumber });
     }
     // Existencias sin entrada registrada (p. ej. ajuste manual o conteo).
-    if (remaining > 0) byDate.set(null, (byDate.get(null) ?? 0) + remaining);
-    const lots = [...byDate.entries()]
-      .map(([date, quantity]) => ({ date, quantity }))
-      .sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999"));
+    if (remaining > 0) {
+      const lot = byLot.get("|");
+      if (lot) lot.quantity += remaining;
+      else byLot.set("|", { date: null, quantity: remaining, lotNumber: null });
+    }
+    const lots = [...byLot.values()].sort(
+      (a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999") || (a.lotNumber ?? "").localeCompare(b.lotNumber ?? "")
+    );
     const threshold = alerts.find((a) => a.ingredientId === id)?.manualThreshold;
     result.set(id, {
       onHand,
@@ -132,7 +142,14 @@ export async function getVariantStockInfo(stockItemIds: string[]): Promise<Map<s
 // aplicado en la misma transacción.
 export async function addPetStockEntry(
   tx: Prisma.TransactionClient,
-  input: { variantId: string; quantity: number; expirationDate?: string | null; employeeId: string; note: string }
+  input: {
+    variantId: string;
+    quantity: number;
+    expirationDate?: string | null;
+    lotNumber?: string | null;
+    employeeId: string;
+    note: string;
+  }
 ) {
   if (!Number.isInteger(input.quantity) || input.quantity <= 0 || input.quantity > 100_000) {
     throw new Error("La cantidad debe ser un número entero de piezas mayor a cero.");
@@ -157,6 +174,7 @@ export async function addPetStockEntry(
       quantity,
       unit: "PIEZA",
       expirationDate: expiration,
+      lotNumber: cleanLotNumber(input.lotNumber),
     },
   });
   await tx.inventoryStock.upsert({

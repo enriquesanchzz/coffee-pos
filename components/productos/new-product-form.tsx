@@ -27,7 +27,7 @@ import { BUSINESS_UNIT_LABELS } from "@/lib/business-unit";
 import { effectiveTraits, hasTrait, traitsForUnit, traitsSummary } from "@/lib/product-traits";
 import { CHEW_LEVELS, ITEM_CONDITIONS, KEY_POINTS_MAX } from "@/lib/store-sheet";
 import { DOG_SIZES } from "@/lib/store-look";
-import { STORAGE_LOCATION_MAX } from "@/lib/stock-item-settings-shared";
+import { LOT_NUMBER_MAX, STORAGE_LOCATION_MAX } from "@/lib/stock-item-settings-shared";
 
 // Alta de producto guiada (dic 2026), una página que se va abriendo:
 // 1 Negocio → 2 Categoría (solo las del negocio) → 3 Producto (nombre,
@@ -59,6 +59,7 @@ type VariantDraft = {
   weightMaxKg: string;
   initialStock: string;
   initialExpiration: string;
+  initialLot: string;
   lowStockAlert: string;
   storageLocation: string;
   codeMode: CodeMode;
@@ -85,6 +86,7 @@ function blankVariant(key: string, lines: LineDraft[]): VariantDraft {
     weightMaxKg: "",
     initialStock: "",
     initialExpiration: "",
+    initialLot: "",
     lowStockAlert: "",
     storageLocation: "",
     codeMode: "generar",
@@ -289,6 +291,7 @@ export function NewProductForm({
             cost: canCost && v.cost.trim() ? Number(v.cost) : undefined,
             initialStock: tracksStock && v.initialStock.trim() ? Number(v.initialStock) : undefined,
             initialExpiration: comestible && v.initialExpiration ? v.initialExpiration : undefined,
+            initialLot: comestible && v.initialLot.trim() ? v.initialLot : undefined,
             lowStockAlert: tracksStock && v.lowStockAlert.trim() ? Number(v.lowStockAlert) : undefined,
             storageLocation: tracksStock && v.storageLocation.trim() ? v.storageLocation : undefined,
             generateBarcode: canBarcode && v.codeMode === "generar",
@@ -821,6 +824,18 @@ export function NewProductForm({
                       type="date"
                       value={v.initialExpiration}
                       onChange={(e) => updateVariant(v.key, { initialExpiration: e.target.value })}
+                    />
+                  </div>
+                )}
+                {asks("COMESTIBLE") && Number(v.initialStock) > 0 && (
+                  <div className="flex w-36 flex-col gap-1">
+                    <Label htmlFor={`${v.key}-lot`}>Lote (opcional)</Label>
+                    <Input
+                      id={`${v.key}-lot`}
+                      maxLength={LOT_NUMBER_MAX}
+                      autoComplete="off"
+                      value={v.initialLot}
+                      onChange={(e) => updateVariant(v.key, { initialLot: e.target.value })}
                     />
                   </div>
                 )}

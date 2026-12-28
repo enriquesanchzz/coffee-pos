@@ -796,6 +796,8 @@ model IngredientBatch {
   quantity            Decimal            @db.Decimal(12, 4)
   unit                UnitOfMeasure
   expirationDate      DateTime?
+  // Número de lote del fabricante (perecederos), ligado a su caducidad.
+  lotNumber           String?
   receivedAt          DateTime           @default(now())
   purchaseOrderItemId String?
   purchaseOrderItem   PurchaseOrderItem? @relation(fields: [purchaseOrderItemId], references: [id])

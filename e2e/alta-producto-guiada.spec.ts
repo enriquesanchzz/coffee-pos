@@ -148,10 +148,13 @@ test("comestible: ingredientes y caducidad obligatoria con existencias", async (
   await page.getByRole("button", { name: "Crear producto" }).click();
   await expect(page.getByText(/es comestible, captura la caducidad/)).toBeVisible();
   await page.getByLabel("Caducidad").fill("2027-06-30");
+  await page.getByLabel("Lote (opcional)").fill("P-77");
   await page.getByRole("button", { name: "Crear producto" }).click();
   await expect.poll(async () => (await db.product.findFirst({ where: { name } }))?.id ?? null).not.toBeNull();
-  const product = await db.product.findFirstOrThrow({ where: { name } });
+  const product = await db.product.findFirstOrThrow({ where: { name }, include: { variants: true } });
   expect(product).toMatchObject({ allergenTags: ["pollo"], tracksExpiration: true, dogSizes: ["CHICO"] });
+  const batch = await db.ingredientBatch.findFirstOrThrow({ where: { ingredientId: product.variants[0].stockItemId! } });
+  expect([batch.lotNumber, batch.expirationDate?.toISOString().slice(0, 10)]).toEqual(["P-77", "2027-06-30"]);
 });
 
 test("Cafetería: bebidas piden receta sin existencias ni código; postres solo precio y código", async ({ page }) => {

@@ -10,6 +10,7 @@ import { prisma } from "@/lib/prisma";
 import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID } from "@/lib/constants";
 import { assertSessionEmployee } from "@/lib/session";
 import { requirePermission, requireAdminRole } from "@/lib/permissions";
+import { cleanLotNumber } from "@/lib/stock-item-settings-shared";
 
 // No existe un permiso específico de "proveedores" en el catálogo — se usa
 // ORDEN_COMPRA_CREAR (el más cercano) para crear/editar proveedor y crear
@@ -235,6 +236,7 @@ export type ReceivePurchaseOrderLineInput = {
   receivedQuantity: number;
   actualUnitCost: number;
   expirationDate?: string; // ISO date, opcional
+  lotNumber?: string; // número de lote del fabricante, opcional
 };
 
 export type ReceivePurchaseOrderInput = {
@@ -341,6 +343,7 @@ export const receivePurchaseOrder = safeAction(async function receivePurchaseOrd
           quantity: line.receivedQuantity,
           unit: item.unit,
           expirationDate: line.expirationDate ? new Date(line.expirationDate) : null,
+          lotNumber: cleanLotNumber(line.lotNumber),
           purchaseOrderItemId: item.id,
         },
       });

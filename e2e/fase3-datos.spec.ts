@@ -149,9 +149,14 @@ test.describe("D6 compras por presentación", () => {
     expect(item.orderedQuantity.toNumber()).toBe(2000);
     expect(item.estimatedUnitCost.toNumber()).toBeCloseTo(0.03);
 
+    // Perecedero: caducidad y lote de la entrada.
+    await page.getByLabel("Caducidad (opcional)").fill("2027-01-20");
+    await page.getByLabel("Lote (opcional)").fill("LCH-0112");
     await page.getByRole("button", { name: "Registrar recepción" }).click();
     await expect(page.getByText("recibido 2 L")).toBeVisible();
     expect(await stockOf("ing-leche")).toBe(milkBefore + 2000);
+    const batch = await db.ingredientBatch.findFirstOrThrow({ where: { purchaseOrderItemId: item.id } });
+    expect([batch.lotNumber, batch.expirationDate?.toISOString().slice(0, 10)]).toEqual(["LCH-0112", "2027-01-20"]);
   });
 });
 
