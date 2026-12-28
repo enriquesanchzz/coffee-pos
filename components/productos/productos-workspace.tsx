@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { CategoryDrilldown, type DrilldownCategory } from "@/components/catalog/category-drilldown";
 import { ProductCard } from "./product-card";
 import { VariantsTable } from "./variants-table";
+import { VariantPropertiesCard } from "./variant-properties-card";
 import { NewProductForm, TraitPicker } from "./new-product-form";
 import { AddVariantForm } from "./add-variant-form";
 import { EditRecipeForm } from "./edit-recipe-form";
@@ -368,6 +369,10 @@ export function ProductosWorkspace({
                   setEditingVariantId(null);
                 }}
               />
+
+              {selectedProduct.type === "REVENTA_DIRECTA" && (
+                <VariantPropertiesCard product={selectedProduct} employeeId={employeeId} />
+              )}
 
               <ProductDangerZone
                 product={selectedProduct}

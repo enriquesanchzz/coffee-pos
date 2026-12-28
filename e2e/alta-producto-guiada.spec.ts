@@ -330,3 +330,59 @@ test("propiedades libres: aroma y tamaño, sin repetir; se editan y se agregan v
     "Chico",
   ]);
 });
+
+test("producto ya creado: se cambian sus propiedades y los nombres se arman solos", async ({ page }) => {
+  const name = `Collar Alta ${STAMP}`;
+  const category = await db.productCategory.findFirstOrThrow({ where: { name: ROPA } });
+  // Como quedaron los productos viejos: solo talla y color sueltos.
+  const product = await db.product.create({
+    data: {
+      name,
+      categoryId: category.id,
+      type: "REVENTA_DIRECTA",
+      variants: {
+        create: [
+          { name: "Chico", price: 120, size: "S", color: "Rojo" },
+          { name: "Grande", price: 150, size: "L", color: "Rojo" },
+        ],
+      },
+      branchProducts: { create: { branchId: "branch-principal" } },
+    },
+  });
+  await loginAdmin(page);
+  await page.goto("/productos");
+  await page.getByRole("group", { name: "Negocio" }).getByRole("button", { name: "Pet Shop", exact: true }).click();
+  await page.getByLabel("Buscar producto").fill(name);
+  await page.getByText(name, { exact: true }).first().click();
+  await expect(page.getByText("Sin propiedades: cada variante lleva un nombre libre.")).toBeVisible();
+  await page.getByRole("button", { name: "Cambiar propiedades" }).click();
+
+  const props = page.getByRole("group", { name: "Propiedades del producto" });
+  // Talla y Color arrancan con lo que ya tenían las variantes.
+  await props.getByRole("button", { name: "Talla", exact: true }).click();
+  await props.getByRole("button", { name: "Color", exact: true }).click();
+  await expect(page.getByLabel("Talla de Chico")).toHaveValue("S");
+  await expect(page.getByLabel("Color de Grande")).toHaveValue("Rojo");
+  await expect(props.getByRole("button", { name: "Aroma", exact: true })).toBeDisabled();
+  // Cambiar Talla por una propia: el color se queda.
+  await props.getByRole("button", { name: "Talla", exact: true }).click();
+  await page.getByLabel("Otra").fill("largo de correa");
+  await page.getByRole("button", { name: "Agregar", exact: true }).click();
+  await page.getByRole("button", { name: "Invertir orden" }).click();
+  await page.getByLabel("Largo de correa de Chico").fill("1 m");
+  await page.getByLabel("Largo de correa de Grande").fill("1 m");
+  await expect(page.getByText("Dos variantes quedarían iguales: 1 m · Rojo.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Guardar propiedades" })).toBeDisabled();
+  await page.getByLabel("Largo de correa de Grande").fill("2 m");
+  await page.getByRole("button", { name: "Guardar propiedades" }).click();
+  await expect(page.getByText("Cambian en Largo de correa y Color.")).toBeVisible();
+
+  const saved = await db.product.findUniqueOrThrow({ where: { id: product.id }, include: { variants: { orderBy: { price: "asc" } } } });
+  expect(saved.variantProperties).toEqual(["Largo de correa", "Color"]);
+  expect(saved.variants.map((v) => [v.name, v.propertyValues, v.size, v.color])).toEqual([
+    ["1 m · Rojo", ["1 m", "Rojo"], null, "Rojo"],
+    ["2 m · Rojo", ["2 m", "Rojo"], null, "Rojo"],
+  ]);
+  // La tabla de variantes ya muestra los nombres nuevos.
+  await expect(page.getByRole("button", { name: "Abrir 2 m · Rojo" })).toBeVisible();
+});
