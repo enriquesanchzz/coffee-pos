@@ -577,13 +577,13 @@ export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: st
   const fulfillment = input.fulfillment;
   if (fulfillment !== "RECOGER" && fulfillment !== "ENVIO") throw new OrderError("Elige cómo recibir tu pedido.");
   if (fulfillment === "RECOGER" && !branch.storePickupEnabled) throw new OrderError("Por ahora no hay recoger en tienda.");
-  let zone: { id: string; name: string; fee: Prisma.Decimal; deliveryDays: number[] } | null = null;
+  let zone: { id: string; name: string; fee: Prisma.Decimal; freeFrom: Prisma.Decimal | null; deliveryDays: number[] } | null = null;
   let deliveryDate: string | null = null;
   if (fulfillment === "ENVIO") {
     const zones = branch.storeDeliveryEnabled
       ? await prisma.deliveryZone.findMany({
           where: { branchId: DEFAULT_BRANCH_ID, isActive: true },
-          select: { id: true, name: true, fee: true, deliveryDays: true },
+          select: { id: true, name: true, fee: true, freeFrom: true, deliveryDays: true },
         })
       : [];
     if (zones.length === 0) throw new OrderError("Por ahora no hay envío a domicilio.");
@@ -693,7 +693,7 @@ export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: st
             subtotal = subtotal.add(prices.get(v.id)!.unitPrice.mul(qty));
           }
           const deliveryFee = zone
-            ? deliveryFeeFor(subtotal.toNumber(), zone.fee.toNumber(), branch.storeFreeDeliveryFrom?.toNumber() ?? null)
+            ? deliveryFeeFor(subtotal.toNumber(), zone.fee.toNumber(), zone.freeFrom?.toNumber() ?? null)
             : 0;
 
           // Cliente: el del teléfono si ya existe (sin modificarlo: el pedido

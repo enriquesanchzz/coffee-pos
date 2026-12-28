@@ -75,14 +75,14 @@ test("Administración abre la tienda con envío local", async ({ page }) => {
   // Costo de la zona y envío gratis, en Envíos.
   await page.getByRole("link", { name: "Envíos" }).first().click();
   await expect(page).toHaveURL(/\/configuracion\/envios$/);
-  await page.getByLabel("Envío gratis desde ($, opcional)").fill("500");
-  // El único "Guardar" de la página es el de la tarjeta de envío (las zonas guardan aparte).
-  await page.getByRole("button", { name: "Guardar", exact: true }).click();
-  await expect.poll(async () => (await db.branch.findFirstOrThrow()).storeFreeDeliveryFrom?.toNumber()).toBe(500);
+  // El envío gratis es de cada zona.
   await page.getByRole("button", { name: "Editar Centro y colonias cercanas" }).click();
   await page.getByLabel("Costo de envío ($)").fill("40");
+  await page.getByLabel("Envío gratis desde ($, opcional)").fill("500");
   await page.getByRole("button", { name: "Guardar zona" }).click();
   await expect(page.getByRole("listitem", { name: "Zona Centro y colonias cercanas" })).toContainText("$40.00");
+  await expect(page.getByRole("listitem", { name: "Zona Centro y colonias cercanas" })).toContainText("gratis desde $500.00");
+  await expect.poll(async () => (await db.deliveryZone.findFirstOrThrow({ where: { variantId: "tienda-envio-variante" } })).freeFrom?.toNumber()).toBe(500);
   const delivery = await db.productVariant.findUniqueOrThrow({ where: { id: "tienda-envio-variante" } });
   expect(delivery.price.toNumber()).toBe(40);
 });

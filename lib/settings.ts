@@ -6,6 +6,7 @@ import { setAppTimeZone } from "./time";
 import { parseSizeGuide } from "./store-sheet";
 import { storeComingSoon, storeOpenNow } from "./store-launch";
 import { normalizePublicUnits } from "./public-business";
+import { freeDeliverySummary } from "./delivery-zones-shared";
 import {
   DEFAULT_SETTINGS,
   isValidTimeZone,
@@ -100,13 +101,15 @@ export async function getBusinessSettings(): Promise<BusinessSettings> {
     storeOpen: storeOpenNow(branch),
     storePickupEnabled: branch.storePickupEnabled,
     storeDeliveryEnabled: branch.storeDeliveryEnabled && zones.length > 0,
-    storeFreeDeliveryFrom: branch.storeFreeDeliveryFrom?.toNumber() ?? null,
+    // El más bajo de las zonas activas (cada zona tiene el suyo).
+    storeFreeDeliveryFrom: freeDeliverySummary(zones.map((z) => ({ freeFrom: z.freeFrom?.toNumber() ?? null }))).from,
     storeDeliveryCutoff: isHHMM(branch.storeDeliveryCutoff) ? branch.storeDeliveryCutoff : null,
     deliveryZones: zones.map((z) => ({
       id: z.id,
       name: z.name,
       area: z.area?.trim() || null,
       fee: z.fee.toNumber(),
+      freeFrom: z.freeFrom?.toNumber() ?? null,
       variantId: z.variantId,
       deliveryDays: normalizeDeliveryDays(z.deliveryDays),
     })),

@@ -48,10 +48,10 @@ export type StoreCheckoutConfig = {
   deliveryEnabled: boolean;
   // Zonas activas (Administración → Envíos), de la más barata a la más cara.
   // dates: próximos días de reparto de la zona ("YYYY-MM-DD"); vacío = sin fecha.
-  zones: { id: string; name: string; area: string | null; fee: number; dates?: string[] }[];
+  // freeFrom: envío gratis desde ese subtotal en la zona (null = sin).
+  zones: { id: string; name: string; area: string | null; fee: number; freeFrom: number | null; dates?: string[] }[];
   // Hoy en la zona del negocio, para decir "hoy"/"mañana".
   today?: string;
-  freeDeliveryFrom: number | null;
   storeAddress: string | null;
   storeHours: string | null;
   // Formas de pago al recibir (configuración de la tienda, Regla 0).
@@ -184,7 +184,7 @@ export function StoreCheckout({
   const chosenDate = zoneDates.includes(deliveryDate) ? deliveryDate : "";
   // null: con envío y sin zona elegida todavía.
   const shipping =
-    fulfillment === "ENVIO" ? (zone ? deliveryFeeFor(subtotal, zone.fee, config.freeDeliveryFrom) : null) : 0;
+    fulfillment === "ENVIO" ? (zone ? deliveryFeeFor(subtotal, zone.fee, zone.freeFrom) : null) : 0;
   const overStock = items.some((i) => i.line.quantity > i.variant.available);
 
   if (lines.length === 0) {
@@ -351,7 +351,7 @@ export function StoreCheckout({
             shipping={shipping}
             fulfillment={fulfillment}
             deliveryFee={zone?.fee ?? config.zones[0]?.fee ?? 0}
-            freeDeliveryFrom={config.freeDeliveryFrom}
+            freeDeliveryFrom={(zone ?? (config.zones.length === 1 ? config.zones[0] : null))?.freeFrom ?? null}
             paymentMethods={config.paymentMethods}
           />
         </section>
@@ -714,7 +714,7 @@ export function StoreCheckout({
             shipping={shipping}
             fulfillment={fulfillment}
             deliveryFee={zone?.fee ?? config.zones[0]?.fee ?? 0}
-            freeDeliveryFrom={config.freeDeliveryFrom}
+            freeDeliveryFrom={(zone ?? (config.zones.length === 1 ? config.zones[0] : null))?.freeFrom ?? null}
             paymentMethods={config.paymentMethods}
           />
         </div>

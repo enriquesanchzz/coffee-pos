@@ -16,6 +16,7 @@ export type DeliveryZoneAdmin = {
   name: string;
   area: string | null;
   fee: number;
+  freeFrom: number | null;
   isActive: boolean;
   orderCount: number;
   // Días de reparto (0 = domingo); vacío = sin fecha de entrega.
@@ -24,7 +25,6 @@ export type DeliveryZoneAdmin = {
 
 export type DeliveryAdminState = {
   enabled: boolean;
-  freeFrom: number | null;
   // Para avisar que apagar el envío deja la tienda sin forma de entrega.
   storeOpen: boolean;
   pickupEnabled: boolean;
@@ -46,7 +46,6 @@ export async function getDeliveryAdminState(): Promise<DeliveryAdminState> {
       where: { id: DEFAULT_BRANCH_ID },
       select: {
         storeDeliveryEnabled: true,
-        storeFreeDeliveryFrom: true,
         onlineStoreEnabled: true,
         storePickupEnabled: true,
         storeDeliveryCutoff: true,
@@ -60,7 +59,6 @@ export async function getDeliveryAdminState(): Promise<DeliveryAdminState> {
   ]);
   return {
     enabled: branch?.storeDeliveryEnabled ?? false,
-    freeFrom: branch?.storeFreeDeliveryFrom?.toNumber() ?? null,
     storeOpen: branch?.onlineStoreEnabled ?? false,
     pickupEnabled: branch?.storePickupEnabled ?? false,
     cutoff: branch?.storeDeliveryCutoff ?? null,
@@ -69,6 +67,7 @@ export async function getDeliveryAdminState(): Promise<DeliveryAdminState> {
       name: z.name,
       area: z.area,
       fee: z.fee.toNumber(),
+      freeFrom: z.freeFrom?.toNumber() ?? null,
       isActive: z.isActive,
       orderCount: z._count.orders,
       deliveryDays: normalizeDeliveryDays(z.deliveryDays),
@@ -81,12 +80,11 @@ export async function deliverySnapshot(): Promise<Record<string, unknown>> {
   const state = await getDeliveryAdminState();
   return {
     "Envío a domicilio": state.enabled ? "Encendido" : "Apagado",
-    "Envío gratis desde": state.freeFrom,
     "Entrega el mismo día hasta": state.cutoff ?? "No (desde el día siguiente)",
     ...Object.fromEntries(
       state.zones.map((z) => [
         zoneLabel(z.name),
-        `$${z.fee} · ${z.isActive ? "activa" : "apagada"}${z.area ? ` · ${z.area}` : ""} · ${deliveryDaysPhrase(z.deliveryDays) ?? "sin días de reparto"}`,
+        `$${z.fee}${z.freeFrom !== null ? ` (gratis desde $${z.freeFrom})` : ""} · ${z.isActive ? "activa" : "apagada"}${z.area ? ` · ${z.area}` : ""} · ${deliveryDaysPhrase(z.deliveryDays) ?? "sin días de reparto"}`,
       ])
     ),
   };

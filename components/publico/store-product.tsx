@@ -30,6 +30,8 @@ export type StoreProductDelivery = {
   deliveryFee: number;
   deliveryFeeVaries: boolean;
   freeDeliveryFrom: number | null;
+  // El envío gratis cambia según la zona.
+  freeDeliveryVaries?: boolean;
   deliveryArea: string | null;
   // "al recibir" / "al recoger" (payMomentPhrase).
   payMoment: string;
@@ -192,6 +194,7 @@ export function StoreProductView({
                             {" "}
                             · Gratis desde{" "}
                             <span className="font-semibold tabular-nums">{formatCurrency(delivery.freeDeliveryFrom)}</span>
+                            {delivery.freeDeliveryVaries && " según tu zona"}
                           </>
                         )}
                       </>

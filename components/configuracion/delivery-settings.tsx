@@ -31,7 +31,6 @@ const deleteDeliveryZone = withActionErrors(deleteDeliveryZoneAction);
 
 export function DeliverySettings({ state }: { state: DeliveryAdminState }) {
   const [enabled, setEnabled] = useSyncedState(state.enabled);
-  const [freeFrom, setFreeFrom] = useSyncedState(state.freeFrom === null ? "" : String(state.freeFrom));
   const [sameDay, setSameDay] = useSyncedState(state.cutoff !== null);
   const [cutoff, setCutoff] = useSyncedState(state.cutoff ?? "12:00");
   const activeZones = state.zones.filter((z) => z.isActive).length;
@@ -40,11 +39,10 @@ export function DeliverySettings({ state }: { state: DeliveryAdminState }) {
     <>
       <SettingsCard
         title="Envío a domicilio"
-        description="Para la tienda en línea y las ventas a domicilio en caja. El costo depende de la zona; el envío gratis aplica en todas."
+        description="Para la tienda en línea y las ventas a domicilio en caja. El costo y el envío gratis dependen de la zona."
         onSave={() =>
           updateDeliverySettings({
             enabled,
-            freeFrom: freeFrom.trim() === "" ? null : Number(freeFrom),
             cutoff: sameDay ? cutoff : null,
           })
         }
@@ -58,20 +56,6 @@ export function DeliverySettings({ state }: { state: DeliveryAdminState }) {
             </span>
           </span>
         </label>
-        <div className="flex max-w-xs flex-col gap-1">
-          <Label htmlFor="delivery-free-from">Envío gratis desde ($, opcional)</Label>
-          <Input
-            id="delivery-free-from"
-            type="number"
-            inputMode="decimal"
-            min="0"
-            step="1"
-            placeholder="Sin envío gratis"
-            value={freeFrom}
-            onChange={(e) => setFreeFrom(e.target.value)}
-          />
-          <p className="text-xs text-muted-foreground">Compras de la tienda en línea desde este monto no pagan envío.</p>
-        </div>
         <fieldset className="flex flex-col gap-2">
           <legend className="text-sm font-medium">Entregas programadas</legend>
           <p className="text-xs text-muted-foreground">
@@ -182,6 +166,14 @@ function ZoneRow({ zone, onEdit }: { zone: DeliveryZoneAdmin; onEdit: () => void
           </p>
           <p className="text-sm">
             Envío <span className="font-semibold tabular-nums">{formatCurrency(zone.fee)}</span>
+            {" · "}
+            {zone.freeFrom !== null ? (
+              <>
+                gratis desde <span className="font-semibold tabular-nums">{formatCurrency(zone.freeFrom)}</span>
+              </>
+            ) : (
+              <span className="text-muted-foreground">sin envío gratis</span>
+            )}
             {zone.orderCount > 0 && (
               <span className="text-muted-foreground">
                 {" "}
@@ -245,6 +237,7 @@ function ZoneForm({ zone, onDone }: { zone?: DeliveryZoneAdmin; onDone: () => vo
   const [name, setName] = useState(zone?.name ?? "");
   const [area, setArea] = useState(zone?.area ?? "");
   const [fee, setFee] = useState(zone ? String(zone.fee) : "");
+  const [freeFrom, setFreeFrom] = useState(zone?.freeFrom != null ? String(zone.freeFrom) : "");
   const [days, setDays] = useState<number[]>(zone?.deliveryDays ?? []);
   const prefix = zone ? `zona-${zone.id}` : "zona-nueva";
 
@@ -255,13 +248,20 @@ function ZoneForm({ zone, onDone }: { zone?: DeliveryZoneAdmin; onDone: () => vo
       onSubmit={(e) => {
         e.preventDefault();
         run(
-          () => saveDeliveryZone({ id: zone?.id, name, area, fee: fee.trim() === "" ? NaN : Number(fee), deliveryDays: days }),
+          () => saveDeliveryZone({
+              id: zone?.id,
+              name,
+              area,
+              fee: fee.trim() === "" ? NaN : Number(fee),
+              freeFrom: freeFrom.trim() === "" ? null : Number(freeFrom),
+              deliveryDays: days,
+            }),
           zone ? `${zoneLabel(name.trim())} guardada.` : `${zoneLabel(name.trim())} agregada.`,
           onDone
         );
       }}
     >
-      <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
+      <div className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr]">
         <div className="flex flex-col gap-1">
           <Label htmlFor={`${prefix}-name`}>Nombre de la zona</Label>
           <Input
@@ -282,6 +282,19 @@ function ZoneForm({ zone, onDone }: { zone?: DeliveryZoneAdmin; onDone: () => vo
             step="1"
             value={fee}
             onChange={(e) => setFee(e.target.value)}
+          />
+        </div>
+        <div className="flex flex-col gap-1">
+          <Label htmlFor={`${prefix}-free-from`}>Envío gratis desde ($, opcional)</Label>
+          <Input
+            id={`${prefix}-free-from`}
+            type="number"
+            inputMode="decimal"
+            min="0"
+            step="1"
+            placeholder="Sin envío gratis"
+            value={freeFrom}
+            onChange={(e) => setFreeFrom(e.target.value)}
           />
         </div>
       </div>

@@ -7,7 +7,7 @@ export const ZONE_AREA_MAX = 300;
 export const ZONE_FEE_MAX = 2000;
 
 // Costo del envío de un pedido: el de su zona, o gratis si el subtotal
-// llega al "envío gratis desde" general.
+// llega al "envío gratis desde" de esa zona.
 export function deliveryFeeFor(subtotal: number, zoneFee: number, freeFrom: number | null): number {
   if (freeFrom !== null && subtotal >= freeFrom) return 0;
   return zoneFee;
@@ -30,6 +30,17 @@ export function deliveryFeeSummary(zones: Pick<DeliveryZoneOption, "fee">[]): { 
   const min = Math.min(...fees);
   return { fee: min, varies: Math.max(...fees) !== min };
 }
+
+// Para "Gratis desde $X": el envío gratis más bajo de las zonas activas y
+// si cambia de una zona a otra (alguna con otro monto o sin envío gratis).
+export function freeDeliverySummary(zones: Pick<DeliveryZoneOption, "freeFrom">[]): { from: number | null; varies: boolean } {
+  const values = zones.map((z) => z.freeFrom);
+  const set = values.filter((v): v is number => v !== null);
+  if (set.length === 0) return { from: null, varies: false };
+  return { from: Math.min(...set), varies: new Set(values).size > 1 };
+}
+
+export const FREE_FROM_MAX = 100000;
 
 // "Zona Centro", pero no "Zona Zona Urbana…" cuando el nombre ya empieza con
 // "Zona" (como la zona de la tienda). Avisos, tablero de pedidos, hoja de
