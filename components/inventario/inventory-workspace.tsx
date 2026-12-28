@@ -66,6 +66,7 @@ export function InventoryWorkspace({
         <p className={item.quantity < 0 ? "text-sm font-medium text-destructive" : "text-sm text-muted-foreground"}>
           {new Intl.NumberFormat("es-MX").format(item.quantity)} {unitLabels[item.baseUnit] ?? item.baseUnit}
         </p>
+        {item.storageLocation && <p className="break-words text-xs text-muted-foreground">📍 {item.storageLocation}</p>}
         <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
           <Button variant="outline" size="sm" onClick={() => setAdjusting(item)}>
             Ajustar
@@ -98,7 +99,7 @@ export function InventoryWorkspace({
 
   function renderSearchResults(trimmedQuery: string) {
     const q = trimmedQuery.toLowerCase();
-    const matches = items.filter((item) => matchesSearch(q, item.name, item.categoryName));
+    const matches = items.filter((item) => matchesSearch(q, item.name, item.categoryName, item.storageLocation));
     if (matches.length === 0) {
       return <p className="text-sm text-muted-foreground">Sin resultados para &quot;{trimmedQuery}&quot;.</p>;
     }

@@ -648,6 +648,9 @@ model Ingredient {
   purchaseUnit             UnitOfMeasure // unidad en la que normalmente se compra
   tracksExpiration         Boolean            @default(true)
   isActive                 Boolean            @default(true)
+  // Dónde está en el almacén o la tienda (ej. "Estante B2", "Bodega, caja 3").
+  // Se ve en el producto, Inventario y al preparar pedidos en línea.
+  storageLocation          String?
   // Precio de venta al cliente cuando este ingrediente se agrega como extra
   // libre en el POS ("Agregar otro ingrediente"), por cada unidad de
   // standardDoseUnit (o de baseUnit si no tiene dosis estándar) — ej.

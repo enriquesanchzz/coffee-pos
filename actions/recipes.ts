@@ -12,6 +12,7 @@ import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { getSessionEmployeeId, assertSessionEmployee, SessionExpiredError } from "@/lib/session";
 import { requirePermission, requireAdminRole } from "@/lib/permissions";
 import { addPetStockEntry, ensurePetStockItems } from "@/lib/pet-stock";
+import { saveStockItemSettings } from "@/lib/stock-item-settings";
 import { recordRecipeCostSnapshot } from "@/lib/recipe-cost";
 import { getVariantRecipeDetail } from "@/lib/recipes";
 import { assertMoney, normalizeImageUrl, normalizeProductPhotos } from "@/lib/validation";
@@ -161,6 +162,10 @@ export type CreateVariantInput = {
   // Costo por pieza (Pet Shop de reventa): se guarda en su artículo de
   // inventario con el proveedor elegido (o "Sin proveedor").
   cost?: number;
+  // Pet Shop de reventa: avisar de stock bajo al quedar estas piezas o
+  // menos, y dónde está en el almacén (lib/stock-item-settings.ts).
+  lowStockAlert?: number;
+  storageLocation?: string;
   // Código de barras del fabricante (escrito o escaneado) o generar uno interno.
   barcode?: string;
   generateBarcode?: boolean;
@@ -352,7 +357,10 @@ export type CreateProductWithRecipeInput = {
   productName: string;
   imageUrl?: string;
   // Galería (la primera es la principal); si viene, reemplaza a imageUrl.
+  // El alta guiada la pide: al menos una foto.
   photos?: string[];
+  // false = se vende en caja pero no aparece en la tienda en línea.
+  showOnline?: boolean;
   // Texto para la tienda en línea (Pet Shop).
   onlineDescription?: string;
   // Pet Shop comestible (snacks, premios): pide caducidad en cada entrada.
@@ -419,6 +427,23 @@ export const createProductWithRecipe = safeAction(async function createProductWi
   const newCategoryName = input.newCategoryName?.trim();
   if (!input.categoryId && !newCategoryName) {
     throw new Error("Elige una categoría o captura el nombre de una nueva.");
+  }
+  // Obligatorios del alta (dic 2026): foto siempre; en Pet Shop de reventa
+  // también el costo de cada variante (en Cafetería las bebidas lo sacan
+  // de su receta).
+  if (!input.photos || input.photos.filter((u) => u.trim()).length === 0) {
+    throw new Error("Sube al menos una foto del producto.");
+  }
+  const unitForRules = input.categoryId
+    ? (await prisma.productCategory.findUnique({ where: { id: input.categoryId }, select: { businessUnit: true } }))?.businessUnit
+    : input.newCategoryParentId
+      ? (await prisma.productCategory.findUnique({ where: { id: input.newCategoryParentId }, select: { businessUnit: true } }))?.businessUnit
+      : isBusinessUnit(input.newCategoryBusinessUnit)
+        ? input.newCategoryBusinessUnit
+        : "CAFE";
+  if (unitForRules === "PET_SHOP" && type === "REVENTA_DIRECTA") {
+    const noCost = input.variants.find((v) => !(v.cost !== undefined && v.cost > 0));
+    if (noCost) throw new Error(input.variants.length > 1 ? `${noCost.name}: captura el costo por pieza.` : "Captura el costo por pieza.");
   }
 
   // Ficha de la tienda y medidas (mismas reglas que Productos → tienda).
@@ -515,6 +540,7 @@ export const createProductWithRecipe = safeAction(async function createProductWi
         condition: ITEM_CONDITIONS.find((c) => c.value === input.condition)?.value ?? null,
         conditionNote: conditionNote || null,
         breedExamples: cleanList(input.breedExamples ?? [], BREEDS_MAX, BREED_LENGTH),
+        showOnline: input.showOnline ?? true,
       },
     });
 
@@ -523,6 +549,7 @@ export const createProductWithRecipe = safeAction(async function createProductWi
     });
 
     const stockToAdd: { variantId: string; quantity: number; expirationDate?: string }[] = [];
+    const stockSettings: { variantId: string; lowStockAlert?: number; storageLocation?: string }[] = [];
     const costs: { variantId: string; cost: number }[] = [];
     for (const [index, variant] of input.variants.entries()) {
       const createdVariant = await tx.productVariant.create({
@@ -540,6 +567,9 @@ export const createProductWithRecipe = safeAction(async function createProductWi
         },
       });
       if (variant.cost !== undefined && variant.cost > 0) costs.push({ variantId: createdVariant.id, cost: variant.cost });
+      if (variant.lowStockAlert !== undefined || variant.storageLocation?.trim()) {
+        stockSettings.push({ variantId: createdVariant.id, lowStockAlert: variant.lowStockAlert, storageLocation: variant.storageLocation });
+      }
       if (variant.initialStock && variant.initialStock > 0) {
         stockToAdd.push({ variantId: createdVariant.id, quantity: variant.initialStock, expirationDate: variant.initialExpiration });
       }
@@ -575,6 +605,17 @@ export const createProductWithRecipe = safeAction(async function createProductWi
       await addPetStockEntry(tx, { ...entry, employeeId: input.employeeId, note: "Existencias iniciales (alta del producto)" });
     }
     if (costs.length > 0) await saveInitialCosts(tx, costs, input.supplierId, input.newSupplierName);
+    if (stockSettings.length > 0) {
+      const items = await tx.productVariant.findMany({
+        where: { id: { in: stockSettings.map((x) => x.variantId) } },
+        select: { id: true, stockItemId: true },
+      });
+      const itemOf = new Map(items.map((i) => [i.id, i.stockItemId]));
+      for (const x of stockSettings) {
+        const ingredientId = itemOf.get(x.variantId);
+        if (ingredientId) await saveStockItemSettings(tx, ingredientId, { lowStockAlert: x.lowStockAlert, storageLocation: x.storageLocation });
+      }
+    }
 
     return product.id;
   });

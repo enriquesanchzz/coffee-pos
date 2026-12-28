@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Barcode, PackagePlus, Printer } from "lucide-react";
+import { Barcode, MapPin, PackagePlus, Printer } from "lucide-react";
 import type { RecipeOverviewVariant } from "@/lib/recipes";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -20,11 +20,14 @@ import {
   addVariantStock as addVariantStockAction,
   generateVariantBarcode as generateVariantBarcodeAction,
   setVariantBarcode as setVariantBarcodeAction,
+  setVariantStockSettings as setVariantStockSettingsAction,
 } from "@/actions/pet-shop";
+import { STORAGE_LOCATION_MAX } from "@/lib/stock-item-settings-shared";
 
 const addVariantStock = withActionErrors(addVariantStockAction);
 const generateVariantBarcode = withActionErrors(generateVariantBarcodeAction);
 const setVariantBarcode = withActionErrors(setVariantBarcodeAction);
+const setVariantStockSettings = withActionErrors(setVariantStockSettingsAction);
 
 // Pet Shop: código de barras, etiquetas, existencias y entradas de una
 // variante (ver lib/pet-stock.ts). Va arriba del formulario de la variante.
@@ -54,6 +57,30 @@ export function PetVariantPanel({
   const [note, setNote] = useState("");
   const [stockError, setStockError] = useState<string | null>(null);
   const [isAdding, startAdding] = useTransition();
+
+  const savedAlert = variant.stock?.lowStockAlert == null ? "" : String(variant.stock.lowStockAlert);
+  const savedLocation = variant.stock?.storageLocation ?? "";
+  const [lowStockAlert, setLowStockAlert] = useState(savedAlert);
+  const [storageLocation, setStorageLocation] = useState(savedLocation);
+  // El panel sigue montado al cambiar de variante: resincronizar.
+  useEffect(() => setLowStockAlert(savedAlert), [savedAlert, variant.id]);
+  useEffect(() => setStorageLocation(savedLocation), [savedLocation, variant.id]);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [isSavingSettings, startSavingSettings] = useTransition();
+  const settingsChanged = lowStockAlert.trim() !== savedAlert || storageLocation.replace(/\s+/g, " ").trim() !== savedLocation;
+
+  function handleSaveSettings() {
+    setSettingsError(null);
+    startSavingSettings(async () => {
+      try {
+        await setVariantStockSettings({ employeeId, variantId: variant.id, lowStockAlert, storageLocation });
+        notify("Alerta y ubicación guardadas.");
+        router.refresh();
+      } catch (err) {
+        setSettingsError(err instanceof Error ? err.message : "No se pudo guardar.");
+      }
+    });
+  }
 
   function runCode(task: () => Promise<{ barcode: string | null }>, ok: string) {
     setBarcodeError(null);
@@ -185,9 +212,60 @@ export function PetVariantPanel({
             </p>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
-            <p className="text-3xl font-bold tabular-nums">
-              {stock.onHand} <span className="text-base font-medium text-muted-foreground">{stock.onHand === 1 ? "pieza" : "piezas"}</span>
-            </p>
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <p className="text-3xl font-bold tabular-nums">
+                {stock.onHand} <span className="text-base font-medium text-muted-foreground">{stock.onHand === 1 ? "pieza" : "piezas"}</span>
+              </p>
+              {stock.lowStockAlert != null && stock.onHand <= stock.lowStockAlert && <Badge variant="warning">Stock bajo</Badge>}
+              {stock.storageLocation && (
+                <span className="flex items-center gap-1 text-sm text-muted-foreground">
+                  <MapPin className="h-4 w-4" aria-hidden="true" />
+                  {stock.storageLocation}
+                </span>
+              )}
+            </div>
+
+            <form
+              className="flex flex-col gap-3 border-t border-border pt-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (settingsChanged) handleSaveSettings();
+              }}
+            >
+              <p className="text-sm font-semibold">Alerta y ubicación</p>
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="flex w-44 flex-col gap-1">
+                  <Label htmlFor="variant-low-stock">Avisar cuando queden</Label>
+                  <Input
+                    id="variant-low-stock"
+                    type="number"
+                    min="0"
+                    step="1"
+                    inputMode="numeric"
+                    placeholder="Sin alerta"
+                    value={lowStockAlert}
+                    onChange={(e) => setLowStockAlert(e.target.value)}
+                    className="h-11"
+                  />
+                </div>
+                <div className="flex min-w-48 flex-1 flex-col gap-1">
+                  <Label htmlFor="variant-location">Ubicación en almacén</Label>
+                  <Input
+                    id="variant-location"
+                    maxLength={STORAGE_LOCATION_MAX}
+                    placeholder="ej. Estante B2"
+                    value={storageLocation}
+                    onChange={(e) => setStorageLocation(e.target.value)}
+                    className="h-11"
+                  />
+                </div>
+                <Button type="submit" variant="outline" className="h-11" disabled={isSavingSettings || !settingsChanged}>
+                  Guardar
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">Con existencias en o por debajo de la alerta, sale como stock bajo en Inventario y en Administración.</p>
+              {settingsError && <Alert variant="error">{settingsError}</Alert>}
+            </form>
             {tracksExpiration && stock.lots.length > 0 && todayKey && (
               <ul className="flex flex-col gap-1 text-sm">
                 {stock.lots.map((lot) => {

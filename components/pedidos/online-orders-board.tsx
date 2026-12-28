@@ -42,6 +42,7 @@ export const ORDER_STATUS: Record<OnlineOrderView["status"], { label: string; va
 export function OnlineOrdersBoard({
   employeeId,
   orders,
+  locations = {},
   emptyText,
   storeName,
   storeAddress,
@@ -50,6 +51,8 @@ export function OnlineOrdersBoard({
 }: {
   employeeId: string;
   orders: OnlineOrderView[];
+  // Ubicación en almacén por variante (lib/pet-stock.ts), para surtir.
+  locations?: Record<string, string>;
   emptyText: string;
   storeName: string;
   storeAddress: string | null;
@@ -69,6 +72,7 @@ export function OnlineOrdersBoard({
             <li key={order.id}>
               <OrderCard
                 order={order}
+                locations={locations}
                 employeeId={employeeId}
                 storeName={storeName}
                 storeAddress={storeAddress}
@@ -103,6 +107,7 @@ function whatsAppMessage(order: OnlineOrderView, storeName: string, storeAddress
 
 function OrderCard({
   order,
+  locations,
   employeeId,
   storeName,
   storeAddress,
@@ -110,6 +115,7 @@ function OrderCard({
   today,
 }: {
   order: OnlineOrderView;
+  locations: Record<string, string>;
   employeeId: string;
   storeName: string;
   storeAddress: string | null;
@@ -216,6 +222,9 @@ function OrderCard({
             <li key={item.id} className="flex justify-between gap-2">
               <span>
                 {item.quantity} × {item.productName} <span className="text-muted-foreground">{item.variantName}</span>
+                {locations[item.productVariantId] && (
+                  <span className="ml-1 text-xs text-muted-foreground">· 📍 {locations[item.productVariantId]}</span>
+                )}
               </span>
               <span className="tabular-nums">{formatCurrency(item.unitPrice * item.quantity)}</span>
             </li>

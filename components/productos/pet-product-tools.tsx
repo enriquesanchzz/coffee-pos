@@ -185,7 +185,7 @@ export function PetProductTools({ product, employeeId }: { product: RecipeOvervi
             label="Fotos"
             value={photos}
             onChange={setPhotos}
-            hint="Hasta 8. La principal (★ para cambiarla) es la que se ve en el POS y en la tienda; las demás, en la galería del producto."
+            hint="Hasta 8. Arrastra o usa ◀ ▶ para ordenarlas: la primera es la principal (POS y tienda) y las demás salen en ese orden en la galería."
           />
           <div className="flex flex-col gap-1">
             <Label htmlFor={`online-description-${product.id}`}>Descripción (opcional)</Label>

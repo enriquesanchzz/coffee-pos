@@ -27,6 +27,7 @@ import { requireAdminRole, requirePermission } from "@/lib/permissions";
 import { generateInternalEan13, normalizeBarcode } from "@/lib/barcode";
 import { addPetStockEntry, ensurePetStockItems } from "@/lib/pet-stock";
 import { parseWholesale } from "@/lib/wholesale-shared";
+import { saveStockItemSettings } from "@/lib/stock-item-settings";
 
 // Pet Shop: código de barras por variante, entradas de mercancía y
 // "comestible" (caducidad). Ver lib/pet-stock.ts.
@@ -88,6 +89,34 @@ export const setVariantWholesale = safeAction(async function setVariantWholesale
   }
   refresh();
   return next;
+});
+
+// Alerta de stock bajo (piezas; vacío la quita) y ubicación en almacén de
+// una variante con existencias.
+export const setVariantStockSettings = safeAction(async function setVariantStockSettings(input: {
+  employeeId: string;
+  variantId: string;
+  lowStockAlert: string;
+  storageLocation: string;
+}) {
+  await requireProductAdmin(input.employeeId);
+  const alertText = input.lowStockAlert.trim();
+  if (alertText && !/^\d+$/.test(alertText)) throw new Error("La alerta de stock bajo es un número entero de piezas.");
+  const variant = await prisma.productVariant.findUnique({
+    where: { id: input.variantId },
+    select: { id: true, name: true, stockItemId: true, product: { select: { name: true } } },
+  });
+  if (!variant) throw new Error("La variante ya no existe.");
+  if (!variant.stockItemId) throw new Error("Esta variante no lleva existencias.");
+  const stockItemId = variant.stockItemId;
+  await prisma.$transaction((tx) =>
+    saveStockItemSettings(tx, stockItemId, {
+      lowStockAlert: alertText ? Number(alertText) : null,
+      storageLocation: input.storageLocation,
+    })
+  );
+  refresh();
+  return { ok: true };
 });
 
 // Genera un código interno (EAN-13 de uso en tienda) para productos sin

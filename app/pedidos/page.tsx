@@ -9,6 +9,7 @@ import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { SectionLayout, SectionLinksNav } from "@/components/layout/section-nav";
 import { OnlineOrdersBoard } from "@/components/pedidos/online-orders-board";
 import { todayKey } from "@/lib/delivery-schedule";
+import { getStorageLocationsByVariant } from "@/lib/pet-stock";
 import { ROUTE_SHEET_HREF } from "@/lib/delivery-schedule-shared";
 
 export const metadata: Metadata = { title: "Pedidos en línea" };
@@ -32,6 +33,9 @@ export default async function PedidosPage({ searchParams }: { searchParams: Prom
     countOrders(),
     getBusinessSettings(),
   ]);
+  // Para surtir: dónde está cada artículo de los pedidos por atender.
+  const locations =
+    current.key === "abiertos" ? await getStorageLocationsByVariant(orders.flatMap((o) => o.items.map((i) => i.productVariantId))) : {};
   const sections = SECTIONS.map((s) => ({
     href: `/pedidos?estado=${s.key}`,
     label: s.key === "abiertos" ? `${s.label} (${counts.abiertos})` : s.label,
@@ -53,6 +57,7 @@ export default async function PedidosPage({ searchParams }: { searchParams: Prom
         <OnlineOrdersBoard
           employeeId={employee.id}
           orders={orders}
+          locations={locations}
           emptyText={current.key === "abiertos" ? "No hay pedidos por atender." : "Todavía no hay pedidos aquí."}
           storeName={settings.publicSiteName}
           storeAddress={settings.address}

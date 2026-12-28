@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { db, loginAdmin, startNewProduct } from "./helpers";
+import { addTestPhoto, db, loginAdmin, startNewProduct } from "./helpers";
 
 // Cancelar el alta de un producto, eliminar uno sin ventas (con su
 // inventario de Pet Shop) y archivar/reactivar uno con historial.
@@ -43,6 +43,8 @@ test("eliminar un producto sin ventas lo manda a la papelera; borrarlo para siem
   await loginAdmin(page);
   await startNewProduct(page, "Pet Shop", category.name);
   await page.getByLabel("Nombre", { exact: true }).fill(name);
+  await addTestPhoto(page);
+  await page.getByLabel("Costo", { exact: true }).fill("20");
   await page.getByLabel("Precio", { exact: true }).fill("45");
   await page.getByLabel("Piezas").fill("4");
   await page.getByRole("button", { name: "Crear producto" }).click();

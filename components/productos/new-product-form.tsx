@@ -27,6 +27,7 @@ import { BUSINESS_UNIT_LABELS } from "@/lib/business-unit";
 import { effectiveTraits, hasTrait, traitsForUnit, traitsSummary } from "@/lib/product-traits";
 import { CHEW_LEVELS, ITEM_CONDITIONS, KEY_POINTS_MAX } from "@/lib/store-sheet";
 import { DOG_SIZES } from "@/lib/store-look";
+import { STORAGE_LOCATION_MAX } from "@/lib/stock-item-settings-shared";
 
 // Alta de producto guiada (dic 2026), una página que se va abriendo:
 // 1 Negocio → 2 Categoría (solo las del negocio) → 3 Producto (nombre,
@@ -58,6 +59,8 @@ type VariantDraft = {
   weightMaxKg: string;
   initialStock: string;
   initialExpiration: string;
+  lowStockAlert: string;
+  storageLocation: string;
   codeMode: CodeMode;
   barcode: string;
 };
@@ -82,6 +85,8 @@ function blankVariant(key: string, lines: LineDraft[]): VariantDraft {
     weightMaxKg: "",
     initialStock: "",
     initialExpiration: "",
+    lowStockAlert: "",
+    storageLocation: "",
     codeMode: "generar",
     barcode: "",
   };
@@ -139,6 +144,8 @@ export function NewProductForm({
   const [newCategory, setNewCategory] = useState<NewCategoryDraft>(EMPTY_NEW_CATEGORY);
   const [name, setName] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
+  // Se vende en caja pero no aparece en la tienda en línea.
+  const [hideOnline, setHideOnline] = useState(false);
   const [description, setDescription] = useState("");
   const [keyPoints, setKeyPoints] = useState<string[]>([]);
   const [allergens, setAllergens] = useState<string[]>([]);
@@ -221,6 +228,20 @@ export function NewProductForm({
       setError(`${variantLabel(missingCode)}: escanea o escribe el código del fabricante, o elige otra opción.`);
       return;
     }
+    if (photos.length === 0) {
+      setError("Sube al menos una foto del producto (paso 3).");
+      return;
+    }
+    const missingCost = canCost && list.find((v) => !(Number(v.cost) > 0));
+    if (missingCost) {
+      setError(hasVariants ? `${variantLabel(missingCost)}: captura el costo por pieza.` : "Captura el costo por pieza.");
+      return;
+    }
+    const badAlert = tracksStock && list.find((v) => v.lowStockAlert.trim() && !/^\d+$/.test(v.lowStockAlert.trim()));
+    if (badAlert) {
+      setError(`${variantLabel(badAlert)}: la alerta de stock bajo es un número entero de piezas.`);
+      return;
+    }
     if (canCost && supplierChoice === NEW_SUPPLIER && !newSupplierName.trim()) {
       setError("Escribe el nombre del proveedor nuevo.");
       return;
@@ -234,6 +255,7 @@ export function NewProductForm({
           productName: name,
           type: prepared ? "RECETA" : "REVENTA_DIRECTA",
           photos,
+          showOnline: !hideOnline,
           onlineDescription: description,
           allergenTags: asks("COMESTIBLE") ? allergens : [],
           tracksExpiration: comestible,
@@ -267,6 +289,8 @@ export function NewProductForm({
             cost: canCost && v.cost.trim() ? Number(v.cost) : undefined,
             initialStock: tracksStock && v.initialStock.trim() ? Number(v.initialStock) : undefined,
             initialExpiration: comestible && v.initialExpiration ? v.initialExpiration : undefined,
+            lowStockAlert: tracksStock && v.lowStockAlert.trim() ? Number(v.lowStockAlert) : undefined,
+            storageLocation: tracksStock && v.storageLocation.trim() ? v.storageLocation : undefined,
             generateBarcode: canBarcode && v.codeMode === "generar",
             barcode: canBarcode && v.codeMode === "fabricante" ? v.barcode : undefined,
           })),
@@ -516,11 +540,18 @@ export function NewProductForm({
           </div>
           <MultiImageUpload
             id="product-photos"
-            label="Fotos (opcional)"
+            label="Fotos"
             value={photos}
             onChange={setPhotos}
-            hint="Puedes elegir varias a la vez. La principal (★ para cambiarla) es la del POS y la tienda."
+            hint="Al menos una. Puedes elegir varias a la vez; arrastra o usa ◀ ▶ para ordenarlas: la primera es la principal (POS y tienda)."
           />
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-0.5" checked={hideOnline} onChange={(e) => setHideOnline(e.target.checked)} />
+            <span>
+              Ocultar en la tienda en línea
+              <span className="block text-xs text-muted-foreground">Se vende en caja, pero no aparece en patadeperro.club. Lo puedes cambiar después.</span>
+            </span>
+          </label>
 
           {unit === "PET_SHOP" && (
             <TagInput
@@ -761,7 +792,11 @@ export function NewProductForm({
 
       {/* 5. Existencias */}
       {pricesReady && tracksStock && (
-        <Step number={stepNumber("existencias")} title="Existencias" hint="Piezas que tienes hoy. Las siguientes entradas, en el producto o en Compras.">
+        <Step
+          number={stepNumber("existencias")}
+          title="Existencias"
+          hint="Piezas que tienes hoy, a partir de cuántas avisar de stock bajo (sale en Inventario y en Administración) y dónde se guarda. Las siguientes entradas, en el producto o en Compras."
+        >
           <div className="flex flex-col gap-3">
             {list.map((v) => (
               <div key={v.key} className="flex flex-wrap items-end gap-3">
@@ -789,6 +824,29 @@ export function NewProductForm({
                     />
                   </div>
                 )}
+                <div className="flex w-40 flex-col gap-1">
+                  <Label htmlFor={`${v.key}-low-stock`}>Avisar cuando queden (opcional)</Label>
+                  <Input
+                    id={`${v.key}-low-stock`}
+                    type="number"
+                    inputMode="numeric"
+                    min="0"
+                    step="1"
+                    placeholder="ej. 2"
+                    value={v.lowStockAlert}
+                    onChange={(e) => updateVariant(v.key, { lowStockAlert: e.target.value })}
+                  />
+                </div>
+                <div className="flex min-w-[12rem] flex-1 flex-col gap-1">
+                  <Label htmlFor={`${v.key}-location`}>Ubicación en almacén (opcional)</Label>
+                  <Input
+                    id={`${v.key}-location`}
+                    maxLength={STORAGE_LOCATION_MAX}
+                    placeholder="ej. Estante B2"
+                    value={v.storageLocation}
+                    onChange={(e) => updateVariant(v.key, { storageLocation: e.target.value })}
+                  />
+                </div>
               </div>
             ))}
           </div>

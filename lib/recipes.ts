@@ -280,7 +280,7 @@ export async function getRecipeOverview(): Promise<RecipeOverviewProduct[]> {
       backCm: variant.backCm?.toNumber() ?? null,
       weightMinKg: variant.weightMinKg?.toNumber() ?? null,
       weightMaxKg: variant.weightMaxKg?.toNumber() ?? null,
-      stock: variant.stockItemId ? stockInfo.get(variant.stockItemId) ?? { onHand: 0, lots: [] } : null,
+      stock: variant.stockItemId ? stockInfo.get(variant.stockItemId) ?? { onHand: 0, lots: [], lowStockAlert: null, storageLocation: null } : null,
     })),
   }));
 }

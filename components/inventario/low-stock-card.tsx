@@ -21,6 +21,7 @@ export function LowStockCard({ items }: { items: InventoryOverviewItem[] }) {
           <div key={item.id} className="flex items-center justify-between gap-3 text-sm">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <span className="break-words">{item.name}</span>
+              {item.storageLocation && <span className="break-words text-xs text-muted-foreground">📍 {item.storageLocation}</span>}
               <Badge variant={item.isOut ? "destructive" : "warning"} className="text-xs">
                 {stockStatusLabel(item.quantity)}
               </Badge>

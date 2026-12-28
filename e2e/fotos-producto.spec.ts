@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { deflateSync } from "node:zlib";
-import { db, loginAdmin, startNewProduct } from "./helpers";
+import { db, loginAdmin, png, startNewProduct } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Galería de fotos y descripción de un producto de Pet Shop: se editan en
@@ -9,40 +8,6 @@ const PUBLIC = `http://127.0.0.1:${PUBLIC_PORT}`;
 const STAMP = String(Date.now() % 100000000);
 const PRODUCT = `Juguete Fotos ${STAMP}`;
 
-// PNG de 2×2 de un color (suficiente para /api/uploads).
-function png(r: number, g: number, b: number) {
-  const crcTable = Array.from({ length: 256 }, (_, n) => {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    return c >>> 0;
-  });
-  const crc = (buf: Buffer) => {
-    let c = 0xffffffff;
-    for (const byte of buf) c = crcTable[(c ^ byte) & 0xff] ^ (c >>> 8);
-    return (c ^ 0xffffffff) >>> 0;
-  };
-  const chunk = (type: string, data: Buffer) => {
-    const len = Buffer.alloc(4);
-    len.writeUInt32BE(data.length);
-    const body = Buffer.concat([Buffer.from(type), data]);
-    const sum = Buffer.alloc(4);
-    sum.writeUInt32BE(crc(body));
-    return Buffer.concat([len, body, sum]);
-  };
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(2, 0);
-  ihdr.writeUInt32BE(2, 4);
-  ihdr[8] = 8;
-  ihdr[9] = 2;
-  const row = Buffer.from([0, r, g, b, r, g, b]);
-  const raw = Buffer.concat([row, row]);
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk("IHDR", ihdr),
-    chunk("IDAT", deflateSync(raw)),
-    chunk("IEND", Buffer.alloc(0)),
-  ]);
-}
 
 test("varias fotos y descripción en la ficha, y la galería en la tienda", async ({ page }) => {
   const category = await db.productCategory.create({ data: { name: `Juguetes Fotos ${STAMP}`, businessUnit: "PET_SHOP" } });
@@ -141,6 +106,11 @@ test("alta de Pet Shop con una sola presentación: solo precio, existencias y fo
   await page.getByLabel("Descripción (opcional)").fill("Pelota que rebota.");
   // Sin variantes (por defecto): no hay "Variante 1" ni nombre de variante.
   await expect(page.getByText("Variante 1")).toHaveCount(0);
+  // La segunda foto pasa a ser la principal (◀ ▶ o arrastrando).
+  const second = await page.getByRole("img", { name: "Foto 2" }).getAttribute("src");
+  await page.getByRole("button", { name: "Mover la foto 2 a la izquierda" }).click();
+  await expect(page.getByRole("img", { name: "Foto principal" })).toHaveAttribute("src", second!);
+  await page.getByLabel("Costo", { exact: true }).fill("40");
   await page.getByLabel("Precio", { exact: true }).fill("85");
   await page.getByLabel("Piezas").fill("5");
   await page.getByRole("button", { name: "Crear producto" }).click();
@@ -149,6 +119,7 @@ test("alta de Pet Shop con una sola presentación: solo precio, existencias y fo
   const product = await db.product.findFirstOrThrow({ where: { name }, include: { variants: { include: { stockItem: true } } } });
   expect(product.onlineDescription).toBe("Pelota que rebota.");
   expect(product.imageUrls).toHaveLength(1);
+  expect(product.imageUrl).toBe(second);
   expect(product.variants).toHaveLength(1);
   expect(product.variants[0].name).toBe("Única");
   expect(product.variants[0].price.toNumber()).toBe(85);

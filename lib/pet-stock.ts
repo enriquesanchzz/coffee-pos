@@ -65,18 +65,38 @@ export type VariantStockInfo = {
   // que sale primero lo que entró primero: las piezas en existencia son
   // las de las entradas más recientes.
   lots: ExpiringLot[];
+  // Alerta de stock bajo (piezas; ReorderPoint de la sucursal) y ubicación
+  // en almacén (lib/stock-item-settings.ts).
+  lowStockAlert: number | null;
+  storageLocation: string | null;
 };
+
+// Ubicación en almacén por variante (solo las que tienen una), para surtir
+// pedidos. Solo pantallas internas: no va en la vista pública del pedido.
+export async function getStorageLocationsByVariant(variantIds: string[]): Promise<Record<string, string>> {
+  if (variantIds.length === 0) return {};
+  const variants = await prisma.productVariant.findMany({
+    where: { id: { in: [...new Set(variantIds)] }, stockItem: { storageLocation: { not: null } } },
+    select: { id: true, stockItem: { select: { storageLocation: true } } },
+  });
+  return Object.fromEntries(variants.flatMap((v) => (v.stockItem?.storageLocation ? [[v.id, v.stockItem.storageLocation]] : [])));
+}
 
 export async function getVariantStockInfo(stockItemIds: string[]): Promise<Map<string, VariantStockInfo>> {
   const result = new Map<string, VariantStockInfo>();
   if (stockItemIds.length === 0) return result;
-  const [stocks, batches] = await Promise.all([
+  const [stocks, batches, items, alerts] = await Promise.all([
     prisma.inventoryStock.findMany({
       where: { ingredientId: { in: stockItemIds }, stockLocationId: DEFAULT_STOCK_LOCATION_ID },
     }),
     prisma.ingredientBatch.findMany({
       where: { ingredientId: { in: stockItemIds }, stockLocationId: DEFAULT_STOCK_LOCATION_ID },
       orderBy: { receivedAt: "desc" },
+    }),
+    prisma.ingredient.findMany({ where: { id: { in: stockItemIds } }, select: { id: true, storageLocation: true } }),
+    prisma.reorderPoint.findMany({
+      where: { ingredientId: { in: stockItemIds }, stockLocationId: DEFAULT_STOCK_LOCATION_ID },
+      select: { ingredientId: true, manualThreshold: true },
     }),
   ]);
   for (const id of stockItemIds) {
@@ -95,7 +115,13 @@ export async function getVariantStockInfo(stockItemIds: string[]): Promise<Map<s
     const lots = [...byDate.entries()]
       .map(([date, quantity]) => ({ date, quantity }))
       .sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999"));
-    result.set(id, { onHand, lots });
+    const threshold = alerts.find((a) => a.ingredientId === id)?.manualThreshold;
+    result.set(id, {
+      onHand,
+      lots,
+      lowStockAlert: threshold == null ? null : threshold.toNumber(),
+      storageLocation: items.find((i) => i.id === id)?.storageLocation ?? null,
+    });
   }
   return result;
 }
