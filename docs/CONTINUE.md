@@ -3739,4 +3739,4 @@ La guía está en `docs/mejoras-tienda.md`.
 - **Qué es:** cada categoría es una página propia para Google, los productos de Pet Shop tienen marca (filtro y ficha), la ficha dice los días de cambio y deja preguntar por WhatsApp, y el pie lleva redes sociales.
 - **Base de datos:** migración `20270116100000_marca_y_redes`.
 - **Al actualizar:** capturar la marca de los productos y las redes en Configuración → Sitio web.
-- **Pendiente de decidir:** pago en línea opcional (Mercado Pago).
+- **Pendiente de decidir:** pago en línea opcional, con Clip (Checkout Redireccionado; no Mercado Pago).
