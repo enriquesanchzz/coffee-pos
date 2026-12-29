@@ -3693,3 +3693,12 @@ La guía está en `docs/tienda-proximamente.md`.
 - **En el código:** las páginas públicas usan `settings.storeOpen` (`lib/store-launch.ts`), no `onlineStoreEnabled`.
 - **Base de datos:** migración `20270108100000_tienda_proximamente`.
 
+
+## Mejoras de la tienda: categorías, marca, confianza y redes (29/12/2026)
+
+La guía está en `docs/mejoras-tienda.md`.
+
+- **Qué es:** cada categoría es una página propia para Google, los productos de Pet Shop tienen marca (filtro y ficha), la ficha dice los días de cambio y deja preguntar por WhatsApp, y el pie lleva redes sociales.
+- **Base de datos:** migración `20270116100000_marca_y_redes`.
+- **Al actualizar:** capturar la marca de los productos y las redes en Configuración → Sitio web.
+- **Pendiente de decidir:** pago en línea opcional (Mercado Pago).

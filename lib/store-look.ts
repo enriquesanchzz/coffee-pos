@@ -1,5 +1,6 @@
 import { isUniquePiece } from "./store-sheet";
 import type { StoreCollection, StoreProduct, StoreVariant } from "./online-store";
+import { BRAND_LENGTH, brandList } from "./product-brand";
 import { compareSizes, normalizeText, sizesLabel } from "./store-taxonomy";
 
 // Presentación de la tienda en línea (rediseño visual de Pata de Perro):
@@ -37,7 +38,8 @@ export function productMeta(product: StoreProduct): string {
   return [kind === badge ? null : kind, sizesLabel(productSizes(product))].filter(Boolean).join(" · ");
 }
 
-function categoryHref(category: string, subcategory?: string | null) {
+// Dirección de una categoría: también su página para Google (lib/store-seo.ts).
+export function categoryHref(category: string, subcategory?: string | null) {
   const p = new URLSearchParams({ categoria: category });
   if (subcategory) p.set("sub", subcategory);
   return `/tienda?${p}`;
@@ -108,6 +110,7 @@ export type CatalogFilters = {
   collection: string | null;
   size: string | null;
   condition: Condition | null;
+  brand: string | null;
   dogSizes: DogSizeValue[];
   onlyAvailable: boolean;
   onlyFavorites: boolean;
@@ -121,6 +124,7 @@ export const NO_FILTERS: CatalogFilters = {
   collection: null,
   size: null,
   condition: null,
+  brand: null,
   dogSizes: [],
   onlyAvailable: true,
   onlyFavorites: false,
@@ -177,6 +181,11 @@ export function dogSizesIn(products: StoreProduct[]): DogSizeValue[] {
   return DOG_SIZES.map((d) => d.value).filter((v) => all.has(v));
 }
 
+// Marcas que hay en estos productos, por nombre; vacío = el filtro no aplica.
+export function brandsIn(products: StoreProduct[]): string[] {
+  return brandList(products.map((p) => p.brand));
+}
+
 // El filtro de condición solo tiene sentido con mezcla de nuevo y usado.
 export function hasConditionMix(products: StoreProduct[]): boolean {
   return products.some((p) => p.secondHand) && products.some((p) => !p.secondHand);
@@ -216,10 +225,13 @@ export function effectiveFilters(
 ): CatalogFilters {
   const view = viewProducts(products, filters, collections);
   const dogSizes = dogSizesIn(view);
+  const brand = filters.brand ? normalizeText(filters.brand) : null;
   return {
     ...filters,
     size: filters.size && sizesIn(view).includes(filters.size) ? filters.size : null,
     condition: filters.condition && hasConditionMix(view) ? filters.condition : null,
+    // De un link escrito a mano: sin importar mayúsculas ni acentos.
+    brand: (brand && brandsIn(view).find((b) => normalizeText(b) === brand)) || null,
     dogSizes: filters.dogSizes.filter((d) => dogSizes.includes(d)),
   };
 }
@@ -230,6 +242,7 @@ export function activeFilterCount(f: CatalogFilters): number {
   return [
     f.size !== null,
     f.condition !== null,
+    f.brand !== null,
     f.dogSizes.length > 0,
     !f.onlyAvailable,
     f.onlyFavorites,
@@ -263,6 +276,7 @@ export function filterAndSortCatalog(
       inGroup(p, filters, collection) &&
       (filters.size === null || p.variants.some((v) => v.size === filters.size)) &&
       (filters.condition === null || (filters.condition === "segunda-mano") === p.secondHand) &&
+      (filters.brand === null || p.brand === filters.brand) &&
       (filters.dogSizes.length === 0 || p.dogSizes.some((d) => filters.dogSizes.includes(d))) &&
       (!filters.onlyAvailable || isAvailable(p)) &&
       (!filters.onlyFavorites || favorites.has(p.id)) &&
@@ -290,7 +304,7 @@ export function filterAndSortCatalog(
 }
 
 // Búsqueda, filtros y orden viven en la URL (?q=&categoria=&sub=&
-// coleccion=&talla=&condicion=&perro=mini,chico&orden=&disponibles=0&
+// coleccion=&talla=&condicion=&marca=&perro=mini,chico&orden=&disponibles=0&
 // favoritos=1&min=&max=): al volver del detalle el catálogo queda como
 // estaba y se puede compartir el link. "disponibles=0" muestra también los
 // agotados.
@@ -320,6 +334,7 @@ export function parseCatalogParams(params: Record<string, string | string[] | un
       collection: category ? null : one("coleccion")?.slice(0, 80) || null,
       size: one("talla")?.trim().slice(0, 12) || null,
       condition: CONDITION_OPTIONS.find((o) => o.value === condition)?.value ?? null,
+      brand: one("marca")?.trim().slice(0, BRAND_LENGTH) || null,
       dogSizes,
       onlyAvailable: one("disponibles") !== "0",
       onlyFavorites: one("favoritos") === "1",
@@ -337,6 +352,7 @@ export function catalogQueryString({ query, sort, filters }: CatalogState): stri
   if (!filters.category && filters.collection) p.set("coleccion", filters.collection);
   if (filters.size) p.set("talla", filters.size);
   if (filters.condition) p.set("condicion", filters.condition);
+  if (filters.brand) p.set("marca", filters.brand);
   if (filters.dogSizes.length > 0) p.set("perro", filters.dogSizes.map((d) => d.toLowerCase()).join(","));
   if (sort !== DEFAULT_SORT) p.set("orden", sort);
   if (!filters.onlyAvailable) p.set("disponibles", "0");

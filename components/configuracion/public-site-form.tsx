@@ -31,6 +31,7 @@ const WEEK = [
 ];
 const STORE_PAYMENTS: PaymentMethod[] = ["EFECTIVO", "TARJETA", "TRANSFERENCIA"];
 import { SettingsCard, useSyncedState } from "./settings-card";
+import { SOCIAL_NETWORKS, type SocialKey } from "@/lib/social-links";
 import { launchInputs } from "@/lib/store-launch";
 
 const updatePublicSiteSettings = withActionErrors(updatePublicSiteSettingsAction);
@@ -44,6 +45,11 @@ export function PublicSiteForm({ initial, siteUrl }: { initial: BusinessSettings
   const [fullAddress, setFullAddress] = useSyncedState(initial.publicFullAddress ?? "");
   const [showAddress, setShowAddress] = useSyncedState(initial.publicShowAddress);
   const [email, setEmail] = useSyncedState(initial.publicEmail ?? "");
+  const [social, setSocial] = useSyncedState<Record<SocialKey, string>>({
+    publicInstagram: initial.publicInstagram ?? "",
+    publicFacebook: initial.publicFacebook ?? "",
+    publicTiktok: initial.publicTiktok ?? "",
+  });
   const [hours, setHours] = useSyncedState(initial.publicHours ?? "");
   const [city, setCity] = useSyncedState(initial.publicCity ?? "");
   const [days, setDays] = useSyncedState<number[]>(initial.publicHoursDays);
@@ -77,6 +83,7 @@ export function PublicSiteForm({ initial, siteUrl }: { initial: BusinessSettings
           publicFullAddress: fullAddress,
           publicShowAddress: showAddress,
           publicEmail: email,
+          ...social,
           publicHours: hours,
           publicCity: city,
           publicHoursDays: days,
@@ -205,6 +212,26 @@ export function PublicSiteForm({ initial, siteUrl }: { initial: BusinessSettings
           />
         </div>
       </div>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 text-sm font-medium">Redes sociales (opcional)</legend>
+        <div className="grid gap-4 sm:grid-cols-3">
+          {SOCIAL_NETWORKS.map((n) => (
+            <div key={n.key} className="flex flex-col gap-1">
+              <Label htmlFor={`site-${n.key}`}>{n.label}</Label>
+              <Input
+                id={`site-${n.key}`}
+                maxLength={200}
+                autoComplete="off"
+                autoCapitalize="none"
+                placeholder="@usuario o link"
+                value={social[n.key]}
+                onChange={(e) => setSocial({ ...social, [n.key]: e.target.value })}
+              />
+            </div>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground">Salen en el pie de la tienda. La que dejes vacía no se muestra.</p>
+      </fieldset>
       <label className="flex items-start gap-2 text-sm">
         <input
           type="checkbox"

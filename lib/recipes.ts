@@ -223,6 +223,7 @@ export type RecipeOverviewProduct = {
   chewLevel: ChewLevel | null;
   keyPoints: string[];
   onlineDescription: string | null;
+  brand: string | null;
   // Fotos adicionales (la principal es imageUrl).
   imageUrls: string[];
   // En qué cambian sus variantes (lib/variant-properties-shared.ts).
@@ -285,6 +286,7 @@ export async function getRecipeOverview(): Promise<RecipeOverviewProduct[]> {
     chewLevel: product.chewLevel,
     keyPoints: product.keyPoints,
     onlineDescription: product.onlineDescription,
+    brand: product.brand,
     imageUrls: product.imageUrls,
     variantProperties: product.variantProperties,
     variants: product.variants.map((variant) => ({

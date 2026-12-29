@@ -35,6 +35,7 @@ import { COMMON_ALLERGENS } from "@/lib/allergens";
 import { BUSINESS_UNIT_LABELS } from "@/lib/business-unit";
 import { effectiveTraits, hasTrait, traitsForUnit, traitsSummary } from "@/lib/product-traits";
 import { CHEW_LEVELS, ITEM_CONDITIONS, KEY_POINTS_MAX } from "@/lib/store-sheet";
+import { BrandInput } from "./brand-input";
 import { DOG_SIZES } from "@/lib/store-look";
 import { LOT_NUMBER_MAX, STORAGE_LOCATION_MAX } from "@/lib/stock-item-settings-shared";
 
@@ -135,6 +136,7 @@ export function NewProductForm({
   employeeId,
   targetFoodCostPercent,
   suppliers,
+  brands,
   onSaved,
   onCancel,
 }: {
@@ -149,6 +151,8 @@ export function NewProductForm({
   employeeId: string;
   targetFoodCostPercent: number;
   suppliers: { id: string; name: string }[];
+  // Marcas ya capturadas, para sugerirlas.
+  brands: string[];
   onSaved: (newProductId: string) => void;
   onCancel: () => void;
 }) {
@@ -161,6 +165,7 @@ export function NewProductForm({
   // Se vende en caja pero no aparece en la tienda en línea.
   const [hideOnline, setHideOnline] = useState(false);
   const [description, setDescription] = useState("");
+  const [brand, setBrand] = useState("");
   const [keyPoints, setKeyPoints] = useState<string[]>([]);
   const [allergens, setAllergens] = useState<string[]>([]);
   const [chewLevel, setChewLevel] = useState<ChewLevel | "">("");
@@ -296,6 +301,7 @@ export function NewProductForm({
           photos,
           showOnline: !hideOnline,
           onlineDescription: description,
+          brand: unit === "PET_SHOP" ? brand : "",
           allergenTags: asks("COMESTIBLE") ? allergens : [],
           tracksExpiration: comestible,
           keyPoints: unit === "PET_SHOP" ? keyPoints : [],
@@ -566,6 +572,7 @@ export function NewProductForm({
               placeholder={unit === "PET_SHOP" ? "ej. Cama redonda acolchada" : "ej. Mocha"}
             />
           </div>
+          {unit === "PET_SHOP" && <BrandInput id="product-brand" value={brand} onChange={setBrand} brands={brands} />}
           <div className="flex flex-col gap-1">
             <Label htmlFor="product-description">Descripción (opcional)</Label>
             <textarea

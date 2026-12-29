@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { BusinessSettings } from "@/lib/settings-shared";
 import { cn, toWhatsAppNumber } from "@/lib/utils";
 import { displayPhone, mapsUrl, openingHours, publicAddress } from "@/lib/store-text";
+import { socialLinks } from "@/lib/social-links";
 import { fontJost } from "@/lib/fonts";
 import { StoreNav } from "./store-nav";
 import { StoreVisitTracker } from "./store-analytics";
@@ -25,6 +26,9 @@ export async function StoreShell({
     | "phone"
     | "publicFullAddress"
     | "publicEmail"
+    | "publicInstagram"
+    | "publicFacebook"
+    | "publicTiktok"
     | "publicHours"
     | "publicCity"
     | "publicHoursDays"
@@ -54,6 +58,7 @@ export async function StoreShell({
   const whatsapp = whatsappSource ? toWhatsAppNumber(whatsappSource) : null;
   const sameNumber =
     !!whatsappSource && !!settings.phone && whatsappSource.replace(/\D/g, "").endsWith(settings.phone.replace(/\D/g, "").slice(-10));
+  const social = socialLinks(settings);
   const footerLink = "inline-flex min-h-11 items-center text-pdp-honey underline underline-offset-2";
 
   return (
@@ -126,6 +131,17 @@ export async function StoreShell({
               </a>
             )}
           </p>
+          {social.length > 0 && (
+            <ul aria-label="Redes sociales" className="flex flex-wrap justify-center gap-x-4">
+              {social.map((s) => (
+                <li key={s.href}>
+                  <a href={s.href} target="_blank" rel="noopener noreferrer" className={footerLink}>
+                    {s.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
           <p className="flex flex-wrap justify-center gap-x-4">
             <Link href="/privacidad" className={footerLink}>
               Aviso de privacidad

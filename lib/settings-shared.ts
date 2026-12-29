@@ -111,6 +111,10 @@ export type BusinessSettings = {
   // Contacto completo de las páginas públicas (aviso, términos, pie, recoger).
   publicFullAddress: string | null;
   publicEmail: string | null;
+  // Redes sociales: link completo (lib/social-links.ts).
+  publicInstagram: string | null;
+  publicFacebook: string | null;
+  publicTiktok: string | null;
   publicHours: string | null;
   // Ciudad y horario estructurado (0 = domingo … 6 = sábado; "HH:MM").
   // Los textos públicos salen de aquí (lib/store-text.ts), nunca fijos.
@@ -225,6 +229,9 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   publicLogoUrl: null,
   publicFullAddress: null,
   publicEmail: null,
+  publicInstagram: null,
+  publicFacebook: null,
+  publicTiktok: null,
   publicHours: null,
   publicCity: null,
   publicHoursDays: [],

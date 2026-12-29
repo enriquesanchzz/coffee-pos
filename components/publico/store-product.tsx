@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, PawPrint, Store, Truck } from "lucide-react";
+import { ChevronLeft, ChevronRight, MessageCircle, PawPrint, RefreshCw, Store, Truck } from "lucide-react";
 import type { StoreProduct } from "@/lib/online-store";
 import { cn, formatCurrency } from "@/lib/utils";
 import { descriptionBlocks } from "@/lib/store-text";
@@ -37,16 +37,22 @@ export type StoreProductDelivery = {
   payMoment: string;
 };
 
+// Confianza junto al botón de compra: los días de cambio de los Términos y
+// WhatsApp con el producto ya escrito.
+export type StoreProductHelp = { returns: string; whatsappHref: string | null };
+
 export function StoreProductView({
   product,
   delivery,
   sizeGuide,
+  help,
   customer = null,
   complements = [],
 }: {
   product: StoreProduct;
   delivery: StoreProductDelivery;
   sizeGuide: SizeGuideRow[];
+  help: StoreProductHelp;
   // Cliente con sesión de la tienda: llena "Avísame cuando llegue".
   customer?: { name: string; phone: string | null } | null;
   // "Combínalo con" (lib/complements.ts).
@@ -259,6 +265,29 @@ export function StoreProductView({
               </Link>
             </div>
           )}
+
+          <div className="flex flex-col gap-1 border-t border-pdp-border pt-3 text-sm" data-testid="ficha-confianza">
+            <p className="flex items-start gap-2">
+              <RefreshCw className="mt-0.5 h-4 w-4 flex-shrink-0 text-pdp-caramel-dark" strokeWidth={2} aria-hidden="true" />
+              <span>{help.returns}</span>
+            </p>
+            <div className="flex flex-wrap gap-x-5">
+              <Link href="/terminos" className="inline-flex min-h-11 items-center underline underline-offset-4">
+                Ver términos y cambios
+              </Link>
+              {help.whatsappHref && (
+                <a
+                  href={help.whatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-11 items-center gap-2 font-semibold underline underline-offset-4"
+                >
+                  <MessageCircle className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                  Pregunta por este producto
+                </a>
+              )}
+            </div>
+          </div>
         </div>
       </div>
       <ProductViewTracker productId={product.id} />

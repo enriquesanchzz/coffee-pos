@@ -37,6 +37,7 @@ export function ProductSheet({
   const isGarment = product.variants.some((v) => v.size || measuresLabel(v) || weightLabel(v)) || product.breedExamples.length > 0;
 
   const rows: { label: string; value: React.ReactNode }[] = [];
+  if (product.brand) rows.push({ label: "Marca", value: product.brand });
   if (size) rows.push({ label: "Talla", value: size });
   if (measures) rows.push({ label: "Medidas", value: measures });
   if (weight) rows.push({ label: "Peso recomendado", value: weight });

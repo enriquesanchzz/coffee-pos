@@ -466,6 +466,10 @@ model Branch {
   // el pie de la tienda y "recoger en tienda" (auditoría de la tienda).
   publicFullAddress        String? // calle, número, colonia, CP, municipio y estado
   publicEmail              String? // correo de contacto y de derechos ARCO
+  // Redes sociales (link completo, lib/social-links.ts): pie de la tienda.
+  publicInstagram          String?
+  publicFacebook           String?
+  publicTiktok             String?
   publicHours              String? // ej. "Lun a sáb 9:00–20:00 · Dom 10:00–15:00"
   // Ciudad y horario estructurado (Regla 0 de la tienda, 15/12/2026): el
   // pie y los textos se arman de aquí. publicHoursDays: 0 = domingo … 6 =
@@ -933,6 +937,8 @@ model Product {
   chewLevel         ChewLevel?
   keyPoints         String[]        @default([])
   onlineDescription String?
+  // Marca (lib/product-brand.ts): filtro y ficha de la tienda, y Google.
+  brand             String?
   // Fotos adicionales (galería de la tienda en línea); la principal sigue
   // en imageUrl (POS, tarjetas de producto).
   imageUrls         String[]        @default([])

@@ -13,6 +13,7 @@ import { cn, formatCurrency } from "@/lib/utils";
 import {
   activeFilterCount,
   availableCategories,
+  brandsIn,
   cartTotal,
   catalogQueryString,
   CONDITION_OPTIONS,
@@ -102,11 +103,12 @@ export function StoreCatalog({
   const applied = effectiveFilters(products, scoped, collections);
   const view = viewProducts(products, scoped, collections);
   const viewSizes = sizesIn(view);
+  const viewBrands = brandsIn(view);
   const viewDogSizes = dogSizesIn(view);
   const showCondition = hasConditionMix(view);
   const featuredCollection = collections.find((c) => c.featured) ?? null;
 
-  const search = (p: StoreProduct) => matchesSearch(query, p.name, p.category, p.subcategory, p.description);
+  const search = (p: StoreProduct) => matchesSearch(query, p.name, p.brand, p.category, p.subcategory, p.description);
   const visible = filterAndSortCatalog(products, applied, sort, favorites, search, collections);
   // Con "Ocultar agotados" puesto, ¿cuántos se están ocultando?
   const hiddenSoldOut = applied.onlyAvailable
@@ -178,19 +180,23 @@ export function StoreCatalog({
     .sort((a, b) => a.flash!.endsAt - b.flash!.endsAt);
   const anyFilter = !!query.trim() || panelFilters > 0 || filters.onlyFavorites || category !== null || activeCollection !== null;
 
+  const heading = category ? { title: subcategory ?? category, parent: subcategory ? category : null } : null;
+
   return (
     <div className="flex flex-col gap-4">
       {banners.length > 0 ? (
         <>
-          <h1 className="sr-only">Tienda en línea · Todo para consentir a tu peludo</h1>
+          {!heading && <h1 className="sr-only">Tienda en línea · Todo para consentir a tu peludo</h1>}
           <StoreBanners banners={banners} seconds={bannerSeconds} />
+          {heading && <h1 className="text-2xl font-semibold tracking-[-0.3px]">{heading.title}</h1>}
         </>
       ) : (
       /* Banner: con una colección destacada (y sin otra elegida), la promociona. */
       <StoreHero
         cats={hasCatCategory(categories)}
+        heading={heading}
         promo={
-          featuredCollection && !activeCollection
+          featuredCollection && !activeCollection && !heading
             ? {
                 title: featuredCollection.bannerTitle ?? `Colección ${featuredCollection.name}`,
                 text: featuredCollection.bannerText,
@@ -312,6 +318,19 @@ export function StoreCatalog({
               value={applied.size ?? ALL}
               onChange={(v) => update({ size: v === ALL ? null : v })}
               label="Talla"
+              scroll={false}
+            />
+          </div>
+        )}
+        {/* Marca: solo si la vista tiene productos con marca. */}
+        {viewBrands.length > 0 && (
+          <div className="flex flex-col gap-2">
+            <h2 className="text-sm font-semibold">Marca</h2>
+            <CategoryChips<string>
+              options={[{ value: ALL, label: "Todas" }, ...viewBrands.map((b) => ({ value: b, label: b }))]}
+              value={applied.brand ?? ALL}
+              onChange={(v) => update({ brand: v === ALL ? null : v })}
+              label="Marca"
               scroll={false}
             />
           </div>

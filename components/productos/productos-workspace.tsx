@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { CATALOG_QUALITY_HREF } from "@/lib/catalog-quality-shared";
@@ -31,6 +31,7 @@ import { PetVariantPanel } from "./pet-variant-panel";
 import { WholesalePriceCard } from "./wholesale-price-card";
 import { PromoPriceCard } from "./promo-price-card";
 import { PetProductTools } from "./pet-product-tools";
+import { brandList } from "@/lib/product-brand";
 import {
   deleteProduct as deleteProductAction,
   fetchVariantRecipeDetail as fetchVariantRecipeDetailAction,
@@ -104,6 +105,7 @@ export function ProductosWorkspace({
   const [, startTransition] = useTransition();
 
   const selectedProduct = products.find((p) => p.id === selectedProductId) ?? null;
+  const brands = useMemo(() => brandList(products.map((p) => p.brand)), [products]);
 
   // Los productos inactivos (ej. el catálogo de demo reemplazado por el
   // menú real) se ocultan por default para no ensuciar la navegación
@@ -329,6 +331,7 @@ export function ProductosWorkspace({
               employeeId={employeeId}
               targetFoodCostPercent={targetFoodCostPercent}
               suppliers={suppliers}
+              brands={brands}
               onSaved={handleSaved}
               onCancel={backToBrowse}
             />
@@ -355,7 +358,7 @@ export function ProductosWorkspace({
               </div>
 
               {selectedProduct.businessUnit === "PET_SHOP" && selectedProduct.type === "REVENTA_DIRECTA" && (
-                <PetProductTools product={selectedProduct} employeeId={employeeId} />
+                <PetProductTools product={selectedProduct} employeeId={employeeId} brands={brands} />
               )}
 
               <VariantsTable

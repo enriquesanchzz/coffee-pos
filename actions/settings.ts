@@ -20,6 +20,7 @@ import { activePrograms, loadLoyaltyConfig, lockLoyaltyConfig, syncAllPermanentD
 import { issueDueBirthdayCoupons } from "@/lib/birthdays";
 import { isValidRoundingStep } from "@/lib/price-rounding";
 import { parseLaunchAt } from "@/lib/store-launch";
+import { normalizeSocial } from "@/lib/social-links";
 
 // Configuración global simple (hoy solo el % de food cost objetivo) —
 // exclusiva de Administración, mismo patrón que actions/employees.ts:
@@ -634,6 +635,10 @@ export const updatePublicSiteSettings = safeAction(auditSettings("Sitio público
   publicFullAddress: string;
   publicShowAddress?: boolean;
   publicEmail: string;
+  // Usuario o link (lib/social-links.ts).
+  publicInstagram: string;
+  publicFacebook: string;
+  publicTiktok: string;
   publicHours: string;
   publicCity: string;
   publicHoursDays: number[];
@@ -678,6 +683,9 @@ export const updatePublicSiteSettings = safeAction(auditSettings("Sitio público
       publicFullAddress: publicFullAddress || null,
       ...(input.publicShowAddress !== undefined ? { publicShowAddress: input.publicShowAddress } : {}),
       publicEmail: publicEmail || null,
+      publicInstagram: normalizeSocial("publicInstagram", input.publicInstagram),
+      publicFacebook: normalizeSocial("publicFacebook", input.publicFacebook),
+      publicTiktok: normalizeSocial("publicTiktok", input.publicTiktok),
       publicHours: publicHours || null,
       publicCity: publicCity || null,
       publicHoursDays: days,
