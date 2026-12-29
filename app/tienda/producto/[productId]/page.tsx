@@ -7,7 +7,10 @@ import { getSignedInCustomer } from "@/lib/customer-account";
 import { getStoreComplements } from "@/lib/complements";
 import { orNotFound } from "@/lib/not-found";
 import { absoluteUrl, publicSiteOrigin } from "@/lib/public-site";
-import { fulfillmentPhrase, metaDescription, payMomentPhrase, publicAddress } from "@/lib/store-text";
+import { fulfillmentPhrase, metaDescription, payMomentPhrase, productQuestionHref, publicAddress, returnsPhrase } from "@/lib/store-text";
+import { productCategoryLinks } from "@/lib/store-look";
+import { breadcrumbJsonLd, gtinOf } from "@/lib/store-seo";
+import { JsonLd } from "@/components/publico/json-ld";
 import { formatCurrency } from "@/lib/utils";
 import { StoreShell } from "@/components/publico/store-shell";
 import { StoreProductView } from "@/components/publico/store-product";
@@ -50,6 +53,11 @@ export default async function TiendaProductoPage({ params }: { params: Promise<{
 
   // Datos estructurados para Google (precio y existencias por opción).
   const origin = publicSiteOrigin();
+  const crumbs = breadcrumbJsonLd(origin, [
+    { label: "Tienda", href: "/tienda" },
+    ...productCategoryLinks(product),
+    { label: product.name, href: `/tienda/producto/${product.id}` },
+  ]);
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Product",
@@ -57,6 +65,7 @@ export default async function TiendaProductoPage({ params }: { params: Promise<{
     description: product.description ?? undefined,
     image: product.images.map((u) => absoluteUrl(u)).filter(Boolean),
     category: product.category,
+    brand: product.brand ? { "@type": "Brand", name: product.brand } : undefined,
     url: absoluteUrl(`/tienda/producto/${product.id}`),
     // Estrellas en Google: solo con opiniones reales de compradores.
     aggregateRating:
@@ -65,6 +74,7 @@ export default async function TiendaProductoPage({ params }: { params: Promise<{
         : undefined,
     offers: product.variants.map((v) => ({
       "@type": "Offer",
+      gtin: gtinOf(v.barcode),
       name: v.name,
       price: v.price.toFixed(2),
       priceCurrency: "MXN",
@@ -78,11 +88,8 @@ export default async function TiendaProductoPage({ params }: { params: Promise<{
 
   return (
     <StoreShell settings={settings}>
-      <script
-        type="application/ld+json"
-        // "<" escapado: el texto del producto no puede cerrar la etiqueta.
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
-      />
+      <JsonLd data={jsonLd} />
+      <JsonLd data={crumbs} />
       <StoreProductView
         product={product}
         delivery={{
@@ -97,6 +104,14 @@ export default async function TiendaProductoPage({ params }: { params: Promise<{
           payMoment: payMomentPhrase(settings),
         }}
         sizeGuide={settings.storeSizeGuide}
+        help={{
+          returns: returnsPhrase(settings.storeReturnDays, product.secondHand, settings),
+          whatsappHref: productQuestionHref(
+            settings.whatsappPhone ?? settings.phone,
+            product.name,
+            absoluteUrl(`/tienda/producto/${product.id}`)
+          ),
+        }}
         customer={customer ? { name: customer.name, phone: customer.phone } : null}
         complements={complements}
       />

@@ -79,6 +79,8 @@ export type StoreVariant = {
   listPrice?: number;
   available: number;
   size: string | null;
+  // Código de barras (para el GTIN de Google, lib/store-seo.ts).
+  barcode?: string | null;
 } & GarmentMeasures;
 export type StoreProduct = {
   id: string;
@@ -89,6 +91,7 @@ export type StoreProduct = {
   // Galería completa (la principal primero).
   images: string[];
   description: string | null;
+  brand: string | null;
   // Categoría principal (la raíz) con su nombre completo; la etiqueta de la
   // tarjeta usa categoryShort (ProductCategory.shortName o el nombre).
   category: string;
@@ -327,6 +330,7 @@ function toStoreProducts(
       imageUrl: p.imageUrl,
       images: [p.imageUrl, ...p.imageUrls].filter((u): u is string => !!u),
       description: p.onlineDescription?.trim() || null,
+      brand: p.brand,
       category: (p.category.parent ?? p.category).name,
       categoryShort: (p.category.parent ?? p.category).shortName?.trim() || (p.category.parent ?? p.category).name,
       subcategory: p.category.parent ? p.category.name : null,
@@ -353,6 +357,7 @@ function toStoreProducts(
         ...(promoActive(promoFields(v)) ? { listPrice: v.price.toNumber() } : {}),
         available: available.get(v.id) ?? 0,
         size: normalizeSize(v.size),
+        barcode: v.barcode,
         neckCm: v.neckCm?.toNumber() ?? null,
         chestCm: v.chestCm?.toNumber() ?? null,
         backCm: v.backCm?.toNumber() ?? null,

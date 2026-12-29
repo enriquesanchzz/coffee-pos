@@ -25,6 +25,7 @@ function item(id: string, extra: Partial<StoreProduct> & { price?: number; stock
     conditionNote: null,
     breedExamples: [],
     chewLevel: null,
+    brand: null,
     allergens: [],
     keyPoints: [],
     variants: [{ id: `${id}-v`, name: "Única", price, available: stock, size: null, neckCm: null, chestCm: null, backCm: null, weightMinKg: null, weightMaxKg: null }],

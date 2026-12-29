@@ -1,5 +1,6 @@
 // Textos de las páginas públicas (tienda, tarjeta, aviso, términos) que
 // usan tanto el servidor como el navegador. Sin "server-only".
+import { toWhatsAppNumber } from "./utils";
 
 export function onlyLeftLabel(available: number): string {
   return available === 1 ? "Solo queda 1." : `Solo quedan ${available}.`;
@@ -119,6 +120,21 @@ export function fulfillmentPhrase(s: FulfillmentSettings): string {
 export function payMomentPhrase(s: FulfillmentSettings): string {
   if (s.storePickupEnabled && s.storeDeliveryEnabled) return "al recoger o al recibir";
   return s.storePickupEnabled ? "al recoger" : "al recibir";
+}
+
+// Cambios en la ficha del producto: lo mismo que dicen los Términos
+// (app/terminos), en una línea.
+export function returnsPhrase(days: number, secondHand: boolean, s: FulfillmentSettings): string {
+  if (secondHand) return `Segunda mano: no tiene cambios ni devoluciones. Revísala ${payMomentPhrase(s)}.`;
+  const when = days <= 0 ? "el mismo día" : days === 1 ? "dentro de 1 día" : `dentro de ${days} días`;
+  return `Cambios ${when}, sin uso y en su empaque original.`;
+}
+
+// WhatsApp de la tienda con la pregunta por un producto ya escrita.
+export function productQuestionHref(phone: string | null, name: string, url: string | undefined): string | null {
+  const digits = phone ? toWhatsAppNumber(phone) : null;
+  if (!digits) return null;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(`Hola, tengo una pregunta sobre ${name}${url ? `: ${url}` : "."}`)}`;
 }
 
 const PAYMENT_WORDS: Record<string, string> = { EFECTIVO: "efectivo", TARJETA: "tarjeta", TRANSFERENCIA: "transferencia" };

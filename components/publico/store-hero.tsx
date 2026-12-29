@@ -19,7 +19,18 @@ export type StoreHeroPromo = {
 // los colores de la marca. Con una colección destacada vigente, el banner la
 // promociona. En el celular (< 640 px) es compacto para que la primera fila
 // de productos asome sin hacer scroll.
-export function StoreHero({ promo = null, cats = false }: { promo?: StoreHeroPromo | null; cats?: boolean }) {
+// Con una categoría elegida, el título es el suyo (también para Google).
+export type StoreHeroHeading = { title: string; parent: string | null };
+
+export function StoreHero({
+  promo = null,
+  heading = null,
+  cats = false,
+}: {
+  promo?: StoreHeroPromo | null;
+  heading?: StoreHeroHeading | null;
+  cats?: boolean;
+}) {
   return (
     <section
       aria-labelledby="tienda-titulo"
@@ -32,6 +43,8 @@ export function StoreHero({ promo = null, cats = false }: { promo?: StoreHeroPro
               <Sparkles className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
               Colección destacada
             </>
+          ) : heading ? (
+            <span>{heading.parent ?? "Tienda en línea"}</span>
           ) : (
             <span>
               <span className="hidden md:inline">Pet Shop · </span>Tienda en línea
@@ -42,7 +55,7 @@ export function StoreHero({ promo = null, cats = false }: { promo?: StoreHeroPro
           id="tienda-titulo"
           className="mt-1 text-[22px] font-semibold leading-[1.1] tracking-[-0.3px] sm:mt-2 sm:text-[28px] sm:tracking-[-0.5px] md:text-[44px]"
         >
-          {promo ? promo.title : "Todo para consentir a tu peludo"}
+          {promo ? promo.title : (heading?.title ?? "Todo para consentir a tu peludo")}
         </h1>
         {promo ? (
           <>
@@ -55,7 +68,7 @@ export function StoreHero({ promo = null, cats = false }: { promo?: StoreHeroPro
               {promo.cta} →
             </button>
           </>
-        ) : (
+        ) : heading ? null : (
           <p className="mt-2 hidden text-sm sm:block md:text-base">Juguetes, accesorios y ropa para tu mejor amigo.</p>
         )}
       </div>

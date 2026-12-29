@@ -54,6 +54,7 @@ function item(
     conditionNote: null,
     breedExamples: [],
     chewLevel: null,
+    brand: null,
     allergens: [],
     keyPoints: [],
     variants: prices.map(([price, available], i) => ({
@@ -284,6 +285,7 @@ test("filtros en la URL: ida y vuelta, y basura fuera", () => {
     collection: null,
     size: "3",
     condition: "segunda-mano",
+    brand: null,
     dogSizes: ["MINI", "CHICO"],
     onlyAvailable: false,
     onlyFavorites: false,

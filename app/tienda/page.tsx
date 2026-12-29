@@ -4,6 +4,11 @@ import { getBusinessSettings } from "@/lib/settings";
 import { getStoreCatalog, getStoreCollections } from "@/lib/online-store";
 import { fulfillmentPhrase } from "@/lib/store-text";
 import { absoluteUrl, publicSiteOrigin } from "@/lib/public-site";
+import { categoryHref } from "@/lib/store-look";
+import { breadcrumbJsonLd, categoryPageFor } from "@/lib/store-seo";
+import { socialLinks } from "@/lib/social-links";
+import { formatCurrency } from "@/lib/utils";
+import { JsonLd } from "@/components/publico/json-ld";
 import { StoreShell } from "@/components/publico/store-shell";
 import { StoreCatalog } from "@/components/publico/store-catalog";
 import { StoreHero } from "@/components/publico/store-hero";
@@ -21,13 +26,31 @@ function ogImages(url: string | null | undefined) {
 
 // La descripción (Google, WhatsApp) sale de las categorías que de verdad
 // hay en la tienda, para no prometer lo que no se vende.
-export async function generateMetadata(): Promise<Metadata> {
-  const [settings, products] = await Promise.all([getBusinessSettings(), getStoreCatalog()]);
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
+  const [settings, products, params] = await Promise.all([getBusinessSettings(), getStoreCatalog(), searchParams]);
   const { publicSiteName } = settings;
   if (settings.storeComingSoon) {
     const title = `Muy pronto · ${publicSiteName}`;
     const description = `Estamos preparando la tienda en línea de ${publicSiteName}. Mientras, crea tu tarjeta de lealtad y junta puntos.`;
     return { title: { absolute: title }, description, openGraph: { type: "website", siteName: publicSiteName, title, description } };
+  }
+  // Cada categoría es una página propia para Google (lib/store-seo.ts).
+  const page = categoryPageFor(products, params);
+  if (page) {
+    const title = `${page.name}${page.subcategory ? ` · ${page.category}` : ""} · ${publicSiteName}`;
+    const description = `${page.name} en ${publicSiteName} desde ${formatCurrency(page.fromPrice)}. ${fulfillmentPhrase(settings)}`;
+    const url = absoluteUrl(page.href);
+    const image = products.find(
+      (p) => p.imageUrl && p.category === page.category && (!page.subcategory || p.subcategory === page.subcategory)
+    );
+    return {
+      title: { absolute: title },
+      description,
+      alternates: url ? { canonical: url } : undefined,
+      openGraph: { type: "website", siteName: publicSiteName, title, description, url, images: ogImages(image?.imageUrl) },
+    };
   }
   const categories = [...new Set(products.map((p) => p.category.trim()))].filter(Boolean);
   const what =
@@ -57,7 +80,7 @@ export async function generateMetadata(): Promise<Metadata> {
 // Tienda en línea (Pet Shop). Antes de la fecha de apertura: "En
 // construcción" con cuenta regresiva y registro (lib/store-launch.ts).
 // Cerrada → la portada es el registro.
-export default async function TiendaPage() {
+export default async function TiendaPage({ searchParams }: Props) {
   const settings = await getBusinessSettings();
   if (settings.storeComingSoon) {
     return (
@@ -67,15 +90,39 @@ export default async function TiendaPage() {
     );
   }
   if (!settings.storeOpen) redirect("/registro");
-  const [products, collections, me, banners] = await Promise.all([
+  const origin = publicSiteOrigin();
+  const [products, collections, me, banners, params] = await Promise.all([
     getStoreCatalog(),
     getStoreCollections(settings.storeGiftMaxPrice),
     getSignedInCustomer(),
     getLiveStoreBanners(),
+    searchParams,
   ]);
+
+  const page = categoryPageFor(products, params);
+  const social = socialLinks(settings).map((s) => s.href);
+  // La portada dice quién es el negocio; una categoría, dónde está.
+  const jsonLd = page
+    ? breadcrumbJsonLd(origin, [
+        { label: "Tienda", href: "/tienda" },
+        { label: page.category, href: categoryHref(page.category) },
+        ...(page.subcategory ? [{ label: page.subcategory, href: page.href }] : []),
+      ])
+    : origin
+      ? {
+          "@context": "https://schema.org",
+          "@type": "OnlineStore",
+          name: settings.publicSiteName,
+          url: `${origin}/tienda`,
+          logo: absoluteUrl(settings.publicLogoUrl),
+          email: settings.publicEmail ?? undefined,
+          sameAs: social.length > 0 ? social : undefined,
+        }
+      : null;
 
   return (
     <StoreShell settings={settings}>
+      <JsonLd data={jsonLd} />
       {products.length === 0 ? (
         <>
           {banners.banners.length > 0 ? (

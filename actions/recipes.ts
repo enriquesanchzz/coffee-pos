@@ -20,6 +20,7 @@ import { isBusinessUnit } from "@/lib/business-unit";
 import { normalizeAllergenTags } from "@/lib/allergens";
 import { normalizeTraits } from "@/lib/product-traits";
 import { generateInternalEan13, normalizeBarcode } from "@/lib/barcode";
+import { canonicalBrand } from "@/lib/canonical-brand";
 import { DOG_SIZES } from "@/lib/store-look";
 import {
   cleanPropertyValues,
@@ -377,6 +378,8 @@ export type CreateProductWithRecipeInput = {
   showOnline?: boolean;
   // Texto para la tienda en línea (Pet Shop).
   onlineDescription?: string;
+  // Marca (Pet Shop, lib/product-brand.ts).
+  brand?: string;
   // Pet Shop comestible (snacks, premios): pide caducidad en cada entrada.
   tracksExpiration?: boolean;
   // Lo que contiene, para las alertas de alergias de mascotas.
@@ -559,6 +562,7 @@ export const createProductWithRecipe = safeAction(async function createProductWi
         imageUrl: photos ? photos.imageUrl : normalizeImageUrl(input.imageUrl),
         imageUrls: photos?.imageUrls ?? [],
         onlineDescription,
+        brand: await canonicalBrand(tx, input.brand),
         tracksExpiration: type === "REVENTA_DIRECTA" && input.tracksExpiration === true,
         allergenTags: normalizeAllergenTags(input.allergenTags, "Lo que contiene"),
         categoryId: category.id,

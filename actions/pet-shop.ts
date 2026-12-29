@@ -6,6 +6,7 @@ import { safeAction } from "@/lib/safe-action";
 import { recordAudit } from "@/lib/audit";
 import { revalidatePath } from "next/cache";
 import { Prisma, type ChewLevel, type DogSize, type ItemCondition } from "@prisma/client";
+import { canonicalBrand } from "@/lib/canonical-brand";
 import { DOG_SIZES } from "@/lib/store-look";
 import {
   BREED_LENGTH,
@@ -210,6 +211,8 @@ export const setProductOnlineInfo = safeAction(async function setProductOnlineIn
   // Tamaño de perro (filtro de la tienda).
   dogSizes: DogSize[];
   onlineDescription: string;
+  // Marca (filtro y ficha de la tienda).
+  brand: string;
   // Galería: la primera es la principal (también la del POS).
   photos: string[];
   // Ficha de la tienda (lib/store-sheet.ts).
@@ -258,6 +261,7 @@ export const setProductOnlineInfo = safeAction(async function setProductOnlineIn
         featured: input.featured,
         dogSizes: DOG_SIZES.map((d) => d.value).filter((d) => input.dogSizes.includes(d)),
         onlineDescription: description || null,
+        brand: await canonicalBrand(tx, input.brand, input.productId),
         ...photos,
         condition,
         conditionNote: conditionNote || null,

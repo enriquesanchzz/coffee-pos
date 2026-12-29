@@ -27,6 +27,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 
+import { BrandInput } from "./brand-input";
 import { DOG_SIZES, type DogSizeValue } from "@/lib/store-look";
 
 const setProductTracksExpiration = withActionErrors(setProductTracksExpirationAction);
@@ -70,7 +71,16 @@ type SheetDraft = ReturnType<typeof sheetFromProduct>;
 // Producto de Pet Shop (reventa): fotos, descripción y si se muestra en la
 // tienda en línea; si es comestible (pide caducidad). Las etiquetas se
 // imprimen a demanda desde cada variante.
-export function PetProductTools({ product, employeeId }: { product: RecipeOverviewProduct; employeeId: string }) {
+export function PetProductTools({
+  product,
+  employeeId,
+  brands,
+}: {
+  product: RecipeOverviewProduct;
+  employeeId: string;
+  // Marcas ya capturadas, para sugerirlas.
+  brands: string[];
+}) {
   const router = useRouter();
   const notify = useToast();
   const [tracks, setTracks] = useState(product.tracksExpiration);
@@ -86,6 +96,7 @@ export function PetProductTools({ product, employeeId }: { product: RecipeOvervi
   const [dogSizes, setDogSizes] = useState<DogSizeValue[]>(product.dogSizes);
   const savedDogSizes = product.dogSizes.join(",");
   const [description, setDescription] = useState(product.onlineDescription ?? "");
+  const [brand, setBrand] = useState(product.brand ?? "");
   const savedPhotos = [product.imageUrl, ...product.imageUrls].filter((u): u is string => !!u);
   const savedPhotosKey = savedPhotos.join("|");
   const [photos, setPhotos] = useState(savedPhotos);
@@ -94,8 +105,9 @@ export function PetProductTools({ product, employeeId }: { product: RecipeOvervi
     setFeatured(product.featured);
     setDogSizes(savedDogSizes ? (savedDogSizes.split(",") as DogSizeValue[]) : []);
     setDescription(product.onlineDescription ?? "");
+    setBrand(product.brand ?? "");
     setPhotos(savedPhotosKey ? savedPhotosKey.split("|") : []);
-  }, [product.id, product.showOnline, product.featured, savedDogSizes, product.onlineDescription, savedPhotosKey]);
+  }, [product.id, product.showOnline, product.featured, savedDogSizes, product.onlineDescription, product.brand, savedPhotosKey]);
   // Ficha (ropa: estado, razas y medidas; juguetes: mordida y puntos clave).
   const savedSheet = useMemo(() => sheetFromProduct(product), [product]);
   const savedSheetKey = JSON.stringify(savedSheet);
@@ -114,6 +126,7 @@ export function PetProductTools({ product, employeeId }: { product: RecipeOvervi
     showOnline !== product.showOnline ||
     featured !== product.featured ||
     DOG_SIZES.filter((d) => dogSizes.includes(d.value)).map((d) => d.value).join(",") !== savedDogSizes ||
+    brand.trim() !== (product.brand ?? "") ||
     description.trim() !== (product.onlineDescription ?? "") ||
     photos.join("|") !== savedPhotosKey ||
     JSON.stringify(sheet) !== savedSheetKey;
@@ -129,6 +142,7 @@ export function PetProductTools({ product, employeeId }: { product: RecipeOvervi
           featured,
           dogSizes,
           onlineDescription: description,
+          brand,
           photos,
           condition: sheet.condition || null,
           conditionNote: sheet.conditionNote,
@@ -187,6 +201,7 @@ export function PetProductTools({ product, employeeId }: { product: RecipeOvervi
             onChange={setPhotos}
             hint="Hasta 8. Arrastra o usa ◀ ▶ para ordenarlas: la primera es la principal (POS y tienda) y las demás salen en ese orden en la galería."
           />
+          <BrandInput id={`brand-${product.id}`} value={brand} onChange={setBrand} brands={brands} />
           <div className="flex flex-col gap-1">
             <Label htmlFor={`online-description-${product.id}`}>Descripción (opcional)</Label>
             <textarea
