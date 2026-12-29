@@ -4,6 +4,29 @@ Léelo antes de seguir desarrollando. Resume el estado real del repo, qué se
 verificó y qué falta, para que cualquiera (incluyendo otra sesión de
 Claude Code) pueda retomarlo sin arqueología.
 
+## Producción en Windows
+
+Desde el 29 de diciembre de 2026 producción corre en una computadora con
+Windows 10, no en la Mac. La Mac es solo para desarrollar. **Las reglas
+vigentes están en [`CLAUDE.md`](../CLAUDE.md)**: dónde corre, cómo se publica,
+qué está prohibido en la Mac, base de datos, rutas públicas y secretos.
+
+- **Publicar:** hacer merge a `main`. Windows publica solo cuando la CI pasa,
+  con la tienda cerrada, y aplica las migraciones.
+- **Histórico:** todo lo que abajo mencione pm2 (`pm2 restart coffee-pos`),
+  `~/.coffee-pos-scripts/backup-db.sh`, launchd, Homebrew,
+  `~/.cloudflared/config.yml` o `~/.coffee-pos-data` describe la instalación
+  anterior en la Mac. Se conserva como registro; no seguir esos pasos.
+
+| Antes, en la Mac (histórico) | Ahora, en Windows |
+|---|---|
+| pm2, proceso `coffee-pos`, `npm start` | Tarea `PataDePerro-POS`: `node --env-file=C:\PataDePerro\servidor.env server.js` |
+| `git pull`, migrar, compilar y `pm2 restart` a mano | Tarea `PataDePerro-Actualizar` |
+| `~/.coffee-pos-scripts/backup-db.sh` con launchd | Tarea `PataDePerro-Respaldo` |
+| `cloudflared` de Homebrew, `~/.cloudflared/config.yml` | Tarea `PataDePerro-Tunel`, `C:\PataDePerro\tunel\config.yml` |
+| Fotos en `~/.coffee-pos-data/uploads` | Carpeta de `UPLOAD_DIR` |
+| Variables en `.env` | `C:\PataDePerro\servidor.env` |
+
 ## Estado actual (resumen)
 
 | Pieza | Estado |
@@ -261,8 +284,8 @@ Corregido (pruebas en `e2e/auditoria.spec.ts` y `e2e/zz-limite-pin.spec.ts`):
   en la red del café, sin proxy, así que `X-Forwarded-For` lo escribía el
   cliente y bastaba cambiarlo para saltarse el límite de intentos de PIN.
   `server.js` lo reemplaza por la IP real del socket (`TRUST_PROXY=1` si
-  algún día se pone un proxy enfrente). **pm2 debe seguir usando
-  `npm start`.**
+  algún día se pone un proxy enfrente). Histórico (Mac): pm2 debía usar
+  `npm start`; en Windows arranca con `node … server.js` (ver `CLAUDE.md`).
 - **Pagos**: cada renglón debe ser ≥ 0 (un pago dividido con efectivo
   negativo cuadraba la suma y bajaba el efectivo esperado del corte).
 - **Conteo físico**: al aprobar se aplica la diferencia (`increment`), no se
@@ -296,7 +319,8 @@ Resuelto después (dic 2026, rama `pendientes-auditoria`):
   nombre, teléfono —también solo dígitos— o tarjeta) desde 2 letras, 250 ms
   después de la última tecla. Mientras busca no se ofrece "Crear X" (un
   Enter rápido crearía un duplicado).
-- **Respaldo** (`~/.coffee-pos-scripts/backup-db.sh`, fuera del repo): bajo
+- **Respaldo** — histórico, en Windows lo hace `PataDePerro-Respaldo`
+  (`~/.coffee-pos-scripts/backup-db.sh`, fuera del repo): bajo
   launchd, macOS deja crear archivos en iCloud Drive pero no listar ni
   borrar; `find`/`rsync` fallaban y el script moría antes de copiar fotos.
   Ahora no purga (cada respaldo ~210 KB) y copia las fotos nuevas con
@@ -2534,10 +2558,14 @@ nada los lee; se pueden quitar en una migración posterior.
   producto gratis se guarda como "$0" para que una versión anterior nunca lo
   lea como 100% de la cuenta.
 - **Ticket y diálogo de venta**: puntos ganados, saldo y nivel por programa.
-- **Fotos propias**: `lib/uploads.ts`, en `~/.coffee-pos-data/uploads`, se
-  respaldan con la base (`~/.coffee-pos-scripts/backup-db.sh`).
+- **Fotos propias**: `lib/uploads.ts`, en la carpeta `UPLOAD_DIR`. Histórico
+  (Mac): `~/.coffee-pos-data/uploads`, respaldadas con la base por
+  `~/.coffee-pos-scripts/backup-db.sh`.
 
-### Desplegar (en este orden)
+### Desplegar (en este orden) — histórico
+
+> **Histórico (Mac con pm2).** No seguir estos pasos: producción corre en
+> Windows y publica sola al hacer merge. Ver "Producción en Windows", arriba.
 
 1. Respaldo: `~/.coffee-pos-scripts/backup-db.sh`.
 2. `npx prisma migrate deploy` — solo agrega columnas/tablas; la versión
@@ -2585,7 +2613,10 @@ CRM-01, CRM-02 y la parte de cumpleaños de CRM-05 del POS híbrido.
   el cupón y un link de WhatsApp (`wa.me`) con el mensaje y el código. Es el
   paso manual hasta conectar WhatsApp Business.
 
-### Desplegar
+### Desplegar — histórico
+
+> **Histórico (Mac con pm2).** No seguir estos pasos: producción corre en
+> Windows y publica sola al hacer merge. Ver "Producción en Windows", arriba.
 
 1. Respaldo: `~/.coffee-pos-scripts/backup-db.sh`.
 2. `npx prisma migrate deploy` (`20261126100000_pets_birthdays`, solo agrega).
@@ -2623,7 +2654,10 @@ con un clic.
   cuántos hay pendientes.
 - Pruebas: `e2e/recordatorios.spec.ts` (motor + pantalla + producto).
 
-### Desplegar
+### Desplegar — histórico
+
+> **Histórico (Mac con pm2).** No seguir estos pasos: producción corre en
+> Windows y publica sola al hacer merge. Ver "Producción en Windows", arriba.
 
 1. Respaldo: `~/.coffee-pos-scripts/backup-db.sh`.
 2. `npx prisma migrate deploy` (`20261127100000_customer_reminders`, solo agrega).
@@ -2713,7 +2747,8 @@ se publica en internet con **Cloudflare Tunnel**, sin abrir puertos del router:
 - Prueba: `e2e/puerta-publica.spec.ts` (la tarjeta carga completa por la
   puerta pública; POS, administración, APIs, `..` y POST dan 404).
 
-Producción: `.env` con `PUBLIC_PORT=3001` y
+Histórico (Mac; en Windows el túnel es la tarea `PataDePerro-Tunel`):
+`.env` con `PUBLIC_PORT=3001` y
 `NEXT_PUBLIC_SITE_URL=https://patadeperro.club`; el túnel (`cloudflared`,
 Homebrew) corre como servicio y manda `patadeperro.club` → `http://127.0.0.1:3001`.
 El dominio se compró en Squarespace; sus DNS se manejan en Cloudflare
@@ -2749,7 +2784,9 @@ privacidad (obligatorio, `privacyAcceptedAt`). Al terminar ve su tarjeta.
   único POST es `/api/registro` con JSON; cualquier petición con header
   `Next-Action` se rechaza (las Server Actions se eligen por ese header, no
   por la ruta: sin esto, un POST a una ruta pública podría ejecutar acciones
-  internas). Las mismas rutas se agregaron al túnel (`~/.cloudflared/config.yml`).
+  internas). Las mismas rutas se agregaron al túnel
+  (hoy `C:\PataDePerro\tunel\config.yml`; antes, en la Mac,
+  `~/.cloudflared/config.yml`).
 - **Aviso de privacidad** (`/privacidad`): borrador con los datos de
   Configuración (razón social o nombre del sitio, dirección, teléfono; nunca
   el RFC). El negocio debe revisarlo con su contador o abogado.
@@ -2760,7 +2797,7 @@ privacidad (obligatorio, `privacyAcceptedAt`). Al terminar ve su tarjeta.
 `patadeperro.club` (la portada `/` → `/tienda`; si la tienda está cerrada,
 `/tienda` manda al registro). v1 decidida con el usuario (dic 2026): **solo
 Pet Shop de reventa**, **recoger en tienda o envío local**, **pago al
-recoger/entregar** (sin pasarela), corre en la Mac.
+recoger/entregar** (sin pasarela). Corría en la Mac; hoy, en Windows.
 
 - **Catálogo** (`lib/online-store.ts`): productos `REVENTA_DIRECTA` de
   categorías `PET_SHOP`, activos en la sucursal, con `Product.showOnline` y
@@ -2863,7 +2900,8 @@ Sin conexión todo sigue como antes (links manuales).
   POST exige firma `X-Hub-Signature-256` con el App Secret y actualiza
   entregado/leído/falló (solo avanza). Está en la puerta pública
   (`server.js`) y **hay que agregar `api/whatsapp/webhook` al ingress del
-  túnel** (`~/.cloudflared/config.yml`).
+  túnel** (hoy `C:\PataDePerro\tunel\config.yml`; antes, en la Mac,
+  `~/.cloudflared/config.yml`).
 - **Plantillas** (`lib/whatsapp-templates.ts`): nombres, categoría, texto y
   ejemplos para darlas de alta en Meta, idioma es_MX; la pantalla de
   Configuración las muestra para copiarlas. La prueba de conexión usa
@@ -3633,7 +3671,7 @@ Es el ítem 23 de la lista de funcionalidades. La guía está en `docs/checklist
 
 Es el ítem 24 de la lista de funcionalidades. La guía está en `docs/cajon.md`.
 
-- **Configurar y probar:** Configuración → Caja y turnos → Cajón de dinero (en red por IP o USB por la cola de impresión con `lp -o raw`).
+- **Configurar y probar:** Configuración → Caja y turnos → Cajón de dinero (en red por IP; el modo USB usa `lp -o raw` y no funciona en Windows).
 - **Se abre solo** al cobrar, devolver o abonar en efectivo y en retiros e ingresos de caja; si falla, la venta no se afecta.
 - **Abrir sin venta:** botón "Abrir cajón" en Caja, con motivo, queda en la Bitácora (`caja.cajon`).
 - **Base de datos:** migración `20270103100000_cajon` (tabla `cash_drawer_config`, apagado por omisión).
