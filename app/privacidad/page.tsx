@@ -62,7 +62,7 @@ export default async function PrivacidadPage() {
         <p>Finalidades necesarias para darte el servicio:</p>
         <ul className="list-disc pl-5">
           <li>Crear y administrar tu tarjeta de lealtad, tus puntos, niveles y cupones.</li>
-          <li>Identificarte en caja.</li>
+          <li>Identificarte cuando compras.</li>
           <li>Dejarte entrar a tu cuenta con tu teléfono y contraseña desde cualquier celular.</li>
           <li>Recibir, preparar y entregar tus pedidos en línea, y avisarte cómo van.</li>
           <li>Atender cambios, devoluciones y aclaraciones, y responder lo que nos escribas en el buzón.</li>

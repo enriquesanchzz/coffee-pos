@@ -38,6 +38,14 @@ export function earnRuleLabel(rule: EarnRule): string {
   return rule.method === "POR_MONTO" ? `1 punto por cada $${amountText(rule.value)}` : `${amountText(rule.value)}% en puntos`;
 }
 
+// La misma regla dicha al cliente (página de registro). null = no da puntos.
+export function earnRuleSentence(rule: EarnRule): string | null {
+  if (rule.value <= 0) return null;
+  return rule.method === "PORCENTAJE"
+    ? `El ${amountText(rule.value)}% de cada compra se vuelve puntos.`
+    : `${earnRuleLabel(rule)}.`;
+}
+
 // Revisa lo que manda el formulario; regresa el mensaje de error o null.
 export function earnRuleProblem(rule: { method: string; value: number }, label: string): string | null {
   if (rule.method !== "POR_MONTO" && rule.method !== "PORCENTAJE") return `${label}: elige cómo se ganan los puntos.`;

@@ -143,6 +143,13 @@ export function productQuestionHref(phone: string | null, name: string, url: str
   return `https://wa.me/${digits}?text=${encodeURIComponent(`Hola, tengo una pregunta sobre ${name}${url ? `: ${url}` : "."}`)}`;
 }
 
+// WhatsApp del negocio para el cliente (pie y página de registro).
+export function contactWhatsApp(s: { whatsappPhone: string | null; phone: string | null }): { digits: string; label: string } | null {
+  const source = s.whatsappPhone ?? s.phone;
+  const digits = source ? toWhatsAppNumber(source) : null;
+  return source && digits ? { digits, label: displayPhone(source) } : null;
+}
+
 const PAYMENT_WORDS: Record<string, string> = { EFECTIVO: "efectivo", TARJETA: "tarjeta", TRANSFERENCIA: "transferencia" };
 
 // ["EFECTIVO","TARJETA","TRANSFERENCIA"] → "efectivo, tarjeta o transferencia".

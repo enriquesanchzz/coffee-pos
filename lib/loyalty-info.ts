@@ -2,22 +2,32 @@ import type { BusinessUnit, LoyaltyProgram, LoyaltyRewardType } from "@prisma/cl
 import { isProgramVisible, normalizePublicUnits } from "./public-business";
 import { prisma } from "./prisma";
 import { activePrograms, loadLoyaltyConfig, PROGRAM_LABELS } from "./loyalty-points";
-import { earnRuleLabel, pointsFor, type EarnRule } from "./loyalty-earn";
+import { earnRuleLabel, earnRuleSentence, pointsFor, type EarnRule } from "./loyalty-earn";
 
 // "Cómo funciona tu tarjeta" para el cliente (registro y tarjeta): sale de
 // la configuración real (Configuración → Lealtad), así que no promete nada
 // que no esté configurado. Solo datos públicos: reglas, niveles y premios,
 // y solo de los negocios que ve el cliente (lib/public-business.ts).
 
+export type LoyaltyInfoTier = {
+  name: string;
+  points: number;
+  reward: string | null;
+  rewardType: LoyaltyRewardType;
+  // Solo en premios de porcentaje (cupón o descuento permanente).
+  rewardPercent: number | null;
+};
+
 export type LoyaltyInfo = {
   // Cómo se ganan puntos en cada negocio, con un ejemplo de $200.
-  earn: { business: string; rule: string; example: string }[];
+  // sentence: la regla en una frase (página de registro); null = no da puntos.
+  earn: { business: string; rule: string; sentence: string | null; example: string }[];
   // Un solo saldo para los dos negocios (modo "puntos globales").
   shared: boolean;
   // El cliente ve los dos negocios (si no, no se habla de "cada negocio").
   multiBusiness: boolean;
   // Niveles por programa (uno solo en modo global).
-  ladders: { label: string | null; tiers: { name: string; points: number; reward: string | null }[] }[];
+  ladders: { label: string | null; tiers: LoyaltyInfoTier[] }[];
   // Al llegar al último nivel se vuelve a empezar (y se ganan otra vez).
   restartsAtTop: boolean;
   welcomePercent: number;
@@ -78,6 +88,7 @@ export async function getLoyaltyInfo(settings: {
     earn: visible.map((unit) => ({
       business: PROGRAM_LABELS[unit],
       rule: earnRuleLabel(config.earn[unit]),
+      sentence: earnRuleSentence(config.earn[unit]),
       example: exampleText(config.earn[unit]),
     })),
     shared,
@@ -98,6 +109,9 @@ export async function getLoyaltyInfo(settings: {
               name: t.name,
               points: t.pointsRequired,
               reward: rewardText({ ...t, productName }, scopeOf(program)),
+              rewardType: t.rewardType,
+              rewardPercent:
+                t.rewardType === "CUPON_PORCENTAJE" || t.rewardType === "DESCUENTO_PERMANENTE" ? t.rewardPercent || null : null,
             };
           }),
       }))

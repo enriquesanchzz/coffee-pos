@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { cn } from "@/lib/utils";
 
 // "Agregar a pantalla de inicio" de la tarjeta de lealtad: la alternativa
 // gratis a Apple/Google Wallet. Con el manifiesto de la tarjeta
@@ -143,10 +144,10 @@ export function InstallCardHint({ code, highlight = false }: { code: string; hig
   );
 }
 
-// En /registro: quien ya tiene tarjeta no tiene cómo volver a verla (no
-// hay búsqueda por teléfono, a propósito: cualquiera podría ver la tarjeta
-// de otro). Si en este celular ya se abrió, se ofrece el link directo.
-export function ExistingCardNotice() {
+// En /cuenta/entrar ("Ya tengo tarjeta"): no hay búsqueda por teléfono, a
+// propósito (cualquiera podría ver la tarjeta de otro), pero si en este
+// celular ya se abrió una, se ofrece el link directo.
+export function ExistingCardNotice({ className }: { className?: string }) {
   const [code, setCode] = useState<string | null>(null);
   useEffect(() => {
     try {
@@ -155,18 +156,13 @@ export function ExistingCardNotice() {
     } catch {}
   }, []);
 
+  if (!code) return null;
   return (
-    <p className="rounded-[18px] bg-pdp-surface p-3 text-sm text-pdp-ink" data-testid="tarjeta-existente">
-      {code ? (
-        <>
-          Ya tienes una tarjeta en este celular.{" "}
-          <a href={`/lealtad/${code}`} className="font-medium underline underline-offset-2 hover:text-pdp-caramel-dark">
-            Ver mi tarjeta
-          </a>
-        </>
-      ) : (
-        <>¿Ya tienes tarjeta? Ábrela con el link que te mandamos por WhatsApp, o pídela en caja y te la reenviamos.</>
-      )}
+    <p className={cn("rounded-[18px] bg-pdp-surface p-3 text-sm text-pdp-ink", className)} data-testid="tarjeta-existente">
+      Ya tienes una tarjeta en este celular.{" "}
+      <a href={`/lealtad/${code}`} className="font-medium underline underline-offset-2 hover:text-pdp-caramel-dark">
+        Ver mi tarjeta
+      </a>
     </p>
   );
 }

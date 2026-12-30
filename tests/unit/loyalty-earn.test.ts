@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { earnRuleLabel, earnRuleProblem, pointsFor, pointsForSplit } from "../../lib/loyalty-earn";
+import { earnRuleLabel, earnRuleProblem, earnRuleSentence, pointsFor, pointsForSplit } from "../../lib/loyalty-earn";
 
 test("1 punto por cada $X: solo bloques completos", () => {
   const rule = { method: "POR_MONTO" as const, value: 20 };
@@ -38,4 +38,10 @@ test("validación y textos de la regla", () => {
   assert.match(earnRuleProblem({ method: "OTRO", value: 1 }, "Pet Shop")!, /elige/);
   assert.equal(earnRuleLabel({ method: "POR_MONTO", value: 20 }), "1 punto por cada $20");
   assert.equal(earnRuleLabel({ method: "PORCENTAJE", value: 2.5 }), "2.50% en puntos");
+});
+
+test("la regla dicha al cliente: porcentaje, por monto y sin puntos", () => {
+  assert.equal(earnRuleSentence({ method: "PORCENTAJE", value: 2 }), "El 2% de cada compra se vuelve puntos.");
+  assert.equal(earnRuleSentence({ method: "POR_MONTO", value: 20 }), "1 punto por cada $20.");
+  assert.equal(earnRuleSentence({ method: "PORCENTAJE", value: 0 }), null);
 });

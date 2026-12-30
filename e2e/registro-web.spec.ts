@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { db, loginAdmin, loginPin, PIN } from "./helpers";
+import { db, fillSignup, loginAdmin, loginPin, PIN } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Registro en línea (patadeperro.club/registro) por la puerta pública:
-// alta con mascota, cupón inactivo hasta confirmar en caja, teléfono
+// alta por pasos, mascota después del alta, cupón inactivo hasta confirmar en caja, teléfono
 // repetido sin revelar datos y registro cerrado desde Administración.
 const PUBLIC = `http://127.0.0.1:${PUBLIC_PORT}`;
 const RUN = String(Date.now() % 100000000).padStart(8, "0");
@@ -13,58 +13,182 @@ const NAME = `Web Tutor ${RUN}`;
 test.describe.configure({ mode: "serial" });
 
 test.describe("registro en línea", () => {
-  test("se registra con su mascota y ve su tarjeta con el cupón por activar", async ({ page }) => {
+  test("cabe en el celular: nombre y botón sin desplazarse", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${PUBLIC}/registro`);
+    await expect(page.getByLabel("¿Cómo te llamas?")).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: "Quiero mi tarjeta" })).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  });
+
+  test("se registra, agrega su mascota y ve su tarjeta con el cupón por activar", async ({ page }) => {
     await page.goto(`${PUBLIC}/`);
     await expect(page).toHaveURL(/\/registro$/);
-    await expect(page.getByRole("heading", { name: "Crea tu tarjeta de lealtad" })).toBeVisible();
+    // Sin fecha de apertura no hay fecha ni cuenta regresiva.
+    await expect(page.getByText(/Abrimos en línea/)).toHaveCount(0);
+    await expect(page.getByTestId("regalo-bienvenida")).toContainText("Se activa tras tu primera compra");
 
-    await page.getByLabel("Tu nombre").fill(NAME);
-    await page.getByLabel("Teléfono (WhatsApp)").fill(`${PHONE.slice(0, 2)} ${PHONE.slice(2, 6)} ${PHONE.slice(6)}`);
-    await page.getByLabel("Crea una contraseña").fill("firulais-2026");
-    await page.getByRole("button", { name: "+ Agregar mascota" }).click();
-    await page.getByLabel("Nombre", { exact: true }).fill("Firulais");
-    await page.getByRole("button", { name: "Gato" }).click();
-    await page.getByLabel("Alergias (opcional)").fill("Pollo, lácteos");
-    await page.getByLabel(/recibir por WhatsApp/).check();
+    await fillSignup(page, {
+      name: NAME,
+      phone: `${PHONE.slice(0, 2)} ${PHONE.slice(2, 6)} ${PHONE.slice(6)}`,
+      password: "firulais-2026",
+    });
+    await page.getByLabel("Quiero promociones por WhatsApp").check();
+    await page.getByRole("button", { name: "Obtener mi tarjeta" }).click();
 
-    const submit = page.getByRole("button", { name: "Crear mi tarjeta" });
-    await expect(submit).toBeDisabled();
-    await page.getByLabel(/acepto el/).check();
-    await submit.click();
-
-    await page.waitForURL(/\/lealtad\/[a-z0-9]+\?nuevo=1$/);
-    await expect(page.getByText("¡Listo, ya tienes tu tarjeta!")).toBeVisible();
-    await expect(page.getByText(/Cupón de bienvenida: \d+%/)).toBeVisible();
-    await expect(page.getByText("Pata de Perro").first()).toBeVisible();
-
+    // La cuenta ya existe antes de la mascota.
+    await expect(page.getByRole("heading", { name: "¡Es tuya, Web!" })).toBeVisible();
     const customer = await db.customer.findUniqueOrThrow({
       where: { phone: PHONE },
-      include: { pets: true, discountCodes: true },
+      include: { pets: true, discountCodes: true, loyaltyCard: true },
     });
     expect(customer.source).toBe("WEB");
     expect(customer.webConfirmedAt).toBeNull();
     expect(customer.whatsappOptInAt).not.toBeNull();
     expect(customer.privacyAcceptedAt).not.toBeNull();
-    expect(customer.pets).toHaveLength(1);
-    expect(customer.pets[0]).toMatchObject({ name: "Firulais", species: "GATO", allergies: ["pollo", "lácteos"] });
+    expect(customer.pets).toHaveLength(0);
     expect(customer.discountCodes).toHaveLength(1);
     expect(customer.discountCodes[0].isActive).toBe(false);
     expect(customer.passwordHash).toMatch(/^[0-9a-f]+:[0-9a-f]+$/);
+    // "Mi tarjeta" ya la encuentra en este celular.
+    expect(await page.evaluate(() => localStorage.getItem("pata-de-perro-tarjeta"))).toBe(customer.loyaltyCard!.code);
+
+    // Si la ruta falla se puede reintentar.
+    await page.route("**/api/cuenta/mascotas", (route) => route.fulfill({ status: 404, body: "No encontrada" }), { times: 1 });
+    await page.getByRole("button", { name: "Gato" }).click();
+    await page.getByLabel("Se llama").fill("Firulais");
+    await page.getByLabel("Cumple años el").fill("2020-05-01");
+    await page.getByRole("button", { name: "Agregar a mi tarjeta" }).click();
+    await expect(page.locator("main").getByRole("alert")).toHaveText("No se pudo guardar tu mascota. Intenta de nuevo.");
+    await page.getByRole("button", { name: "Agregar a mi tarjeta" }).click();
+
+    await expect(page.getByRole("heading", { name: "¡Todo listo, Web!" })).toBeVisible();
+    await expect(page.getByTestId("tarjeta-registro")).toContainText("y Firulais");
+    await expect(page.getByTestId("regalo-bienvenida")).toBeVisible();
+    const pets = await db.pet.findMany({ where: { customerId: customer.id } });
+    expect(pets).toHaveLength(1);
+    expect(pets[0]).toMatchObject({ name: "Firulais", species: "GATO" });
+    expect(pets[0].birthDate?.toISOString().slice(0, 10)).toBe("2020-05-01");
+    expect(pets[0].birthDateSetAt).not.toBeNull();
+
+    await page.getByRole("link", { name: "Ver mi tarjeta" }).click();
+    await page.waitForURL(/\/lealtad\/[a-z0-9]+\?nuevo=1$/);
+    await expect(page.getByText(/Cupón de bienvenida: \d+%/)).toBeVisible();
+    await expect(page.getByText("Se activa tras tu primera compra.", { exact: true })).toBeVisible();
+
+    // Al regresar, con su saldo real y su mascota.
+    await db.loyaltyBalance.createMany({
+      data: (["CAFE", "PET_SHOP", "GLOBAL"] as const).map((program) => ({ customerId: customer.id, program, points: 37, lifetimePoints: 37 })),
+    });
+    await page.goto(`${PUBLIC}/registro`);
+    await expect(page.getByRole("heading", { name: "Hola de nuevo, Web" })).toBeVisible();
+    await expect(page.getByTestId("tarjeta-registro")).toContainText("37");
+    await expect(page.getByTestId("tarjeta-registro")).toContainText("y Firulais");
     // Queda con su sesión de la cuenta abierta.
     await page.goto(`${PUBLIC}/cuenta`);
     await expect(page.getByRole("heading", { name: `Hola, ${NAME.split(" ")[0]}` })).toBeVisible();
   });
 
+  test("cerrar la página en el paso de la mascota no pierde la cuenta", async ({ page, browser }) => {
+    const phone = `32${RUN}`;
+    await page.goto(`${PUBLIC}/registro`);
+    await fillSignup(page, { name: `Cierra ${RUN}`, phone, password: "firulais-2026" });
+    await page.getByRole("button", { name: "Obtener mi tarjeta" }).click();
+    await expect(page.getByLabel("Se llama")).toBeVisible();
+    await page.close();
+    const other = await (await browser.newContext()).newPage();
+    await other.goto(`${PUBLIC}/cuenta/entrar`);
+    await other.getByLabel("Teléfono (WhatsApp)").fill(phone);
+    await other.getByLabel("Contraseña", { exact: true }).fill("firulais-2026");
+    await other.getByRole("button", { name: "Entrar" }).click();
+    await other.waitForURL(/\/cuenta$/);
+    await other.context().close();
+  });
+
+  test("mascotas después del alta: solo la sesión decide el dueño y máximo 5", async ({ page, playwright }) => {
+    const url = `${PUBLIC}/api/cuenta/mascotas`;
+    const pet = { name: "Luna", species: "PERRO", birthDate: "2021-02-03" };
+    const anonymous = await playwright.request.newContext();
+    expect((await anonymous.post(url, { data: pet })).status()).toBe(401);
+    // La puerta pública solo deja pasar JSON por POST.
+    expect((await anonymous.get(url)).status()).toBe(404);
+    expect((await anonymous.post(url, { form: { name: "Luna" } })).status()).toBe(404);
+    await anonymous.dispose();
+
+    const other = await db.customer.findUniqueOrThrow({ where: { phone: `32${RUN}` } });
+    const me = await db.customer.findUniqueOrThrow({ where: { phone: PHONE } });
+    expect((await page.request.post(`${PUBLIC}/api/cuenta/entrar`, { data: { phone: PHONE, password: "firulais-2026" } })).status()).toBe(200);
+
+    // El cliente del cuerpo se ignora.
+    expect((await page.request.post(url, { data: { ...pet, customerId: other.id } })).status()).toBe(200);
+    expect(await db.pet.count({ where: { customerId: other.id } })).toBe(0);
+    expect(await db.pet.count({ where: { customerId: me.id } })).toBe(2);
+
+    for (const bad of [
+      { ...pet, name: " " },
+      { ...pet, name: "x".repeat(61) },
+      { ...pet, species: "PEZ" },
+      { ...pet, birthDate: "2021-02-31" },
+      { ...pet, birthDate: "2099-01-01" },
+    ]) {
+      expect((await page.request.post(url, { data: bad })).status(), JSON.stringify(bad)).toBe(400);
+    }
+
+    // Tres lugares libres y cinco envíos a la vez: entran tres.
+    const results = await Promise.all([1, 2, 3, 4, 5].map((n) => page.request.post(url, { data: { ...pet, name: `Luna ${n}` } })));
+    expect(results.filter((r) => r.status() === 200)).toHaveLength(3);
+    expect(await db.pet.count({ where: { customerId: me.id } })).toBe(5);
+    await page.goto(`${PUBLIC}/registro`);
+    await expect(page.getByRole("heading", { name: "Hola de nuevo, Web" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /mascota/ })).toHaveCount(0);
+  });
+
   test("teléfono repetido: aviso sin decir de quién es", async ({ page }) => {
     await page.goto(`${PUBLIC}/registro`);
-    await page.getByLabel("Tu nombre").fill("Otra Persona");
-    await page.getByLabel("Teléfono (WhatsApp)").fill(PHONE);
-    await page.getByLabel("Crea una contraseña").fill("otra-persona-1");
-    await page.getByLabel(/acepto el/).check();
-    await page.getByRole("button", { name: "Crear mi tarjeta" }).click();
-    await expect(page.locator("main").getByRole("alert")).toContainText("Ese teléfono ya tiene tarjeta");
+    await fillSignup(page, { name: "Otra Persona", phone: PHONE, password: "otra-persona-1" });
+    await page.getByRole("button", { name: "Obtener mi tarjeta" }).click();
+    const alert = page.locator("main").getByRole("alert");
+    await expect(alert).toHaveText("Ese teléfono ya tiene tarjeta. Entra a tu cuenta o escríbenos por WhatsApp.");
+    await expect(alert.getByRole("link", { name: "Entra a tu cuenta" })).toHaveAttribute("href", "/cuenta/entrar");
     await expect(page.locator("body")).not.toContainText(NAME);
     expect(await db.customer.count({ where: { name: "Otra Persona" } })).toBe(0);
+  });
+
+  test("premios y porcentajes salen de la configuración", async ({ page }) => {
+    const branch = await db.branch.findFirstOrThrow();
+    const before = {
+      loyaltyMode: branch.loyaltyMode,
+      publicBusinessUnits: branch.publicBusinessUnits,
+      welcomeCouponPercent: branch.welcomeCouponPercent,
+    };
+    const tiers = await db.loyaltyTier.findMany({ where: { program: "PET_SHOP" } });
+    await db.branch.update({
+      where: { id: branch.id },
+      data: { loyaltyMode: "SEPARADO", publicBusinessUnits: ["PET_SHOP"], welcomeCouponPercent: 0 },
+    });
+    const top = await db.loyaltyTier.create({
+      data: { program: "PET_SHOP", name: `Alto ${RUN}`, pointsRequired: 90001, rewardType: "CUPON_PORCENTAJE", rewardPercent: 77 },
+    });
+    const gift = await db.loyaltyTier.create({
+      data: { program: "PET_SHOP", name: `Regalo ${RUN}`, pointsRequired: 90000, rewardType: "NINGUNA", benefits: "$345 de regalo" },
+    });
+    try {
+      await page.goto(`${PUBLIC}/registro`);
+      await expect(page.getByText("Obtén gratis tu tarjeta y gana hasta 77% de descuento.")).toBeVisible();
+      await expect(page.getByRole("listitem").filter({ hasText: "Con 90001 puntos" })).toHaveText("77%de descuentoCon 90001 puntos");
+      await expect(page.getByRole("listitem").filter({ hasText: "Con 90000 puntos" })).toHaveText("$345de regaloCon 90000 puntos");
+      await expect(page.getByText("Usa tus descuentos al pagar.")).toBeVisible();
+      await expect(page.getByTestId("regalo-bienvenida")).toHaveCount(0);
+      // Sin porcentajes, el texto no los promete.
+      await db.loyaltyTier.updateMany({ where: { program: "PET_SHOP" }, data: { rewardType: "NINGUNA" } });
+      await page.reload();
+      await expect(page.getByText("Obtén gratis tu tarjeta.", { exact: true })).toBeVisible();
+      await expect(page.getByText("Usa tus descuentos al pagar.")).toHaveCount(0);
+    } finally {
+      await db.loyaltyTier.deleteMany({ where: { id: { in: [top.id, gift.id] } } });
+      for (const t of tiers) await db.loyaltyTier.update({ where: { id: t.id }, data: { rewardType: t.rewardType } });
+      await db.branch.update({ where: { id: branch.id }, data: before });
+    }
   });
 
   test("en caja se confirma el teléfono y se activa el cupón", async ({ page }) => {
@@ -85,7 +209,7 @@ test.describe("registro en línea", () => {
     // La tarjeta ya muestra el cupón activo, con su código.
     await page.goto(`${PUBLIC}/lealtad/${customer.loyaltyCard!.code}`);
     await expect(page.getByText(customer.discountCodes[0].code)).toBeVisible();
-    await expect(page.getByText(/Se activa en tu primera visita/)).toHaveCount(0);
+    await expect(page.getByText(/Cupón de bienvenida: \d+%/)).toHaveCount(0);
   });
 
   test("las páginas públicas no mandan ajustes privados", async ({ request }) => {
@@ -115,7 +239,7 @@ test.describe("registro en línea", () => {
     await expect.poll(async () => (await db.branch.findFirstOrThrow()).webSignupEnabled).toBe(false);
     try {
       const html = await (await request.get(`${PUBLIC}/registro`)).text();
-      expect(html).toContain("Por ahora el registro es en tienda");
+      expect(html).toContain("El registro abre pronto.");
       const res = await request.post(`${PUBLIC}/api/registro`, {
         data: { name: "Cerrado", phone: "3300000001", privacyAccepted: true, whatsappOptIn: false },
       });
@@ -129,7 +253,7 @@ test.describe("registro en línea", () => {
 
 test.describe("reenviar tarjeta en caja", () => {
   test("cualquier cliente elegido tiene su link de WhatsApp con la tarjeta", async ({ page }) => {
-    // El registro en línea manda a pedir la tarjeta en caja si el teléfono ya existía.
+    // Quien ya tenía tarjeta la pide por WhatsApp y caja se la reenvía.
     const customer = await db.customer.findUniqueOrThrow({ where: { phone: PHONE }, include: { loyaltyCard: true } });
     await loginPin(page, PIN.luis);
     await page.locator("#customer").fill(PHONE.slice(2));

@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { db, loginAdmin } from "./helpers";
+import { db, fillSignup, loginAdmin } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
-// Antes de la apertura (lib/store-launch.ts): "En construcción" con cuenta
-// regresiva, registro y niveles; nada de catálogo ni compras.
+// Antes de la apertura (lib/store-launch.ts): la portada es la página de
+// registro con la fecha, los premios y, al terminar, la cuenta regresiva; nada de catálogo ni compras.
 const PUBLIC = `http://127.0.0.1:${PUBLIC_PORT}`;
 const BRANCH = "branch-principal";
 const RUN = String(Date.now() % 100000000).padStart(8, "0");
@@ -13,7 +13,7 @@ const DAY = 24 * 3600_000;
 
 test.describe.configure({ mode: "serial" });
 
-let original: { onlineStoreEnabled: boolean; storeLaunchAt: Date | null; webSignupEnabled: boolean; publicShowAddress: boolean; publicFullAddress: string | null };
+let original: { onlineStoreEnabled: boolean; storeLaunchAt: Date | null; webSignupEnabled: boolean; publicShowAddress: boolean; publicFullAddress: string | null; publicHoursDays: number[]; publicHoursOpen: string | null; publicHoursClose: string | null };
 let productId = "";
 
 test.beforeAll(async () => {
@@ -24,6 +24,9 @@ test.beforeAll(async () => {
     webSignupEnabled: b.webSignupEnabled,
     publicShowAddress: b.publicShowAddress,
     publicFullAddress: b.publicFullAddress,
+    publicHoursDays: b.publicHoursDays,
+    publicHoursOpen: b.publicHoursOpen,
+    publicHoursClose: b.publicHoursClose,
   };
   const category = await db.productCategory.create({ data: { name: `Pronto ${RUN}`, businessUnit: "PET_SHOP" } });
   const stockCategory = await db.ingredientCategory.upsert({ where: { name: "Pet Shop" }, update: {}, create: { name: "Pet Shop" } });
@@ -55,21 +58,20 @@ test.afterAll(async () => {
   await db.branch.update({ where: { id: BRANCH }, data: original });
 });
 
-test("la portada es 'En construcción' con cuenta regresiva y no se ve ni se compra nada", async ({ page, request }) => {
+test("la portada es el registro con la fecha y no se ve ni se compra nada", async ({ page, request }) => {
   await page.goto(`${PUBLIC}/`);
   await expect(page).toHaveURL(/\/tienda$/);
-  const splash = page.getByTestId("tienda-proximamente");
-  await expect(splash.getByText("En construcción")).toBeVisible();
-  await expect(splash.getByRole("heading", { name: "Estamos preparando nuestra tienda en línea" })).toBeVisible();
-  const countdown = page.getByTestId("cuenta-apertura");
-  await expect(countdown).toContainText("03días");
-  await expect(countdown.getByText(/^Faltan 3 días, \d+ horas? y \d+ minutos?$/)).toHaveCount(1);
+  const splash = page.getByTestId("pagina-registro");
+  await expect(splash.getByRole("heading", { name: "Ellos estrenan. Tú ganas." })).toBeVisible();
+  await expect(splash.getByText(/^Abrimos en línea el /)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Ya tengo tarjeta" })).toHaveAttribute("href", "/cuenta/entrar");
   // Ni productos, ni carrito, ni buscador.
   await expect(page.getByTestId("tarjeta-producto")).toHaveCount(0);
   await expect(page.locator("#buscar-tienda")).toHaveCount(0);
   await expect(page.getByRole("link", { name: /carrito/i })).toHaveCount(0);
-  // Niveles y tarjeta.
-  await expect(page.getByRole("heading", { name: "Cómo funciona tu tarjeta" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Compra y desbloquea premios" })).toBeVisible();
+  // Nada de tienda física.
+  await expect(page.locator("body")).not.toContainText(/en caja|visita|sucursal|recoge/i);
 
   // Las demás páginas de la tienda regresan a la portada.
   for (const path of [`/tienda/producto/${productId}`, "/tienda/carrito", "/tienda/quiz"]) {
@@ -86,15 +88,20 @@ test("la portada es 'En construcción' con cuenta regresiva y no se ve ni se com
   expect(xml).not.toContain("/tienda/producto/");
 });
 
-test("se registra desde la portada de 'En construcción'", async ({ page }) => {
+test("se registra desde la portada y ve la cuenta regresiva", async ({ page }) => {
   await page.goto(`${PUBLIC}/tienda`);
-  await page.getByRole("link", { name: "Mientras, crea tu tarjeta de lealtad" }).click();
-  await expect(page).toHaveURL(/#registro$/);
-  await page.getByLabel("Tu nombre").fill(NAME);
-  await page.getByLabel("Teléfono (WhatsApp)").fill(PHONE);
-  await page.getByLabel("Crea una contraseña").fill("firulais-2026");
-  await page.getByLabel(/acepto el/).check();
-  await page.getByRole("button", { name: "Crear mi tarjeta" }).click();
+  // El segundo "Quiero mi tarjeta" regresa al campo del nombre.
+  await page.getByRole("link", { name: "Quiero mi tarjeta" }).click();
+  await expect(page.getByLabel("¿Cómo te llamas?")).toBeFocused();
+  await fillSignup(page, { name: NAME, phone: PHONE, password: "firulais-2026" });
+  await expect(page.getByRole("link", { name: "Ya tengo tarjeta" })).toBeHidden();
+  await page.getByRole("button", { name: "Obtener mi tarjeta" }).click();
+  await page.getByRole("button", { name: "Ahora no" }).click();
+  await expect(page.getByRole("heading", { name: "¡Todo listo, Pronto!" })).toBeVisible();
+  const countdown = page.getByTestId("cuenta-apertura");
+  await expect(countdown).toContainText("3días");
+  await expect(countdown.getByText(/^Faltan 3 días, \d+ horas? y \d+ minutos?$/)).toHaveCount(1);
+  await page.getByRole("link", { name: "Ver mi tarjeta" }).click();
   await page.waitForURL(/\/lealtad\/[a-z0-9]+\?nuevo=1$/);
   await expect(page.getByText("¡Listo, ya tienes tu tarjeta!")).toBeVisible();
   // Desde la tarjeta todavía no hay "Ir a la tienda".
@@ -116,23 +123,37 @@ test("la fecha se pone en Configuración y al llegar la tienda abre sola", async
     .poll(async () => (await db.branch.findUniqueOrThrow({ where: { id: BRANCH } })).storeLaunchAt?.toISOString())
     .toBe("2030-01-04T15:00:00.000Z");
   await page.goto(`${PUBLIC}/tienda`);
-  await expect(page.getByTestId("tienda-proximamente")).toContainText("Abrimos el viernes 4 de enero a las 9:00");
+  await expect(page.getByTestId("pagina-registro")).toContainText("Abrimos en línea el viernes 4 de enero a las 9:00");
 
   // A unos segundos de abrir: la cuenta llega a cero y aparece el catálogo.
   await db.branch.update({ where: { id: BRANCH }, data: { storeLaunchAt: new Date(Date.now() + 4000) } });
   await page.goto(`${PUBLIC}/tienda`);
-  await expect(page.getByTestId("tienda-proximamente")).toBeVisible();
+  await expect(page.getByTestId("pagina-registro")).toBeVisible();
   await expect(page.locator("#buscar-tienda")).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId("tienda-proximamente")).toHaveCount(0);
+  await expect(page.getByTestId("pagina-registro")).toHaveCount(0);
   await page.goto(`${PUBLIC}/tienda/producto/${productId}`);
   await expect(page).toHaveURL(new RegExp(`/tienda/producto/${productId}$`));
 });
 
 test("solo en línea: el domicilio sale del pie pero sigue en el aviso de privacidad", async ({ page }) => {
   const ADDRESS = `Calle Pronto ${RUN}, Centro`;
-  await db.branch.update({ where: { id: BRANCH }, data: { publicFullAddress: ADDRESS, publicShowAddress: true } });
-  await page.goto(`${PUBLIC}/tienda`);
-  await expect(page.locator("footer")).toContainText(ADDRESS);
+  const HOURS = "Lunes a sábado · 9:00 a 21:00";
+  await db.branch.update({
+    where: { id: BRANCH },
+    data: {
+      publicFullAddress: ADDRESS,
+      publicShowAddress: true,
+      publicHoursDays: [1, 2, 3, 4, 5, 6],
+      publicHoursOpen: "09:00",
+      publicHoursClose: "21:00",
+    },
+  });
+  // Pie de la tienda y pie compacto del registro.
+  for (const path of ["/tienda", "/registro"]) {
+    await page.goto(`${PUBLIC}${path}`);
+    await expect(page.locator("footer")).toContainText(ADDRESS);
+    await expect(page.locator("footer")).toContainText(HOURS);
+  }
 
   await loginAdmin(page);
   await page.goto("/configuracion/sitio-web");
@@ -141,8 +162,12 @@ test("solo en línea: el domicilio sale del pie pero sigue en el aviso de privac
   await page.getByRole("button", { name: "Guardar" }).first().click();
   await expect.poll(async () => (await db.branch.findUniqueOrThrow({ where: { id: BRANCH } })).publicShowAddress).toBe(false);
 
-  await page.goto(`${PUBLIC}/tienda`);
-  await expect(page.locator("footer")).not.toContainText(ADDRESS);
+  for (const path of ["/tienda", "/registro"]) {
+    await page.goto(`${PUBLIC}${path}`);
+    await expect(page.locator("footer")).toBeVisible();
+    await expect(page.locator("footer")).not.toContainText(ADDRESS);
+    await expect(page.locator("footer")).not.toContainText(HOURS);
+  }
   await page.goto(`${PUBLIC}/privacidad`);
   await expect(page.getByText(`con domicilio en ${ADDRESS}`)).toBeVisible();
 });

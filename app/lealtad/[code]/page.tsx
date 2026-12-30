@@ -72,7 +72,7 @@ export default async function TarjetaLealtadPage({
         {justRegistered && (
           <div role="status" className="rounded-pdp-panel bg-pdp-honey p-4 text-sm">
             <p className="text-base font-semibold">¡Listo, ya tienes tu tarjeta!</p>
-            <p>En caja te buscamos por tu teléfono o con este QR.</p>
+            <p>Pide en línea con tu teléfono y tus puntos se suman solos.</p>
           </div>
         )}
 
@@ -94,7 +94,7 @@ export default async function TarjetaLealtadPage({
               dangerouslySetInnerHTML={{ __html: qrSvg }}
             />
           </div>
-          <p className="mt-3 text-center text-sm">Muéstralo en caja para juntar tus puntos.</p>
+          <p className="mt-3 text-center text-sm">Juntas puntos en cada compra.</p>
         </section>
 
         {/* Puntos y nivel por programa. */}
@@ -141,16 +141,14 @@ export default async function TarjetaLealtadPage({
                 </li>
               ))}
             </ul>
-            <p className="text-xs">Muéstralos en caja.</p>
+            <p className="text-xs">Úsalos al pagar.</p>
           </section>
         )}
 
         {card.pendingWelcomePercent !== null && (
           <div className="flex flex-col gap-1 rounded-pdp-panel border-2 border-dashed border-pdp-caramel bg-pdp-surface p-4 text-center">
             <p className="text-sm font-semibold">Cupón de bienvenida: {card.pendingWelcomePercent}%</p>
-            <p className="text-xs text-pdp-text-2">
-              Se activa en tu primera visita: muestra esta tarjeta en caja y confirmamos tu teléfono.
-            </p>
+            <p className="text-xs text-pdp-text-2">Se activa tras tu primera compra.</p>
           </div>
         )}
 

@@ -35,11 +35,17 @@
     --pdp-ink: #1A2B1E;
     /* Arena: más oscuro que las cajas blancas para que resalten. */
     --pdp-bg: #EEE6D8;
+    /* Crema de la página de registro (más claro que el arena). */
+    --pdp-cream: #F7F3ED;
     --pdp-honey: #E2AD5E;
+    /* Huellas de fondo sobre miel. */
+    --pdp-honey-dark: #D79F4C;
     --pdp-caramel: #CA7B3C;
     --pdp-caramel-dark: #B16930;
     --pdp-surface: #FFFFFF;
     --pdp-text-2: #4F5A51;
+    /* Error sobre blanco (sobre miel se usa ink: no llega a 4.5:1). */
+    --pdp-error: #9A3412;
     --pdp-border: #E5DED3;
     --pdp-border-input: #C9BFB0;
     --pdp-tint-1: #F1D7C1;
@@ -129,6 +135,24 @@
   /* Panel claro abierto desde el encabezado (menú): contorno oscuro otra vez. */
   .pdp .pdp-dark .pdp-light :focus-visible {
     outline-color: var(--pdp-ink);
+  }
+  /* Tarjeta inclinada del registro: entra una vez al abrir la página. */
+  .pdp-tarjeta {
+    transform: rotate(-4deg);
+    animation: pdp-tarjeta-entra 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @keyframes pdp-tarjeta-entra {
+    from {
+      transform: translateY(46px) rotate(9deg);
+    }
+    to {
+      transform: rotate(-4deg);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pdp-tarjeta {
+      animation: none;
+    }
   }
   .pdp-scroll-x {
     scrollbar-width: none;

@@ -2757,25 +2757,29 @@ conservando los registros del correo de Google (MX, SPF, DKIM).
 ## Registro en línea (rama `registro-web`)
 
 `patadeperro.club/registro` (la portada `/` redirige ahí): el cliente se da de
-alta solo desde su celular con nombre, teléfono, cumpleaños opcional y sus
-mascotas (nombre, especie, cumpleaños, alergias), el consentimiento de WhatsApp
-(opcional, `Customer.whatsappOptInAt`, lo pide Meta para la API) y el aviso de
-privacidad (obligatorio, `privacyAcceptedAt`). Al terminar ve su tarjeta.
+alta solo desde su celular con nombre, teléfono y contraseña, el
+consentimiento de WhatsApp (opcional, `Customer.whatsappOptInAt`, lo pide Meta
+para la API) y el aviso de privacidad (obligatorio, `privacyAcceptedAt`). Ya
+con la cuenta creada agrega a sus mascotas (perro o gato, nombre, cumpleaños;
+`POST /api/cuenta/mascotas`, máximo 5). Los pasos y la portada, en
+`docs/tienda-proximamente.md`. El cumpleaños del cliente y las alergias ya no
+se piden en línea: se capturan en Clientes.
 
 - **Marca**: Administración → Sitio web (`publicSiteName`, por defecto
   "Pata de Perro"; `publicLogoUrl`; `webSignupEnabled` cierra el registro).
   Registro, tarjeta y aviso usan `components/publico/public-shell.tsx`.
 - **Envío**: `POST /api/registro` (ruta, no Server Action) →
-  `lib/public-signup.ts`: valida todo, campo trampa contra bots, límite de 5
-  registros por IP y 60 en total por hora (en memoria). Los errores de captura
+  `lib/public-signup.ts`: valida todo, campo trampa contra bots, límite de 20
+  registros por IP y 300 en total por hora (en memoria). Los errores de captura
   no gastan cupo.
 - **Cupón de bienvenida inactivo** (`Customer.source = WEB`): se activa
   cuando quien atiende confirma el teléfono en el POS (aviso "Se registró en
   línea" en el cliente elegido → `confirmWebCustomer`), y su vigencia corre
-  desde ahí. Así inventar teléfonos no da cupones. La tarjeta lo muestra como
-  "se activa en tu primera visita".
-- **Teléfono repetido**: aviso genérico, sin decir de quién es ("pídela en
-  caja"). En el POS, cualquier cliente elegido con teléfono y tarjeta tiene
+  desde ahí. Así inventar teléfonos no da cupones. Al cliente se
+  le dice "Se activa tras tu primera compra": esa regla se programa junto con
+  los cupones en línea; mientras, sigue activándose al confirmar el teléfono.
+- **Teléfono repetido**: aviso genérico, sin decir de quién es ("entra a
+  tu cuenta o escríbenos por WhatsApp"). En el POS, cualquier cliente elegido con teléfono y tarjeta tiene
   "Enviar tarjeta por WhatsApp" (antes solo el recién creado). Los mensajes
   usan el nombre del sitio público. Las tarjetas viejas sin código
   (`LoyaltyCard.code` null, de antes de que existiera) recibieron uno en la
@@ -3726,7 +3730,7 @@ Segundo de los pendientes de prioridad baja. Comisionistas se descartó. La guí
 
 La guía está en `docs/tienda-proximamente.md`.
 
-- **Antes de la fecha:** con fecha de apertura en Configuración → Sitio web (`Branch.storeLaunchAt`), la portada es "En construcción". Muestra la cuenta regresiva, el registro y cómo funcionan los niveles; no hay catálogo ni pedidos.
+- **Antes de la fecha:** con fecha de apertura en Configuración → Sitio web (`Branch.storeLaunchAt`), la portada es la página de registro con la fecha y los premios (rediseño del 30/12/2026, `docs/tienda-proximamente.md`); no hay catálogo ni pedidos.
 - **Al llegar la fecha:** abre sola si "Tienda abierta" está marcada.
 - **En el código:** las páginas públicas usan `settings.storeOpen` (`lib/store-launch.ts`), no `onlineStoreEnabled`.
 - **Base de datos:** migración `20270108100000_tienda_proximamente`.

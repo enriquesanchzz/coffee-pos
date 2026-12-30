@@ -17,7 +17,10 @@ import { passwordProblem } from "./customer-account-rules";
 // - Teléfono repetido: un aviso genérico, sin decir de quién es.
 // - El cupón de bienvenida se crea INACTIVO: se activa cuando quien atiende
 //   confirma el teléfono en caja (confirmWebCustomer, actions/customers.ts).
-//   Inventar teléfonos no da cupones.
+//   Inventar teléfonos no da cupones. Al cliente ya se le dice "tras tu
+//   primera compra": esa regla llega con los cupones en línea.
+// - Las mascotas se agregan después del alta, ya con sesión
+//   (addCustomerPet, POST /api/cuenta/mascotas).
 
 export type WebSignupPet = {
   name: string;
@@ -41,16 +44,24 @@ export type WebSignupInput = {
 
 export class SignupError extends Error {}
 
+// El formulario ofrece "Entra a tu cuenta" con este error.
+export class DuplicatePhoneError extends SignupError {
+  constructor() {
+    super(DUPLICATE_PHONE_MESSAGE);
+  }
+}
+
 export const DUPLICATE_PHONE_MESSAGE =
-  "Ese teléfono ya tiene tarjeta. Pídela en caja y te la reenviamos por WhatsApp.";
+  "Ese teléfono ya tiene tarjeta. Entra a tu cuenta o escríbenos por WhatsApp.";
 
 const SPECIES: PetSpecies[] = ["PERRO", "GATO", "OTRO"];
-const MAX_PETS = 5;
+export const MAX_PETS = 5;
+const MAX_PETS_MESSAGE = `Máximo ${MAX_PETS} mascotas. Escríbenos por WhatsApp para agregar otra.`;
 
 // Ventana de una hora: por IP y en total.
 const WINDOW_MS = 60 * 60 * 1000;
-const MAX_PER_IP = 5;
-const MAX_TOTAL = 60;
+const MAX_PER_IP = 20;
+const MAX_TOTAL = 300;
 const perIp = new Map<string, number[]>();
 let total: number[] = [];
 
@@ -65,7 +76,7 @@ async function takeSlot() {
   const mine = recent(perIp.get(ip) ?? [], now);
   total = recent(total, now);
   if (mine.length >= MAX_PER_IP || total.length >= MAX_TOTAL) {
-    throw new SignupError("Demasiados registros seguidos. Intenta más tarde o regístrate en caja.");
+    throw new SignupError("Demasiados registros seguidos. Intenta más tarde o escríbenos por WhatsApp.");
   }
   mine.push(now);
   total.push(now);
@@ -92,6 +103,24 @@ function birthDate(value: unknown, label: string, earliest: string): Date | null
   return date;
 }
 
+// Reglas de una mascota: las mismas en el alta y al agregarla después.
+function parsePet(p: Partial<Record<keyof WebSignupPet, unknown>> | null | undefined, label: string, nameLabel: string) {
+  const name = text(p?.name, nameLabel, 60, true);
+  const species = SPECIES.find((s) => s === p?.species);
+  if (!species) throw new SignupError(`${label}: elige si es perro, gato u otro.`);
+  let allergies: string[];
+  try {
+    allergies = normalizeAllergenTags((p?.allergies ?? []) as string[], `${label}, alergias`);
+  } catch (err) {
+    throw new SignupError(err instanceof Error ? err.message : `${label}: revisa las alergias.`);
+  }
+  return { name, species, birthDate: birthDate(p?.birthDate, `La fecha de cumpleaños de ${name}`, "1990-01-01"), allergies };
+}
+
+function petData(customerId: string, pet: ReturnType<typeof parsePet>, now: Date) {
+  return { ...pet, customerId, birthDateSetAt: pet.birthDate ? now : null };
+}
+
 function parse(input: WebSignupInput) {
   const name = text(input.name, "Tu nombre", 80, true);
   if (name.length < 2) throw new SignupError("Escribe tu nombre.");
@@ -108,24 +137,8 @@ function parse(input: WebSignupInput) {
   if (input.privacyAccepted !== true) throw new SignupError("Para registrarte, acepta el aviso de privacidad.");
 
   const rawPets = Array.isArray(input.pets) ? input.pets : [];
-  if (rawPets.length > MAX_PETS) throw new SignupError(`Máximo ${MAX_PETS} mascotas; las demás agrégalas en caja.`);
-  const pets = rawPets.map((p, i) => {
-    const label = `Mascota ${i + 1}`;
-    const petName = text(p?.name, `El nombre de la mascota ${i + 1}`, 60, true);
-    if (!SPECIES.includes(p?.species)) throw new SignupError(`${label}: elige si es perro, gato u otro.`);
-    let allergies: string[];
-    try {
-      allergies = normalizeAllergenTags(p?.allergies ?? [], `${label}, alergias`);
-    } catch (err) {
-      throw new SignupError(err instanceof Error ? err.message : `${label}: revisa las alergias.`);
-    }
-    return {
-      name: petName,
-      species: p.species,
-      birthDate: birthDate(p?.birthDate, `La fecha de cumpleaños de ${petName}`, "1990-01-01"),
-      allergies,
-    };
-  });
+  if (rawPets.length > MAX_PETS) throw new SignupError(MAX_PETS_MESSAGE);
+  const pets = rawPets.map((p, i) => parsePet(p, `Mascota ${i + 1}`, `El nombre de la mascota ${i + 1}`));
 
   return {
     name,
@@ -146,11 +159,11 @@ export async function registerWebCustomer(
     where: { id: DEFAULT_BRANCH_ID },
     select: { webSignupEnabled: true, welcomeCouponPercent: true, welcomeCouponValidDays: true },
   });
-  if (!branch?.webSignupEnabled) throw new SignupError("El registro en línea no está disponible. Regístrate en caja.");
+  if (!branch?.webSignupEnabled) throw new SignupError("El registro en línea no está disponible. Escríbenos por WhatsApp.");
 
   // Bot (llenó el campo trampa): no se crea nada.
   if (typeof input.website === "string" && input.website.trim()) {
-    throw new SignupError("No se pudo completar el registro. Regístrate en caja.");
+    throw new SignupError("No se pudo completar el registro. Escríbenos por WhatsApp.");
   }
 
   // Un error de captura no gasta cupo; cada intento válido sí (también los
@@ -159,7 +172,7 @@ export async function registerWebCustomer(
   await takeSlot();
 
   if (await prisma.customer.findUnique({ where: { phone: data.phone }, select: { id: true } })) {
-    throw new SignupError(DUPLICATE_PHONE_MESSAGE);
+    throw new DuplicatePhoneError();
   }
 
   const now = new Date();
@@ -195,24 +208,31 @@ export async function registerWebCustomer(
       }
 
       for (const pet of data.pets) {
-        await tx.pet.create({
-          data: {
-            customerId: customer.id,
-            name: pet.name,
-            species: pet.species,
-            birthDate: pet.birthDate,
-            birthDateSetAt: pet.birthDate ? now : null,
-            allergies: pet.allergies,
-          },
-        });
+        await tx.pet.create({ data: petData(customer.id, pet, now) });
       }
       return { cardCode: card.code!, customerId: customer.id, sessionVersion: customer.sessionVersion };
     });
   } catch (err) {
     // Dos registros simultáneos con el mismo teléfono: gana uno.
     if (err && typeof err === "object" && "code" in err && err.code === "P2002") {
-      throw new SignupError(DUPLICATE_PHONE_MESSAGE);
+      throw new DuplicatePhoneError();
     }
     throw err;
   }
+}
+
+// Mascota agregada después del alta. customerId sale de la sesión, nunca de
+// lo que manda el navegador (app/api/cuenta/mascotas).
+export async function addCustomerPet(customerId: string, input: Record<string, unknown>): Promise<{ name: string }> {
+  const pet = parsePet(
+    { name: input.name, species: input.species, birthDate: input.birthDate },
+    "Tu mascota",
+    "El nombre de tu mascota"
+  );
+  return prisma.$transaction(async (tx) => {
+    // Con el cliente bloqueado, dos envíos a la vez no pasan del máximo.
+    await tx.$queryRaw`SELECT "id" FROM "customers" WHERE "id" = ${customerId} FOR UPDATE`;
+    if ((await tx.pet.count({ where: { customerId } })) >= MAX_PETS) throw new SignupError(MAX_PETS_MESSAGE);
+    return tx.pet.create({ data: petData(customerId, pet, new Date()), select: { name: true } });
+  });
 }

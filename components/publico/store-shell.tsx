@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { BusinessSettings } from "@/lib/settings-shared";
-import { cn, toWhatsAppNumber } from "@/lib/utils";
-import { displayPhone, mapsUrl, openingHours, publicAddress } from "@/lib/store-text";
+import { cn } from "@/lib/utils";
+import { contactWhatsApp, displayPhone, mapsUrl, openingHours, publicAddress } from "@/lib/store-text";
 import { socialLinks } from "@/lib/social-links";
 import { fontJost } from "@/lib/fonts";
 import { StoreNav } from "./store-nav";
@@ -11,12 +11,15 @@ import { getStoreCategoryNames } from "@/lib/online-store";
 
 // Marco de todas las páginas para clientes (tienda, registro, tarjeta,
 // cuenta, aviso y términos; rediseño visual de Pata de Perro): encabezado y
-// pie en verde bosque con logo, "Mi tarjeta" y carrito.
+// pie en verde bosque con logo, "Mi tarjeta" y carrito. `compact` (página de
+// registro): encabezado miel solo con el nombre y "Ya tengo tarjeta", pie de
+// una fila y contenido a todo lo ancho.
 export async function StoreShell({
   settings,
   children,
   wide = true,
   mainClassName,
+  compact = false,
 }: {
   settings: Pick<
     BusinessSettings,
@@ -43,23 +46,83 @@ export async function StoreShell({
   children: React.ReactNode;
   wide?: boolean;
   mainClassName?: string;
+  compact?: boolean;
 }) {
   const [customer, categories] = await Promise.all([
-    getSignedInCustomer(),
-    settings.storeOpen ? getStoreCategoryNames() : Promise.resolve([]),
+    compact ? null : getSignedInCustomer(),
+    settings.storeOpen && !compact ? getStoreCategoryNames() : Promise.resolve([]),
   ]);
   const signedIn = customer !== null;
   // Todo del pie sale de la configuración (Regla 0): domicilio con ciudad,
   // horario armado y cada número con su etiqueta.
   // Negocio solo en línea: sin domicilio en el pie (Configuración → Sitio web).
   const address = settings.publicShowAddress ? publicAddress(settings) : null;
-  const hours = openingHours(settings);
+  const hours = settings.publicShowAddress ? openingHours(settings) : null;
   const whatsappSource = settings.whatsappPhone ?? settings.phone;
-  const whatsapp = whatsappSource ? toWhatsAppNumber(whatsappSource) : null;
+  const contact = contactWhatsApp(settings);
+  const whatsapp = contact?.digits ?? null;
   const sameNumber =
     !!whatsappSource && !!settings.phone && whatsappSource.replace(/\D/g, "").endsWith(settings.phone.replace(/\D/g, "").slice(-10));
   const social = socialLinks(settings);
   const footerLink = "inline-flex min-h-11 items-center text-pdp-honey underline underline-offset-2";
+
+  const homeHref = settings.storeOpen || settings.storeComingSoon ? "/tienda" : "/registro";
+
+  if (compact) {
+    const row = "inline-flex min-h-11 items-center underline underline-offset-[3px]";
+    return (
+      <div className={cn("pdp group/shell flex min-h-screen flex-col !bg-pdp-cream text-lg leading-[26px]", fontJost.variable)}>
+        <StoreVisitTracker />
+        <header className="bg-pdp-honey">
+          <div className="mx-auto flex min-h-[60px] w-full max-w-[1160px] items-center justify-between gap-3 px-5 pt-3">
+            <Link href={homeHref} className="inline-flex min-h-11 items-center text-xl font-bold">
+              {settings.publicSiteName}
+            </Link>
+            {/* Solo en el primer paso del registro (data-paso, signup-form.tsx). */}
+            <Link
+              href="/cuenta/entrar"
+              className={cn(
+                row,
+                "flex-shrink-0 px-1 text-[17px] font-semibold group-has-[[data-paso=datos]]/shell:hidden group-has-[[data-paso=final]]/shell:hidden group-has-[[data-paso=mascota]]/shell:hidden"
+              )}
+            >
+              Ya tengo tarjeta
+            </Link>
+          </div>
+        </header>
+        <main className="flex-1">{children}</main>
+        <footer className="pdp-dark bg-pdp-ink text-pdp-cream">
+          <div className="mx-auto flex w-full max-w-[1160px] flex-wrap gap-x-7 p-5 text-base">
+            {contact && (
+              <a href={`https://wa.me/${contact.digits}`} target="_blank" rel="noopener noreferrer" className={cn(row, "text-pdp-honey")}>
+                WhatsApp {contact.label}
+              </a>
+            )}
+            {settings.publicEmail && (
+              <a href={`mailto:${settings.publicEmail}`} className={cn(row, "text-pdp-honey")}>
+                {settings.publicEmail}
+              </a>
+            )}
+            <Link href="/privacidad" className={row}>
+              Privacidad
+            </Link>
+            <Link href="/terminos" className={row}>
+              Términos
+            </Link>
+            <Link href="/tienda/buzon" className={row}>
+              Quejas y sugerencias
+            </Link>
+            {address && (
+              <a href={mapsUrl(address)} target="_blank" rel="noopener noreferrer" className={row}>
+                {address}
+              </a>
+            )}
+            {hours && <p className="inline-flex min-h-11 items-center">{hours}</p>}
+          </div>
+        </footer>
+      </div>
+    );
+  }
 
   return (
     <div className={cn("pdp flex min-h-screen flex-col", fontJost.variable)}>
@@ -68,7 +131,7 @@ export async function StoreShell({
       <header className="pdp-dark bg-pdp-ink text-pdp-surface">
         <div className="mx-auto flex w-full max-w-[1200px] items-center justify-between gap-3 px-5 py-3">
           <Link
-            href={settings.storeOpen || settings.storeComingSoon ? "/tienda" : "/registro"}
+            href={homeHref}
             className="inline-flex min-h-11 min-w-0 items-center gap-2.5"
           >
             {settings.publicLogoUrl ? (
@@ -109,11 +172,11 @@ export async function StoreShell({
           )}
           {hours && <p>{hours}</p>}
           <p className="flex flex-wrap items-center justify-center gap-x-4">
-            {whatsapp && whatsappSource && (
+            {contact && (
               <span>
                 {sameNumber ? "WhatsApp y teléfono" : "WhatsApp"}:{" "}
-                <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noopener noreferrer" className={footerLink}>
-                  {displayPhone(whatsappSource)}
+                <a href={`https://wa.me/${contact.digits}`} target="_blank" rel="noopener noreferrer" className={footerLink}>
+                  {contact.label}
                 </a>
               </span>
             )}
