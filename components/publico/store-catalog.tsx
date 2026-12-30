@@ -110,7 +110,10 @@ export function StoreCatalog({
 
   // También por variante ("Fresa", "XL"); si lo escrito no encuentra nada,
   // se perdonan errores de dedo (lib/search.ts).
-  const search = searchPredicate(query, products, (p) => [
+  // Lo que coincide se busca entre lo que la vista muestra (categoría,
+  // filtros): un producto oculto no debe impedir los errores de dedo.
+  const inView = filterAndSortCatalog(products, { ...applied, onlyAvailable: false }, sort, favorites, () => true, collections);
+  const search = searchPredicate(query, inView, (p) => [
     p.name,
     p.brand,
     p.category,

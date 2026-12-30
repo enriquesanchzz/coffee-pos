@@ -108,7 +108,7 @@ const SYNONYM_GROUPS: string[][] = [
   ["pechera", "arnes", "harness"],
   ["juguete", "toy"],
   ["pelota", "ball", "bola"],
-  ["alimento", "croqueta", "comida", "food"],
+  ["alimento", "croqueta", "food"],
   ["premio", "golosina", "snack", "treat"],
   ["plato", "bowl", "comedero", "tazon"],
   ["playera", "camiseta", "shirt", "tshirt", "remera"],
@@ -229,8 +229,16 @@ function nearSynonymTerms(word: string): string[] {
   return terms;
 }
 
+// Una palabra que el diccionario ya conoce ("lemon", "dog") está bien
+// escrita: si no hay nada, no hay nada ("lemon" no debe traer "León").
+function isKnownWord(word: string) {
+  return [word, ...stems(word)].some((w) => SYNONYMS.has(w));
+}
+
 function fuzzyWordMatches(word: string, hay: Haystack): boolean {
-  if (wordMatches(word, hay) || closeTo(word, hay)) return true;
+  if (wordMatches(word, hay)) return true;
+  if (isKnownWord(word)) return false;
+  if (closeTo(word, hay)) return true;
   return nearSynonymTerms(word).some((term) => wordMatches(term, hay));
 }
 

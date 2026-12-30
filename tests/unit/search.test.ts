@@ -66,6 +66,9 @@ test("errores de dedo solo cuando nada coincide", () => {
   assert.ok(matchesSearchFuzzy("lemmon", "Pie de Limón"));
   assert.ok(matchesSearchFuzzy("malteda", "Malteada"));
   assert.ok(matchesSearchFuzzy("capuchino", "Capuccino"));
+  // Bien escrita y conocida: no se “corrige” a otra palabra.
+  assert.ok(!matchesSearchFuzzy("lemon", "Sudadera León"));
+  assert.ok(!matchesSearchFuzzy("croquetas", "Comedero para comida"));
 
   const names = ["Gato de peluche", "Pato de hule", "Pelota de tenis"];
   // "gato" sí existe: no trae "Pato".
