@@ -58,7 +58,7 @@ export async function addProduct(page: Page, name: string, options: string[] = [
   for (const option of options) {
     await dialog.getByRole("button", { name: option, exact: true }).click();
   }
-  await dialog.getByRole("button", { name: "Agregar al carrito" }).click();
+  await dialog.getByRole("button", { name: /^Agregar \$/ }).click();
   await expect(dialog).toBeHidden();
   await search.fill("");
 }

@@ -47,7 +47,7 @@ export function lineCap(line: { maxQuantity?: number | null }) {
   return line.maxQuantity != null ? Math.min(MAX_LINE_QUANTITY, Math.max(0, line.maxQuantity)) : MAX_LINE_QUANTITY;
 }
 
-type AddLineInput = {
+export type AddLineInput = {
   productVariantId: string;
   productName: string;
   variantName: string;
@@ -121,6 +121,8 @@ type CartState = {
   onlineOrder: OnlineOrderInCart | null;
   setOnlineOrder: (onlineOrder: OnlineOrderInCart | null) => void;
   addLine: (input: AddLineInput) => void;
+  // "Cambiar": reemplaza lo elegido en una línea sin moverla de lugar.
+  updateLine: (lineId: string, input: AddLineInput) => void;
   incrementLine: (lineId: string) => void;
   decrementLine: (lineId: string) => void;
   removeLine: (lineId: string) => void;
@@ -197,6 +199,31 @@ export const useCartStore = create<CartState>()(
       };
 
       return { lines: [...state.lines, newLine] };
+    }),
+
+  // Si al cambiarla queda idéntica a otra línea se juntan en la editada,
+  // como al agregar; si juntas rebasan el tope, se dejan separadas para no
+  // perder piezas.
+  updateLine: (lineId, input) =>
+    set((state) => {
+      const current = state.lines.find((line) => line.lineId === lineId);
+      if (!current || lineCap(input) <= 0) return state;
+      const next: CartLine = {
+        ...current,
+        ...input,
+        lineId,
+        maxQuantity: input.maxQuantity ?? null,
+        quantity: Math.min(lineCap(input), Math.max(1, input.quantity ?? current.quantity)),
+      };
+      const signature = lineSignature(next);
+      const twin = state.lines.find((line) => line.lineId !== lineId && lineSignature(line) === signature);
+      const joined = twin && next.quantity + twin.quantity <= lineCap(next) ? twin : undefined;
+      if (joined) next.quantity += joined.quantity;
+      return {
+        lines: state.lines
+          .filter((line) => line.lineId !== joined?.lineId)
+          .map((line) => (line.lineId === lineId ? next : line)),
+      };
     }),
 
   incrementLine: (lineId) =>

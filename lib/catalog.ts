@@ -95,7 +95,7 @@ export type CatalogCategory = {
 // pedida no existe como variante real (grid incompleto), regresa `null`
 // — nunca cae en variants[0] por error (bug real corregido: ver
 // docs/CONTINUE.md, "Cambios Punto de Venta"). Compartida por
-// ProductCard y ProductDialog para no duplicar esta lógica sensible.
+// ProductCard y ProductOptions para no duplicar esta lógica sensible.
 export function resolveProductVariant(
   product: CatalogProduct,
   sizeLabel: string | null,

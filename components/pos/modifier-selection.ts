@@ -48,3 +48,23 @@ export function carryModifierSelection(
   }
   return next;
 }
+
+// Selección de una línea de la cuenta al abrirla con "Cambiar". Los ids se
+// buscan en la variante; si el catálogo cambió desde que se agregó (receta
+// editada), se intenta por nombre y lo que ya no exista se suelta.
+export function selectionFromLine(
+  groups: CatalogModifierGroup[],
+  modifiers: { modifierOptionId: string; name: string }[]
+): ModifierSelection {
+  const selection: ModifierSelection = {};
+  const ids = new Set(groups.flatMap((g) => g.options.map((o) => o.id)));
+  const pickedIds = new Set(modifiers.map((m) => m.modifierOptionId));
+  const lostNames = new Set(modifiers.filter((m) => !ids.has(m.modifierOptionId)).map((m) => m.name));
+  for (const group of groups) {
+    let picked = group.options.filter((o) => pickedIds.has(o.id));
+    if (picked.length === 0) picked = group.options.filter((o) => lostNames.has(o.name));
+    if (!group.allowMultiple) picked = picked.slice(0, 1);
+    if (picked.length > 0) selection[group.id] = new Set(picked.map((o) => o.id));
+  }
+  return { ...defaultModifierSelection(groups), ...selection };
+}
