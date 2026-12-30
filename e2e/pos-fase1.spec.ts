@@ -55,20 +55,21 @@ async function pickCustomer(page: Page) {
 // de sesión (sin recorrer nada).
 async function productRowsThatFit(page: Page) {
   return page.evaluate(() => {
-    const card = document.querySelector('[data-testid="catalogo-pos"] .aspect-square');
+    const card = document.querySelector('[data-testid="catalogo-pos"] [data-testid="tarjeta-pos"]');
     const footer = document.querySelector('footer[aria-label="Sesión"]');
     if (!card || !footer) return 0;
     const r = card.getBoundingClientRect();
     const bottom = footer.getBoundingClientRect().top;
-    const gap = 16;
+    const gap = 12;
     return Math.floor((bottom - r.top + gap) / (r.height + gap));
   });
 }
 
 async function openLeafCategory(page: Page) {
   await page.getByRole("button", { name: "Bocadillos", exact: true }).click();
-  await page.locator('[data-testid="catalogo-pos"] .aspect-\\[4\\/3\\]').first().click();
-  await expect(page.locator('[data-testid="catalogo-pos"] .aspect-square').first()).toBeVisible();
+  // Las subcategorías salen en una segunda fila; la primera es "Todo".
+  await page.getByRole("group", { name: "Subcategorías de Bocadillos" }).getByRole("button").nth(1).click();
+  await expect(page.locator('[data-testid="catalogo-pos"] [data-testid="tarjeta-pos"]').first()).toBeVisible();
 }
 
 for (const [width, height] of [
@@ -87,11 +88,11 @@ for (const [width, height] of [
       await openLeafCategory(page);
       expect(await productRowsThatFit(page)).toBeGreaterThanOrEqual(2);
       // El aviso es de una línea y el cliente, un chip de una fila.
-      expect((await page.getByTestId("aviso-turno-abierto").boundingBox())!.height).toBeLessThanOrEqual(44);
+      expect((await page.getByTestId("aviso-turno-abierto").boundingBox())!.height).toBeLessThanOrEqual(48);
       expect((await page.getByTestId("cliente-chip-fila").boundingBox())!.height).toBeLessThanOrEqual(48);
       if (width >= 1440) {
         // Encabezado en una sola fila.
-        expect((await page.getByTestId("barra-orden").boundingBox())!.height).toBeLessThanOrEqual(56);
+        expect((await page.getByTestId("fila-buscador").boundingBox())!.height).toBeLessThanOrEqual(56);
       }
     });
   });
@@ -131,7 +132,7 @@ test("el aviso de turno se oculta por la sesión y vuelve en otra", async ({ pag
 test("un toque agrega un producto de tienda, con aviso y Deshacer", async ({ page }) => {
   await loginPin(page, PIN.ana);
   await page.getByLabel("Buscar en todo el menú").fill(TOY);
-  await page.locator(".aspect-square:visible").filter({ hasText: TOY }).click();
+  await page.getByTestId("tarjeta-pos").filter({ hasText: TOY }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const cart = page.getByRole("region", { name: "Cuenta" });
   await expect(cart.getByText(TOY)).toBeVisible();
@@ -151,7 +152,7 @@ test("Latte Mediano + Soya + shot + juguete en 9 toques o menos", async ({ page 
   const search = page.getByLabel("Buscar en todo el menú");
   // Escribir no cuenta como toque; cada clic sí.
   await search.fill("Latte");
-  await tap(page.locator(".aspect-square:visible").filter({ hasText: /^L?Latte/ }).first());
+  await tap(page.getByTestId("tarjeta-pos").filter({ hasText: /^L?Latte/ }).first());
   const dialog = page.getByRole("dialog");
   await tap(dialog.getByRole("button", { name: "Mediano", exact: true }));
   await tap(dialog.getByRole("button", { name: /^Soya/ }));
@@ -160,7 +161,7 @@ test("Latte Mediano + Soya + shot + juguete en 9 toques o menos", async ({ page 
   await tap(dialog.getByRole("button", { name: "Agregar al carrito" }));
   await expect(dialog).toBeHidden();
   await search.fill(TOY);
-  await tap(page.locator(".aspect-square:visible").filter({ hasText: TOY }));
+  await tap(page.getByTestId("tarjeta-pos").filter({ hasText: TOY }));
   const cart = page.getByRole("region", { name: "Cuenta" });
   await expect(cart.getByText(TOY)).toBeVisible();
   await expect(cart.getByText(/Latte/).first()).toBeVisible();
@@ -171,7 +172,7 @@ test("Latte Mediano + Soya + shot + juguete en 9 toques o menos", async ({ page 
 test("diálogo: pie en una fila y ejemplo de nota según el producto", async ({ page }) => {
   await loginPin(page, PIN.ana);
   await page.getByLabel("Buscar en todo el menú").fill("Latte");
-  await page.locator(".aspect-square:visible").filter({ hasText: /Latte/ }).first().click();
+  await page.getByTestId("tarjeta-pos").filter({ hasText: /Latte/ }).first().click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel("Notas (opcional)")).toHaveAttribute("placeholder", /sin azúcar/);
   const total = (await dialog.getByTestId("total-producto").boundingBox())!;
@@ -186,7 +187,7 @@ test("diálogo: pie en una fila y ejemplo de nota según el producto", async ({ 
   // Comida de la cafetería (reventa): sigue abriendo el diálogo, para la
   // nota ("de pavo"), y el ejemplo ya no es de bebida.
   await page.getByLabel("Buscar en todo el menú").fill("Bagel Chipotle");
-  await page.locator(".aspect-square:visible").filter({ hasText: "Bagel Chipotle" }).first().click();
+  await page.getByTestId("tarjeta-pos").filter({ hasText: "Bagel Chipotle" }).first().click();
   await expect(page.getByRole("dialog").getByLabel("Notas (opcional)")).toHaveAttribute("placeholder", /de pavo/);
 });
 
@@ -221,7 +222,7 @@ test("atajos: / busca, Enter agrega el único resultado, F2 cobra y Esc regresa"
 test("cobro: el botón de cobrar no se mueve al cambiar de método de pago", async ({ page }) => {
   await loginPin(page, PIN.ana);
   await page.getByLabel("Buscar en todo el menú").fill(TOY);
-  await page.locator(".aspect-square:visible").filter({ hasText: TOY }).click();
+  await page.getByTestId("tarjeta-pos").filter({ hasText: TOY }).click();
   await page.getByRole("button", { name: "Cobrar", exact: true }).click();
   const confirm = page.locator('[data-shortcut="cobrar"]:visible');
   await expect(confirm).toBeVisible();

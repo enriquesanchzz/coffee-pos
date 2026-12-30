@@ -1,19 +1,22 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Coffee, LogOut, PawPrint, Trash2, TriangleAlert, UserRound, XCircle } from "lucide-react";
-import { useCartStore, lineUnitPrice, lineCap, cartLineToSaleItemInput } from "./cart-store";
+import { ChevronLeft, Coffee, LogOut, PawPrint, TriangleAlert, XCircle } from "lucide-react";
+import { useCartStore, lineUnitPrice, lineCap, cartLineToSaleItemInput, type CartLine } from "./cart-store";
 import { piecesLabel } from "@/lib/pos-quick";
+import { groupLinesByUnit } from "@/lib/pos-catalog";
+import { includedTax } from "@/lib/settings-shared";
+import { useBusinessSettings } from "@/components/layout/business-settings-context";
 import { BUSINESS_UNIT_LABELS } from "@/lib/business-unit";
-import { openTab as openTabAction, addItemsToTab as addItemsToTabAction, removeTabItem as removeTabItemAction, updateTabItemQuantity as updateTabItemQuantityAction, type OpenTabDetail, type OpenTabItem } from "@/actions/pos";
+import { openTab as openTabAction, addItemsToTab as addItemsToTabAction, removeTabItem as removeTabItemAction, updateTabItemQuantity as updateTabItemQuantityAction, type OpenTabDetail, type OpenTabItem, type OpenTabSummary } from "@/actions/pos";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { cn, formatCurrency, posAccentClass, unitLabel } from "@/lib/utils";
+import { cn, formatCurrency, pluralize, posAccentClass, unitLabel } from "@/lib/utils";
 import { OrderBar } from "./order-bar";
 import { useOrderCustomerStore } from "./order-customer-store";
-import { useIsTabletUp } from "./use-is-tablet-up";
+import { HeldTabsList } from "./open-tabs-dialog";
 import { CheckoutForm, type SaleReceipt } from "./checkout-form";
 import { LayawayDialog } from "./layaway-dialog";
 import { ReceiptPanel, type TabConfirmation } from "./receipt-panel";
@@ -51,6 +54,10 @@ export function CartPanel({
   allergensByVariant,
   allergenSuggestions,
   activeTabSummary,
+  openTabs,
+  promotionsActive,
+  onShowOpenTabs,
+  onBack,
   onTabChanged,
   onConfirmationOpenChange,
   closeConfirmationSignal = 0,
@@ -67,6 +74,13 @@ export function CartPanel({
   allergenSuggestions: string[];
   // Resumen de la cuenta que se está retomando (null = carrito normal).
   activeTabSummary: OpenTabDetail | null;
+  // Cuentas en espera: con la cuenta vacía se listan aquí con "Retomar".
+  openTabs: OpenTabSummary[];
+  // Hay promociones automáticas encendidas (se calculan al cobrar).
+  promotionsActive: boolean;
+  onShowOpenTabs: () => void;
+  // Celular: la cuenta ocupa la pantalla y ‹ regresa al catálogo.
+  onBack: () => void;
   onTabChanged: () => void;
   // Si el aviso de "Venta registrada"/"Pedido en espera" está abierto (el
   // PIN por venta espera a que se cierre, ver PosWorkspace).
@@ -133,9 +147,8 @@ export function CartPanel({
   // reemplaza la lista del carrito en el mismo lugar de la pantalla.
   const [view, setView] = useState<"cart" | "checkout">("cart");
 
-  // Cliente/domicilio: los captura la barra de la orden (OrderBar, arriba
-  // del catálogo o aquí en celular) y los lee el cobro — ver
-  // order-customer-store.ts.
+  // Cliente/domicilio: los captura la barra de la orden (OrderBar) y los lee
+  // el cobro — ver order-customer-store.ts.
   const {
     selectedCustomer,
     setSelectedCustomer,
@@ -145,7 +158,6 @@ export function CartPanel({
     resetOrderCustomer,
     setDomicilioError,
   } = useOrderCustomerStore();
-  const isTabletUp = useIsTabletUp();
 
   // Al retomar una cuenta, el cliente (y su domicilio) pasan a ser los de
   // ESA cuenta — o ninguno. Sin esto, pasar de la cuenta de Ana a otra sin
@@ -224,6 +236,43 @@ export function CartPanel({
     resetOrderState();
     onTabChanged();
     if (message) notify(message);
+  }
+
+  // "Vaciar": quita todos los productos de la cuenta, con Deshacer. En un
+  // pedido en línea también suelta el pedido y su cliente (sigue pendiente
+  // en Pedidos). En una cuenta retomada solo quita la ronda actual.
+  function emptyCart() {
+    const before = useCartStore.getState();
+    const { selectedCustomer: customer, domicilioAddress: address, domicilioOrigen: origin } = useOrderCustomerStore.getState();
+    setTabError(null);
+    clear();
+    if (before.onlineOrder) resetOrderState();
+    notify(
+      before.onlineOrder ? `Pedido ${before.onlineOrder.folio} quitado de la cuenta.` : "Cuenta vacía.",
+      "info",
+      {
+        label: "Deshacer",
+        onClick: () => {
+          const now = useCartStore.getState();
+          // Ya se empezó otra cuenta: no se le mezclan estos productos.
+          if (now.activeTabId !== before.activeTabId || now.onlineOrder || (before.onlineOrder && now.lines.length > 0)) {
+            notify("No se pudo deshacer: ya hay otra cuenta en curso.", "error");
+            return;
+          }
+          for (const line of before.lines) now.restoreLine(line);
+          if (before.onlineOrder) {
+            now.setOnlineOrder(before.onlineOrder);
+            now.setOrderType(before.orderType);
+            now.setTableNumber(before.tableNumber);
+            const orderCustomer = useOrderCustomerStore.getState();
+            orderCustomer.setSelectedCustomer(customer);
+            orderCustomer.setDomicilioAddress(address);
+            orderCustomer.setDomicilioOrigen(origin);
+          }
+        },
+      },
+      { placement: "catalogo" }
+    );
   }
 
   function handleConfirmed(receipt: SaleReceipt) {
@@ -436,8 +485,30 @@ export function CartPanel({
   // propina, descuento — QA-028).
   // Tercera vista de la columna (armar → cobrar → resultado): el resultado
   // del cobro o de "dejar en espera" ocupa el mismo lugar, no un popup.
+  const settings = useBusinessSettings();
+  const pieces = lines.reduce((n, l) => n + l.quantity, 0);
+  const cartSubtotal = subtotal();
+  // Con promociones, cliente (cupones, puntos, mayoreo) o pedido en línea el
+  // monto final sale al cobrar: se rotula "Subtotal" (auditoría UX-07).
+  const discountsPending = promotionsActive || selectedCustomer !== null || onlineOrder !== null || activeTabId !== null;
+  const taxIncluded = includedTax(cartSubtotal, settings);
+  const groups = groupLinesByUnit(lines);
+  const emptyButton = view === "cart" && !confirmationOpen && lines.length > 0 && (
+    <Button type="button" variant="ghost" className="h-11 px-2 text-base font-normal text-muted-foreground" onClick={emptyCart}>
+      Vaciar
+    </Button>
+  );
   return (
-    <div className="h-full min-h-0">
+    <div className="flex h-full min-h-0 flex-col bg-card">
+      {/* Celular: la cuenta ocupa toda la pantalla. */}
+      <div className="flex min-h-14 flex-shrink-0 items-center gap-2 border-b border-border px-2 md:hidden">
+        <Button type="button" variant="ghost" className="h-11 w-11 px-0" onClick={onBack} aria-label="Seguir agregando">
+          <ChevronLeft className="h-6 w-6" aria-hidden="true" />
+        </Button>
+        <p className="text-xl font-semibold">Cuenta</p>
+        <span className="ml-auto">{emptyButton}</span>
+      </div>
+      <div className="min-h-0 flex-1">
       <ReceiptPanel
         employeeId={employeeId}
         saleReceipt={lastReceipt}
@@ -468,41 +539,35 @@ export function CartPanel({
             onCancel={() => setView("cart")}
           />
       </div>
+    {/* Se recorre toda la columna (datos de la orden y productos) con Cobrar
+        siempre a la vista abajo: con el domicilio abierto, dos zonas de
+        scroll dejaban los productos en una rendija. */}
     <div
       className={cn(
-        "h-full min-h-0 flex-col border-t border-border md:border-l md:border-t-0",
+        "h-full min-h-0 flex-col overflow-y-auto border-border md:border-l",
         view === "cart" && !confirmationOpen ? "flex" : "hidden"
       )}
     >
-      {/* Tipo de orden, mesa y cliente: en tablet/escritorio van en la
-          barra de arriba del catálogo (pos-workspace.tsx) para dejarle la
-          columna a los productos; en celular, aquí. */}
-      <div className="flex flex-col gap-3 border-b border-border px-4 py-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p className="font-semibold">Cuenta actual</p>
-            <p className="truncate text-xs text-muted-foreground" data-testid="caja-abierta-por">
-              Caja: {cashierName}
-            </p>
-          </div>
-          <span
-            className="inline-flex h-9 min-w-0 items-center gap-1.5 rounded-full bg-primary px-3 text-sm text-primary-foreground"
-            aria-label={`Atiende: ${employeeName}`}
-          >
-            <UserRound className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-            Atiende: <span className="truncate font-semibold">{employeeName}</span>
-          </span>
+      <div className="flex flex-shrink-0 flex-col gap-2 border-b border-border px-4 py-3">
+        <div className="hidden min-h-11 items-center justify-between gap-2 md:flex">
+          <h2 className="text-xl font-semibold">
+            Cuenta{" "}
+            {pieces > 0 && (
+              <span className="text-base font-normal text-muted-foreground">{pluralize(pieces, "pieza")}</span>
+            )}
+          </h2>
+          {emptyButton}
         </div>
-        {isTabletUp === false && (
-          <OrderBar
-            variant="panel"
-            employeeId={employeeId}
-            allergenSuggestions={allergenSuggestions}
-          />
-        )}
+        <OrderBar employeeId={employeeId} allergenSuggestions={allergenSuggestions} />
+        <p className="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
+          <span role="group" aria-label={`Atiende: ${employeeName}`}>
+            Atiende: {employeeName}
+          </span>
+          <span data-testid="caja-abierta-por">Caja: {cashierName}</span>
+        </p>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3">
+      <div className="flex-1 px-4 py-3">
         {allergyConflicts.length > 0 && (
           <Alert variant="warning" className="mb-3">
             <p className="flex items-center gap-2 font-semibold">
@@ -572,54 +637,31 @@ export function CartPanel({
                 Todavía no hay nada registrado (se quitó todo) — la cuenta sigue abierta.
               </p>
             )}
-            <ul className="flex flex-col gap-2">
+            <ul className="flex flex-col">
               {activeTabSummary.items.map((item) => {
                 const isPending = pendingItemId === item.id;
                 return (
-                  <li
+                  <AccountLine
                     key={item.id}
-                    className={cn(
-                      "rounded-xl border p-3",
-                      conflictsByKey.has(item.id) ? "border-warning/60 bg-warning-muted" : "border-border"
-                    )}
+                    title={[item.productName, item.productVariantName, item.temperature && temperatureLabels[item.temperature]]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    amount={item.lineTotal}
+                    conflict={conflictsByKey.get(item.id)}
+                    options={item.modifierNames.join(", ")}
+                    notes={item.notes}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium">
-                          {item.productName} · {item.productVariantName}
-                          {item.temperature && ` · ${temperatureLabels[item.temperature]}`}
-                        </p>
-                        {item.modifierNames.length > 0 && (
-                          <p className="text-xs text-muted-foreground">{item.modifierNames.join(", ")}</p>
-                        )}
-                        {item.notes && (
-                          <p className="line-clamp-2 break-words text-xs italic text-muted-foreground" title={item.notes}>
-                            “{item.notes}”
-                          </p>
-                        )}
-                      </div>
-                      <button
-                        onClick={() => handleRemoveRegistered(item)}
-                        disabled={isPending}
-                        className="flex h-11 w-11 flex-shrink-0 items-center justify-center text-muted-foreground hover:text-destructive disabled:opacity-50"
-                        aria-label={`Quitar ${item.productName} ${item.productVariantName} de la cuenta`}
-                      >
-                        <Trash2 className="h-5 w-5" aria-hidden="true" />
-                      </button>
-                    </div>
-                    <div className="mt-2 flex items-center justify-between">
-                      <QuantityStepper
-                        value={item.quantity}
-                        min={0}
-                        max={MAX_LINE_QUANTITY}
-                        disabled={isPending}
-                        itemName={`${item.productName} ${item.productVariantName}`}
-                        onDecrement={() => handleAdjustRegistered(item.id, item.quantity - 1, item)}
-                        onIncrement={() => handleAdjustRegistered(item.id, item.quantity + 1, item)}
-                      />
-                      <span className="text-sm font-medium">{formatCurrency(item.lineTotal)}</span>
-                    </div>
-                  </li>
+                    <QuantityStepper
+                      value={item.quantity}
+                      min={0}
+                      max={MAX_LINE_QUANTITY}
+                      disabled={isPending}
+                      itemName={`${item.productName} ${item.productVariantName}`}
+                      removeLabel={`Quitar ${item.productName} ${item.productVariantName} de la cuenta`}
+                      onDecrement={() => handleAdjustRegistered(item.id, item.quantity - 1, item)}
+                      onIncrement={() => handleAdjustRegistered(item.id, item.quantity + 1, item)}
+                    />
+                  </AccountLine>
                 );
               })}
             </ul>
@@ -651,133 +693,109 @@ export function CartPanel({
         )}
 
         {lines.length === 0 && (
-          <p className="p-4 text-center text-sm text-muted-foreground">
-            Selecciona productos del catálogo para agregarlos aquí.
-          </p>
+          <>
+            {!activeTabId && <HeldTabsList tabs={openTabs} onShowAll={onShowOpenTabs} />}
+            <p className="px-4 py-8 text-center text-base text-muted-foreground">
+              {activeTabId ? "Toca un producto para agregarlo." : "Toca un producto para empezar la venta."}
+            </p>
+          </>
         )}
 
-        <ul className="flex flex-col gap-3">
-          {lines.map((line) => (
-            <li
-              key={line.lineId}
-              className={cn(
-                "flex gap-3 rounded-xl border p-3",
-                conflictsByKey.has(line.lineId) ? "border-warning/60 bg-warning-muted" : "border-border"
-              )}
-            >
-              <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted">
-                {line.imageUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={line.imageUrl} alt={line.productName} className="h-full w-full object-cover" />
-                ) : (
-                  <Coffee className="h-5 w-5 text-muted-foreground" />
-                )}
-              </div>
-
-              <div className="flex min-w-0 flex-1 flex-col gap-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium">
-                      {line.productName} · {line.variantName}
-                    </p>
-                    {/* Negocio de la línea (cuenta mixta Cafetería + Pet Shop)
-                        y existencias de la pieza. */}
-                    {(line.businessUnit || piecesLabel(line.maxQuantity)) && (
-                      <p className="flex flex-wrap items-center gap-1 text-xs" data-testid="linea-etiquetas">
-                        {line.businessUnit && (
-                          <span
-                            className={cn(
-                              "inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-medium",
-                              line.businessUnit === "PET_SHOP" ? "bg-primary/10 text-foreground" : "bg-muted text-muted-foreground"
-                            )}
-                          >
-                            {line.businessUnit === "PET_SHOP" ? (
-                              <PawPrint className="h-3 w-3" aria-hidden="true" />
-                            ) : (
-                              <Coffee className="h-3 w-3" aria-hidden="true" />
-                            )}
-                            {BUSINESS_UNIT_LABELS[line.businessUnit]}
-                          </span>
-                        )}
-                        {piecesLabel(line.maxQuantity) && (
-                          <span className="rounded-full border border-warning/50 bg-warning-muted px-1.5 py-0.5 font-medium text-foreground">
-                            {piecesLabel(line.maxQuantity)}
-                          </span>
-                        )}
-                      </p>
-                    )}
-                    {conflictsByKey.has(line.lineId) && (
-                      <p className="flex items-center gap-1 text-sm font-medium text-warning">
-                        <TriangleAlert className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-                        Alergia — {conflictsByKey.get(line.lineId)!.join(" / ")}
-                      </p>
-                    )}
-                    {(line.modifiers.length > 0 || line.extraIngredients.length > 0) && (
-                      <p className="text-xs text-muted-foreground">
-                        {[
-                          ...line.modifiers.map((m) => m.name),
-                          ...line.extraIngredients.map((e) => `+ ${e.name} (${e.quantity} ${unitLabel(e.unit)})`),
-                        ].join(", ")}
-                      </p>
-                    )}
-                    {line.notes && (
-                      <p className="line-clamp-2 break-words text-xs italic text-muted-foreground" title={line.notes}>
-                        “{line.notes}”
-                      </p>
-                    )}
-                  </div>
-                  <button
-                    onClick={() => {
-                      removeLine(line.lineId);
-                      notify(
-                        `"${line.productName}" quitado.`,
-                        "info",
-                        { label: "Deshacer", onClick: () => restoreLine(line) },
-                        { placement: "catalogo" }
-                      );
-                    }}
-                    className="flex h-11 w-11 flex-shrink-0 items-center justify-center text-muted-foreground hover:text-destructive"
-                    aria-label={`Quitar ${line.productName} ${line.variantName}`}
-                  >
-                    <Trash2 className="h-5 w-5" aria-hidden="true" />
-                  </button>
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <QuantityStepper
-                    value={line.quantity}
-                    min={0}
-                    max={lineCap(line)}
-                    itemName={`${line.productName} ${line.variantName}`}
-                    onDecrement={() => decrementLine(line.lineId)}
-                    onIncrement={() => incrementLine(line.lineId)}
-                  />
-                  <span className="flex flex-col items-end leading-tight">
-                    <span className="text-sm font-medium tabular-nums">
-                      {formatCurrency(lineUnitPrice(line) * line.quantity)}
-                    </span>
-                    {line.quantity > 1 && (
-                      <span className="text-xs text-muted-foreground tabular-nums" data-testid="precio-unitario">
-                        {formatCurrency(lineUnitPrice(line))} c/u
-                      </span>
-                    )}
+        {groups.map(({ unit, lines: unitLines }) => (
+          <section key={unit ?? "sin-negocio"} aria-label={unit ? BUSINESS_UNIT_LABELS[unit] : "Otros productos"} className="mb-2">
+            {unit && (
+              <h3 className="flex justify-between pt-1 text-sm font-semibold text-muted-foreground">
+                {BUSINESS_UNIT_LABELS[unit]}
+                {groups.length > 1 && (
+                  <span className="tabular-nums" data-testid="subtotal-negocio">
+                    {formatCurrency(linesTotal(unitLines))}
                   </span>
-                </div>
-              </div>
-            </li>
-          ))}
-        </ul>
+                )}
+              </h3>
+            )}
+            <ul>
+              {unitLines.map((line) => {
+                const cap = lineCap(line);
+                // Tope por existencias de la pieza, no por el máximo por línea.
+                const isUnique = line.maxQuantity === 1;
+                const atStockCap = line.maxQuantity != null && line.quantity >= cap;
+                const stockNote = isUnique ? "Pieza única" : atStockCap ? "Ya no quedan más" : piecesLabel(line.maxQuantity);
+                return (
+                  <AccountLine
+                    key={line.lineId}
+                    testId="linea-cuenta"
+                    thumb={{ imageUrl: line.imageUrl, unit: line.businessUnit }}
+                    title={
+                      // "Pelota" en vez de "Pelota · Única".
+                      !line.variantName || /^[uú]nica$/i.test(line.variantName.trim())
+                        ? line.productName
+                        : `${line.productName} · ${line.variantName}`
+                    }
+                    amount={lineUnitPrice(line) * line.quantity}
+                    conflict={conflictsByKey.get(line.lineId)}
+                    options={[
+                      ...line.modifiers.map((m) => m.name),
+                      ...line.extraIngredients.map((e) => `+ ${e.name} (${e.quantity} ${unitLabel(e.unit)})`),
+                    ].join(", ")}
+                    notes={line.notes}
+                    hint={
+                      <>
+                        {stockNote && <span data-testid="linea-existencias">{stockNote}</span>}
+                        {line.quantity > 1 && (
+                          <span className="tabular-nums" data-testid="precio-unitario">
+                            {formatCurrency(lineUnitPrice(line))} c/u
+                          </span>
+                        )}
+                      </>
+                    }
+                  >
+                    <QuantityStepper
+                      value={line.quantity}
+                      min={0}
+                      max={cap}
+                      hideIncrement={isUnique}
+                      itemName={`${line.productName} ${line.variantName}`}
+                      removeLabel={`Quitar ${line.productName} ${line.variantName}`}
+                      onDecrement={() => {
+                        if (line.quantity > 1) {
+                          decrementLine(line.lineId);
+                          return;
+                        }
+                        removeLine(line.lineId);
+                        notify(
+                          `"${line.productName}" quitado.`,
+                          "info",
+                          { label: "Deshacer", onClick: () => restoreLine(line) },
+                          { placement: "catalogo" }
+                        );
+                      }}
+                      onIncrement={() => incrementLine(line.lineId)}
+                    />
+                  </AccountLine>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
       </div>
 
-      <div className="border-t border-border p-4">
-        {/* Subtotal, no total: promociones, descuentos y propina se aplican
-            al cobrar (auditoría UX-07). */}
-        <div className="mb-3 flex items-end justify-between gap-2">
+      <div className="sticky bottom-0 z-10 flex-shrink-0 border-t border-border bg-card px-4 pb-4 pt-3">
+        <div className="mb-3 flex items-center justify-between gap-2">
           <div>
-            <p className="text-sm font-medium">Subtotal{activeTabSummary && " de esta ronda"}</p>
-            <p className="text-sm text-muted-foreground">Descuentos y propina, al cobrar</p>
+            <p className="text-lg font-medium leading-6">
+              {activeTabId ? "Subtotal de esta ronda" : discountsPending ? "Subtotal" : "Total"}
+            </p>
+            {discountsPending ? (
+              <p className="text-sm text-muted-foreground">Descuentos y propina, al cobrar</p>
+            ) : (
+              taxIncluded > 0 && (
+                <p className="text-sm text-muted-foreground tabular-nums">Incluye IVA {formatCurrency(taxIncluded)}</p>
+              )
+            )}
           </div>
-          <span className="text-2xl font-bold tabular-nums">{formatCurrency(subtotal())}</span>
+          <span className="text-4xl font-bold tabular-nums tracking-tight" data-testid="total-cuenta">
+            {formatCurrency(cartSubtotal)}
+          </span>
         </div>
         {tabError && <Alert variant="error" className="mb-2">{tabError}</Alert>}
         {tabOfflineRetry && (
@@ -785,22 +803,9 @@ export function CartPanel({
             Sin conexión. Se envía solo al volver; no lo repitas.
           </Alert>
         )}
-        <div className="flex gap-2">
+        <div className="grid grid-cols-2 gap-2">
           <Button
-            variant="outline"
-            className="h-12 flex-1"
-            disabled={lines.length === 0 || isSavingTab}
-            onClick={() => handleLeaveOpen()}
-          >
-            {isSavingTab ? "Guardando…" : activeTabId ? "Agregar a la cuenta" : "Dejar en espera"}
-          </Button>
-          {canLayaway && (
-            <Button variant="outline" className="h-12 flex-1" onClick={() => setLayawayOpen(true)}>
-              Apartar
-            </Button>
-          )}
-          <Button
-            className={cn("h-12 flex-1", posAccentClass)}
+            className={cn("col-span-2 h-16 rounded-2xl text-xl font-semibold", posAccentClass)}
             disabled={lines.length === 0 && !activeTabId}
             data-shortcut="cobrar"
             onClick={() => {
@@ -822,6 +827,23 @@ export function CartPanel({
           >
             Cobrar
           </Button>
+          <Button
+            variant="outline"
+            className={cn("h-12 rounded-xl px-2 text-base font-semibold", !canLayaway && "col-span-2")}
+            disabled={lines.length === 0 || isSavingTab}
+            onClick={() => handleLeaveOpen()}
+          >
+            {isSavingTab ? "Guardando…" : activeTabId ? "Agregar a la cuenta" : "Dejar en espera"}
+          </Button>
+          {canLayaway && (
+            <Button
+              variant="outline"
+              className="h-12 rounded-xl px-2 text-base font-semibold"
+              onClick={() => setLayawayOpen(true)}
+            >
+              Apartar
+            </Button>
+          )}
         </div>
       </div>
       <ConfirmDialog
@@ -926,6 +948,81 @@ export function CartPanel({
         onCancelled={() => exitTab("")}
       />
     </div>
+      </div>
     </div>
+  );
+}
+
+// En centavos enteros, como el subtotal del carrito (cart-store.ts).
+function linesTotal(lines: CartLine[]) {
+  return lines.reduce((cents, l) => cents + Math.round(lineUnitPrice(l) * l.quantity * 100), 0) / 100;
+}
+
+// Renglón de la cuenta: miniatura, nombre, importe, opciones, nota y (abajo)
+// existencias o precio por pieza junto a la cantidad (children).
+function AccountLine({
+  title,
+  amount,
+  thumb,
+  conflict,
+  options,
+  notes,
+  hint,
+  testId,
+  children,
+}: {
+  title: string;
+  amount: number;
+  thumb?: { imageUrl: string | null; unit?: CartLine["businessUnit"] };
+  // Alergias de las mascotas del cliente que chocan con este producto.
+  conflict?: string[];
+  options?: string;
+  notes?: string | null;
+  hint?: React.ReactNode;
+  testId?: string;
+  children: React.ReactNode;
+}) {
+  const Icon = thumb?.unit === "PET_SHOP" ? PawPrint : Coffee;
+  return (
+    <li
+      data-testid={testId}
+      className={cn(
+        "flex gap-3 border-b py-3 last:border-b-0",
+        conflict ? "-mx-2 rounded-xl border border-warning/60 bg-warning-muted px-2 last:border-b" : "border-border"
+      )}
+    >
+      {thumb && (
+        <div className="flex h-14 w-14 flex-shrink-0 items-center justify-center overflow-hidden rounded-xl bg-primary/10">
+          {thumb.imageUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={thumb.imageUrl} alt="" className="h-full w-full object-contain p-1" />
+          ) : (
+            <Icon className="h-7 w-7" strokeWidth={1.5} aria-hidden="true" />
+          )}
+        </div>
+      )}
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex items-start justify-between gap-2 text-base leading-5">
+          <p className="min-w-0 break-words font-medium">{title}</p>
+          <span className="flex-shrink-0 font-bold tabular-nums">{formatCurrency(amount)}</span>
+        </div>
+        {conflict && (
+          <p className="flex items-center gap-1 text-sm font-medium text-warning">
+            <TriangleAlert className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
+            Alergia — {conflict.join(" / ")}
+          </p>
+        )}
+        {options && <p className="text-sm text-muted-foreground">{options}</p>}
+        {notes && (
+          <p className="line-clamp-2 break-words text-sm italic text-muted-foreground" title={notes}>
+            “{notes}”
+          </p>
+        )}
+        <div className="flex items-center justify-between gap-2">
+          <p className="flex min-w-0 flex-col text-sm text-muted-foreground">{hint}</p>
+          {children}
+        </div>
+      </div>
+    </li>
   );
 }

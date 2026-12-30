@@ -503,7 +503,7 @@ model Branch {
   themeMode            String? // "claro" | "oscuro"
   themeColor           String? // hex "#RRGGBB" — acento (antes clave de paleta cerrada)
   themeBackgroundColor String? // hex "#RRGGBB", null = fondo por defecto de themeMode
-  themeFontFamily      String? // "sans" | "rounded" | "serif"
+  themeFontFamily      String? // "sans" | "rounded" | "serif" | "jost"
   themeFontSize        String? // "sm" | "md" | "lg"
 
   // ---- Configuración del sistema (lib/settings.ts, actions/settings.ts) ----

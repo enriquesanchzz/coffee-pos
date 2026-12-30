@@ -6,20 +6,18 @@ import type { CatalogCategory, CatalogProduct, ExtraIngredientOption } from "@/l
 import { useBarcodeScanner } from "./use-barcode-scanner";
 import { useToast } from "@/components/ui/toast";
 import Link from "next/link";
-import { ArrowLeftRight, ClipboardList, FileText, ShoppingBag, TriangleAlert, X } from "lucide-react";
+import { ArrowLeftRight, ClipboardList, FileText, ShoppingBag, X } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CatalogBrowser } from "./catalog-browser";
 import { CartPanel } from "./cart-panel";
 import { ProductDialog } from "./product-dialog";
 import { OpenTabsDialog } from "./open-tabs-dialog";
-import { OrderBar } from "./order-bar";
 import { SaleIdentifyDialog } from "./sale-identify-dialog";
 import { useBusinessSettings } from "@/components/layout/business-settings-context";
-import { useIsTabletUp } from "./use-is-tablet-up";
 import { lineSignature, useCartStore } from "./cart-store";
 import { variantLabel } from "@/lib/variant-label";
 import { isQuickAddProduct, isTypingTarget } from "@/lib/pos-quick";
-import { getTabDetail as getTabDetailAction, listOpenTabs as listOpenTabsAction, type OpenTabDetail } from "@/actions/pos";
+import { getTabDetail as getTabDetailAction, listOpenTabs as listOpenTabsAction, type OpenTabDetail, type OpenTabSummary } from "@/actions/pos";
 import { CashMovementDialog } from "@/components/caja/cash-movement-dialog";
 import { withActionErrors } from "@/lib/action-result";
 import { useOrderCustomerStore } from "./order-customer-store";
@@ -27,7 +25,7 @@ import { loadOnlineOrderForPos as loadOnlineOrderForPosAction } from "@/actions/
 import { useOnlineOrders } from "@/components/layout/online-orders-context";
 import { newOrdersLabel } from "@/lib/online-orders-alert";
 import { OnlineOrdersPanel } from "./online-orders-panel";
-import { cn, formatCurrency, posAccentClass } from "@/lib/utils";
+import { cn, formatCurrency, pluralize, posAccentClass } from "@/lib/utils";
 
 // Ver lib/action-result.ts: convierte {__actionError} de vuelta en Error.
 const getTabDetail = withActionErrors(getTabDetailAction);
@@ -53,6 +51,7 @@ function shortcutButton(name: string): HTMLButtonElement | null {
 export function PosWorkspace({
   catalog,
   topSellerIds = [],
+  promotionsActive,
   branchId,
   shiftId,
   shiftInfo,
@@ -62,8 +61,10 @@ export function PosWorkspace({
   locked = false,
 }: {
   catalog: CatalogCategory[];
-  // "Más vendidos" arriba del catálogo (lib/catalog.ts getTopSellerProductIds).
+  // De más a menos vendido: ordenan "Todo" (lib/catalog.ts getTopSellerProductIds).
   topSellerIds?: string[];
+  // Promociones automáticas encendidas (lib/promotions.ts hasActivePromotions).
+  promotionsActive: boolean;
   branchId: string;
   shiftId: string;
   // Quién abrió la caja y si el turno ya rebasó el aviso (app/pos/page.tsx).
@@ -92,30 +93,31 @@ export function PosWorkspace({
   const [movementOpen, setMovementOpen] = useState(false);
   const [openTabsDialogOpen, setOpenTabsDialogOpen] = useState(false);
   const [activeTabSummary, setActiveTabSummary] = useState<OpenTabDetail | null>(null);
-  // Cuántas mesas hay abiertas ahora mismo — para que no se le olvide al
-  // cajero que hay cuentas sin cobrar (QA de octubre 2026). Se refresca al
-  // montar, al dejar/agregar a una cuenta y al cerrar el diálogo.
-  const [openTabsCount, setOpenTabsCount] = useState(0);
+  // Cuentas en espera ahora mismo — para que no se le olvide al cajero que
+  // hay cuentas sin cobrar (QA de octubre 2026): su número va en el botón y,
+  // con la cuenta vacía, la lista en la columna. Se refresca al montar, al
+  // vaciarse la cuenta, al dejar/agregar a una y al cerrar el diálogo.
+  const [openTabs, setOpenTabs] = useState<OpenTabSummary[]>([]);
+  const openTabsCount = openTabs.length;
 
-  function refreshOpenTabsCount() {
+  function refreshOpenTabs() {
     listOpenTabs(branchId)
-      .then((tabs) => setOpenTabsCount(tabs.length))
+      .then(setOpenTabs)
       .catch(() => {});
   }
 
-  useEffect(() => {
-    refreshOpenTabsCount();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [branchId]);
   const addLine = useCartStore((s) => s.addLine);
   const activeTabId = useCartStore((s) => s.activeTabId);
   const hasLines = useCartStore((s) => s.lines.length > 0);
+  useEffect(() => {
+    if (!hasLines) refreshOpenTabs();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [branchId, hasLines]);
   const itemCount = useCartStore((s) => s.lines.reduce((sum, l) => sum + l.quantity, 0));
   const cartSubtotal = useCartStore((s) => s.subtotal());
-  // Celular (< md): la cuenta vive en una hoja inferior que se abre desde
-  // la barra fija "Ver cuenta" (QA-005); en tablet/escritorio es columna.
+  // Celular (< md): la cuenta ocupa la pantalla y se abre desde la barra fija
+  // "Ver cuenta" (QA-005); en tablet/escritorio es columna.
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
-  const isTabletUp = useIsTabletUp();
   const { pinLockMinutes, requirePinPerSale } = useBusinessSettings();
   // Con PIN por venta, cerrar el resultado de una venta deja el POS por
   // identificar. `locked` llega del servidor un momento después de cobrar;
@@ -409,10 +411,12 @@ export function PosWorkspace({
         // recuperar un carrito guardado): se vuelve a una venta normal.
         setActiveTabSummary(null);
         useCartStore.getState().setActiveTabId(null);
+        refreshOpenTabs();
       });
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTabId]);
 
   // Botones de caja de la barra superior. Retiro/ingreso y Apertura, poco
@@ -489,71 +493,55 @@ export function PosWorkspace({
     </>
   );
 
+  const shiftNotice = shiftInfo.overdue && !shiftNoticeHidden && (
+    <div
+      role="status"
+      data-testid="aviso-turno-abierto"
+      title={`La caja está abierta desde el ${shiftInfo.openedAtLabel}; la abrió ${shiftInfo.cashierName}. Haz el corte y abre un turno nuevo.`}
+      className="flex h-12 flex-shrink-0 items-center rounded-2xl border border-warning/40 bg-warning-muted pl-4 text-sm text-foreground"
+    >
+      <span className="whitespace-nowrap">
+        Caja abierta hace{" "}
+        {shiftInfo.hoursOpen >= 48 ? `${Math.floor(shiftInfo.hoursOpen / 24)} días` : `${shiftInfo.hoursOpen} horas`}
+        <span className="sr-only">, la abrió {shiftInfo.cashierName}</span>
+      </span>
+      <Link
+        href="/caja"
+        className="inline-flex h-11 items-center whitespace-nowrap px-2.5 font-semibold underline underline-offset-4"
+      >
+        Hacer corte
+      </Link>
+      <button
+        type="button"
+        onClick={hideShiftNotice}
+        aria-label="Ocultar aviso"
+        title="Ocultar por esta sesión"
+        className="inline-flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl hover:bg-warning/10"
+      >
+        <X className="h-4 w-4" aria-hidden="true" />
+      </button>
+    </div>
+  );
+
   return (
-    // Celular: catálogo a pantalla completa + barra "Ver cuenta" que abre
-    // la hoja inferior. Tablet: cuenta a 360px; pantallas más anchas
-    // 400/440px — el cobro (pago dividido, propinas) necesita espacio. El
-    // drawer de ProductDialog se alinea a ese ancho (components/ui/dialog).
+    // Celular: catálogo a pantalla completa + barra "Ver cuenta" que abre la
+    // cuenta. Tablet: cuenta a 360px; pantallas más anchas 400/440px — el
+    // cobro (pago dividido, propinas) necesita espacio. El drawer de
+    // ProductDialog y los avisos del catálogo se alinean a ese ancho
+    // (components/ui/dialog.tsx y toast.tsx).
     <div className="grid h-full grid-rows-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_360px] md:grid-rows-1 lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_440px]">
-      <div className="flex h-full min-w-0 flex-col overflow-y-auto">
-        {/* Barra de la orden: en tablet/escritorio, tipo de orden, mesa y
-            cliente viven aquí (antes llenaban la cabecera de la cuenta y
-            dejaban poco espacio a los productos); en celular siguen en la
-            hoja de la cuenta. Retiro/ingreso y Apertura, poco frecuentes,
-            quedan solo con ícono hasta xl. */}
-        <div className="flex-shrink-0 border-b border-border px-3 py-2 sm:px-5">
-          {isTabletUp ? (
-            <OrderBar
-              variant="bar"
-              employeeId={employee.id}
-              allergenSuggestions={allergenSuggestions}
-              actions={posActions}
-            />
-          ) : (
-            <div className="flex flex-wrap items-center justify-end gap-2">{posActions}</div>
-          )}
-        </div>
-        {shiftInfo.overdue && !shiftNoticeHidden && (
-          <div
-            role="status"
-            data-testid="aviso-turno-abierto"
-            className="flex min-h-9 flex-shrink-0 items-center gap-2 border-b border-amber-300 bg-amber-50 py-0.5 pl-3 pr-1 text-sm text-amber-950 sm:pl-5 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
-          >
-            <TriangleAlert className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-            <span
-              className="min-w-0 flex-1 truncate"
-              title={`La caja está abierta desde el ${shiftInfo.openedAtLabel}; la abrió ${shiftInfo.cashierName}. Haz el corte y abre un turno nuevo.`}
-            >
-              Caja abierta desde el {shiftInfo.openedAtLabel} (
-              {shiftInfo.hoursOpen >= 48
-                ? `${Math.floor(shiftInfo.hoursOpen / 24)} días`
-                : `${shiftInfo.hoursOpen} horas`}
-              ) por <strong>{shiftInfo.cashierName}</strong>. Haz el corte.
-            </span>
-            <Link href="/caja" className="inline-flex min-h-9 flex-shrink-0 items-center px-1 font-medium underline">
-              Ir a Caja
-            </Link>
-            <button
-              type="button"
-              onClick={hideShiftNotice}
-              aria-label="Ocultar aviso"
-              title="Ocultar por esta sesión"
-              className="inline-flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-md hover:bg-amber-100 dark:hover:bg-amber-900"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-        )}
-        {/* Mínimo para 2 filas de tarjetas (buscador + más vendidos + 2
-            filas de ~10 rem): si la barra de arriba crece, se recorre toda
+      <div className="h-full min-w-0 overflow-y-auto">
+        {/* Alto mínimo: en una pantalla muy baja (celular acostado) se recorre
             la columna en vez de dejar la rejilla en 0 px. */}
-        <div className="min-h-[34rem] flex-1 md:overflow-hidden" data-testid="catalogo-pos">
+        <div className="h-full min-h-[26rem]" data-testid="catalogo-pos">
           <CatalogBrowser
             catalog={catalog}
             topSellerIds={topSellerIds}
             query={catalogQuery}
             onQueryChange={setCatalogQuery}
             onSelectProduct={selectProduct}
+            notice={shiftNotice}
+            actions={posActions}
           />
         </div>
       </div>
@@ -564,45 +552,31 @@ export function PosWorkspace({
           aria-expanded={mobileCartOpen}
           aria-controls="cuenta"
           onClick={() => setMobileCartOpen(true)}
-          className={cn("flex min-h-12 w-full items-center justify-between rounded-md px-4 text-sm font-medium", posAccentClass)}
+          className={cn(
+            "flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl px-5 text-lg font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
+            posAccentClass
+          )}
         >
           <span>
-            Ver cuenta{itemCount > 0 && ` · ${itemCount} producto${itemCount === 1 ? "" : "s"}`}
-            {activeTabId && " · cuenta abierta"}
+            Ver cuenta
+            <span className="font-normal">
+              {itemCount > 0 && ` · ${pluralize(itemCount, "pieza")}`}
+              {activeTabId && " · en espera"}
+            </span>
           </span>
-          <span className="text-base font-semibold">{formatCurrency(cartSubtotal)}</span>
+          <span className="tabular-nums">{formatCurrency(cartSubtotal)}</span>
         </button>
       </div>
 
-      {mobileCartOpen && (
-        <div
-          aria-hidden="true"
-          className="fixed inset-0 z-30 bg-black/40 md:hidden"
-          onClick={() => setMobileCartOpen(false)}
-        />
-      )}
       <section
         id="cuenta"
         aria-label="Cuenta"
         className={cn(
-          "min-h-0 md:static md:z-auto md:block md:h-full md:rounded-none md:shadow-none",
-          mobileCartOpen
-            ? "fixed inset-x-0 bottom-0 z-40 flex h-[88dvh] flex-col overflow-hidden rounded-t-2xl bg-background shadow-2xl"
-            : "hidden"
+          "min-h-0 md:static md:z-auto md:block md:h-full",
+          mobileCartOpen ? "fixed inset-0 z-40 h-dvh overflow-hidden bg-background" : "hidden"
         )}
       >
-        <div className="flex items-center justify-between border-b border-border px-4 py-2 md:hidden">
-          <p className="font-semibold">Cuenta</p>
-          <button
-            type="button"
-            onClick={() => setMobileCartOpen(false)}
-            className="min-h-11 rounded-md px-3 text-sm text-muted-foreground hover:bg-muted"
-          >
-            Seguir agregando
-          </button>
-        </div>
-        <div className="min-h-0 flex-1 md:h-full">
-          <CartPanel
+        <CartPanel
             branchId={branchId}
             shiftId={shiftId}
             employeeId={employee.id}
@@ -611,6 +585,10 @@ export function PosWorkspace({
             allergensByVariant={allergensByVariant}
             allergenSuggestions={allergenSuggestions}
             activeTabSummary={activeTabSummary}
+            openTabs={openTabs}
+            promotionsActive={promotionsActive}
+            onShowOpenTabs={() => setOpenTabsDialogOpen(true)}
+            onBack={() => setMobileCartOpen(false)}
             onConfirmationOpenChange={setConfirmationOpen}
             closeConfirmationSignal={closeConfirmationSignal}
             onTabChanged={() => {
@@ -627,10 +605,9 @@ export function PosWorkspace({
               } else {
                 setActiveTabSummary(null);
               }
-              refreshOpenTabsCount();
+              refreshOpenTabs();
             }}
           />
-        </div>
       </section>
 
       <ProductDialog
@@ -652,7 +629,7 @@ export function PosWorkspace({
         open={openTabsDialogOpen}
         onOpenChange={(next) => {
           setOpenTabsDialogOpen(next);
-          if (!next) refreshOpenTabsCount();
+          if (!next) refreshOpenTabs();
         }}
         branchId={branchId}
       />

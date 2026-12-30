@@ -10,7 +10,7 @@ import { DEFAULT_BRANCH_ID } from "./constants";
 // en código vía luminancia relativa (WCAG), no se guarda a mano por color.
 
 export type ThemeMode = "claro" | "oscuro";
-export type ThemeFontFamilyKey = "sans" | "rounded" | "serif";
+export type ThemeFontFamilyKey = "sans" | "rounded" | "serif" | "jost";
 export type ThemeFontSizeKey = "sm" | "md" | "lg";
 
 export type ThemeSettings = {
@@ -52,6 +52,7 @@ export const FONT_FAMILIES: Record<ThemeFontFamilyKey, { label: string; stack: s
   sans: { label: "Sans (default)", stack: "var(--font-sans), ui-sans-serif, sans-serif" },
   rounded: { label: "Redondeada", stack: "var(--font-rounded), ui-sans-serif, sans-serif" },
   serif: { label: "Serif", stack: "var(--font-serif), ui-serif, serif" },
+  jost: { label: "Jost (Pata de Perro)", stack: "var(--font-jost), ui-sans-serif, sans-serif" },
 };
 
 export const FONT_SIZES: Record<ThemeFontSizeKey, { label: string; rootPx: number }> = {
@@ -173,13 +174,17 @@ export function themeCssVars(settings: ThemeSettings): CSSProperties {
     "--primary-foreground": contrastForegroundHsl(settings.color),
   };
 
-  // El fondo custom solo sobreescribe --background/--foreground — el
+  // El fondo custom solo sobreescribe --background/--foreground/--card — el
   // resto de los tokens neutros (--muted/--border/--secondary) se quedan
   // como los define `mode` en app/globals.css (:root/.dark), para no
   // requerir derivar toda una paleta neutra a partir de un solo hex.
   if (settings.backgroundColor) {
     vars["--background"] = hexToHslString(settings.backgroundColor);
     vars["--foreground"] = contrastForegroundHsl(settings.backgroundColor);
+    // Tarjetas del POS: blancas sobre un fondo claro; sobre uno oscuro, el
+    // mismo fondo, para que --foreground siga siendo legible.
+    vars["--card"] =
+      relativeLuminance(settings.backgroundColor) > 0.5 ? "0 0% 100%" : hexToHslString(settings.backgroundColor);
   }
 
   return {

@@ -54,7 +54,6 @@ export function CustomerPicker({
   domicilioOrigen,
   onDomicilioOrigenChange,
   allergenSuggestions = [],
-  compact = false,
 }: {
   employeeId: string;
   orderType: SaleOrderType;
@@ -65,9 +64,6 @@ export function CustomerPicker({
   domicilioOrigen: DomicilioOrigen;
   onDomicilioOrigenChange: (value: DomicilioOrigen) => void;
   allergenSuggestions?: string[];
-  // En la barra de la orden (arriba del catálogo): etiqueta solo para
-  // lectores de pantalla y campo de 44 px, alineado con los demás.
-  compact?: boolean;
 }) {
   const [petsOpen, setPetsOpen] = useState(false);
   // "Hoy" en la zona de la sucursal; solo en el navegador (evita un
@@ -144,7 +140,7 @@ export function CustomerPicker({
   const [newCustomerOptIn, setNewCustomerOptIn] = useState(false);
   const [newCustomerError, setNewCustomerError] = useState<string | null>(null);
   const [isCreatingCustomer, startCreatingCustomer] = useTransition();
-  // Barra (compact): el cliente elegido es un chip de una fila; sus datos
+  // El cliente elegido es un chip de una fila; sus datos
   // (mascotas, registro web, tarjeta) se ven al expandirlo. Se abre solo
   // cuando hay algo que hacer ahí: confirmar un registro web o mandar la
   // tarjeta de un cliente recién creado.
@@ -230,12 +226,12 @@ export function CustomerPicker({
     });
   }
 
-  // compact: la raíz es `contents` — buscador y detalles se vuelven
-  // elementos de la fila de la barra (OrderBar): el buscador junto a la
-  // mesa y los detalles en una línea completa abajo (basis-full).
+  // La raíz es `contents` — buscador y detalles se vuelven elementos de la
+  // fila de la orden (OrderBar): el buscador junto a la mesa y los detalles
+  // en una línea completa abajo (basis-full).
   return (
-    <div className={cn(compact ? "contents" : "flex flex-col gap-1")}>
-      {compact && selectedCustomer ? (
+    <div className="contents">
+      {selectedCustomer ? (
         <CustomerChip
           customer={selectedCustomer}
           todayKey={todayKey}
@@ -247,20 +243,20 @@ export function CustomerPicker({
           onClear={handleClear}
         />
       ) : null}
-      {compact && selectedCustomer && orderType === "DOMICILIO" && domicilioError && (
+      {selectedCustomer && orderType === "DOMICILIO" && domicilioError && (
         <FieldError id="domicilio-error" className="order-last mt-0 basis-full">
           {domicilioError}
         </FieldError>
       )}
-      {compact && selectedCustomer ? null : (
-      <div className={cn(compact ? "flex min-w-40 flex-1 flex-col" : "contents")}>
-      <Label htmlFor="customer" className={cn(compact && "sr-only")}>
+      {selectedCustomer ? null : (
+      <div className="flex min-w-40 flex-1 flex-col">
+      <Label htmlFor="customer" className="sr-only">
         Cliente {orderType === "DOMICILIO" ? "(obligatorio)" : "(opcional)"}
       </Label>
       <Combobox
         id="customer"
-        placeholder={compact ? (orderType === "DOMICILIO" ? "Cliente (obligatorio)…" : "Buscar cliente…") : "Nombre, teléfono o tarjeta…"}
-        value={selectedCustomer?.id ?? null}
+        placeholder={orderType === "DOMICILIO" ? "Cliente (obligatorio)" : "Cliente o tarjeta"}
+        value={null}
         onChange={(id) => {
           const customer = allCustomers.find((c) => c.id === id);
           if (customer) handleSelect(customer);
@@ -268,7 +264,6 @@ export function CustomerPicker({
         onQueryChange={(query) => {
           // El QR de "Mi tarjeta" trae el código; un enlace, la URL completa.
           setCustomerQuery(cardCodeFromScan(query));
-          if (selectedCustomer && query) onSelectCustomer(null);
         }}
         options={allCustomers.map((c) => ({
           value: c.id,
@@ -291,7 +286,7 @@ export function CustomerPicker({
           // duplicado de alguien que sí existe.
           showWhen: () => !searching,
         }}
-        inputClassName={cn(compact && "h-11", orderType === "DOMICILIO" && !selectedCustomer && "border-destructive")}
+        inputClassName={cn("h-11", orderType === "DOMICILIO" && "border-destructive")}
       />
       {orderType === "DOMICILIO" && domicilioError && (
         <FieldError id="domicilio-error">
@@ -300,7 +295,7 @@ export function CustomerPicker({
       )}
       </div>
       )}
-      {selectedCustomer && compact && detailsOpen && (
+      {selectedCustomer && detailsOpen && (
         <div id="cliente-detalle" className="order-last flex basis-full flex-wrap items-center gap-2">
           {loyalty && (loyalty.programs.length > 0 || loyalty.coupons > 0) && (
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-testid="cliente-lealtad">
@@ -315,47 +310,6 @@ export function CustomerPicker({
                   {loyalty.coupons} {loyalty.coupons === 1 ? "cupón vigente" : "cupones vigentes"} (se aplican al cobrar)
                 </span>
               )}
-            </p>
-          )}
-          <SelectedCustomerPets
-            customer={selectedCustomer}
-            todayKey={todayKey}
-            onManagePets={() => setPetsOpen(true)}
-          />
-          {selectedCustomer.webPending && (
-            <WebSignupConfirm
-              employeeId={employeeId}
-              customer={selectedCustomer}
-              onConfirmed={(updated) => {
-                onSelectCustomer(updated, true);
-                setResults((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
-              }}
-            />
-          )}
-        </div>
-      )}
-      {selectedCustomer && !compact && (
-        <div className="flex flex-col gap-1">
-          <p className="text-sm">
-            Cliente: <span className="font-semibold">{selectedCustomer.name}</span>{" "}
-            <button
-              type="button"
-              onClick={handleClear}
-              className={buttonVariants({ variant: "outline", size: "sm", className: "ml-1 h-11" })}
-            >
-              Quitar
-            </button>
-          </p>
-          {!customerVerified && (
-            <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" data-testid="confirmar-cliente">
-              Pregúntale su nombre antes de usar sus cupones.
-              <button
-                type="button"
-                onClick={() => setCustomerVerified(true)}
-                className={buttonVariants({ variant: "outline", size: "sm", className: "h-11" })}
-              >
-                Sí, es {selectedCustomer.name.trim().split(/\s+/)[0]}
-              </button>
             </p>
           )}
           <SelectedCustomerPets
@@ -390,9 +344,9 @@ export function CustomerPicker({
         </Dialog>
       )}
 
-      {compact && !detailsOpen ? null : justCreatedCustomer && justCreatedCustomer.id === selectedCustomer?.id ? (
+      {!detailsOpen ? null : justCreatedCustomer && justCreatedCustomer.id === selectedCustomer?.id ? (
         <SendCardWhatsApp
-          className={cn(compact && "order-last basis-full w-fit")}
+          className="order-last w-fit basis-full"
           customerId={justCreatedCustomer.id}
           phone={selectedCustomer?.phone ?? ""}
           loyaltyCardCode={justCreatedCustomer.loyaltyCardCode}
@@ -405,7 +359,7 @@ export function CustomerPicker({
         selectedCustomer?.loyaltyCode &&
         selectedCustomer.phone && (
           <SendCardWhatsApp
-            className={cn(compact && "order-last basis-full w-fit")}
+            className="order-last w-fit basis-full"
             customerId={selectedCustomer.id}
             phone={selectedCustomer.phone}
             loyaltyCardCode={selectedCustomer.loyaltyCode}
@@ -415,7 +369,7 @@ export function CustomerPicker({
       )}
 
       {showNewCustomerForm && (
-        <div className={cn("mt-1 flex flex-col gap-2 rounded-md border border-border p-3", compact && "order-last mt-0 basis-full")}>
+        <div className="order-last flex basis-full flex-col gap-2 rounded-md border border-border p-3">
           <p className="text-sm font-medium">Cliente nuevo</p>
           <Input
             aria-label="Nombre del cliente nuevo"
@@ -455,26 +409,23 @@ export function CustomerPicker({
 
       {orderType === "DOMICILIO" && selectedCustomer && (
         <div
-          className={cn(
-            "flex gap-2 rounded-md border border-border p-3",
-            compact ? "order-last basis-full flex-wrap items-end" : "mt-1 flex-col"
-          )}
+          className="order-last flex basis-full flex-wrap items-end gap-2 rounded-md border border-border p-3"
         >
-          <p className={cn("text-sm", compact && "basis-full")}>
+          <p className="basis-full text-sm">
             <span className="text-muted-foreground">Teléfono:</span> {selectedCustomer.phone ?? "sin registrar"}
           </p>
-          <div className={cn("flex flex-col gap-1", compact && "min-w-60 flex-1")}>
+          <div className="flex min-w-60 flex-1 flex-col gap-1">
             <Label htmlFor="domicilio-address">Domicilio de entrega (obligatorio)</Label>
             <Input
               id="domicilio-address"
               value={domicilioAddress}
               onChange={(e) => onDomicilioAddressChange(e.target.value)}
               placeholder="Calle, número, colonia…"
-              className={cn(compact && "h-11")}
+              className="h-11"
             />
           </div>
-          <DeliveryChargePicker compact={compact} />
-          <div className={cn("flex flex-col gap-1", compact && "min-w-72 flex-1")}>
+          <DeliveryChargePicker />
+          <div className="flex min-w-0 flex-1 basis-full flex-col gap-1">
             <Label>¿Cómo llegó el pedido?</Label>
             <SegmentedControl
               label="¿Cómo llegó el pedido?"

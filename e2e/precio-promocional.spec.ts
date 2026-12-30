@@ -83,7 +83,7 @@ test("la caja cobra el promocional", async ({ page }) => {
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.getByLabel("Buscar en todo el menú").fill(NAME);
-  const tile = page.locator(".aspect-square:visible").filter({ hasText: NAME }).first();
+  const tile = page.getByTestId("tarjeta-pos").filter({ hasText: NAME }).first();
   await expect(tile).toContainText("Promo");
   await page.getByLabel("Buscar en todo el menú").fill("");
   await addProduct(page, NAME);

@@ -3,13 +3,13 @@
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { useBusinessSettings } from "@/components/layout/business-settings-context";
-import { cn, formatCurrency } from "@/lib/utils";
+import { formatCurrency } from "@/lib/utils";
 import { useCartStore } from "./cart-store";
 
 // Venta a domicilio en caja: el envío se elige por zona (Administración →
 // Envíos) y entra a la cuenta como una línea "Envío a domicilio · <zona>".
 // Un pedido de la tienda en línea ya trae el suyo: no se muestra.
-export function DeliveryChargePicker({ compact = false }: { compact?: boolean }) {
+export function DeliveryChargePicker() {
   const { deliveryZones } = useBusinessSettings();
   const lines = useCartStore((s) => s.lines);
   const fromOnlineOrder = useCartStore((s) => s.onlineOrder !== null);
@@ -40,13 +40,13 @@ export function DeliveryChargePicker({ compact = false }: { compact?: boolean })
   }
 
   return (
-    <div className={cn("flex flex-col gap-1", compact && "min-w-56 flex-1")}>
+    <div className="flex min-w-56 flex-1 flex-col gap-1">
       <Label htmlFor="domicilio-envio">Envío</Label>
       <Select
         id="domicilio-envio"
         value={current?.productVariantId ?? ""}
         onChange={(e) => choose(e.target.value)}
-        className={cn(compact && "h-11")}
+        className="h-11"
       >
         <option value="">Sin cobro de envío</option>
         {deliveryZones.map((z) => (

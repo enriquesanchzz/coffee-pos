@@ -5,7 +5,7 @@ test.describe("Fase 4 UX", () => {
   test("la búsqueda del POS ignora acentos", async ({ page }) => {
     await loginPin(page, PIN.ana);
     await page.getByLabel("Buscar en todo el menú").fill("clasico");
-    await expect(page.locator(".aspect-square:visible").filter({ hasText: "Capuccino Clásico" }).first()).toBeVisible();
+    await expect(page.getByTestId("tarjeta-pos").filter({ hasText: "Capuccino Clásico" }).first()).toBeVisible();
   });
 
   test("el cliente se elige solo con teclado", async ({ page }) => {

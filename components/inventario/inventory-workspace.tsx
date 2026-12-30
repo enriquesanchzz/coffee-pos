@@ -16,12 +16,12 @@ import { unitLabels } from "./unit-labels";
 import { stockStatusLabel } from "@/lib/stock-status";
 import { matchesSearch } from "@/lib/search";
 
-// Mismo flujo de navegación que /pos y /productos (CategoryDrilldown
+// Mismo flujo de navegación que /productos (CategoryDrilldown
 // compartido) — categorías de insumo como píldoras a la izquierda,
 // insumos como tarjetas en el área principal, en vez del acordeón por
 // categoría que había antes. Las categorías de insumo son planas (sin
 // subcategoría), así que cada una es una entrada "standalone" para
-// CategoryDrilldown — misma pieza que ya usan Productos/POS, sin
+// CategoryDrilldown — misma pieza que ya usa Productos, sin
 // modificarla.
 export function InventoryWorkspace({
   items,

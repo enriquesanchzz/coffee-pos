@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getCurrentEmployee, needsPosIdentification, resolveRoleName } from "@/lib/session";
 import { getCatalog, getOpenShift, getExtraIngredientOptions, getTopSellerProductIds } from "@/lib/catalog";
 import { getKnownAllergenTags } from "@/lib/customers";
+import { hasActivePromotions } from "@/lib/promotions";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { getBusinessSettings } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
@@ -22,13 +23,15 @@ export default async function PosPage() {
   const locked = await needsPosIdentification();
   const isAdmin = resolveRoleName(employee, DEFAULT_BRANCH_ID) === "ADMINISTRADOR";
 
-  const [shift, catalog, extraIngredientOptions, allergenTags, settings, topSellerIds] = await Promise.all([
+  const [shift, catalog, extraIngredientOptions, allergenTags, settings, topSellerIds, promotionsActive] = await Promise.all([
     getOpenShift(DEFAULT_BRANCH_ID),
     getCatalog(DEFAULT_BRANCH_ID),
     getExtraIngredientOptions(),
     getKnownAllergenTags(),
     getBusinessSettings(),
-    getTopSellerProductIds(DEFAULT_BRANCH_ID),
+    // Ordenan la vista "Todo" del catálogo.
+    getTopSellerProductIds(DEFAULT_BRANCH_ID, { limit: 40 }),
+    hasActivePromotions(),
   ]);
   // H4: quién abrió la caja y si el turno lleva demasiado abierto (se
   // calcula aquí, en el servidor, para no depender del reloj de la tablet).
@@ -49,6 +52,7 @@ export default async function PosPage() {
           locked={locked}
           catalog={catalog}
           topSellerIds={topSellerIds}
+          promotionsActive={promotionsActive}
           branchId={DEFAULT_BRANCH_ID}
           shiftId={shift.id}
           shiftInfo={shiftInfo!}

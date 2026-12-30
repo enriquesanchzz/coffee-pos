@@ -6,7 +6,7 @@ test.describe("Auditoría dic 2026", () => {
   test("H1: cambiar de tamaño conserva la leche elegida", async ({ page }) => {
     await loginPin(page, PIN.ana);
     await page.getByLabel("Buscar en todo el menú").fill("Latte");
-    await page.locator(".aspect-square:visible").filter({ hasText: "Latte" }).first().click();
+    await page.getByTestId("tarjeta-pos").filter({ hasText: "Latte" }).first().click();
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("button", { name: "Chico", exact: true }).click();
     await dialog.getByRole("button", { name: /^Soya/ }).click();
