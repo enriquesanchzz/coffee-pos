@@ -2,7 +2,6 @@ import { Prisma, type BusinessUnit, type DiscountType, type PrismaClient } from 
 import { BUSINESS_UNIT_LABELS } from "./business-unit";
 import { variantLabel } from "./coupon-label";
 import { withdrawReleasedCouponIfUnearned } from "./loyalty-points";
-import { withdrawReleasedWelcomeCoupon } from "./welcome-coupon-activation";
 
 // Regla única de los códigos de descuento y cupones: la usan el POS
 // (actions/pos.ts) y la tienda en línea (lib/online-store.ts).
@@ -179,5 +178,4 @@ export async function releaseOrderCoupon(tx: Prisma.TransactionClient, orderId: 
   if (count === 0) return;
   // Si mientras tanto se anuló la compra que lo ganó, no queda disponible.
   await withdrawReleasedCouponIfUnearned(tx, order.discountCodeId);
-  await withdrawReleasedWelcomeCoupon(tx, order.discountCodeId);
 }

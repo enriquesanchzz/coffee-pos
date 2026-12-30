@@ -143,7 +143,7 @@ export const updateDiscountCode = safeAction(audited("descuentos.codigo", descri
       expiresAt: input.expiresAt ? zonedEndOfDay(input.expiresAt.slice(0, 10)) : null,
       category: input.category ?? null,
       isActive: input.isActive,
-      // Activado a mano: ya no espera la primera compra del cliente.
+      // Activado a mano: ya no espera la confirmación del cliente.
       ...(input.isActive ? { awaitsFirstSale: false } : {}),
     },
   });

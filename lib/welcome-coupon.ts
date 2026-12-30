@@ -18,12 +18,14 @@ type Tx = Prisma.TransactionClient;
 // Cupón de bienvenida de un cliente nuevo, con los ajustes de Configuración
 // → Lealtad: en pesos con compra mínima (welcomeCouponAmount > 0) o en %
 // (versión anterior). Uno por cliente: si ya tiene uno, no se crea otro.
-// Nace inactivo y se activa con su primera compra; su vigencia corre desde
-// ahí (lib/welcome-coupon-activation.ts).
-export async function createWelcomeCoupon(tx: Tx, customerId: string) {
+// Decisión del dueño (30/12/2026): se activa al validar al cliente. El alta
+// en caja ya lo valida (nace activo); el registro en línea y el primer pedido
+// esperan a que caja confirme su teléfono (activateWelcomeCoupons). La
+// vigencia corre desde la activación.
+export async function createWelcomeCoupon(tx: Tx, customerId: string, options: { validated: boolean }) {
   const branch = await tx.branch.findUnique({
     where: { id: DEFAULT_BRANCH_ID },
-    select: { welcomeCouponPercent: true, welcomeCouponAmount: true, welcomeCouponMinPurchase: true },
+    select: { welcomeCouponPercent: true, welcomeCouponAmount: true, welcomeCouponMinPurchase: true, welcomeCouponValidDays: true },
   });
   if (!branch) return null;
   const amount = branch.welcomeCouponAmount;
@@ -41,8 +43,31 @@ export async function createWelcomeCoupon(tx: Tx, customerId: string) {
       value: fixed ? amount : branch.welcomeCouponPercent,
       minPurchase: fixed && branch.welcomeCouponMinPurchase.greaterThan(0) ? branch.welcomeCouponMinPurchase : null,
       customerId,
-      isActive: false,
-      awaitsFirstSale: true,
+      isActive: options.validated,
+      awaitsFirstSale: !options.validated,
+      expiresAt: options.validated ? welcomeExpiry(branch.welcomeCouponValidDays) : null,
     },
   });
+}
+
+export function welcomeExpiry(validDays: number | null, from = new Date()): Date | null {
+  return validDays ? new Date(from.getTime() + validDays * 86_400_000) : null;
+}
+
+// Caja confirmó el teléfono de quien se registró en línea: su cupón de
+// bienvenida pendiente se activa y su vigencia empieza hoy. Regresa los que
+// activó (para avisarle por WhatsApp).
+export async function activateWelcomeCoupons(tx: Tx, customerId: string): Promise<string[]> {
+  const pending = await tx.discountCode.findMany({
+    where: { customerId, code: { startsWith: WELCOME_COUPON_PREFIX }, awaitsFirstSale: true, isActive: false, usedAt: null },
+    select: { id: true },
+  });
+  if (pending.length === 0) return [];
+  const branch = await tx.branch.findUnique({ where: { id: DEFAULT_BRANCH_ID }, select: { welcomeCouponValidDays: true } });
+  const ids = pending.map((c) => c.id);
+  await tx.discountCode.updateMany({
+    where: { id: { in: ids } },
+    data: { isActive: true, awaitsFirstSale: false, activatedBySaleId: null, expiresAt: welcomeExpiry(branch?.welcomeCouponValidDays ?? null) },
+  });
+  return ids;
 }

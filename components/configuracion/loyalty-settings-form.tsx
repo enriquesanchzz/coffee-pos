@@ -142,7 +142,7 @@ export function LoyaltySettingsForm({ initial }: { initial: BusinessSettings }) 
           ))}
         </div>
         <p className="text-xs text-muted-foreground">
-          Uno por cliente, al registrarse. Se activa con su primera compra y sirve desde la siguiente. No se combina con otro cupón ni con puntos.
+          Uno por cliente. Se activa al darlo de alta en caja, o al confirmar en caja el teléfono de quien se registró en línea; la vigencia cuenta desde ahí. No se combina con otro cupón ni con puntos.
         </p>
       </div>
 

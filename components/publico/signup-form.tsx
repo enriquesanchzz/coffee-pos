@@ -165,8 +165,8 @@ export function SignupForm({
                   <strong className="font-bold">Regalo de bienvenida</strong>
                   <br />
                   {welcomeMinPurchase > 0
-                    ? `En compras desde $${welcomeMinPurchase.toLocaleString("es-MX")}. Se activa tras tu primera compra`
-                    : "Se activa tras tu primera compra"}
+                    ? `En compras desde $${welcomeMinPurchase.toLocaleString("es-MX")}. Se activa al confirmar tu teléfono en la tienda`
+                    : "Se activa al confirmar tu teléfono en la tienda"}
                 </span>
               </div>
             )}

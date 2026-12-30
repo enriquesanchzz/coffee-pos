@@ -10,7 +10,7 @@ export type PublicLoyaltyCard = {
   programs: LoyaltyProgramSummary[];
   coupons: { code: string; label: string }[];
   // Registro en línea sin confirmar en caja: su cupón de bienvenida espera
-  // (inactivo) a la primera visita. Ver lib/public-signup.ts.
+  // (inactivo) a que caja confirme su teléfono. Ver lib/public-signup.ts.
   pendingWelcomeLabel: string | null;
 };
 
@@ -49,7 +49,7 @@ export async function getPublicLoyaltyCard(
       include: COUPON_LABEL_INCLUDE,
       orderBy: { id: "asc" },
     }),
-    // Cupón de bienvenida que espera su primera compra.
+    // Cupón de bienvenida que espera que caja confirme su teléfono.
     prisma.discountCode.findFirst({
       where: { customerId: card.customerId, awaitsFirstSale: true, isActive: false, usedAt: null },
     }),

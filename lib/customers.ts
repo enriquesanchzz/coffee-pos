@@ -128,14 +128,14 @@ export type CustomerDetail = {
   pets: CustomerPet[];
   loyalty: LoyaltyProgramSummary[];
   // Todos los cupones personales (bienvenida, recompensas, cumpleaños).
-  coupons: { code: string; label: string; status: "disponible" | "usado" | "vencido" | "se activa con su primera compra" | "inactivo" }[];
+  coupons: { code: string; label: string; status: "disponible" | "usado" | "vencido" | "se activa al confirmar su teléfono" | "inactivo" }[];
   pointsHistory: { id: string; createdAt: string; label: string; points: number; reason: string }[];
   // Para las acciones de lealtad del detalle (ver tarjeta, reenviar por
   // WhatsApp) y el estado del cupón de bienvenida (QA-020).
   loyaltyCode: string | null;
   // Cuenta de la tienda: cuándo creó su contraseña (null = sin cuenta).
   passwordSetAt: Date | null;
-  // Solo si ya está activo (se activa con su primera compra).
+  // Solo si ya está activo.
   welcomeCoupon: { code: string; used: boolean } | null;
   // Aceptó recibir WhatsApp (Customer.whatsappOptInAt).
   whatsappOptIn: boolean;
@@ -200,7 +200,7 @@ export async function getCustomerDetail(id: string): Promise<CustomerDetail> {
       label: couponLabel(c),
       status: !c.isActive
         ? c.awaitsFirstSale
-          ? "se activa con su primera compra"
+          ? "se activa al confirmar su teléfono"
           : "inactivo"
         : c.usedAt && !c.isReusable
           ? "usado"

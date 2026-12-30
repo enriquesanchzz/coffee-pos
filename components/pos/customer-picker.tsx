@@ -132,6 +132,7 @@ export function CustomerPicker({
     id: string;
     loyaltyCardCode: string;
     whatsapp: CardSendResult;
+    welcomeCouponCode: string | null;
   } | null>(null);
 
   const [showNewCustomerForm, setShowNewCustomerForm] = useState(false);
@@ -219,6 +220,7 @@ export function CustomerPicker({
           id: created.id,
           loyaltyCardCode: created.loyaltyCardCode,
           whatsapp: created.whatsapp,
+          welcomeCouponCode: created.welcomeCouponCode,
         });
       } catch (err) {
         setNewCustomerError(err instanceof Error ? err.message : "No se pudo crear el cliente.");
@@ -321,9 +323,18 @@ export function CustomerPicker({
             <WebSignupConfirm
               employeeId={employeeId}
               customer={selectedCustomer}
-              onConfirmed={(updated) => {
+              onConfirmed={({ activatedWelcomeCode, ...updated }) => {
                 onSelectCustomer(updated, true);
                 setResults((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+                // Su cupón de bienvenida se activó: el botón de WhatsApp lo incluye.
+                if (updated.loyaltyCode) {
+                  setJustCreatedCustomer({
+                    id: updated.id,
+                    loyaltyCardCode: updated.loyaltyCode,
+                    whatsapp: null,
+                    welcomeCouponCode: activatedWelcomeCode,
+                  });
+                }
               }}
             />
           )}
@@ -350,7 +361,7 @@ export function CustomerPicker({
           customerId={justCreatedCustomer.id}
           phone={selectedCustomer?.phone ?? ""}
           loyaltyCardCode={justCreatedCustomer.loyaltyCardCode}
-          welcomeCouponCode={null}
+          welcomeCouponCode={justCreatedCustomer.welcomeCouponCode}
           initialResult={justCreatedCustomer.whatsapp}
         />
       ) : (
@@ -445,8 +456,7 @@ export function CustomerPicker({
 }
 
 // Cliente que se registró en línea (patadeperro.club/registro): quien atiende
-// confirma que el teléfono es suyo. El cupón de bienvenida no depende de esto:
-// se activa con su primera compra.
+// confirma que el teléfono es suyo. Eso activa su cupón de bienvenida.
 function WebSignupConfirm({
   employeeId,
   customer,
@@ -454,7 +464,7 @@ function WebSignupConfirm({
 }: {
   employeeId: string;
   customer: CustomerOption;
-  onConfirmed: (customer: CustomerOption) => void;
+  onConfirmed: (customer: CustomerOption & { activatedWelcomeCode: string | null }) => void;
 }) {
   const notify = useToast();
   const [error, setError] = useState<string | null>(null);
@@ -465,7 +475,7 @@ function WebSignupConfirm({
     <div className="flex basis-full flex-col gap-2 rounded-md border border-primary/40 bg-primary/10 p-3 text-sm">
       <p>
         <span className="font-semibold">Se registró en línea.</span> Pregúntale su teléfono: debe terminar en{" "}
-        <span className="font-mono font-semibold">{lastDigits}</span>. Su cupón de bienvenida se activa con su primera compra.
+        <span className="font-mono font-semibold">{lastDigits}</span>. Al confirmarlo se activa su cupón de bienvenida.
       </p>
       {error && <Alert variant="error">{error}</Alert>}
       <Button
@@ -478,7 +488,7 @@ function WebSignupConfirm({
             try {
               const updated = await confirmWebCustomer({ employeeId, customerId: customer.id });
               onConfirmed(updated);
-              notify("Teléfono confirmado.");
+              notify(updated.activatedWelcomeCode ? "Teléfono confirmado: su cupón de bienvenida ya está activo." : "Teléfono confirmado.");
             } catch (err) {
               setError(err instanceof Error ? err.message : "No se pudo confirmar.");
             }
