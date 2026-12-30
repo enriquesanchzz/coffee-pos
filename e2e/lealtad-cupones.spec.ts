@@ -176,7 +176,7 @@ test.describe.serial("Cupones en pesos", () => {
     await page.getByRole("button", { name: "Cobrar" }).click();
     await page.getByRole("button", { name: /^Cupón o descuento/ }).click();
     await page.getByRole("button", { name: new RegExp(grant.discountCode!.code) }).click();
-    await expect(page.getByText("Este cupón de $500.00 es mayor que la cuenta ($300.00): agrega más productos.")).toBeVisible();
+    await expect(page.getByText("Este cupón de $500.00 es mayor que esta cuenta ($300.00): agrega más productos.")).toBeVisible();
   });
 
   test("cupones de cumpleaños con su tope: $30 del cliente y $50 por mascota", async () => {

@@ -12,7 +12,7 @@ import type { CustomerLoyaltyChip } from "@/lib/pos-quick";
 import { normalizeEmail, normalizePhoneMx } from "@/lib/validation";
 import { searchCustomerOptions, CUSTOMER_OPTION_INCLUDE, toCustomerOption, type CustomerOption } from "@/lib/customers";
 import { createWelcomeCoupon } from "@/lib/welcome-coupon";
-import { couponLabel } from "@/lib/coupon-label";
+import { pesos } from "@/lib/loyalty-tier-reward";
 import { sendLoyaltyCardWhatsApp } from "@/lib/whatsapp-notify";
 import type { QueuedWhatsApp } from "@/lib/whatsapp";
 import { createPasswordLink, PASSWORD_LINK_DAYS } from "@/lib/customer-account";
@@ -71,6 +71,12 @@ export type CreateCustomerInput = {
 };
 
 
+// "10%" o "$20 en compras desde $400", para el aviso del alta.
+function welcomeValueText(code: { type: string; value: { toNumber(): number }; minPurchase: { toNumber(): number } | null }) {
+  const value = code.type === "PORCENTAJE" ? `${code.value.toNumber()}%` : pesos(code.value.toNumber());
+  return code.minPurchase ? `${value} en compras desde ${pesos(code.minPurchase.toNumber())}` : value;
+}
+
 export const createCustomer = safeAction(async function createCustomer(input: CreateCustomerInput) {
   await assertSessionEmployee(input.employeeId);
   const name = input.name.trim();
@@ -120,7 +126,7 @@ export const createCustomer = safeAction(async function createCustomer(input: Cr
     id: customer.id,
     loyaltyCardCode: loyaltyCard.code!,
     // % del cupón que recibe con su primera compra (null = sin cupón).
-    pendingWelcomeLabel: welcomeCoupon ? couponLabel({ ...welcomeCoupon, productVariant: null }) : null,
+    pendingWelcomeLabel: welcomeCoupon ? welcomeValueText(welcomeCoupon) : null,
     whatsapp: whatsapp ? { status: whatsapp.status, error: whatsapp.error } : null,
   };
 });
