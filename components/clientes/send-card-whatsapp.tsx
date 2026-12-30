@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { useBusinessSettings } from "@/components/layout/business-settings-context";
+import { welcomeCouponPhrase } from "@/lib/settings-shared";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { withActionErrors } from "@/lib/action-result";
@@ -35,7 +36,9 @@ export function SendCardWhatsApp({
   className?: string;
   size?: "sm" | "default";
 }) {
-  const { publicSiteName, welcomeCouponPercent, whatsappAutoCards } = useBusinessSettings();
+  const settings = useBusinessSettings();
+  const { publicSiteName, whatsappAutoCards } = settings;
+  const couponPhrase = welcomeCouponPhrase(settings);
   const notify = useToast();
   const [manualHref, setManualHref] = useState<string | null>(null);
   const [result, setResult] = useState<CardSendResult>(initialResult);
@@ -52,10 +55,10 @@ export function SendCardWhatsApp({
         loyaltyCardCode,
         welcomeCouponCode,
         businessName: publicSiteName,
-        welcomeCouponPercent,
+        welcomeCouponPhrase: couponPhrase,
       })
     );
-  }, [phone, loyaltyCardCode, welcomeCouponCode, publicSiteName, welcomeCouponPercent]);
+  }, [phone, loyaltyCardCode, welcomeCouponCode, publicSiteName, couponPhrase]);
   useEffect(() => setResult(initialResult), [customerId, initialResult]);
 
   if (!manualHref) return null;

@@ -113,7 +113,9 @@ export async function sendLoyaltyCardWhatsApp(
   const cardUrl = `${siteOrigin()}/lealtad/${customer.loyaltyCard.code}`;
   const coupon = customer.discountCodes[0];
   const base = { phone: customer.phone, customerId: customer.id };
-  if (options.welcome && coupon && info.welcomeCouponPercent > 0) {
+  // La plantilla aprobada dice "cupón de {{4}}%": un cupón en pesos va con
+  // la de tarjeta (el cupón aparece en la tarjeta y en caja).
+  if (options.welcome && coupon && coupon.type === "PORCENTAJE" && coupon.value.greaterThan(0)) {
     return queueWhatsApp({
       ...base,
       kind: "BIENVENIDA",
@@ -139,18 +141,17 @@ export async function sendWelcomeCouponWhatsApp(discountCodeId: string): Promise
   const customer = coupon?.customer;
   if (!coupon || !coupon.isActive || coupon.usedAt || !customer?.phone || !customer.whatsappOptInAt || !customer.loyaltyCard?.code) return null;
   const info = await branchInfo();
+  const cardUrl = `${siteOrigin()}/lealtad/${customer.loyaltyCard.code}`;
+  const base = { phone: customer.phone, customerId: customer.id, dedupeKey: `cupon-bienvenida:${coupon.id}` };
+  // La plantilla aprobada dice "cupón de {{4}}%": uno en pesos va con la de
+  // tarjeta (el cupón se ve en la tarjeta y en caja).
+  if (coupon.type !== "PORCENTAJE") {
+    return queueWhatsApp({ ...base, kind: "TARJETA", params: [firstName(customer.name), info.siteName, cardUrl] });
+  }
   return queueWhatsApp({
-    phone: customer.phone,
-    customerId: customer.id,
+    ...base,
     kind: "BIENVENIDA",
-    dedupeKey: `cupon-bienvenida:${coupon.id}`,
-    params: [
-      firstName(customer.name),
-      info.siteName,
-      `${siteOrigin()}/lealtad/${customer.loyaltyCard.code}`,
-      String(coupon.value.toNumber()),
-      coupon.code,
-    ],
+    params: [firstName(customer.name), info.siteName, cardUrl, String(coupon.value.toNumber()), coupon.code],
   });
 }
 

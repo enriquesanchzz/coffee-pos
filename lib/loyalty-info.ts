@@ -3,6 +3,8 @@ import { isProgramVisible, normalizePublicUnits } from "./public-business";
 import { prisma } from "./prisma";
 import { activePrograms, loadLoyaltyConfig, PROGRAM_LABELS } from "./loyalty-points";
 import { earnRuleLabel, earnRuleSentence, pointsFor, type EarnRule } from "./loyalty-earn";
+import { pesos, tierRewardAmount, tierRewardKind } from "./loyalty-tier-reward";
+import { birthdayCouponText, welcomeCouponValue, type BusinessSettings } from "./settings-shared";
 
 // "Cómo funciona tu tarjeta" para el cliente (registro y tarjeta): sale de
 // la configuración real (Configuración → Lealtad), así que no promete nada
@@ -16,6 +18,8 @@ export type LoyaltyInfoTier = {
   rewardType: LoyaltyRewardType;
   // Solo en premios de porcentaje (cupón o descuento permanente).
   rewardPercent: number | null;
+  // Solo en cupones de importe fijo.
+  rewardAmount: number | null;
 };
 
 export type LoyaltyInfo = {
@@ -30,8 +34,12 @@ export type LoyaltyInfo = {
   ladders: { label: string | null; tiers: LoyaltyInfoTier[] }[];
   // Al llegar al último nivel se vuelve a empezar (y se ganan otra vez).
   restartsAtTop: boolean;
-  welcomePercent: number;
-  birthdayCustomerPercent: number;
+  // Cupón de bienvenida ("$20" / "10%") y su compra mínima (0 = sin mínimo).
+  welcome: string | null;
+  welcomeMinPurchase: number;
+  // Cupones de cumpleaños ("5% (hasta $30)"); null = no se regala.
+  birthdayCustomer: string | null;
+  birthdayPet: string | null;
   birthdayPetPercent: number;
 };
 
@@ -43,10 +51,18 @@ function exampleText(rule: EarnRule) {
 }
 
 function rewardText(
-  tier: { rewardType: LoyaltyRewardType; rewardPercent: number | null; benefits: string | null; productName: string | null },
+  tier: {
+    rewardType: LoyaltyRewardType;
+    rewardPercent: number | null;
+    rewardAmount: number | null;
+    benefits: string | null;
+    productName: string | null;
+  },
   scope: string
 ): string | null {
   const custom = tier.benefits?.trim() || null;
+  // "$20 de descuento en Pet Shop": la portada pone la cantidad en grande.
+  if (tier.rewardAmount) return `${pesos(tier.rewardAmount)} de descuento${scope}`;
   switch (tier.rewardType) {
     case "CUPON_PORCENTAJE":
       return tier.rewardPercent ? `Cupón de ${tier.rewardPercent}% de descuento${scope}` : custom;
@@ -59,12 +75,18 @@ function rewardText(
   }
 }
 
-export async function getLoyaltyInfo(settings: {
-  welcomeCouponPercent: number;
-  birthdayCustomerPercent: number;
-  birthdayPetPercent: number;
-  publicBusinessUnits: readonly BusinessUnit[];
-}): Promise<LoyaltyInfo> {
+export async function getLoyaltyInfo(
+  settings: Pick<
+    BusinessSettings,
+    | "welcomeCouponPercent"
+    | "welcomeCouponAmount"
+    | "welcomeCouponMinPurchase"
+    | "birthdayCustomerPercent"
+    | "birthdayPetPercent"
+    | "birthdayCustomerMaxDiscount"
+    | "birthdayPetMaxDiscount"
+  > & { publicBusinessUnits: readonly BusinessUnit[] }
+): Promise<LoyaltyInfo> {
   const visible = normalizePublicUnits(settings.publicBusinessUnits);
   const config = await loadLoyaltyConfig(prisma);
   const programs = activePrograms(config.mode).filter((p) => isProgramVisible(p, visible));
@@ -76,6 +98,7 @@ export async function getLoyaltyInfo(settings: {
       pointsRequired: true,
       rewardType: true,
       rewardPercent: true,
+      rewardAmount: true,
       benefits: true,
       rewardVariant: { select: { name: true, product: { select: { name: true } } } },
     },
@@ -105,20 +128,28 @@ export async function getLoyaltyInfo(settings: {
                 ? variant.product.name
                 : `${variant.product.name} (${variant.name})`
               : null;
+            const rewardAmount = tierRewardAmount(t);
             return {
               name: t.name,
               points: t.pointsRequired,
-              reward: rewardText({ ...t, productName }, scopeOf(program)),
+              reward: rewardText({ ...t, rewardAmount, productName }, scopeOf(program)),
               rewardType: t.rewardType,
               rewardPercent:
-                t.rewardType === "CUPON_PORCENTAJE" || t.rewardType === "DESCUENTO_PERMANENTE" ? t.rewardPercent || null : null,
+                tierRewardKind(t) === "CUPON_PORCENTAJE" || t.rewardType === "DESCUENTO_PERMANENTE" ? t.rewardPercent || null : null,
+              rewardAmount,
             };
           }),
       }))
       .filter((l) => l.tiers.length > 0),
     restartsAtTop: config.resetAtTopLevel,
-    welcomePercent: settings.welcomeCouponPercent,
-    birthdayCustomerPercent: settings.birthdayCustomerPercent,
+    welcome: welcomeCouponValue(settings),
+    welcomeMinPurchase: settings.welcomeCouponAmount > 0 ? settings.welcomeCouponMinPurchase : 0,
+    birthdayCustomer:
+      settings.birthdayCustomerPercent > 0
+        ? birthdayCouponText(settings.birthdayCustomerPercent, settings.birthdayCustomerMaxDiscount)
+        : null,
+    birthdayPet:
+      settings.birthdayPetPercent > 0 ? birthdayCouponText(settings.birthdayPetPercent, settings.birthdayPetMaxDiscount) : null,
     birthdayPetPercent: settings.birthdayPetPercent,
   };
 }

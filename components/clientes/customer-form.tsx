@@ -65,7 +65,8 @@ export function CustomerForm({
   const [created, setCreated] = useState<{
     id: string;
     loyaltyCardCode: string;
-    pendingWelcomePercent: number | null;
+    // "10%" o "$20 en compras desde $400"; null = no se regaló.
+    pendingWelcomeLabel: string | null;
     whatsapp: CardSendResult;
   } | null>(null);
 
@@ -132,8 +133,8 @@ export function CustomerForm({
         <CardContent className="flex flex-col gap-4">
           <p className="text-sm text-muted-foreground">
             {name} ya tiene su tarjeta de lealtad
-            {created.pendingWelcomePercent
-              ? `. Su cupón de bienvenida de ${created.pendingWelcomePercent}% se activa con su primera compra y lo usa en la siguiente.`
+            {created.pendingWelcomeLabel
+              ? `. Su cupón de bienvenida de ${created.pendingWelcomeLabel} se activa con su primera compra y lo usa en la siguiente.`
               : "."}
           </p>
           {hasWhatsApp ? (

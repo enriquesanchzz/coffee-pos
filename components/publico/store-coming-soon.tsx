@@ -38,8 +38,12 @@ type Settings = Pick<
   | "storeOpen"
   | "webSignupEnabled"
   | "welcomeCouponPercent"
+  | "welcomeCouponAmount"
+  | "welcomeCouponMinPurchase"
   | "birthdayCustomerPercent"
   | "birthdayPetPercent"
+  | "birthdayCustomerMaxDiscount"
+  | "birthdayPetMaxDiscount"
   | "whatsappPhone"
   | "phone"
 >;
@@ -67,7 +71,16 @@ async function getReturningCustomer(settings: Settings): Promise<ReturningCustom
 export async function StoreComingSoon({ settings }: { settings: Settings }) {
   const [info, customer] = await Promise.all([getLoyaltyInfo(settings), getReturningCustomer(settings)]);
   const launchAt = settings.storeComingSoon ? settings.storeLaunchAt : null;
-  const percents = info.ladders.flatMap((l) => l.tiers.map((t) => t.rewardPercent ?? 0));
+  const tiers = info.ladders.flatMap((l) => l.tiers);
+  const maxPercent = Math.max(0, ...tiers.map((t) => t.rewardPercent ?? 0));
+  const maxAmount = Math.max(0, ...tiers.map((t) => t.rewardAmount ?? 0));
+  // Lo más que se puede ganar en un nivel, para el subtítulo.
+  const topReward =
+    maxPercent > 0
+      ? `gana hasta ${maxPercent}% de descuento`
+      : maxAmount > 0
+        ? `gana cupones de hasta $${maxAmount.toLocaleString("es-MX")}`
+        : null;
   const whatsapp = contactWhatsApp(settings);
 
   return (
@@ -78,8 +91,9 @@ export async function StoreComingSoon({ settings }: { settings: Settings }) {
         signupEnabled={settings.webSignupEnabled}
         launch={launchAt === null ? null : { at: launchAt, label: launchDateLabel(launchAt) }}
         storeOpen={settings.storeOpen}
-        maxPercent={Math.max(0, ...percents)}
-        welcomePercent={info.welcomePercent}
+        topReward={topReward}
+        welcome={info.welcome}
+        welcomeMinPurchase={info.welcomeMinPurchase}
         birthdayPetPercent={info.birthdayPetPercent}
         maxPets={MAX_PETS}
         whatsappHref={whatsapp ? `https://wa.me/${whatsapp.digits}` : null}
@@ -98,7 +112,7 @@ function Rewards({ info }: { info: LoyaltyInfo }) {
   const ladders = info.ladders
     .map((l) => ({ ...l, tiers: l.tiers.filter((t) => t.reward) }))
     .filter((l) => l.tiers.length > 0);
-  const hasDiscounts = ladders.some((l) => l.tiers.some((t) => t.rewardPercent));
+  const hasDiscounts = ladders.some((l) => l.tiers.some((t) => t.rewardPercent || t.rewardAmount));
   if (earn.length === 0 && ladders.length === 0) return null;
 
   return (

@@ -106,7 +106,7 @@ export function buildWhatsAppLoyaltyLink({
   loyaltyCardCode,
   welcomeCouponCode,
   businessName,
-  welcomeCouponPercent,
+  welcomeCouponPhrase,
 }: {
   phone: string;
   origin: string;
@@ -114,15 +114,16 @@ export function buildWhatsAppLoyaltyLink({
   welcomeCouponCode?: string | null;
   // Configuración → Negocio / Lealtad.
   businessName: string;
-  welcomeCouponPercent: number;
+  // "un cupón de $20 (en compras desde $400)"; null = no se regala.
+  welcomeCouponPhrase: string | null;
 }): string | null {
   const digits = toWhatsAppNumber(phone);
   if (!digits) return null;
 
   const cardUrl = `${origin}/lealtad/${loyaltyCardCode}`;
   const lines = [`¡Hola! Aquí está tu tarjeta de lealtad de ${businessName}: ${cardUrl}`];
-  if (welcomeCouponCode && welcomeCouponPercent > 0) {
-    lines.push(`Tienes un cupón de ${welcomeCouponPercent}% para tu próxima compra — código ${welcomeCouponCode}.`);
+  if (welcomeCouponCode && welcomeCouponPhrase) {
+    lines.push(`Tienes ${welcomeCouponPhrase} para tu próxima compra — código ${welcomeCouponCode}.`);
   }
 
   return `https://wa.me/${digits}?text=${encodeURIComponent(lines.join(" "))}`;

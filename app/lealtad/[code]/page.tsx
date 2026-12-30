@@ -145,9 +145,9 @@ export default async function TarjetaLealtadPage({
           </section>
         )}
 
-        {card.pendingWelcomePercent !== null && (
+        {card.pendingWelcomeLabel !== null && (
           <div className="flex flex-col gap-1 rounded-pdp-panel border-2 border-dashed border-pdp-caramel bg-pdp-surface p-4 text-center">
-            <p className="text-sm font-semibold">Cupón de bienvenida: {card.pendingWelcomePercent}%</p>
+            <p className="text-sm font-semibold">Cupón de bienvenida: {card.pendingWelcomeLabel}</p>
             <p className="text-xs text-pdp-text-2">Se activa tras tu primera compra.</p>
           </div>
         )}
