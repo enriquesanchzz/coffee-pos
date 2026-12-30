@@ -3,7 +3,7 @@ import type { DomicilioOrigen } from "@prisma/client";
 import type { CustomerOption } from "@/lib/customers";
 
 // Cliente y domicilio de la orden en curso. Antes vivían en CartPanel; ahora
-// los comparten la barra de la orden (arriba del catálogo, OrderBar), la
+// los comparten la barra de la orden (arriba de la cuenta, OrderBar), la
 // cuenta y el cobro. A propósito NO se persiste (a diferencia del carrito,
 // cart-store.ts): son datos personales y se eligen de nuevo al recargar.
 type OrderCustomerState = {

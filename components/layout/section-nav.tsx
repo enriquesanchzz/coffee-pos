@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { activeChildHref, type NavChild } from "@/lib/navigation";
 
 // Columna de secciones a la izquierda con el mismo esquema que las
-// categorías del POS, Inventario y Productos (CategoryDrilldown): ancho
+// categorías de Inventario y Productos (CategoryDrilldown): ancho
 // w-36/w-48, pastillas redondas, la activa llena. Se usa para navegar
 // entre sub-secciones de un módulo (Compras, Reportes) y como filtro de
 // categoría (Promociones, Descuentos).

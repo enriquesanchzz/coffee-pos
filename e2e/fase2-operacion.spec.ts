@@ -43,7 +43,8 @@ test.describe("QA-004 carrito persistente", () => {
 
     await page.getByRole("button", { name: /Cambiar de empleado|Salir/ }).click();
     await loginPin(page, PIN.luis);
-    await expect(page.getByText("Selecciona productos del catálogo")).toBeVisible();
+    await expect(page.getByText("Toca un producto para empezar la venta.")).toBeVisible();
+    await expect(page.getByTestId("linea-cuenta")).toHaveCount(0);
   });
 });
 
