@@ -1198,3 +1198,81 @@ export const setProductActive = safeAction(async function setProductActive(input
   revalidatePath("/pos");
   revalidatePath("/tienda");
 });
+
+// Cambiar en qué varían las variantes de un producto ya creado (Color,
+// Tamaño…, hasta 2) y los valores de cada una. Se mandan TODAS sus
+// variantes (activas o no): con propiedades, el nombre de cada variante
+// se arma de sus valores y Talla/Color también van a size/color (la tienda
+// filtra por talla). Sin propiedades, los nombres se quedan como están.
+export const setProductVariantProperties = safeAction(async function setProductVariantProperties(input: {
+  employeeId: string;
+  productId: string;
+  properties: string[];
+  variants: { variantId: string; values: string[] }[];
+}) {
+  await assertSessionEmployee(input.employeeId);
+  await requirePermission(input.employeeId, DEFAULT_BRANCH_ID, "RECETA_MODIFICAR");
+  await requireAdminRole(input.employeeId, DEFAULT_BRANCH_ID);
+  const properties = normalizeProperties(input.properties);
+
+  await prisma.$transaction(async (tx) => {
+    const product = await tx.product.findUnique({
+      where: { id: input.productId },
+      select: { name: true, type: true, variantProperties: true, variants: { select: { id: true, name: true } } },
+    });
+    if (!product) throw new Error("El producto ya no existe.");
+    if (product.type !== "REVENTA_DIRECTA") throw new Error("Las bebidas y alimentos preparados no usan propiedades.");
+    const ids = new Set(product.variants.map((v) => v.id));
+    const sent = new Set(input.variants.map((v) => v.variantId));
+    if (sent.size !== input.variants.length || sent.size !== ids.size || [...sent].some((id) => !ids.has(id))) {
+      throw new Error("Faltan variantes o alguna no es de este producto. Recarga e intenta de nuevo.");
+    }
+    const rows = input.variants.map((v) => {
+      const before = product.variants.find((b) => b.id === v.variantId)!;
+      return {
+        id: v.variantId,
+        before: before.name,
+        values: properties.length > 0 ? cleanPropertyValues(properties, v.values, before.name) : [],
+      };
+    });
+    if (properties.length > 0) {
+      const dup = duplicateCombination(rows.map((r) => r.values));
+      if (dup) throw new Error(`Dos variantes quedarían iguales: ${dup}.`);
+    }
+
+    await tx.product.update({ where: { id: input.productId }, data: { variantProperties: properties } });
+    const renamed: string[] = [];
+    for (const row of rows) {
+      if (properties.length === 0) {
+        await tx.productVariant.update({ where: { id: row.id }, data: { propertyValues: [] } });
+        continue;
+      }
+      const name = variantNameFromValues(row.values);
+      const legacy = legacyFields(properties, row.values);
+      await tx.productVariant.update({
+        where: { id: row.id },
+        data: { propertyValues: row.values, name, size: legacy.size ?? null, color: legacy.color ?? null },
+      });
+      if (name !== row.before) renamed.push(`${row.before} → ${name}`);
+    }
+
+    const antes = product.variantProperties.join(", ") || "ninguna";
+    const despues = properties.join(", ") || "ninguna";
+    await recordAudit(
+      {
+        action: "catalogo.producto",
+        actorId: input.employeeId,
+        summary:
+          `${product.name}: propiedades ${antes === despues ? despues : `${antes} → ${despues}`}` +
+          (renamed.length > 0 ? `; ${renamed.join("; ")}` : ""),
+        entityType: "Product",
+        entityId: input.productId,
+        details: { propiedades: { antes: product.variantProperties, despues: properties }, renombradas: renamed },
+      },
+      tx
+    );
+  });
+  revalidatePath("/productos");
+  revalidatePath("/pos");
+  revalidatePath("/tienda", "layout");
+});

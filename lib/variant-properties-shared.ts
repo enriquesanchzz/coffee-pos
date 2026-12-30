@@ -68,3 +68,21 @@ export function duplicateCombination(rows: readonly (readonly string[])[]): stri
   }
   return null;
 }
+
+// Al cambiar las propiedades de un producto, lo capturado sigue a su
+// propiedad (por nombre): ["Talla","Color"] → ["Color","Aroma"] lleva el
+// color a la primera posición y deja Aroma vacío.
+export function remapPropertyValues(current: readonly string[], next: readonly string[], values: readonly string[]): string[] {
+  return next.map((p) => {
+    const i = current.findIndex((c) => key(c) === key(p));
+    return i >= 0 ? (values[i] ?? "") : "";
+  });
+}
+
+// Valores iniciales de una variante para una propiedad que antes no tenía
+// el producto: Talla y Color se toman de los campos de siempre.
+export function seedPropertyValue(property: string, variant: { size?: string | null; color?: string | null }): string {
+  if (key(property) === "talla") return variant.size ?? "";
+  if (key(property) === "color") return variant.color ?? "";
+  return "";
+}
