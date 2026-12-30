@@ -240,6 +240,12 @@ model OnlineOrder {
   notes              String?
   subtotal           Decimal                @db.Decimal(10, 2)
   deliveryFee        Decimal                @default(0) @db.Decimal(10, 2)
+  // Cupón que usó el cliente al pedir y lo que le descontó (nunca del
+  // envío). Uno personal de un uso queda apartado (usedAt) hasta que el
+  // pedido se cobra o se cancela (lib/discount-rules.ts).
+  discountCodeId     String?
+  discountCode       DiscountCode?          @relation(fields: [discountCodeId], references: [id], onDelete: SetNull)
+  discountTotal      Decimal                @default(0) @db.Decimal(10, 2)
   saleId             String?                @unique
   sale               Sale?                  @relation(fields: [saleId], references: [id])
   cancelReason       String?
@@ -278,6 +284,7 @@ model OnlineOrder {
   @@index([status, createdAt])
   @@index([kind, status])
   @@index([deliveryDate])
+  @@index([discountCodeId])
   @@map("online_orders")
 }
 
@@ -2142,19 +2149,21 @@ model Sale {
   // con el mismo id no la vuelve a agregar.
   lastRoundRequestId String?
 
-  items          SaleItem[]
-  payments       SalePayment[]
-  discountCode   DiscountCode?        @relation(fields: [discountCodeId], references: [id])
-  discountCodeId String?
-  manualDiscount ManualDiscount?
-  loyaltyEntries LoyaltyPointsEntry[]
-  tierGrants     LoyaltyTierGrant[]
-  itemVoids      SaleItemVoid[]
-  returns        SaleReturn[]
+  items            SaleItem[]
+  payments         SalePayment[]
+  discountCode     DiscountCode?        @relation(fields: [discountCodeId], references: [id])
+  discountCodeId   String?
+  manualDiscount   ManualDiscount?
+  loyaltyEntries   LoyaltyPointsEntry[]
+  tierGrants       LoyaltyTierGrant[]
+  itemVoids        SaleItemVoid[]
+  returns          SaleReturn[]
   // Correcciones después de cobrar (forma de pago, cliente).
-  corrections    SaleCorrection[]
+  corrections      SaleCorrection[]
   // Pedido de la tienda en línea que se cobró con esta venta.
-  onlineOrder    OnlineOrder?
+  onlineOrder      OnlineOrder?
+  // Cupones de bienvenida que se activaron con esta venta.
+  activatedCoupons DiscountCode[]       @relation("WelcomeCouponActivation")
 
   // Auditoría 21/12/2026: Caja, reportes, historial y corte filtran por
   // turno, fecha, estado y cliente; sin índices cada consulta recorría la
@@ -2373,25 +2382,32 @@ model DiscountCode {
 
   // Alcance (cupones de lealtad y de cumpleaños): solo descuenta las
   // líneas de ese negocio; null = toda la cuenta.
-  businessUnit     BusinessUnit?
+  businessUnit      BusinessUnit?
   // Producto gratis: descuenta el precio de una pieza de esta variante si
   // está en la cuenta (type/value no se usan).
-  productVariantId String?
+  productVariantId  String?
   // Restrict: con SetNull, un cupón de "100% de este producto" se volvería
   // 100% de toda la cuenta si se borra la variante.
-  productVariant   ProductVariant? @relation(fields: [productVariantId], references: [id], onDelete: Restrict)
+  productVariant    ProductVariant? @relation(fields: [productVariantId], references: [id], onDelete: Restrict)
   // Cupón personal reusable (descuento permanente de un nivel): no se
   // marca usado.
-  isReusable       Boolean         @default(false)
+  isReusable        Boolean         @default(false)
   // Descuento permanente de este programa: uno por cliente; su % y si está
   // activo los decide el nivel actual (syncPermanentDiscounts).
-  loyaltyProgram   LoyaltyProgram?
+  loyaltyProgram    LoyaltyProgram?
+  // Cupón de bienvenida (lib/welcome-coupon-activation.ts): nace inactivo y
+  // espera la primera compra; activatedBySale es la venta que lo activó.
+  awaitsFirstSale   Boolean         @default(false)
+  activatedBySaleId String?
+  activatedBySale   Sale?           @relation("WelcomeCouponActivation", fields: [activatedBySaleId], references: [id], onDelete: SetNull)
 
   sales         Sale[]
+  onlineOrders  OnlineOrder[]
   tierGrant     LoyaltyTierGrant?
   birthdayGrant BirthdayGrant?
 
   @@unique([customerId, loyaltyProgram])
+  @@index([activatedBySaleId])
   @@map("discount_codes")
 }
 

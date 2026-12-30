@@ -201,8 +201,9 @@ export async function registerWebCustomer(
             type: "PORCENTAJE",
             value: branch.welcomeCouponPercent,
             customerId: customer.id,
-            // Se activa al confirmar en caja (y su vigencia corre desde ahí).
+            // Se activa con su primera compra (lib/welcome-coupon-activation.ts).
             isActive: false,
+            awaitsFirstSale: true,
           },
         });
       }

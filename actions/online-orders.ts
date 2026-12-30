@@ -9,6 +9,7 @@ import { requirePermission } from "@/lib/permissions";
 import { CUSTOMER_OPTION_INCLUDE, toCustomerOption, type CustomerOption } from "@/lib/customers";
 import { notifyOrderWhatsApp } from "@/lib/whatsapp-notify";
 import { cleanFailReason, DELIVERY_HORIZON_DAYS, isDateKey } from "@/lib/delivery-schedule-shared";
+import { releaseOrderCoupon } from "@/lib/discount-rules";
 import { todayKey } from "@/lib/delivery-schedule";
 import { addDaysToKey } from "@/lib/time";
 import { refundOnlinePayment, markRefundedByHand, type RefundOutcome } from "@/lib/online-payments";
@@ -82,11 +83,16 @@ export const cancelOnlineOrder = safeAction(async function cancelOnlineOrder(inp
   const paid = await prisma.onlinePayment.findFirst({ where: { orderId: input.orderId, status: "PAGADO" }, select: { id: true } });
   // Devolver dinero pide el mismo permiso que anular una venta.
   if (paid) await requirePermission(input.employeeId, DEFAULT_BRANCH_ID, "VENTA_CANCELAR");
-  const { count } = await prisma.onlineOrder.updateMany({
-    where: { id: input.orderId, kind: "PEDIDO", status: { in: [...OPEN_ORDER_STATUSES] } },
-    data: { status: "CANCELADO", cancelReason: reason, closedAt: new Date() },
+  const cancelled = await prisma.$transaction(async (tx) => {
+    const { count } = await tx.onlineOrder.updateMany({
+      where: { id: input.orderId, kind: "PEDIDO", status: { in: [...OPEN_ORDER_STATUSES] } },
+      data: { status: "CANCELADO", cancelReason: reason, closedAt: new Date() },
+    });
+    // Su cupón vuelve a estar disponible.
+    if (count > 0) await releaseOrderCoupon(tx, input.orderId);
+    return count > 0;
   });
-  if (count === 0) throw new Error("Ese pedido ya se cobró o se canceló; recarga la lista.");
+  if (!cancelled) throw new Error("Ese pedido ya se cobró o se canceló; recarga la lista.");
   // El pedido ya quedó cancelado: si el reembolso falla, se reintenta desde
   // la pestaña "Pagos en línea".
   const refund = paid ? await refundOnlinePayment(input.orderId, input.employeeId, reason) : null;
@@ -188,6 +194,9 @@ export const loadOnlineOrderForPos = safeAction(async function loadOnlineOrderFo
   if (order.deliveryFee.gt(0)) variantIds.push(deliveryVariantId);
   const variants = await prisma.productVariant.findMany({ where: { id: { in: variantIds } }, include: { product: true } });
   const byId = new Map(variants.map((v) => [v.id, v]));
+  // Con cupón se cobra exactamente el precio aceptado (lib/online-order-price.ts).
+  const priceOf = (current: number | undefined, ordered: number) =>
+    current === undefined || order.discountTotal.gt(0) ? ordered : Math.min(current, ordered);
   const lines = order.items.map((item) => {
     const v = byId.get(item.productVariantId);
     return {
@@ -195,7 +204,7 @@ export const loadOnlineOrderForPos = safeAction(async function loadOnlineOrderFo
       productName: item.productName,
       variantName: item.variantName,
       imageUrl: v?.product.imageUrl ?? null,
-      unitBasePrice: v ? Math.min(v.price.toNumber(), item.unitPrice.toNumber()) : item.unitPrice.toNumber(),
+      unitBasePrice: priceOf(v?.price.toNumber(), item.unitPrice.toNumber()),
       quantity: item.quantity,
     };
   });
@@ -206,7 +215,7 @@ export const loadOnlineOrderForPos = safeAction(async function loadOnlineOrderFo
       productName: delivery.product.name,
       variantName: delivery.name,
       imageUrl: null,
-      unitBasePrice: Math.min(delivery.price.toNumber(), order.deliveryFee.toNumber()),
+      unitBasePrice: priceOf(delivery.price.toNumber(), order.deliveryFee.toNumber()),
       quantity: 1,
     });
   }

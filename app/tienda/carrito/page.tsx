@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { isOnlinePaymentReady } from "@/lib/clip";
+import { listStoreCoupons } from "@/lib/online-store";
 import { getBusinessSettings } from "@/lib/settings";
 import { StoreShell } from "@/components/publico/store-shell";
 import { StoreCheckout } from "@/components/publico/store-checkout";
@@ -18,6 +19,7 @@ export default async function TiendaCarritoPage() {
   const settings = await getBusinessSettings();
   if (!settings.storeOpen) redirect(settings.storeComingSoon ? "/tienda" : "/registro");
   const [me, onlinePayment] = await Promise.all([getSignedInCustomer(), isOnlinePaymentReady()]);
+  const coupons = me ? await listStoreCoupons(me.id) : [];
 
   return (
     <StoreShell settings={settings}>
@@ -41,6 +43,7 @@ export default async function TiendaCarritoPage() {
           onlinePayment,
         }}
         customer={me ? { name: me.name, phone: me.phone } : null}
+        coupons={coupons}
         loyalty={loyaltyStripData(settings, me !== null)}
       />
     </StoreShell>

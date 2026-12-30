@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
+import { randomBytes, scryptSync } from "node:crypto";
 import { deflateSync } from "node:zlib";
 import { E2E_DATABASE_URL } from "../playwright.config";
 
@@ -130,6 +131,13 @@ export async function onlyDeliveryZone(name: string, fee: number, freeFrom: numb
       await db.productVariant.update({ where: { id: z.variantId }, data: { name: z.name, price: z.fee, isActive: z.isActive } });
     }
   };
+}
+
+// Contraseña de la cuenta de la tienda, en el formato de lib/password.ts (que
+// es solo del servidor).
+export function hashPassword(plain: string) {
+  const salt = randomBytes(16).toString("hex");
+  return `${salt}:${scryptSync(plain, salt, 64).toString("hex")}`;
 }
 
 // PNG de 2×2 de un color (suficiente para /api/uploads).

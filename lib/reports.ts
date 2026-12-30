@@ -4,7 +4,7 @@ import { Prisma, type BusinessUnit, type PaymentMethod, type VariantTemperature 
 import { netByUnit, BUSINESS_UNITS } from "./business-unit";
 import { prisma } from "./prisma";
 import { netOfReturns } from "./return-math";
-import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID } from "./constants";
+import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID, DELIVERY_PRODUCT_ID } from "./constants";
 import { calculateRecipeVersionCost } from "./recipe-cost";
 import { buildProfitReport, type ProfitReport, type ProfitSaleInput } from "./profit";
 import { addDaysToKey, zonedClock, zonedDateKey, zonedEndOfDay, zonedStartOfDay } from "./time";
@@ -423,7 +423,11 @@ export async function getStatsReport(from: Date, to: Date): Promise<StatsReport>
         unit: item.productVariant?.product.category.businessUnit ?? ("CAFE" as const),
         amount: item.netLineTotal,
         productVariantId: item.productVariantId,
-        discountable: item.comboId === null && item.lineTotal === item.unitPrice.mul(item.quantity).toNumber(),
+        discountable:
+          item.comboId === null &&
+          item.lineTotal === item.unitPrice.mul(item.quantity).toNumber() &&
+          // Un cupón no descuenta el envío (lib/discount-rules.ts).
+          !(sale.discountCode && item.productVariant?.productId === DELIVERY_PRODUCT_ID),
       }));
     const split = netByUnit(unitLines, sale.netTotal, sale.discountCode);
     const touched = new Set(unitLines.map((l) => l.unit));

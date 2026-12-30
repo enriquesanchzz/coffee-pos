@@ -1,6 +1,5 @@
 "use client";
 
-import { useBusinessSettings } from "@/components/layout/business-settings-context";
 import { SendCardWhatsApp, type CardSendResult } from "./send-card-whatsapp";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -48,7 +47,6 @@ export function CustomerForm({
   employeeId: string;
   customer?: CustomerDetail;
 }) {
-  const { welcomeCouponPercent } = useBusinessSettings();
   const router = useRouter();
   const isEdit = Boolean(customer);
   const [name, setName] = useState(customer?.name ?? "");
@@ -67,7 +65,7 @@ export function CustomerForm({
   const [created, setCreated] = useState<{
     id: string;
     loyaltyCardCode: string;
-    welcomeCouponCode: string | null;
+    pendingWelcomePercent: number | null;
     whatsapp: CardSendResult;
   } | null>(null);
 
@@ -134,21 +132,16 @@ export function CustomerForm({
         <CardContent className="flex flex-col gap-4">
           <p className="text-sm text-muted-foreground">
             {name} ya tiene su tarjeta de lealtad
-            {created.welcomeCouponCode ? (
-              <>
-                {" "}y un cupón de {welcomeCouponPercent}% para su próxima compra (código{" "}
-                <span className="font-mono">{created.welcomeCouponCode}</span>).
-              </>
-            ) : (
-              "."
-            )}
+            {created.pendingWelcomePercent
+              ? `. Su cupón de bienvenida de ${created.pendingWelcomePercent}% se activa con su primera compra y lo usa en la siguiente.`
+              : "."}
           </p>
           {hasWhatsApp ? (
             <SendCardWhatsApp
               customerId={created.id}
               phone={phone}
               loyaltyCardCode={created.loyaltyCardCode}
-              welcomeCouponCode={created.welcomeCouponCode}
+              welcomeCouponCode={null}
               initialResult={created.whatsapp}
               size="default"
             />

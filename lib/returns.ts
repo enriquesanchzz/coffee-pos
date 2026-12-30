@@ -113,6 +113,7 @@ export async function getSaleForReturn(db: Db, saleId: string): Promise<SaleForR
         lineTotal: item.lineTotal.toNumber(),
         returnedBefore: item.returnItems.reduce((sum, r) => sum + r.quantity, 0),
         returnable: notReturnable === null,
+        undiscounted: notReturnable === "ENVIO" && sale.discountCodeId !== null,
         notReturnable,
         productName: item.productVariant?.product.name ?? "(producto eliminado)",
         variantName: item.productVariant ? variantLabel(item.productVariant) : "",
