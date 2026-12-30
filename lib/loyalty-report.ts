@@ -111,7 +111,8 @@ export async function getLoyaltyReport(from: Date, to: Date, budget: LoyaltyBudg
   const salesTotal = round2((sales._sum.total?.toNumber() ?? 0) - (refunds._sum.refundAmount?.toNumber() ?? 0));
   const sum = (reason: string) => wallet.find((w) => w.reason === reason)?._sum;
   const pointsGenerated = (sum("GANADO")?.points ?? 0) + (sum("DEVOLUCION")?.points ?? 0);
-  const pointsRedeemed = -(sum("CANJE")?.points ?? 0);
+  // "|| 0": sin canjes, -0 se mostraría como "-0 pts".
+  const pointsRedeemed = -(sum("CANJE")?.points ?? 0) || 0;
   const pointsRedeemedValue = round2(Math.abs(sum("CANJE")?.amount?.toNumber() ?? 0));
   const pendingPoints = balances._sum.available ?? 0;
 
