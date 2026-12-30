@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { isOnlinePaymentReady } from "@/lib/clip";
 import { getBusinessSettings } from "@/lib/settings";
 import { StoreShell } from "@/components/publico/store-shell";
 import { StoreCheckout } from "@/components/publico/store-checkout";
@@ -16,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function TiendaCarritoPage() {
   const settings = await getBusinessSettings();
   if (!settings.storeOpen) redirect(settings.storeComingSoon ? "/tienda" : "/registro");
-  const me = await getSignedInCustomer();
+  const [me, onlinePayment] = await Promise.all([getSignedInCustomer(), isOnlinePaymentReady()]);
 
   return (
     <StoreShell settings={settings}>
@@ -37,6 +38,7 @@ export default async function TiendaCarritoPage() {
           storeAddress: publicAddress(settings),
           storeHours: openingHours(settings),
           paymentMethods: settings.storePaymentMethods,
+          onlinePayment,
         }}
         customer={me ? { name: me.name, phone: me.phone } : null}
         loyalty={loyaltyStripData(settings, me !== null)}

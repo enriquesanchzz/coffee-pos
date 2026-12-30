@@ -59,6 +59,8 @@ export const AUDIT_ACTIONS = {
   "pagos.desconciliar": "Quitó una conciliación",
   "pagos.confirmar": "Confirmó una transferencia",
   "pagos.desconfirmar": "Quitó la confirmación de una transferencia",
+  "pedidos.pagoEnLinea": "Entró un pago en línea",
+  "pedidos.reembolso": "Reembolsó un pago en línea",
   "apartados.crear": "Hizo un apartado",
   "apartados.abono": "Recibió un abono de apartado",
   "apartados.cancelar": "Canceló un apartado",

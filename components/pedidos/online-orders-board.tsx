@@ -8,6 +8,7 @@ import type { OnlineOrderView } from "@/lib/online-store";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,12 +17,13 @@ import { useToast } from "@/components/ui/toast";
 import { withActionErrors } from "@/lib/action-result";
 import { OrderSoundToggle } from "./order-sound-toggle";
 import { formatCurrency, publicOrigin, toWhatsAppNumber } from "@/lib/utils";
-import { formatDateTime } from "@/lib/time";
+import { formatDateTime, formatTime } from "@/lib/time";
 import { WHATSAPP_STATUS_LABELS, WHATSAPP_TEMPLATES } from "@/lib/whatsapp-templates";
 import {
   cancelOnlineOrder as cancelOnlineOrderAction,
   markOnlineOrderDeliveryFailed as markOnlineOrderDeliveryFailedAction,
   markOnlineOrderReady as markOnlineOrderReadyAction,
+  refundOnlineOrder as refundOnlineOrderAction,
   rescheduleOnlineOrderDelivery as rescheduleOnlineOrderDeliveryAction,
 } from "@/actions/online-orders";
 import { FAIL_REASONS, FAIL_REASON_MAX, formatDeliveryDate } from "@/lib/delivery-schedule-shared";
@@ -29,10 +31,12 @@ import { zoneLabel } from "@/lib/delivery-zones-shared";
 
 const markOnlineOrderReady = withActionErrors(markOnlineOrderReadyAction);
 const cancelOnlineOrder = withActionErrors(cancelOnlineOrderAction);
+const refundOnlineOrder = withActionErrors(refundOnlineOrderAction);
 const markOnlineOrderDeliveryFailed = withActionErrors(markOnlineOrderDeliveryFailedAction);
 const rescheduleOnlineOrderDelivery = withActionErrors(rescheduleOnlineOrderDeliveryAction);
 
 export const ORDER_STATUS: Record<OnlineOrderView["status"], { label: string; variant: "default" | "success" | "outline" | "destructive" | "warning" }> = {
+  POR_PAGAR: { label: "Esperando pago", variant: "outline" },
   NUEVO: { label: "Nuevo", variant: "warning" },
   LISTO: { label: "Listo", variant: "success" },
   ENTREGADO: { label: "Entregado", variant: "outline" },
@@ -87,6 +91,18 @@ export function OnlineOrdersBoard({
   );
 }
 
+// Lo que se le dice al cliente del dinero: ya pagó, o cuánto lleva.
+function toPayText(order: OnlineOrderView) {
+  return order.due > 0 ? `Total a pagar al recibir: ${formatCurrency(order.due)}` : "Ya está pagado";
+}
+
+const REFUND_LABELS = { PAGADO: "Falta reembolsar", REEMBOLSANDO: "Reembolso en camino", REEMBOLSADO: "Reembolsado" } as const;
+
+function refundMessage(folio: string, refund: { status: string; error: string | null }): { text: string; error?: boolean } {
+  if (refund.error) return { text: `${folio}: ${refund.error}`, error: true };
+  return { text: refund.status === "REEMBOLSADO" ? `${folio}: reembolso hecho.` : `${folio}: Clip está procesando el reembolso.` };
+}
+
 function whatsAppMessage(order: OnlineOrderView, storeName: string, storeAddress: string | null, orderUrl: string, today?: string) {
   const first = order.name.split(" ")[0];
   if (order.deliveryFailedAt) {
@@ -95,12 +111,12 @@ function whatsAppMessage(order: OnlineOrderView, storeName: string, storeAddress
     }. ¿Qué día te queda bien para llevártelo? ${orderUrl}`;
   }
   if (order.status === "LISTO" && order.fulfillment === "ENVIO" && order.deliveryDate && today && order.deliveryDate > today) {
-    return `¡Hola, ${first}! Tu pedido ${order.folio} de ${storeName} ya está listo y te lo llevamos el ${formatDeliveryDate(order.deliveryDate, today)}. Total a pagar al recibir: ${formatCurrency(order.total)}. ${orderUrl}`;
+    return `¡Hola, ${first}! Tu pedido ${order.folio} de ${storeName} ya está listo y te lo llevamos el ${formatDeliveryDate(order.deliveryDate, today)}. ${toPayText(order)}. ${orderUrl}`;
   }
   if (order.status === "LISTO") {
     return order.fulfillment === "RECOGER"
-      ? `¡Hola, ${first}! Tu pedido ${order.folio} de ${storeName} ya está listo. Pasa por él${storeAddress ? ` a ${storeAddress}` : ""}; el total es ${formatCurrency(order.total)}. ${orderUrl}`
-      : `¡Hola, ${first}! Tu pedido ${order.folio} de ${storeName} va en camino. Total a pagar al recibir: ${formatCurrency(order.total)}. ${orderUrl}`;
+      ? `¡Hola, ${first}! Tu pedido ${order.folio} de ${storeName} ya está listo. Pasa por él${storeAddress ? ` a ${storeAddress}` : ""}${order.due > 0 ? `; el total es ${formatCurrency(order.due)}` : "; ya está pagado"}. ${orderUrl}`
+      : `¡Hola, ${first}! Tu pedido ${order.folio} de ${storeName} va en camino. ${toPayText(order)}. ${orderUrl}`;
   }
   return `¡Hola, ${first}! Recibimos tu pedido ${order.folio} en ${storeName}. Te avisamos cuando esté listo. ${orderUrl}`;
 }
@@ -132,6 +148,7 @@ function OrderCard({
   const [failOpen, setFailOpen] = useState(false);
   const [failReason, setFailReason] = useState("");
   const [rescheduleOpen, setRescheduleOpen] = useState(false);
+  const [byHandOpen, setByHandOpen] = useState(false);
   const [newDate, setNewDate] = useState("");
   const [whatsAppHref, setWhatsAppHref] = useState<string | null>(null);
   const open = order.status === "NUEVO" || order.status === "LISTO";
@@ -151,15 +168,18 @@ function OrderCard({
   const failed = open && order.deliveryFailedAt !== null;
   const late = open && !failed && !!order.deliveryDate && !!today && order.deliveryDate < today;
 
-  function run(task: () => Promise<unknown>, ok: string) {
+  // ok: el aviso, o una función del resultado (cancelar y reembolsar).
+  function run<T>(task: () => Promise<T>, ok: string | ((result: T) => { text: string; error?: boolean })) {
     setError(null);
     startTransition(async () => {
       try {
-        await task();
-        notify(ok);
+        const result = await task();
+        const message = typeof ok === "string" ? { text: ok } : ok(result);
+        notify(message.text, message.error ? "error" : undefined);
         setCancelOpen(false);
         setFailOpen(false);
         setRescheduleOpen(false);
+        setByHandOpen(false);
         router.refresh();
       } catch (err) {
         setError(err instanceof Error ? err.message : "No se pudo guardar.");
@@ -168,6 +188,11 @@ function OrderCard({
   }
 
   const status = ORDER_STATUS[order.status];
+  const { payment } = order;
+  const cancelled = order.status === "CANCELADO";
+  const refundLabel =
+    cancelled && payment && payment.status !== "PENDIENTE" && payment.status !== "VENCIDO" ? REFUND_LABELS[payment.status] : null;
+  const refundPending = cancelled && (payment?.status === "PAGADO" || payment?.status === "REEMBOLSANDO");
   return (
     <Card>
       <CardContent className="flex flex-col gap-3 pt-4">
@@ -177,6 +202,8 @@ function OrderCard({
               {order.folio}
               <Badge variant={status.variant}>{status.label}</Badge>
               <Badge variant="outline">{order.fulfillment === "RECOGER" ? "Recoge en tienda" : "Envío a domicilio"}</Badge>
+              {payment?.status === "PAGADO" && !cancelled && <Badge variant="success">Pagado en línea</Badge>}
+              {refundLabel && <Badge variant={payment?.status === "REEMBOLSADO" ? "outline" : "warning"}>{refundLabel}</Badge>}
               {failed && <Badge variant="destructive">No se pudo entregar</Badge>}
             </p>
             <p className="text-xs text-muted-foreground">{formatDateTime(order.createdAt)}</p>
@@ -236,6 +263,42 @@ function OrderCard({
             </li>
           )}
         </ul>
+
+        {order.status === "POR_PAGAR" && (
+          <p className="text-sm text-muted-foreground">
+            No lo prepares todavía: el cliente tiene hasta las {formatTime(payment!.expiresAt, { hour: "numeric", minute: "2-digit" })} para
+            pagar en línea. Si no paga, se cancela solo y sus piezas vuelven a la tienda.
+          </p>
+        )}
+        {payment?.receiptNo && (
+          <p className="text-xs text-muted-foreground">
+            Pagó {formatCurrency(payment.amount)} con Clip · recibo {payment.receiptNo}
+          </p>
+        )}
+        {payment?.error && <Alert variant="error">{payment.error}</Alert>}
+        {refundPending && (
+          <div className="flex flex-col gap-2" data-testid="reembolso">
+            <p className="text-sm">El cliente pagó {formatCurrency(payment!.amount)} y el pedido está cancelado: hay que devolverle su dinero.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                className="h-11"
+                disabled={isPending}
+                onClick={() =>
+                  run(
+                    () => refundOnlineOrder({ employeeId, orderId: order.id, byHand: false }),
+                    (r) => refundMessage(order.folio, r)
+                  )
+                }
+              >
+                Reembolsar {formatCurrency(payment!.amount)}
+              </Button>
+              <Button type="button" variant="outline" className="h-11" disabled={isPending} onClick={() => setByHandOpen(true)}>
+                Ya lo reembolsé en Clip
+              </Button>
+            </div>
+          </div>
+        )}
 
         {order.whatsapp.length > 0 && (
           <ul className="flex flex-col gap-0.5 text-xs" aria-label="WhatsApp automáticos">
@@ -300,7 +363,7 @@ function OrderCard({
               </Button>
             )}
             <Link href={`/pos?pedido=${order.id}`} className={buttonVariants({ variant: "outline", className: "h-11" })}>
-              Cobrar en caja
+              {payment ? "Entregar en caja" : "Cobrar en caja"}
             </Link>
             <Button type="button" variant="outline" className="h-11" disabled={isPending} onClick={() => setCancelOpen(true)}>
               Cancelar pedido
@@ -313,6 +376,16 @@ function OrderCard({
           </Link>
         )}
       </CardContent>
+
+      <ConfirmDialog
+        open={byHandOpen}
+        title={`Reembolso de ${order.folio}`}
+        message="Úsalo solo si ya viste el reembolso hecho en tu panel de Clip. Aquí no se le pide nada a Clip: solo se marca como reembolsado."
+        confirmLabel="Marcar como reembolsado"
+        cancelLabel="Volver"
+        onConfirm={() => run(() => refundOnlineOrder({ employeeId, orderId: order.id, byHand: true }), `${order.folio}: marcado como reembolsado.`)}
+        onCancel={() => setByHandOpen(false)}
+      />
 
       <Dialog open={failOpen} onOpenChange={setFailOpen} title={`No se pudo entregar ${order.folio}`}>
         <form
@@ -397,10 +470,16 @@ function OrderCard({
           className="flex flex-col gap-3"
           onSubmit={(e) => {
             e.preventDefault();
-            run(() => cancelOnlineOrder({ employeeId, orderId: order.id, reason }), `${order.folio} cancelado.`);
+            run(
+              () => cancelOnlineOrder({ employeeId, orderId: order.id, reason }),
+              ({ refund }) => (refund ? refundMessage(`${order.folio} cancelado`, refund) : { text: `${order.folio} cancelado.` })
+            );
           }}
         >
           <p className="text-sm text-muted-foreground">Las piezas apartadas vuelven a la tienda. El cliente ve el motivo en su pedido.</p>
+          {payment?.status === "PAGADO" && (
+            <Alert variant="warning">Ya pagó en línea: al cancelar se le reembolsan {formatCurrency(payment.amount)} a su tarjeta.</Alert>
+          )}
           <div className="flex flex-col gap-1">
             <Label htmlFor={`cancel-reason-${order.id}`}>Motivo</Label>
             <Input
@@ -414,7 +493,7 @@ function OrderCard({
           </div>
           {error && <Alert variant="error">{error}</Alert>}
           <Button type="submit" variant="destructive" className="h-11" disabled={isPending || !reason.trim()}>
-            Cancelar pedido
+            {payment?.status === "PAGADO" ? "Cancelar y reembolsar" : "Cancelar pedido"}
           </Button>
         </form>
       </Dialog>

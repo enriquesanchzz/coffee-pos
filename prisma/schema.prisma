@@ -185,10 +185,25 @@ enum DomicilioOrigen {
 }
 
 enum OnlineOrderStatus {
+  // Eligió pagar en línea y Clip todavía no confirma el pago: aparta sus
+  // piezas, pero no se atiende ni se cobra en caja (lib/online-payments.ts).
+  POR_PAGAR
   NUEVO
   LISTO
   ENTREGADO
   CANCELADO
+}
+
+// Pago en línea de un pedido (lib/online-payments.ts). Va aparte del estado
+// del pedido: uno cancelado puede quedar PAGADO, y falta reembolsarlo.
+enum OnlinePaymentStatus {
+  PENDIENTE
+  PAGADO
+  // El link venció o Clip lo canceló sin cobrar.
+  VENCIDO
+  // Se le pidió el reembolso a Clip y falta confirmarlo.
+  REEMBOLSANDO
+  REEMBOLSADO
 }
 
 // APARTADO: la caja aparta piezas para un cliente que las paga en abonos
@@ -256,6 +271,7 @@ model OnlineOrder {
   items            OnlineOrderItem[]
   whatsappMessages WhatsAppMessage[]
   layawayPayments  LayawayPayment[]
+  onlinePayment    OnlinePayment?
   survey           OrderSurvey?
   productReviews   ProductReview[]
 
@@ -298,6 +314,36 @@ model DeliveryZone {
 // Abono a un apartado. En efectivo entra a la caja del turno como INGRESO
 // (cashMovement), así el corte cuadra; con tarjeta o transferencia cuenta
 // en Conciliación de pagos del día en que se recibió.
+// Pago en línea con Clip de un pedido de la tienda (lib/online-payments.ts).
+// Lo pagado se guarda en el vale del pedido (OnlineOrder.voucherId), que paga
+// la venta al entregarlo, igual que los abonos de un apartado.
+model OnlinePayment {
+  id                String              @id @default(cuid())
+  orderId           String              @unique
+  order             OnlineOrder         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status            OnlinePaymentStatus @default(PENDIENTE)
+  amount            Decimal             @db.Decimal(10, 2)
+  // Link de pago de Clip (payment_request_id) y su página.
+  clipRequestId     String?             @unique
+  checkoutUrl       String?
+  expiresAt         DateTime
+  // Recibo de Clip: con él se pide el reembolso.
+  receiptNo         String?
+  paidAt            DateTime?
+  clipRefundId      String?
+  refundRequestedAt DateTime?
+  refundedAt        DateTime?
+  // Último problema al hablar con Clip, para verlo en Pedidos en línea.
+  lastError         String?
+  lastCheckedAt     DateTime?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@index([status, createdAt])
+  @@index([paidAt])
+  @@map("online_payments")
+}
+
 model LayawayPayment {
   id             String        @id @default(cuid())
   orderId        String
@@ -2483,6 +2529,21 @@ model CustomerPasswordLink {
 
   @@index([customerId])
   @@map("customer_password_links")
+}
+
+// ── Pago en línea con Clip ───────────────────────────────────────────
+// Ver lib/clip.ts. Una fila, se llena en Configuración → Pago en línea.
+model ClipConfig {
+  branchId    String    @id
+  enabled     Boolean   @default(false)
+  // Clave API y clave secreta de Clip, cifradas (lib/secret-box.ts).
+  apiKey      String?
+  secretKey   String?
+  lastError   String?
+  lastErrorAt DateTime?
+  updatedAt   DateTime  @updatedAt
+
+  @@map("clip_config")
 }
 
 // ── Slack (avisos internos) ──────────────────────────────────────────

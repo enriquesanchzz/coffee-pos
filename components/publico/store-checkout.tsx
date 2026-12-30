@@ -4,7 +4,7 @@ import { LoyaltyStrip, type LoyaltyStripData } from "./loyalty-strip";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarDays, ChevronLeft, CircleCheck, MapPin, PawPrint, ShoppingBag, Store, Truck } from "lucide-react";
+import { CalendarDays, ChevronLeft, CircleCheck, CreditCard, HandCoins, MapPin, PawPrint, ShoppingBag, Store, Truck } from "lucide-react";
 import { formatDeliveryDate } from "@/lib/delivery-schedule-shared";
 import {
   collectErrors,
@@ -22,8 +22,10 @@ import { piecesLabel, tintClass } from "@/lib/store-look";
 import { useStoreCart } from "./store-cart";
 import { ComplementRow } from "./complement-row";
 import { trackStoreEvent } from "./store-analytics";
+import { readPendingPayment, savePendingPayment } from "./pending-payment";
 import type { StoreProduct } from "@/lib/online-store";
 import { DeliveryOption } from "./delivery-option";
+import { PAY_WINDOW_MINUTES } from "@/lib/online-payments-shared";
 import { deliveryFeeFor } from "@/lib/delivery-zones-shared";
 import { QuantityStepper } from "./quantity-stepper";
 import { StoreCrumbs } from "./store-crumbs";
@@ -56,6 +58,8 @@ export type StoreCheckoutConfig = {
   storeHours: string | null;
   // Formas de pago al recibir (configuración de la tienda, Regla 0).
   paymentMethods: string[];
+  // Pagar en línea con Clip (lib/clip.ts isOnlinePaymentReady).
+  onlinePayment: boolean;
 };
 
 // Carrito + datos del pedido. Precios y existencias se consultan al abrir
@@ -91,6 +95,10 @@ export function StoreCheckout({
   // Con una sola zona se elige sola.
   const [zoneId, setZoneId] = useState(config.zones.length === 1 ? config.zones[0].id : "");
   const [deliveryDate, setDeliveryDate] = useState("");
+  const [payment, setPayment] = useState<"AL_RECIBIR" | "EN_LINEA">("AL_RECIBIR");
+  const payOnline = config.onlinePayment && payment === "EN_LINEA";
+  // Pedido que dejó en la página de pago de Clip.
+  const [pendingToken, setPendingToken] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [website, setWebsite] = useState("");
@@ -103,6 +111,20 @@ export function StoreCheckout({
   const [placed, setPlaced] = useState(false);
   const errorRef = useRef<HTMLDivElement>(null);
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
+
+  // Si regresa de la página de Clip con "atrás", el navegador puede devolver
+  // esta página como se quedó: se quita la animación y se avisa del pedido.
+  useEffect(() => {
+    setPendingToken(readPendingPayment());
+    const onShow = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      setPlaced(false);
+      setSending(false);
+      setPendingToken(readPendingPayment());
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
 
   // Al cambiar de paso: arriba de la página y el foco en el título.
   useEffect(() => {
@@ -167,7 +189,7 @@ export function StoreCheckout({
     };
   }, [hydrated, idsKey]);
 
-  if (sending || placed) return <PreparingOrder />;
+  if (sending || placed) return <PreparingOrder payOnline={payOnline} />;
   if (!hydrated || (info === null && !loadError)) {
     return <p className="py-10 text-center text-sm text-pdp-text-2">Cargando tu carrito…</p>;
   }
@@ -248,13 +270,27 @@ export function StoreCheckout({
             deliveryZoneId: fulfillment === "ENVIO" ? zone?.id : undefined,
             deliveryDate: chosenDate || undefined,
             notes,
+            payment: payOnline ? "EN_LINEA" : "AL_RECIBIR",
             privacyAccepted,
             website,
           }),
         }),
         minimum,
       ]);
-      const data = (await res.json().catch(() => null)) as { ok: boolean; publicToken?: string; error?: string } | null;
+      const data = (await res.json().catch(() => null)) as {
+        ok: boolean;
+        publicToken?: string;
+        paymentUrl?: string;
+        error?: string;
+      } | null;
+      if (data?.ok && data.publicToken && data.paymentUrl) {
+        // El carrito se vacía hasta que el pago se confirma
+        // (components/publico/payment-watcher.tsx).
+        savePendingPayment(data.publicToken);
+        setPlaced(true);
+        window.location.assign(data.paymentUrl);
+        return;
+      }
       if (data?.ok && data.publicToken) {
         trackStoreEvent("PEDIDO", { orderToken: data.publicToken });
         setPlaced(true);
@@ -320,6 +356,12 @@ export function StoreCheckout({
             <dd className="font-medium tabular-nums">{phone.trim()}</dd>
             <dt className="text-pdp-text-2">Entrega</dt>
             <dd className="font-medium">{deliveryText}</dd>
+            {config.onlinePayment && (
+              <>
+                <dt className="text-pdp-text-2">Pago</dt>
+                <dd className="font-medium">{payOnline ? "En línea, con tarjeta" : fulfillment === "RECOGER" ? "Al recoger" : "Al recibir"}</dd>
+              </>
+            )}
             {notes.trim() && (
               <>
                 <dt className="text-pdp-text-2">Notas</dt>
@@ -353,6 +395,7 @@ export function StoreCheckout({
             deliveryFee={zone?.fee ?? config.zones[0]?.fee ?? 0}
             freeDeliveryFrom={(zone ?? (config.zones.length === 1 ? config.zones[0] : null))?.freeFrom ?? null}
             paymentMethods={config.paymentMethods}
+            payOnline={payOnline}
           />
         </section>
 
@@ -383,7 +426,7 @@ export function StoreCheckout({
           className={cn(pdpPrimaryButton, "h-[60px] w-full rounded-[20px]")}
           disabled={!privacyAccepted || overStock || items.length === 0}
         >
-          Hacer pedido
+          {payOnline ? "Ir a pagar" : "Hacer pedido"}
         </button>
         <button type="button" onClick={() => setStep("datos")} className={secondaryButton}>
           Editar pedido
@@ -414,6 +457,14 @@ export function StoreCheckout({
             <p className="text-sm text-pdp-text-2">{piecesLabel(pieces)}</p>
           </div>
         </div>
+        {pendingToken && (
+          <PdpAlert tone="warning">
+            Tienes un pedido esperando tu pago.{" "}
+            <Link href={`/tienda/pedido/${pendingToken}`} className="font-semibold underline underline-offset-2">
+              Ver y pagar
+            </Link>
+          </PdpAlert>
+        )}
         <LoyaltyStrip data={loyalty} />
 
         <section aria-labelledby="entrega-titulo" className="flex flex-col gap-3 rounded-pdp-panel bg-pdp-surface p-4">
@@ -541,11 +592,41 @@ export function StoreCheckout({
               <PdpFieldError id="order-date-error" live={false}>{fieldErrors["order-date"]}</PdpFieldError>
             </div>
           )}
-          <p className="flex items-center gap-2 text-sm font-medium text-pdp-ink">
-            <CircleCheck className="h-5 w-5 flex-shrink-0 text-pdp-caramel-dark" strokeWidth={2} aria-hidden="true" />
-            Pagas al recibir tu pedido
-          </p>
+          {!config.onlinePayment && (
+            <p className="flex items-center gap-2 text-sm font-medium text-pdp-ink">
+              <CircleCheck className="h-5 w-5 flex-shrink-0 text-pdp-caramel-dark" strokeWidth={2} aria-hidden="true" />
+              Pagas al recibir tu pedido
+            </p>
+          )}
         </section>
+
+        {config.onlinePayment && (
+          <section aria-labelledby="pago-titulo" className="flex flex-col gap-3 rounded-pdp-panel bg-pdp-surface p-4">
+            <h2 id="pago-titulo" className="text-base font-semibold">
+              ¿Cómo lo quieres pagar?
+            </h2>
+            <div role="radiogroup" aria-labelledby="pago-titulo" className="grid gap-2 sm:grid-cols-2">
+              <DeliveryOption
+                name="pago"
+                value="AL_RECIBIR"
+                checked={payment === "AL_RECIBIR"}
+                onChange={() => setPayment("AL_RECIBIR")}
+                title={fulfillment === "RECOGER" ? "Al recoger" : "Al recibir"}
+                detail={config.paymentMethods.length > 0 ? sentenceCase(paymentMethodsPhrase(config.paymentMethods)) : "Pagas al tener tu pedido"}
+                Icon={HandCoins}
+              />
+              <DeliveryOption
+                name="pago"
+                value="EN_LINEA"
+                checked={payment === "EN_LINEA"}
+                onChange={() => setPayment("EN_LINEA")}
+                title="En línea, ahora"
+                detail="Tarjeta de crédito o débito"
+                Icon={CreditCard}
+              />
+            </div>
+          </section>
+        )}
 
         <section aria-labelledby="carrito-titulo" className="flex flex-col gap-3">
           {removedCount > 0 && (
@@ -716,6 +797,7 @@ export function StoreCheckout({
             deliveryFee={zone?.fee ?? config.zones[0]?.fee ?? 0}
             freeDeliveryFrom={(zone ?? (config.zones.length === 1 ? config.zones[0] : null))?.freeFrom ?? null}
             paymentMethods={config.paymentMethods}
+            payOnline={payOnline}
           />
         </div>
 
@@ -745,6 +827,8 @@ export function StoreCheckout({
 const secondaryButton =
   "inline-flex h-14 w-full items-center justify-center rounded-[20px] border-2 border-pdp-ink bg-pdp-surface px-6 text-base font-semibold text-pdp-ink hover:bg-pdp-bg";
 
+const sentenceCase = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 // Subtotal, entrega y total (en el carrito y al confirmar).
 function Totals({
   subtotal,
@@ -753,6 +837,7 @@ function Totals({
   deliveryFee,
   freeDeliveryFrom,
   paymentMethods,
+  payOnline,
 }: {
   subtotal: number;
   // null: falta elegir la zona.
@@ -761,8 +846,9 @@ function Totals({
   deliveryFee: number;
   freeDeliveryFrom: number | null;
   paymentMethods: string[];
+  payOnline: boolean;
 }) {
-  const moment = fulfillment === "RECOGER" ? "al recoger" : "al recibir";
+  const moment = payOnline ? "en línea" : fulfillment === "RECOGER" ? "al recoger" : "al recibir";
   // Cuánto falta para el envío gratis (solo si el envío cuesta y hay umbral).
   const freeShippingNote =
     fulfillment === "ENVIO" && deliveryFee > 0 && freeDeliveryFrom !== null
@@ -798,7 +884,12 @@ function Totals({
           {freeShippingNote.text}
         </p>
       )}
-      {paymentMethods.length > 0 && (
+      {payOnline && (
+        <p className="text-xs text-pdp-text-2">
+          Pagas con tarjeta en la página segura de Clip. Tienes {PAY_WINDOW_MINUTES} minutos para pagar; mientras, te apartamos tus piezas.
+        </p>
+      )}
+      {!payOnline && paymentMethods.length > 0 && (
         <p className="text-xs text-pdp-text-2">
           Pagas {moment}: {paymentMethodsPhrase(paymentMethods)}.
         </p>
@@ -809,7 +900,7 @@ function Totals({
 
 // Pantalla mientras se envía el pedido: huellas que caminan y el aviso.
 // Se queda hasta que abre la página del pedido.
-function PreparingOrder() {
+function PreparingOrder({ payOnline }: { payOnline: boolean }) {
   return (
     <div role="status" className="flex min-h-[60vh] flex-col items-center justify-center gap-6 py-14 text-center">
       <span className="relative inline-flex h-28 w-28 items-center justify-center rounded-full bg-pdp-honey">
@@ -826,7 +917,7 @@ function PreparingOrder() {
         ))}
       </div>
       <div className="flex flex-col gap-1">
-        <p className="text-2xl font-semibold">Estamos preparando tu pedido…</p>
+        <p className="text-2xl font-semibold">{payOnline ? "Te llevamos a pagar…" : "Estamos preparando tu pedido…"}</p>
         <p className="text-sm text-pdp-text-2">Un momento, no cierres esta página.</p>
       </div>
     </div>

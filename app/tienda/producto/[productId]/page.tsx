@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { isOnlinePaymentReady } from "@/lib/clip";
 import { getBusinessSettings } from "@/lib/settings";
 import { getStoreProduct } from "@/lib/online-store";
 import { deliveryFeeSummary, freeDeliverySummary, zonesPhrase } from "@/lib/delivery-zones-shared";
@@ -7,7 +8,7 @@ import { getSignedInCustomer } from "@/lib/customer-account";
 import { getStoreComplements } from "@/lib/complements";
 import { orNotFound } from "@/lib/not-found";
 import { absoluteUrl, publicSiteOrigin } from "@/lib/public-site";
-import { fulfillmentPhrase, metaDescription, payMomentPhrase, productQuestionHref, publicAddress, returnsPhrase } from "@/lib/store-text";
+import { fulfillmentPhrase, metaDescription, payOptionsPhrase, productQuestionHref, publicAddress, returnsPhrase } from "@/lib/store-text";
 import { productCategoryLinks } from "@/lib/store-look";
 import { breadcrumbJsonLd, gtinOf } from "@/lib/store-seo";
 import { JsonLd } from "@/components/publico/json-ld";
@@ -41,7 +42,7 @@ export async function generateMetadata({ params }: { params: Promise<{ productId
 }
 
 export default async function TiendaProductoPage({ params }: { params: Promise<{ productId: string }> }) {
-  const settings = await getBusinessSettings();
+  const [settings, onlinePayment] = await Promise.all([getBusinessSettings(), isOnlinePaymentReady()]);
   if (!settings.storeOpen) redirect(settings.storeComingSoon ? "/tienda" : "/registro");
   const { productId } = await params;
   const [product, customer, complements] = await Promise.all([
@@ -101,7 +102,7 @@ export default async function TiendaProductoPage({ params }: { params: Promise<{
           freeDeliveryFrom: freeDeliverySummary(settings.deliveryZones).from,
           freeDeliveryVaries: freeDeliverySummary(settings.deliveryZones).varies,
           deliveryArea: zonesPhrase(settings.deliveryZones),
-          payMoment: payMomentPhrase(settings),
+          payMoment: payOptionsPhrase(settings, onlinePayment),
         }}
         sizeGuide={settings.storeSizeGuide}
         help={{

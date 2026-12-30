@@ -122,6 +122,12 @@ export function payMomentPhrase(s: FulfillmentSettings): string {
   return s.storePickupEnabled ? "al recoger" : "al recibir";
 }
 
+// Con pago en línea: "en línea o al recibir" / "en línea, al recoger o al recibir".
+export function payOptionsPhrase(s: FulfillmentSettings, onlinePayment: boolean): string {
+  if (!onlinePayment) return payMomentPhrase(s);
+  return `en línea${s.storePickupEnabled && s.storeDeliveryEnabled ? "," : " o"} ${payMomentPhrase(s)}`;
+}
+
 // Cambios en la ficha del producto: lo mismo que dicen los Términos
 // (app/terminos), en una línea.
 export function returnsPhrase(days: number, secondHand: boolean, s: FulfillmentSettings): string {

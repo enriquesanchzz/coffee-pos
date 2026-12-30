@@ -13,7 +13,8 @@ Para cada día con cobros, el sistema calcula lo **esperado**:
 - suma los pagos con ese método de las ventas completadas;
 - no cuenta las ventas anuladas;
 - resta las devoluciones reembolsadas por ese mismo medio;
-- incluye la propina, igual que el cargo en la terminal.
+- incluye la propina, igual que el cargo en la terminal;
+- en tarjeta, suma los pagos en línea con Clip el día en que se pagaron y resta sus reembolsos ([`pago-en-linea.md`](pago-en-linea.md)).
 
 Para conciliar un día:
 

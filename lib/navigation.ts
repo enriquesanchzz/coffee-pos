@@ -109,6 +109,7 @@ export const ADMINISTRACION_SECTIONS: NavChild[] = [
   { href: "/configuracion/envios", label: "Envíos" },
   { href: "/configuracion/colecciones", label: "Colecciones" },
   { href: "/configuracion/whatsapp", label: "WhatsApp" },
+  { href: "/configuracion/pago-en-linea", label: "Pago en línea" },
   { href: "/configuracion/slack", label: "Slack" },
 ];
 

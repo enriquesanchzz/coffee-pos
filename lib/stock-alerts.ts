@@ -226,7 +226,7 @@ export async function getStockAlertResults(now = new Date()) {
     prisma.onlineOrderItem.findMany({
       where: {
         productVariantId: { in: variantIds },
-        order: { phone: { in: phones }, status: { not: "CANCELADO" }, createdAt: { gte: since } },
+        order: { phone: { in: phones }, status: { notIn: ["CANCELADO", "POR_PAGAR"] }, createdAt: { gte: since } },
       },
       select: { id: true, productVariantId: true, quantity: true, unitPrice: true, order: { select: { phone: true, createdAt: true } } },
     }),

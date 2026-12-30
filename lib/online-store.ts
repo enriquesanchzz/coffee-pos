@@ -17,6 +17,8 @@ import { kitComponentsByVariant, kitsContaining, type KitPiece } from "./kit-pie
 import { kitAvailability, pieceDemand } from "./kits-shared";
 import { storeComingSoon, storeOpenNow } from "./store-launch";
 import { currentPrice, promoActive, promoFields } from "./promo-price-shared";
+import { isOnlinePaymentReady } from "./clip";
+import { amountDue, PAY_WINDOW_MINUTES, type OnlinePaymentState } from "./online-payments-shared";
 
 // Tienda en línea de Pata de Perro (patadeperro.club/tienda). Solo Pet Shop
 // de reventa (productos con su propio inventario, lib/pet-stock.ts). Se paga
@@ -27,6 +29,8 @@ import { currentPrice, promoActive, promoFields } from "./promo-price-shared";
 type Db = Prisma.TransactionClient | typeof prisma;
 
 export const OPEN_ORDER_STATUSES = ["NUEVO", "LISTO"] as const;
+// Los que apartan piezas: también los que esperan su pago en línea.
+const RESERVING_STATUSES = ["POR_PAGAR", ...OPEN_ORDER_STATUSES] as const;
 
 // "Envío a domicilio": producto de sistema sin receta (no descuenta nada)
 // con una variante por zona de envío (Administración → Envíos, ver
@@ -183,7 +187,7 @@ async function reservedByVariant(db: Db, variantIds: string[], excludeOrderId?: 
     by: ["productVariantId"],
     where: {
       productVariantId: { in: [...variantIds, ...kitIds] },
-      order: { status: { in: [...OPEN_ORDER_STATUSES] }, ...(excludeOrderId ? { id: { not: excludeOrderId } } : {}) },
+      order: { status: { in: [...RESERVING_STATUSES] }, ...(excludeOrderId ? { id: { not: excludeOrderId } } : {}) },
     },
     _sum: { quantity: true },
   });
@@ -546,6 +550,8 @@ export type PlaceOrderInput = {
   deliveryDate?: string;
   notes?: string;
   privacyAccepted: boolean;
+  // EN_LINEA: paga con Clip antes de que se prepare (lib/online-payments.ts).
+  payment?: "EN_LINEA" | "AL_RECIBIR";
   // Campo trampa (ver components/publico/signup-form.tsx).
   website?: string;
 };
@@ -586,7 +592,7 @@ export function randomFolio(prefix = "PDP") {
   return `${prefix}-${Math.floor(1000 + Math.random() * 9000)}${Math.floor(Math.random() * 10)}`;
 }
 
-export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: string; publicToken: string; folio: string }> {
+export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: string; publicToken: string; folio: string; payOnline: boolean }> {
   const branch = await prisma.branch.findUnique({ where: { id: DEFAULT_BRANCH_ID } });
   if (branch && storeComingSoon(branch)) throw new OrderError("La tienda en línea todavía no abre. ¡Muy pronto!");
   if (!branch || !storeOpenNow(branch)) throw new OrderError("La tienda en línea no está recibiendo pedidos por ahora.");
@@ -644,6 +650,11 @@ export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: st
   const address = fulfillment === "ENVIO" ? cleanText(input.address, "La dirección de entrega", 300, true) : null;
   const notes = cleanText(input.notes, "Las notas", 300, false) || null;
   if (input.privacyAccepted !== true) throw new OrderError("Para pedir, acepta el aviso de privacidad.");
+
+  const payOnline = input.payment === "EN_LINEA";
+  if (payOnline && !(await isOnlinePaymentReady())) {
+    throw new OrderError("El pago en línea no está disponible por ahora. Elige pagar al recibir.");
+  }
 
   if (!Array.isArray(input.items) || input.items.length === 0) throw new OrderError("Tu carrito está vacío.");
   const quantities = new Map<string, number>();
@@ -720,6 +731,8 @@ export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: st
           const deliveryFee = zone
             ? deliveryFeeFor(subtotal.toNumber(), zone.fee.toNumber(), zone.freeFrom?.toNumber() ?? null)
             : 0;
+          const orderTotal = subtotal.add(deliveryFee);
+          if (payOnline && orderTotal.lessThan(1)) throw new OrderError("El pago en línea es desde $1.00. Elige pagar al recibir.");
 
           // Cliente: el del teléfono si ya existe (sin modificarlo: el pedido
           // guarda su propia dirección), o uno nuevo con tarjeta, igual que el
@@ -748,6 +761,12 @@ export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: st
           const order = await tx.onlineOrder.create({
             data: {
               folio: randomFolio(),
+              ...(payOnline
+                ? {
+                    status: "POR_PAGAR",
+                    onlinePayment: { create: { amount: orderTotal, expiresAt: new Date(Date.now() + PAY_WINDOW_MINUTES * 60_000) } },
+                  }
+                : {}),
               fulfillment,
               customerId: customer.id,
               name,
@@ -772,7 +791,7 @@ export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: st
               },
             },
           });
-          return { id: order.id, publicToken: order.publicToken, folio: order.folio };
+          return { id: order.id, publicToken: order.publicToken, folio: order.folio, payOnline };
         },
         // Dos pedidos a la vez por la última pieza: uno de los dos se reintenta.
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
@@ -791,6 +810,7 @@ export const ORDER_INCLUDE = {
   items: { orderBy: { productName: "asc" } },
   deliveryZone: { select: { variantId: true } },
   sale: { select: { id: true, total: true, createdAt: true } },
+  onlinePayment: true,
   whatsappMessages: {
     orderBy: { createdAt: "asc" },
     select: { id: true, kind: true, status: true, error: true, createdAt: true },
@@ -800,7 +820,7 @@ export const ORDER_INCLUDE = {
 export type OnlineOrderView = {
   id: string;
   folio: string;
-  status: "NUEVO" | "LISTO" | "ENTREGADO" | "CANCELADO";
+  status: "POR_PAGAR" | "NUEVO" | "LISTO" | "ENTREGADO" | "CANCELADO";
   fulfillment: OnlineOrderFulfillment;
   name: string;
   phone: string;
@@ -816,6 +836,16 @@ export type OnlineOrderView = {
   subtotal: number;
   deliveryFee: number;
   total: number;
+  // Pago en línea con Clip; null = paga al recibir. due: lo que falta cobrarle.
+  payment: {
+    status: OnlinePaymentState;
+    amount: number;
+    checkoutUrl: string | null;
+    expiresAt: string;
+    receiptNo: string | null;
+    error: string | null;
+  } | null;
+  due: number;
   createdAt: string;
   readyAt: string | null;
   closedAt: string | null;
@@ -831,6 +861,14 @@ export type OnlineOrderView = {
 export function toOrderView(order: Prisma.OnlineOrderGetPayload<{ include: typeof ORDER_INCLUDE }>): OnlineOrderView {
   const subtotal = order.subtotal.toNumber();
   const deliveryFee = order.deliveryFee.toNumber();
+  const payment = order.onlinePayment && {
+    status: order.onlinePayment.status,
+    amount: order.onlinePayment.amount.toNumber(),
+    checkoutUrl: order.onlinePayment.checkoutUrl,
+    expiresAt: order.onlinePayment.expiresAt.toISOString(),
+    receiptNo: order.onlinePayment.receiptNo,
+    error: order.onlinePayment.lastError,
+  };
   return {
     id: order.id,
     folio: order.folio,
@@ -849,6 +887,8 @@ export function toOrderView(order: Prisma.OnlineOrderGetPayload<{ include: typeo
     subtotal,
     deliveryFee,
     total: subtotal + deliveryFee,
+    payment,
+    due: amountDue(subtotal + deliveryFee, payment),
     createdAt: order.createdAt.toISOString(),
     readyAt: order.readyAt?.toISOString() ?? null,
     closedAt: order.closedAt?.toISOString() ?? null,
@@ -879,11 +919,24 @@ export async function getOrderByToken(token: string) {
   return order && order.kind === "PEDIDO" ? toOrderView(order) : null;
 }
 
-export async function listOnlineOrders(status: "abiertos" | "entregados" | "cancelados") {
+// Pagos en línea que alguien debe ver: por confirmar, por reembolsar y los
+// que Clip no aclaró.
+const PAYMENTS_TO_WATCH = {
+  kind: "PEDIDO",
+  OR: [
+    { status: "POR_PAGAR" },
+    { status: "CANCELADO", onlinePayment: { status: { in: ["PAGADO", "REEMBOLSANDO"] } } },
+    { status: "CANCELADO", onlinePayment: { status: "PENDIENTE", lastError: { not: null } } },
+  ],
+} satisfies Prisma.OnlineOrderWhereInput;
+
+export async function listOnlineOrders(status: "abiertos" | "pagos" | "entregados" | "cancelados") {
   const where: Prisma.OnlineOrderWhereInput =
-    status === "abiertos"
-      ? { kind: "PEDIDO", status: { in: [...OPEN_ORDER_STATUSES] } }
-      : { kind: "PEDIDO", status: status === "entregados" ? "ENTREGADO" : "CANCELADO" };
+    status === "pagos"
+      ? PAYMENTS_TO_WATCH
+      : status === "abiertos"
+        ? { kind: "PEDIDO", status: { in: [...OPEN_ORDER_STATUSES] } }
+        : { kind: "PEDIDO", status: status === "entregados" ? "ENTREGADO" : "CANCELADO" };
   const orders = await prisma.onlineOrder.findMany({
     where,
     include: ORDER_INCLUDE,
@@ -891,6 +944,10 @@ export async function listOnlineOrders(status: "abiertos" | "entregados" | "canc
     take: status === "abiertos" ? 200 : 100,
   });
   return orders.map(toOrderView);
+}
+
+export function countPaymentsToWatch() {
+  return prisma.onlineOrder.count({ where: PAYMENTS_TO_WATCH });
 }
 
 export async function countOrders() {

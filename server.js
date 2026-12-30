@@ -69,6 +69,8 @@ const PUBLIC_POST_PATHS = [
   // encuesta: opinión del pedido entregado (lib/reviews.ts).
   // buzon: quejas y sugerencias (lib/feedback.ts).
   /^\/api\/tienda\/(pedido|avisame|carrito|evento|encuesta|buzon)$/,
+  // Avisos de Clip, sin firma: solo disparan una consulta (lib/online-payments.ts).
+  /^\/api\/tienda\/clip$/,
   /^\/api\/whatsapp\/webhook$/,
   /^\/api\/cuenta\/(entrar|salir|contrasena|favoritos)$/,
 ];

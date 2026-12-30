@@ -35,5 +35,5 @@ export function groupByZone(stops: RouteStop[]): RouteGroup[] {
   }
   return [...map.entries()]
     .sort(([a], [b]) => a.localeCompare(b, "es"))
-    .map(([zone, list]) => ({ zone, stops: list, toCollect: list.reduce((sum, s) => sum + s.total, 0) }));
+    .map(([zone, list]) => ({ zone, stops: list, toCollect: list.reduce((sum, s) => sum + s.due, 0) }));
 }

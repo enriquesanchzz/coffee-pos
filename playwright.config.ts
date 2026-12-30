@@ -14,6 +14,8 @@ export const PUBLIC_PORT = PORT + 1;
 export const WHATSAPP_MOCK_PORT = PORT + 97;
 // Simulador del Incoming Webhook de Slack (e2e/slack.spec.ts).
 export const SLACK_MOCK_PORT = PORT + 96;
+// Simulador de la API de Clip (e2e/pago-en-linea.spec.ts).
+export const CLIP_MOCK_PORT = PORT + 95;
 // Base de prueba: E2E_DATABASE_URL o, si no está, el DATABASE_URL del .env
 // de esta carpeta. Antes el valor por defecto era localhost:5432 con
 // postgres/postgres, que en la Mac del café no existe (la base de prueba
@@ -78,8 +80,10 @@ export default defineConfig({
       PUBLIC_PORT: String(PUBLIC_PORT),
       WHATSAPP_API_BASE: `http://127.0.0.1:${WHATSAPP_MOCK_PORT}`,
       SLACK_WEBHOOK_BASE: `http://127.0.0.1:${SLACK_MOCK_PORT}`,
+      CLIP_API_BASE: `http://127.0.0.1:${CLIP_MOCK_PORT}`,
       // Las pruebas disparan el envío diario a mano.
       WHATSAPP_SCHEDULER: "off",
+      ONLINE_PAYMENTS_SCHEDULER: "off",
       // "Combínalo con" sin caché: cada prueba ve sus propias ventas.
       COMPLEMENT_CACHE_SECONDS: "0",
       // Todas las pruebas piden desde 127.0.0.1: más que los 6 por hora reales.

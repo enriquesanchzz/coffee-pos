@@ -1,4 +1,4 @@
-import type { ReminderKind } from "@prisma/client";
+import type { OnlinePayment, ReminderKind } from "@prisma/client";
 import { prisma } from "./prisma";
 import { DEFAULT_BRANCH_ID } from "./constants";
 import { DEFAULT_SETTINGS, isValidTimeZone } from "./settings-shared";
@@ -47,12 +47,20 @@ const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
 
 export type OrderStage = "RECIBIDO" | "LISTO" | "CANCELADO";
 
+function cancelReasonText(reason: string | null, payment: OnlinePayment | null) {
+  const text = reason || "no especificado";
+  if (payment?.status !== "REEMBOLSADO") return text;
+  return `${text.replace(/\.$/, "")}. Te reembolsamos ${formatCurrency(payment.amount.toNumber())} a tu tarjeta`;
+}
+
 export async function notifyOrderWhatsApp(orderId: string, stage: OrderStage): Promise<QueuedWhatsApp | null> {
-  const order = await prisma.onlineOrder.findUnique({ where: { id: orderId } });
+  const order = await prisma.onlineOrder.findUnique({ where: { id: orderId }, include: { onlinePayment: true } });
   if (!order) return null;
   const info = await branchInfo();
   const url = `${siteOrigin()}/tienda/pedido/${order.publicToken}`;
-  const total = formatCurrency(order.subtotal.plus(order.deliveryFee).toNumber());
+  const paid = order.onlinePayment?.status === "PAGADO";
+  // "Total a pagar: …" en las plantillas de listo y en camino.
+  const total = paid ? `${formatCurrency(0)} (ya pagaste en línea)` : formatCurrency(order.subtotal.plus(order.deliveryFee).toNumber());
   const name = firstName(order.name);
   const base = { phone: order.phone, customerId: order.customerId, onlineOrderId: order.id };
 
@@ -64,7 +72,7 @@ export async function notifyOrderWhatsApp(orderId: string, stage: OrderStage): P
       ...base,
       kind: "PEDIDO_CANCELADO",
       dedupeKey: `pedido:${order.id}:CANCELADO`,
-      params: [name, order.folio, order.cancelReason || "no especificado"],
+      params: [name, order.folio, cancelReasonText(order.cancelReason, order.onlinePayment)],
     });
   }
   return order.fulfillment === "RECOGER"

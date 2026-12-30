@@ -1,7 +1,8 @@
 // Next.js llama register() una vez al arrancar el servidor (pm2 → next
 // start). Aquí se programan las tareas de fondo del POS: los cupones de
-// cumpleaños (lib/birthdays.ts) y los WhatsApp automáticos
-// (lib/whatsapp-scheduler.ts). También se empieza a guardar el registro de
+// cumpleaños (lib/birthdays.ts), los WhatsApp automáticos
+// (lib/whatsapp-scheduler.ts) y los pagos en línea
+// (lib/online-payments-scheduler.ts). También se empieza a guardar el registro de
 // errores (lib/error-log.ts → Administración → Errores).
 import type { Instrumentation } from "next";
 
@@ -19,6 +20,10 @@ export async function register() {
   if (process.env.WHATSAPP_SCHEDULER !== "off") {
     const { startWhatsAppScheduler } = await import("./lib/whatsapp-scheduler");
     startWhatsAppScheduler();
+  }
+  if (process.env.ONLINE_PAYMENTS_SCHEDULER !== "off") {
+    const { startOnlinePaymentsScheduler } = await import("./lib/online-payments-scheduler");
+    startOnlinePaymentsScheduler();
   }
 }
 

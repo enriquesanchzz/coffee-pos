@@ -116,7 +116,10 @@ export function OnlineOrdersPanel({
                         {order.items.map((i) => `${i.quantity}× ${i.productName}`).join(", ")}
                       </p>
                     </div>
-                    <p className="font-semibold tabular-nums">{formatCurrency(order.total)}</p>
+                    <div className="text-right">
+                      <p className="font-semibold tabular-nums">{formatCurrency(order.total)}</p>
+                      {order.payment?.status === "PAGADO" && <Badge variant="success">Pagado</Badge>}
+                    </div>
                   </div>
                   <div className="flex gap-2">
                     {order.status === "NUEVO" && (

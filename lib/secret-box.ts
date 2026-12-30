@@ -1,12 +1,12 @@
 import "server-only";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "crypto";
 
-// Cifrado de secretos guardados en la base (hoy: la clave TOTP de la
-// verificación en dos pasos). AES-256-GCM con una llave derivada de
+// Cifrado de secretos guardados en la base: la clave TOTP de la
+// verificación en dos pasos y las claves de Clip (lib/clip.ts). AES-256-GCM con una llave derivada de
 // SESSION_SECRET: un respaldo de la base por sí solo no basta para generar
 // códigos. Si SESSION_SECRET cambia, las claves guardadas ya no se pueden
 // leer y cada administrador debe volver a activar su verificación (otro
-// administrador se la quita en Empleados).
+// administrador se la quita en Empleados); las de Clip se escriben otra vez.
 
 function key() {
   const secret = process.env.SESSION_SECRET;

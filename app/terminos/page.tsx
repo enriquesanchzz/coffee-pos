@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import { PAY_WINDOW_MINUTES } from "@/lib/online-payments-shared";
+import { isOnlinePaymentReady } from "@/lib/clip";
 import { getBusinessSettings } from "@/lib/settings";
 import { formatCurrency, toWhatsAppNumber } from "@/lib/utils";
 import { TERMS_UPDATED } from "@/lib/legal";
 import { StoreShell } from "@/components/publico/store-shell";
-import { displayPhone, payMomentPhrase, paymentMethodsPhrase, publicAddress } from "@/lib/store-text";
+import { displayPhone, payOptionsPhrase, paymentMethodsPhrase, publicAddress } from "@/lib/store-text";
 
 // Términos de compra, cambios y devoluciones de la tienda (decisión del
 // negocio: cambios dentro de los días de la configuración; ropa de segunda mano sin cambios;
@@ -18,7 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function TerminosPage() {
-  const settings = await getBusinessSettings();
+  const [settings, onlinePayment] = await Promise.all([getBusinessSettings(), isOnlinePaymentReady()]);
   const responsable = settings.razonSocial ?? settings.publicSiteName;
   const domicilio = publicAddress(settings);
   const days = settings.storeReturnDays;
@@ -74,7 +76,7 @@ export default async function TerminosPage() {
         <h2 className="font-semibold">Precios y existencias</h2>
         <p>
           Los precios están en pesos mexicanos e incluyen IVA. Las existencias se confirman al recibir tu pedido; si
-          algo se agotó, te avisamos antes de prepararlo y no se te cobra.
+          algo se agotó, te avisamos antes de prepararlo y no se te cobra{onlinePayment ? " (o te reembolsamos si ya pagaste)" : ""}.
         </p>
 
         <h2 className="font-semibold">Pedidos, entrega y pago</h2>
@@ -99,10 +101,19 @@ export default async function TerminosPage() {
             </li>
           )}
           <li>
-            Pagas {payMomentPhrase(settings)}
-            {settings.storePaymentMethods.length > 0 ? `: ${paymentMethodsPhrase(settings.storePaymentMethods)}` : ""}. No
-            cobramos nada en línea.
+            Pagas {payOptionsPhrase(settings, onlinePayment)}
+            {settings.storePaymentMethods.length > 0
+              ? `${onlinePayment ? "; en persona aceptamos" : ":"} ${paymentMethodsPhrase(settings.storePaymentMethods)}`
+              : ""}
+            .{!onlinePayment && " No cobramos nada en línea."}
           </li>
+          {onlinePayment && (
+            <li>
+              El pago en línea es con tarjeta, en la página de Clip: nosotros no recibimos los datos de tu tarjeta. Tienes{" "}
+              {PAY_WINDOW_MINUTES} minutos para pagar; si no se completa, el pedido se cancela y no se te cobra. Si se cancela un pedido ya
+              pagado, te reembolsamos a la misma tarjeta.
+            </li>
+          )}
           <li>Puedes cancelar tu pedido sin costo antes de recibirlo; escríbenos por WhatsApp.</li>
         </ul>
 

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { isOnlinePaymentReady } from "@/lib/clip";
 import { getBusinessSettings } from "@/lib/settings";
 import { StoreShell } from "@/components/publico/store-shell";
 import { publicAddress } from "@/lib/store-text";
@@ -14,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function PrivacidadPage() {
-  const settings = await getBusinessSettings();
+  const [settings, onlinePayment] = await Promise.all([getBusinessSettings(), isOnlinePaymentReady()]);
   const responsable = settings.razonSocial ?? settings.publicSiteName;
   const domicilio = publicAddress(settings);
   const canales = [
@@ -79,6 +80,8 @@ export default async function PrivacidadPage() {
           No vendemos ni compartimos tus datos con terceros para sus propios fines. Los mensajes de WhatsApp se envían
           a través de Meta Platforms (WhatsApp), únicamente para hacerte llegar esos mensajes. Si eliges envío a
           domicilio, quien entrega solo recibe tu nombre, teléfono y dirección para llevarte el pedido.
+          {onlinePayment &&
+            " Si pagas en línea, el pago lo procesa Clip en su propia página: ahí escribes los datos de tu tarjeta y nosotros no los recibimos."}
         </p>
 
         <h2 className="font-semibold">Datos en tu navegador</h2>
