@@ -64,8 +64,9 @@ export function SignupForm({
   signupEnabled,
   launch,
   storeOpen,
-  maxPercent,
-  welcomePercent,
+  topReward,
+  welcome,
+  welcomeMinPurchase,
   birthdayPetPercent,
   maxPets,
   whatsappHref,
@@ -78,9 +79,11 @@ export function SignupForm({
   // null = la tienda ya abrió o no tiene fecha.
   launch: { at: number; label: string } | null;
   storeOpen: boolean;
-  // Mayor descuento de los niveles (0 = ninguno).
-  maxPercent: number;
-  welcomePercent: number;
+  // Lo más que dan los niveles ("gana hasta 30% de descuento"); null = nada.
+  topReward: string | null;
+  // Cupón de bienvenida ("$20" / "10%") y su compra mínima (0 = sin mínimo).
+  welcome: string | null;
+  welcomeMinPurchase: number;
   birthdayPetPercent: number;
   maxPets: number;
   whatsappHref: string | null;
@@ -115,7 +118,7 @@ export function SignupForm({
   const [title, subtitle] = {
     inicio: [
       "Ellos estrenan. Tú ganas.",
-      maxPercent > 0 ? `Obtén gratis tu tarjeta y gana hasta ${maxPercent}% de descuento.` : "Obtén gratis tu tarjeta.",
+      topReward ? `Obtén gratis tu tarjeta y ${topReward}.` : "Obtén gratis tu tarjeta.",
     ],
     datos: [`Ya casi es tuya, ${firstName}`, "Este es el último paso."],
     mascota: [`¡Es tuya, ${firstName}!`, "Ahora súmale a tu mascota."],
@@ -153,15 +156,17 @@ export function SignupForm({
               </h1>
               <p className="text-xl font-medium leading-[27px]">{subtitle}</p>
             </div>
-            {welcomePercent > 0 && (step === "inicio" || (step === "final" && !returning)) && (
+            {welcome && (step === "inicio" || (step === "final" && !returning)) && (
               <div className="flex items-center gap-3 rounded-[18px] bg-pdp-cream py-2 pl-2.5 pr-4" data-testid="regalo-bienvenida">
                 <span className="flex-shrink-0 rounded-xl bg-pdp-ink px-[11px] py-[7px] text-2xl font-bold leading-7 text-pdp-honey">
-                  {welcomePercent}%
+                  {welcome}
                 </span>
                 <span className="text-[17px] leading-[21px]">
                   <strong className="font-bold">Regalo de bienvenida</strong>
                   <br />
-                  Se activa tras tu primera compra
+                  {welcomeMinPurchase > 0
+                    ? `En compras desde $${welcomeMinPurchase.toLocaleString("es-MX")}. Se activa tras tu primera compra`
+                    : "Se activa tras tu primera compra"}
                 </span>
               </div>
             )}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useBusinessSettings } from "@/components/layout/business-settings-context";
+import { welcomeCouponPhrase } from "@/lib/settings-shared";
 import { SendCardWhatsApp, type CardSendResult } from "./send-card-whatsapp";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -48,7 +49,7 @@ export function CustomerForm({
   employeeId: string;
   customer?: CustomerDetail;
 }) {
-  const { welcomeCouponPercent } = useBusinessSettings();
+  const couponPhrase = welcomeCouponPhrase(useBusinessSettings()) ?? "un cupón";
   const router = useRouter();
   const isEdit = Boolean(customer);
   const [name, setName] = useState(customer?.name ?? "");
@@ -136,7 +137,7 @@ export function CustomerForm({
             {name} ya tiene su tarjeta de lealtad
             {created.welcomeCouponCode ? (
               <>
-                {" "}y un cupón de {welcomeCouponPercent}% para su próxima compra (código{" "}
+                {" "}y {couponPhrase} para su próxima compra (código{" "}
                 <span className="font-mono">{created.welcomeCouponCode}</span>).
               </>
             ) : (

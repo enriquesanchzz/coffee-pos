@@ -24,7 +24,19 @@ export type CouponForLabel = {
   productVariant: { name: string; temperature: VariantTemperature | null; product: { name: string } } | null;
   // Cupón de cumpleaños (lib/birthdays.ts): del cliente, o de su mascota.
   birthdayGrant?: { pet: { name: string } | null } | null;
+  // Compra mínima y tope en pesos (bienvenida, cumpleaños).
+  minPurchase?: { toNumber(): number } | number | null;
+  maxDiscount?: { toNumber(): number } | number | null;
 };
+
+function num(value: { toNumber(): number } | number): number {
+  return typeof value === "number" ? value : value.toNumber();
+}
+
+// "$20", "$12.50", "$1,200".
+function money(value: number): string {
+  return `$${value.toLocaleString("es-MX", { minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2 })}`;
+}
 
 export const COUPON_LABEL_INCLUDE = {
   productVariant: { select: { name: true, temperature: true, product: { select: { name: true } } } },
@@ -33,10 +45,12 @@ export const COUPON_LABEL_INCLUDE = {
 
 export function couponLabel(code: CouponForLabel): string {
   if (code.productVariant) return `${code.productVariant.product.name} (${variantLabel(code.productVariant)}) gratis`;
-  const value = typeof code.value === "number" ? code.value : code.value.toNumber();
+  const value = num(code.value);
   const amount =
     code.type === "PORCENTAJE" ? `${value}%` : code.type === "MONTO_FIJO" ? `$${value.toFixed(2)}` : `precio final $${value.toFixed(2)}`;
   const scope = code.businessUnit ? ` en ${BUSINESS_UNIT_LABELS[code.businessUnit]}` : "";
+  const cap = code.maxDiscount != null && code.type === "PORCENTAJE" ? ` (máx. ${money(num(code.maxDiscount))})` : "";
+  const min = code.minPurchase != null && num(code.minPurchase) > 0 ? ` · compra mínima ${money(num(code.minPurchase))}` : "";
   const birthday = code.birthdayGrant ? ` · cumpleaños${code.birthdayGrant.pet ? ` de ${code.birthdayGrant.pet.name}` : ""}` : "";
-  return `${amount}${scope}${code.isReusable ? " (permanente)" : ""}${birthday}`;
+  return `${amount}${scope}${cap}${code.isReusable ? " (permanente)" : ""}${min}${birthday}`;
 }

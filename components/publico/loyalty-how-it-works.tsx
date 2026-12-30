@@ -6,9 +6,12 @@ import { cn } from "@/lib/utils";
 // real del negocio (lib/loyalty-info.ts). En la tarjeta.
 export function LoyaltyHowItWorks({ info, className }: { info: LoyaltyInfo; className?: string }) {
   const gifts = [
-    info.welcomePercent > 0 && `${info.welcomePercent}% de descuento de bienvenida. Se activa tras tu primera compra.`,
-    info.birthdayCustomerPercent > 0 && `${info.birthdayCustomerPercent}% de descuento en tu cumpleaños.`,
-    info.birthdayPetPercent > 0 && `${info.birthdayPetPercent}% de descuento en el cumpleaños de cada una de tus mascotas.`,
+    info.welcome &&
+      `${info.welcome} de descuento de bienvenida${
+        info.welcomeMinPurchase > 0 ? ` en compras desde $${info.welcomeMinPurchase.toLocaleString("es-MX")}` : ""
+      }. Se activa tras tu primera compra.`,
+    info.birthdayCustomer && `${info.birthdayCustomer} de descuento en tu cumpleaños.`,
+    info.birthdayPet && `${info.birthdayPet} de descuento en el cumpleaños de cada una de tus mascotas.`,
   ].filter((g): g is string => !!g);
 
   return (

@@ -29,7 +29,7 @@ import { hasPermission, requirePermission } from "@/lib/permissions";
 import { getBusinessSettings } from "@/lib/settings";
 import { includedTax, PAYMENT_METHOD_LABELS } from "@/lib/settings-shared";
 import { zonedClock } from "@/lib/time";
-import { unitLabel } from "@/lib/utils";
+import { formatCurrency, unitLabel } from "@/lib/utils";
 import { describePieceShortage, SHORTAGE_ERROR_PREFIX } from "@/lib/stock";
 import { assertOnlinePaymentApplied } from "@/lib/online-payments";
 import { buildOrderPriceCaps, takeOrderPrice } from "@/lib/online-order-price";
@@ -255,11 +255,24 @@ async function checkDiscountCode(
     }
   }
   const base = await discountBaseForCode(tx, code, input.lines);
+  // Compra mínima (bienvenida): sobre lo que el cupón puede descontar.
+  if (code.minPurchase && base.lessThan(code.minPurchase)) {
+    throw new Error(
+      `Este cupón es para compras desde ${formatCurrency(code.minPurchase.toNumber())}; esta cuenta lleva ${formatCurrency(base.toNumber())}.`
+    );
+  }
   // Redondeado a centavos aquí, para que vista previa, descuento guardado y
   // total cobrado usen exactamente el mismo número. Producto gratis: la
   // pieza completa (el cupón se guarda como $0 a propósito, ver
-  // createOneTimeReward en lib/loyalty-points.ts).
-  const amount = (code.productVariantId ? base : computeDiscount(code.type, code.value, base)).toDecimalPlaces(2);
+  // createOneTimeReward en lib/loyalty-points.ts). Tope (cumpleaños): el %
+  // nunca pasa de maxDiscount pesos.
+  let amount = (code.productVariantId ? base : computeDiscount(code.type, code.value, base)).toDecimalPlaces(2);
+  if (code.maxDiscount && amount.greaterThan(code.maxDiscount)) amount = code.maxDiscount.toDecimalPlaces(2);
+  if (code.type === "MONTO_FIJO" && !code.productVariantId && amount.greaterThan(base)) {
+    throw new Error(
+      `Este cupón de ${formatCurrency(amount.toNumber())} es mayor que la cuenta (${formatCurrency(base.toNumber())}): agrega más productos.`
+    );
+  }
   if (amount.lessThan(0) || amount.greaterThan(base)) {
     throw new Error("El descuento no puede ser mayor al subtotal de la venta.");
   }

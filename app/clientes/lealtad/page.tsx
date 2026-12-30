@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { tierRewardAmount, tierRewardKind } from "@/lib/loyalty-tier-reward";
 import { SettingsHeadingLevel } from "@/components/configuracion/settings-heading";
 import { prisma } from "@/lib/prisma";
 import { requireAdminPage } from "@/lib/admin-page";
@@ -90,8 +91,9 @@ export default async function ClientesLealtadPage() {
           name: t.name,
           pointsRequired: t.pointsRequired,
           benefits: t.benefits,
-          rewardType: t.rewardType,
+          rewardType: tierRewardKind(t),
           rewardPercent: t.rewardPercent,
+          rewardAmount: tierRewardAmount(t),
           rewardVariantId: t.rewardVariantId,
           rewardVariantLabel: t.rewardVariant ? `${t.rewardVariant.product.name} (${variantLabel(t.rewardVariant)})` : null,
           rewardValidDays: t.rewardValidDays,

@@ -1,6 +1,7 @@
 "use server";
 
 import { safeAction } from "@/lib/safe-action";
+import { storedTierReward, type TierRewardKind } from "@/lib/loyalty-tier-reward";
 import { auditSettings } from "@/lib/audit";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -12,7 +13,7 @@ import { validateThemeSettings, type ThemeSettings } from "@/lib/theme";
 import { setAppTimeZone } from "@/lib/time";
 import { normalizePhoneMx, normalizeRfc, normalizeImageUrl } from "@/lib/validation";
 import { DEFAULT_SETTINGS, isValidTimeZone, type ShortagePolicy, type TaxMode } from "@/lib/settings-shared";
-import { Prisma, type BusinessUnit, type LoyaltyEarnMethod, type LoyaltyProgram, type LoyaltyRewardType, type PaymentMethod } from "@prisma/client";
+import { Prisma, type BusinessUnit, type LoyaltyEarnMethod, type LoyaltyProgram, type PaymentMethod } from "@prisma/client";
 import { parseSizeGuide, SIZE_GUIDE_MAX_ROWS, type SizeGuideRow } from "@/lib/store-sheet";
 import { BUSINESS_UNITS } from "@/lib/public-business";
 import { earnRuleProblem } from "@/lib/loyalty-earn";
@@ -256,8 +257,20 @@ export const updateLoyaltySettings = safeAction(auditSettings("Lealtad", async f
   loyaltyResetAtTopLevel: boolean;
   welcomeCouponPercent: number;
   welcomeCouponValidDays: number | null;
+  // Bienvenida en pesos (manda sobre el %); omitidos = sin cambio.
+  welcomeCouponAmount?: number;
+  welcomeCouponMinPurchase?: number;
 }) {
   await requireConfigActor();
+  const welcomeAmount =
+    input.welcomeCouponAmount === undefined ? undefined : money(input.welcomeCouponAmount, "El cupón de bienvenida", 10_000);
+  const welcomeMin =
+    input.welcomeCouponMinPurchase === undefined
+      ? undefined
+      : money(input.welcomeCouponMinPurchase, "La compra mínima del cupón de bienvenida", 100_000);
+  if (welcomeAmount !== undefined && welcomeMin !== undefined && welcomeAmount > 0 && welcomeMin > 0 && welcomeAmount >= welcomeMin) {
+    throw new Error("La compra mínima del cupón de bienvenida debe ser mayor que el cupón.");
+  }
   if (input.loyaltyMode !== "SEPARADO" && input.loyaltyMode !== "GLOBAL") {
     throw new Error("Elige cómo se acumulan los puntos.");
   }
@@ -280,6 +293,8 @@ export const updateLoyaltySettings = safeAction(auditSettings("Lealtad", async f
         input.welcomeCouponValidDays === null
           ? null
           : wholeNumber(input.welcomeCouponValidDays, "La vigencia del cupón (días)", 1, 3650),
+      ...(welcomeAmount !== undefined ? { welcomeCouponAmount: welcomeAmount } : {}),
+      ...(welcomeMin !== undefined ? { welcomeCouponMinPurchase: welcomeMin } : {}),
     },
   }));
   revalidatePath("/", "layout");
@@ -341,8 +356,15 @@ export const updateBirthdaySettings = safeAction(auditSettings("Cumpleaños", as
   birthdayPetPercent: number;
   birthdayCouponValidDays: number;
   birthdayLeadDays: number;
+  // Tope en pesos (null = sin tope; omitido = sin cambio).
+  birthdayCustomerMaxDiscount?: number | null;
+  birthdayPetMaxDiscount?: number | null;
 }) {
   await requireConfigActor();
+  const cap = (value: number | null | undefined, label: string) =>
+    value === undefined ? undefined : value === null ? null : money(value, label, 10_000) || null;
+  const customerCap = cap(input.birthdayCustomerMaxDiscount, "El tope del cupón de cumpleaños del cliente");
+  const petCap = cap(input.birthdayPetMaxDiscount, "El tope del cupón de cumpleaños de la mascota");
   await prisma.branch.update({
     where: { id: DEFAULT_BRANCH_ID },
     data: {
@@ -350,6 +372,8 @@ export const updateBirthdaySettings = safeAction(auditSettings("Cumpleaños", as
       birthdayPetPercent: wholeNumber(input.birthdayPetPercent, "El cupón de cumpleaños de la mascota", 0, 100),
       birthdayCouponValidDays: wholeNumber(input.birthdayCouponValidDays, "La vigencia del cupón de cumpleaños (días)", 1, 60),
       birthdayLeadDays: wholeNumber(input.birthdayLeadDays, "Los días de anticipación de la fecha", 0, 365),
+      ...(customerCap !== undefined ? { birthdayCustomerMaxDiscount: customerCap } : {}),
+      ...(petCap !== undefined ? { birthdayPetMaxDiscount: petCap } : {}),
     },
   });
   // Si falla, los ajustes ya quedaron guardados y la revisión de cada hora
@@ -432,16 +456,21 @@ export const saveLoyaltyTier = safeAction(async function saveLoyaltyTier(input: 
   benefits: string;
   rewardType: string;
   rewardPercent: number | null;
+  // Cupón de importe fijo (rewardType "CUPON_MONTO").
+  rewardAmount?: number | null;
   rewardVariantId: string | null;
   rewardValidDays: number | null;
 }) {
   await requireConfigActor();
   const program = input.program as LoyaltyProgram;
   if (!["CAFE", "PET_SHOP", "GLOBAL"].includes(program)) throw new Error("Programa de lealtad inválido.");
-  const rewardType = input.rewardType as LoyaltyRewardType;
-  if (!["NINGUNA", "CUPON_PORCENTAJE", "PRODUCTO_GRATIS", "DESCUENTO_PERMANENTE"].includes(rewardType)) {
+  const kind = input.rewardType as TierRewardKind;
+  if (!["NINGUNA", "CUPON_PORCENTAJE", "CUPON_MONTO", "PRODUCTO_GRATIS", "DESCUENTO_PERMANENTE"].includes(kind)) {
     throw new Error("Elige qué recompensa da el nivel.");
   }
+  const rewardType = storedTierReward(kind);
+  const rewardAmount = kind === "CUPON_MONTO" ? money(input.rewardAmount ?? NaN, "El cupón del nivel", 10_000) : null;
+  if (kind === "CUPON_MONTO" && !rewardAmount) throw new Error("El cupón del nivel debe ser de al menos $1.");
   const name = input.name.trim();
   if (!name) throw new Error("El nombre del nivel es obligatorio.");
   if (name.length > 40) throw new Error("El nombre del nivel puede tener hasta 40 caracteres.");
@@ -456,7 +485,7 @@ export const saveLoyaltyTier = safeAction(async function saveLoyaltyTier(input: 
   const benefits = input.benefits.trim();
   if (benefits.length > 200) throw new Error("Los beneficios pueden tener hasta 200 caracteres.");
 
-  const needsPercent = rewardType === "CUPON_PORCENTAJE" || rewardType === "DESCUENTO_PERMANENTE";
+  const needsPercent = kind === "CUPON_PORCENTAJE" || kind === "DESCUENTO_PERMANENTE";
   const rewardPercent = needsPercent ? wholeNumber(input.rewardPercent ?? NaN, "El % de descuento", 1, 100) : null;
   let rewardVariantId: string | null = null;
   if (rewardType === "PRODUCTO_GRATIS") {
@@ -478,7 +507,17 @@ export const saveLoyaltyTier = safeAction(async function saveLoyaltyTier(input: 
   });
   if (duplicate) throw new Error(`Ya existe un nivel llamado ${duplicate.name} en este programa.`);
 
-  const data = { program, name, pointsRequired, benefits: benefits || null, rewardType, rewardPercent, rewardVariantId, rewardValidDays };
+  const data = {
+    program,
+    name,
+    pointsRequired,
+    benefits: benefits || null,
+    rewardType,
+    rewardPercent,
+    rewardAmount,
+    rewardVariantId,
+    rewardValidDays,
+  };
   const { id } = input;
   await saveLoyaltyChange((tx) =>
     id ? tx.loyaltyTier.update({ where: { id }, data }) : tx.loyaltyTier.create({ data })
@@ -643,6 +682,8 @@ export const resetSettingsSection = safeAction(auditSettings("Restablecer secci�
       loyaltyResetAtTopLevel: d.loyaltyResetAtTopLevel,
       welcomeCouponPercent: d.welcomeCouponPercent,
       welcomeCouponValidDays: d.welcomeCouponValidDays,
+      welcomeCouponAmount: d.welcomeCouponAmount,
+      welcomeCouponMinPurchase: d.welcomeCouponMinPurchase,
     },
     canje: redeemData(d.loyaltyRedeem),
     cumpleanos: {
@@ -650,6 +691,8 @@ export const resetSettingsSection = safeAction(auditSettings("Restablecer secci�
       birthdayPetPercent: d.birthdayPetPercent,
       birthdayCouponValidDays: d.birthdayCouponValidDays,
       birthdayLeadDays: d.birthdayLeadDays,
+      birthdayCustomerMaxDiscount: d.birthdayCustomerMaxDiscount,
+      birthdayPetMaxDiscount: d.birthdayPetMaxDiscount,
     },
     recordatorios: {
       reminderCafeDays: d.reminderCafeDays,

@@ -12,7 +12,7 @@ export type PublicLoyaltyCard = {
   coupons: { code: string; label: string }[];
   // Registro en línea sin confirmar en caja: su cupón de bienvenida espera
   // (inactivo) a la primera visita. Ver lib/public-signup.ts.
-  pendingWelcomePercent: number | null;
+  pendingWelcomeLabel: string | null;
 };
 
 // DTO mínimo para /lealtad/[code] — ruta pública (sin sesión), así que
@@ -54,7 +54,6 @@ export async function getPublicLoyaltyCard(
     webPending
       ? prisma.discountCode.findFirst({
           where: { customerId: card.customerId, isActive: false, usedAt: null, code: { startsWith: WELCOME_COUPON_PREFIX } },
-          select: { value: true },
         })
       : null,
   ]);
@@ -66,6 +65,6 @@ export async function getPublicLoyaltyCard(
     coupons: coupons
       .filter((c) => isUnitVisible(c.businessUnit, visibleUnits))
       .map((c) => ({ code: c.code, label: couponLabel(c) })),
-    pendingWelcomePercent: pendingWelcome ? pendingWelcome.value.toNumber() : null,
+    pendingWelcomeLabel: pendingWelcome ? couponLabel({ ...pendingWelcome, productVariant: null }) : null,
   };
 }

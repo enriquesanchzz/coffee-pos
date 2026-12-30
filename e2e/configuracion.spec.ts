@@ -28,8 +28,12 @@ async function resetSettings() {
       loyaltyResetAtTopLevel: false,
       welcomeCouponPercent: 10,
       welcomeCouponValidDays: null,
+      welcomeCouponAmount: 0,
+      welcomeCouponMinPurchase: 0,
       birthdayCustomerPercent: 0,
       birthdayPetPercent: 0,
+      birthdayCustomerMaxDiscount: null,
+      birthdayPetMaxDiscount: null,
       birthdayCouponValidDays: 7,
       birthdayLeadDays: 30,
       maxManualDiscountPercent: null,
@@ -166,7 +170,9 @@ test.describe.serial("Configuración del sistema", () => {
     // Cafetería: 1 punto por cada $25 ($200 → 8); Pet Shop sigue en 1% ($300 → 3).
     await page.getByRole("radiogroup", { name: "Cómo gana puntos Cafetería" }).getByRole("radio", { name: /1 punto por cada/ }).click();
     await page.getByLabel("Pesos por punto en Cafetería ($X)").fill("25");
-    await page.getByLabel("Cupón de bienvenida (%)").fill("0");
+    // Bienvenida en pesos: $0 = no se regala cupón.
+    await page.getByRole("radiogroup", { name: "Cupón de bienvenida" }).getByRole("radio", { name: "En pesos, con compra mínima" }).click();
+    await page.getByLabel("Cupón de bienvenida ($)").fill("0");
     await expect(page.getByText("8 puntos de Cafetería y 3 de Pet Shop")).toBeVisible();
     await save(page);
     await expect
@@ -175,10 +181,14 @@ test.describe.serial("Configuración del sistema", () => {
         return [b.loyaltyEarnMethodCafe, b.loyaltyEarnValueCafe.toNumber(), b.loyaltyEarnMethodPetShop, b.loyaltyEarnValuePetShop.toNumber()];
       })
       .toEqual(["POR_MONTO", 25, "PORCENTAJE", 1]);
+    const welcome = await db.branch.findUniqueOrThrow({ where: { id: "branch-principal" } });
+    expect([welcome.welcomeCouponPercent, welcome.welcomeCouponAmount.toNumber()]).toEqual([0, 0]);
 
     // Cupones de cumpleaños: tarjeta propia en la misma página.
     await page.getByLabel("Cliente: % en Cafetería").fill("12");
     await page.getByLabel("Mascota: % en Pet Shop").fill("8");
+    await page.getByLabel("Cliente: tope en pesos").fill("30");
+    await page.getByLabel("Mascota: tope en pesos").fill("");
     await page.getByLabel("Vigencia (días)").fill("5");
     await page.getByLabel("Fecha registrada con (días de anticipación)").fill("15");
     // Tercera tarjeta con Guardar: Puntos, Canje de puntos, Cumpleaños.
@@ -187,9 +197,16 @@ test.describe.serial("Configuración del sistema", () => {
     await expect
       .poll(async () => {
         const b = await db.branch.findUniqueOrThrow({ where: { id: "branch-principal" } });
-        return [b.birthdayCustomerPercent, b.birthdayPetPercent, b.birthdayCouponValidDays, b.birthdayLeadDays];
+        return [
+          b.birthdayCustomerPercent,
+          b.birthdayPetPercent,
+          b.birthdayCouponValidDays,
+          b.birthdayLeadDays,
+          b.birthdayCustomerMaxDiscount?.toNumber() ?? null,
+          b.birthdayPetMaxDiscount?.toNumber() ?? null,
+        ];
       })
-      .toEqual([12, 8, 5, 15]);
+      .toEqual([12, 8, 5, 15, 30, null]);
 
     const tierName = `Oro E2E ${Date.now() % 100000}`;
     // En modo separado hay una sección de niveles por negocio.
@@ -202,6 +219,24 @@ test.describe.serial("Configuración del sistema", () => {
     await page.getByRole("button", { name: "Guardar nivel" }).click();
     await expect(page.getByText(tierName)).toBeVisible();
     await expect(page.getByText("5% permanente en Cafetería · Eres Oro")).toBeVisible();
+
+    // Nivel con cupón en pesos (vigencia de 30 días por defecto).
+    const cashTier = `Plata E2E ${Date.now() % 100000}`;
+    await page.getByRole("button", { name: "+ Agregar nivel" }).first().click();
+    await page.getByLabel("Nombre", { exact: true }).fill(cashTier);
+    await page.getByLabel("Puntos para alcanzarlo").fill("9000");
+    await page.getByRole("radio", { name: "Cupón en pesos" }).click();
+    await page.getByLabel("Monto del cupón ($)").fill("75");
+    await page.getByRole("button", { name: "Guardar nivel" }).click();
+    await expect(page.getByText("Cupón de $75 en Cafetería, vence en 30 días")).toBeVisible();
+    const saved = await db.loyaltyTier.findFirstOrThrow({ where: { name: cashTier } });
+    expect([saved.rewardType, saved.rewardPercent, saved.rewardAmount?.toNumber(), saved.rewardValidDays]).toEqual([
+      "CUPON_PORCENTAJE",
+      null,
+      75,
+      30,
+    ]);
+    await db.loyaltyTier.deleteMany({ where: { name: cashTier } });
 
     // Cliente nuevo: sin cupón de bienvenida (0%).
     await page.goto("/clientes/nuevo");

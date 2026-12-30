@@ -76,8 +76,14 @@ export type BusinessSettings = {
   loyaltyRedeem: RedeemConfig;
   welcomeCouponPercent: number;
   welcomeCouponValidDays: number | null;
+  // Bienvenida en pesos (manda sobre el %) y compra mínima para usarla.
+  welcomeCouponAmount: number;
+  welcomeCouponMinPurchase: number;
   birthdayCustomerPercent: number;
   birthdayPetPercent: number;
+  // Tope en pesos de cada cupón de cumpleaños (null = sin tope).
+  birthdayCustomerMaxDiscount: number | null;
+  birthdayPetMaxDiscount: number | null;
   birthdayCouponValidDays: number;
   birthdayLeadDays: number;
   // Recordatorios (lib/reminders.ts): días (0 = apagado) y mensaje ya
@@ -202,12 +208,18 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   loyaltyEarnValuePetShop: 50,
   loyaltyResetAtTopLevel: false,
   loyaltyRedeem: { pointValue: 1, rules: { CAFE: DEFAULT_REDEEM_RULE, PET_SHOP: DEFAULT_REDEEM_RULE } },
-  welcomeCouponPercent: 10,
-  welcomeCouponValidDays: null,
-  birthdayCustomerPercent: 0,
-  birthdayPetPercent: 0,
-  birthdayCouponValidDays: 7,
-  birthdayLeadDays: 30,
+  // Programa de lealtad 2027: bienvenida de $20 (compra mínima $400, 30
+  // días); cumpleaños 5% con tope de $30 (cliente) y $50 (mascota).
+  welcomeCouponPercent: 0,
+  welcomeCouponValidDays: 30,
+  welcomeCouponAmount: 20,
+  welcomeCouponMinPurchase: 400,
+  birthdayCustomerPercent: 5,
+  birthdayPetPercent: 5,
+  birthdayCustomerMaxDiscount: 30,
+  birthdayPetMaxDiscount: 50,
+  birthdayCouponValidDays: 30,
+  birthdayLeadDays: 15,
   reminderCafeDays: 30,
   reminderCafeMessage: DEFAULT_REMINDER_CAFE_MESSAGE,
   reminderPetShopDays: 30,
@@ -301,3 +313,31 @@ export function tooManyAttemptsText(minutes: number) {
 // Pantalla de "¿Quién atiende esta venta?" (PIN por venta): la misma de
 // entrar por PIN, en modo venta.
 export const IDENTIFY_FOR_SALE_PATH = "/?venta=1";
+
+// "$1,200", "$12.50".
+function pesosText(value: number): string {
+  return `$${value.toLocaleString("es-MX", { minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2 })}`;
+}
+
+type WelcomeSettings = Pick<BusinessSettings, "welcomeCouponAmount" | "welcomeCouponPercent" | "welcomeCouponMinPurchase">;
+
+// Valor del cupón de bienvenida ("$20" o "10%"); null = no se regala. En
+// pesos manda sobre el % (lib/welcome-coupon.ts).
+export function welcomeCouponValue(s: WelcomeSettings): string | null {
+  if (s.welcomeCouponAmount > 0) return pesosText(s.welcomeCouponAmount);
+  if (s.welcomeCouponPercent > 0) return `${s.welcomeCouponPercent}%`;
+  return null;
+}
+
+// "un cupón de $20 (en compras desde $400)" / "un cupón de 10%".
+export function welcomeCouponPhrase(s: WelcomeSettings): string | null {
+  const value = welcomeCouponValue(s);
+  if (!value) return null;
+  const min = s.welcomeCouponAmount > 0 && s.welcomeCouponMinPurchase > 0 ? ` (en compras desde ${pesosText(s.welcomeCouponMinPurchase)})` : "";
+  return `un cupón de ${value}${min}`;
+}
+
+// "5%" / "5% (hasta $30)".
+export function birthdayCouponText(percent: number, maxDiscount: number | null): string {
+  return maxDiscount ? `${percent}% (hasta ${pesosText(maxDiscount)})` : `${percent}%`;
+}

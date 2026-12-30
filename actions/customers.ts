@@ -11,7 +11,7 @@ import { getLoyaltySummary } from "@/lib/loyalty-points";
 import type { CustomerLoyaltyChip } from "@/lib/pos-quick";
 import { normalizeEmail, normalizePhoneMx } from "@/lib/validation";
 import { searchCustomerOptions, CUSTOMER_OPTION_INCLUDE, toCustomerOption, type CustomerOption } from "@/lib/customers";
-import { generateWelcomeCouponCode, WELCOME_COUPON_PREFIX } from "@/lib/welcome-coupon";
+import { createWelcomeCoupon, WELCOME_COUPON_PREFIX } from "@/lib/welcome-coupon";
 import { sendLoyaltyCardWhatsApp } from "@/lib/whatsapp-notify";
 import type { QueuedWhatsApp } from "@/lib/whatsapp";
 import { createPasswordLink, PASSWORD_LINK_DAYS } from "@/lib/customer-account";
@@ -108,24 +108,7 @@ export const createCustomer = safeAction(async function createCustomer(input: Cr
     // ese cliente lo puede usar) y de un solo uso — ver
     // actions/discounts.ts (findDiscountCodeByCode) y actions/pos.ts
     // (validateAndConsumeDiscountCode).
-    const branch = await tx.branch.findUnique({
-      where: { id: DEFAULT_BRANCH_ID },
-      select: { welcomeCouponPercent: true, welcomeCouponValidDays: true },
-    });
-    const couponPercent = branch?.welcomeCouponPercent ?? 10;
-    const validDays = branch?.welcomeCouponValidDays ?? null;
-    const welcomeCoupon =
-      couponPercent > 0
-        ? await tx.discountCode.create({
-            data: {
-              code: generateWelcomeCouponCode(),
-              type: "PORCENTAJE",
-              value: couponPercent,
-              customerId: customer.id,
-              expiresAt: validDays ? new Date(Date.now() + validDays * 24 * 60 * 60 * 1000) : null,
-            },
-          })
-        : null;
+    const welcomeCoupon = await createWelcomeCoupon(tx, customer.id, { active: true });
 
     return { customer, loyaltyCard, welcomeCoupon };
   });

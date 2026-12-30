@@ -609,12 +609,21 @@ model Branch {
   loyaltyResetAtTopLevel      Boolean           @default(false)
   welcomeCouponPercent        Int               @default(10) // 0 = no se crea cupón de bienvenida
   welcomeCouponValidDays      Int? // null = sin vencimiento
+  // Bienvenida en pesos: si es > 0 manda sobre welcomeCouponPercent (que se
+  // conserva para la versión anterior de la app). Compra mínima para usarlo
+  // (0 = sin mínimo).
+  welcomeCouponAmount         Decimal           @default(0) @db.Decimal(10, 2)
+  welcomeCouponMinPurchase    Decimal           @default(0) @db.Decimal(10, 2)
   // Cupones de cumpleaños (lib/birthdays.ts): % para el cliente (en
   // Cafetería) y para su mascota (en Pet Shop, a nombre del dueño). 0 = no
   // se regala. Valen desde el día del cumpleaños durante N días.
   birthdayCustomerPercent     Int               @default(0)
   birthdayPetPercent          Int               @default(0)
   birthdayCouponValidDays     Int               @default(7)
+  // Tope en pesos del cupón de cumpleaños del cliente y de cada mascota
+  // (null = sin tope).
+  birthdayCustomerMaxDiscount Decimal?          @db.Decimal(10, 2)
+  birthdayPetMaxDiscount      Decimal?          @db.Decimal(10, 2)
   // Días que la fecha de cumpleaños debe llevar registrada antes del
   // festejo para dar cupón (anti-abuso). 0 = basta con que sea antes del día.
   birthdayLeadDays            Int               @default(30)
@@ -2061,6 +2070,11 @@ model LoyaltyTier {
   rewardVariantId   String? // PRODUCTO_GRATIS
   rewardVariant     ProductVariant?   @relation(fields: [rewardVariantId], references: [id])
   rewardValidDays   Int? // cupones de un uso; null = sin vencimiento
+  // Cupón de importe fijo (pesos). Se guarda como rewardType
+  // CUPON_PORCENTAJE con rewardPercent null + rewardAmount: así la versión
+  // anterior de la app (que no conoce otro valor del enum) lo lee sin
+  // fallar y simplemente no entrega nada. Ver lib/loyalty-tier-reward.ts.
+  rewardAmount      Decimal?          @db.Decimal(10, 2)
 
   cards  LoyaltyCard[] // legado (LoyaltyCard.tierId, de la época de sellos)
   grants LoyaltyTierGrant[]
@@ -2413,20 +2427,24 @@ model SalePayment {
 }
 
 model DiscountCode {
-  id         String       @id @default(cuid())
-  code       String       @unique
-  type       DiscountType
-  value      Decimal      @db.Decimal(10, 2)
-  isActive   Boolean      @default(true)
-  expiresAt  DateTime?
+  id          String       @id @default(cuid())
+  code        String       @unique
+  type        DiscountType
+  value       Decimal      @db.Decimal(10, 2)
+  isActive    Boolean      @default(true)
+  expiresAt   DateTime?
   // Si no es null, este código es personal (ej. el cupón de bienvenida
   // que se genera al registrar al cliente, ver actions/customers.ts) —
   // solo se puede aplicar a una venta de ESE cliente, y solo una vez
   // (usedAt). Un código sin customerId sigue siendo genérico/reusable
   // como hasta ahora.
-  customerId String?
-  customer   Customer?    @relation(fields: [customerId], references: [id])
-  usedAt     DateTime?
+  customerId  String?
+  customer    Customer?    @relation(fields: [customerId], references: [id])
+  usedAt      DateTime?
+  // Compra mínima (subtotal descontable del alcance del cupón) para usarlo,
+  // y tope en pesos de un cupón de %. null = sin mínimo / sin tope.
+  minPurchase Decimal?     @db.Decimal(10, 2)
+  maxDiscount Decimal?     @db.Decimal(10, 2)
 
   // Subcategoría para el módulo Promociones — ver DiscountCodeCategory.
   category DiscountCodeCategory?

@@ -6,7 +6,7 @@ import { DEFAULT_BRANCH_ID } from "./constants";
 import { normalizePhoneMx } from "./validation";
 import { normalizeAllergenTags } from "./allergens";
 import { zonedDateKey } from "./time";
-import { generateWelcomeCouponCode } from "./welcome-coupon";
+import { createWelcomeCoupon } from "./welcome-coupon";
 import { hashSecret } from "./password";
 import { passwordProblem } from "./customer-account-rules";
 
@@ -157,7 +157,7 @@ export async function registerWebCustomer(
 ): Promise<{ cardCode: string; customerId: string; sessionVersion: number }> {
   const branch = await prisma.branch.findUnique({
     where: { id: DEFAULT_BRANCH_ID },
-    select: { webSignupEnabled: true, welcomeCouponPercent: true, welcomeCouponValidDays: true },
+    select: { webSignupEnabled: true },
   });
   if (!branch?.webSignupEnabled) throw new SignupError("El registro en línea no está disponible. Escríbenos por WhatsApp.");
 
@@ -194,18 +194,8 @@ export async function registerWebCustomer(
       });
       const card = await tx.loyaltyCard.create({ data: { customerId: customer.id, stamps: 0 } });
 
-      if (branch.welcomeCouponPercent > 0) {
-        await tx.discountCode.create({
-          data: {
-            code: generateWelcomeCouponCode(),
-            type: "PORCENTAJE",
-            value: branch.welcomeCouponPercent,
-            customerId: customer.id,
-            // Se activa al confirmar en caja (y su vigencia corre desde ahí).
-            isActive: false,
-          },
-        });
-      }
+      // Se activa al confirmar en caja (y su vigencia corre desde ahí).
+      await createWelcomeCoupon(tx, customer.id, { active: false });
 
       for (const pet of data.pets) {
         await tx.pet.create({ data: petData(customer.id, pet, now) });

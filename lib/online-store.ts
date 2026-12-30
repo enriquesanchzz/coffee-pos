@@ -5,7 +5,7 @@ import { Prisma, type ChewLevel, type DogSize, type ItemCondition, type OnlineOr
 import { prisma } from "./prisma";
 import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID, DELIVERY_CATEGORY_ID, DELIVERY_PRODUCT_ID } from "./constants";
 import { normalizePhoneMx } from "./validation";
-import { generateWelcomeCouponCode } from "./welcome-coupon";
+import { createWelcomeCoupon } from "./welcome-coupon";
 import { isSecondHand, normalizeSize } from "./store-taxonomy";
 import { type GarmentMeasures } from "./store-sheet";
 import { deliveryFeeFor } from "./delivery-zones-shared";
@@ -745,17 +745,7 @@ export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: st
               select: { id: true },
             });
             await tx.loyaltyCard.create({ data: { customerId: customer.id } });
-            if (branch.welcomeCouponPercent > 0) {
-              await tx.discountCode.create({
-                data: {
-                  code: generateWelcomeCouponCode(),
-                  type: "PORCENTAJE",
-                  value: branch.welcomeCouponPercent,
-                  customerId: customer.id,
-                  isActive: false,
-                },
-              });
-            }
+            await createWelcomeCoupon(tx, customer.id, { active: false });
           }
 
           const order = await tx.onlineOrder.create({

@@ -110,7 +110,9 @@ export async function sendLoyaltyCardWhatsApp(
   const cardUrl = `${siteOrigin()}/lealtad/${customer.loyaltyCard.code}`;
   const coupon = customer.discountCodes[0];
   const base = { phone: customer.phone, customerId: customer.id };
-  if (options.welcome && coupon && info.welcomeCouponPercent > 0) {
+  // La plantilla aprobada dice "cupón de {{4}}%": un cupón en pesos va con
+  // la de tarjeta (el cupón aparece en la tarjeta y en caja).
+  if (options.welcome && coupon && coupon.type === "PORCENTAJE" && coupon.value.greaterThan(0)) {
     return queueWhatsApp({
       ...base,
       kind: "BIENVENIDA",

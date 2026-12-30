@@ -33,6 +33,8 @@ export function publicSettings(settings: BusinessSettings): BusinessSettings {
     publicHoursClose: settings.publicHoursClose,
     webSignupEnabled: settings.webSignupEnabled,
     welcomeCouponPercent: settings.welcomeCouponPercent,
+    welcomeCouponAmount: settings.welcomeCouponAmount,
+    welcomeCouponMinPurchase: settings.welcomeCouponMinPurchase,
     onlineStoreEnabled: settings.onlineStoreEnabled,
     storeLaunchAt: settings.storeLaunchAt,
     publicShowAddress: settings.publicShowAddress,
