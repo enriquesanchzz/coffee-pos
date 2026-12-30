@@ -8,7 +8,7 @@ import { useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Heart, Search, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import type { StoreCollection, StoreProduct } from "@/lib/online-store";
-import { matchesSearch } from "@/lib/search";
+import { searchPredicate } from "@/lib/search";
 import { cn, formatCurrency } from "@/lib/utils";
 import {
   activeFilterCount,
@@ -108,7 +108,16 @@ export function StoreCatalog({
   const showCondition = hasConditionMix(view);
   const featuredCollection = collections.find((c) => c.featured) ?? null;
 
-  const search = (p: StoreProduct) => matchesSearch(query, p.name, p.brand, p.category, p.subcategory, p.description);
+  // También por variante ("Fresa", "XL"); si lo escrito no encuentra nada,
+  // se perdonan errores de dedo (lib/search.ts).
+  const search = searchPredicate(query, products, (p) => [
+    p.name,
+    p.brand,
+    p.category,
+    p.subcategory,
+    p.description,
+    ...p.variants.map((v) => v.name),
+  ]);
   const visible = filterAndSortCatalog(products, applied, sort, favorites, search, collections);
   // Con "Ocultar agotados" puesto, ¿cuántos se están ocultando?
   const hiddenSoldOut = applied.onlyAvailable
