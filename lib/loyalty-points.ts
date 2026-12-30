@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import type { BusinessUnit, LoyaltyMode, LoyaltyProgram, LoyaltyTier, Prisma, PrismaClient } from "@prisma/client";
-import { DEFAULT_BRANCH_ID } from "./constants";
+import { DEFAULT_BRANCH_ID, DELIVERY_PRODUCT_ID } from "./constants";
 import { netByUnit } from "./business-unit";
 import { couponLabel, COUPON_LABEL_INCLUDE } from "./coupon-label";
 import { pointsForSplit, type EarnRule } from "./loyalty-earn";
@@ -97,7 +97,7 @@ async function saleUnitSplit(db: Db, saleId: string) {
           quantity: true,
           comboId: true,
           productVariantId: true,
-          productVariant: { select: { product: { select: { category: { select: { businessUnit: true } } } } } },
+          productVariant: { select: { productId: true, product: { select: { category: { select: { businessUnit: true } } } } } },
         },
       },
     },
@@ -106,7 +106,11 @@ async function saleUnitSplit(db: Db, saleId: string) {
     unit: item.productVariant?.product.category.businessUnit ?? ("CAFE" as const),
     amount: item.lineTotal.toNumber(),
     productVariantId: item.productVariantId,
-    discountable: item.comboId === null && item.lineTotal.equals(item.unitPrice.mul(item.quantity)),
+    discountable:
+      item.comboId === null &&
+      item.lineTotal.equals(item.unitPrice.mul(item.quantity)) &&
+      // Un cupón no descuenta el envío (lib/discount-rules.ts).
+      !(sale.discountCode && item.productVariant?.productId === DELIVERY_PRODUCT_ID),
   }));
   // Los puntos usados se restan aparte, del negocio que los usó.
   const unitNet = netByUnit(lines, sale.total.add(sale.pointsDiscount).toNumber(), sale.discountCode);
@@ -162,7 +166,7 @@ async function createOneTimeReward(tx: Tx, customerId: string, program: LoyaltyP
       select: { isActive: true, product: { select: { isActive: true } } },
     });
     if (!variant?.isActive || !variant.product.isActive) return null;
-    // Una pieza de esa variante (checkDiscountCode en actions/pos.ts). Se
+    // Una pieza de esa variante (discountAmountFor en lib/discount-rules.ts). Se
     // guarda como "$0 de descuento" para que una versión anterior de la app
     // nunca lo lea como 100% de toda la cuenta.
     const code = await tx.discountCode.create({

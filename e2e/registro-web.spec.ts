@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { db, fillSignup, loginAdmin, loginPin, PIN } from "./helpers";
+import { addProduct, db, fillSignup, loginAdmin, loginPin, payExactCash, PIN } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Registro en línea (patadeperro.club/registro) por la puerta pública:
-// alta por pasos, mascota después del alta, cupón inactivo hasta confirmar en caja, teléfono
+// alta por pasos, mascota después del alta, cupón inactivo hasta su primera compra, teléfono
 // repetido sin revelar datos y registro cerrado desde Administración.
 const PUBLIC = `http://127.0.0.1:${PUBLIC_PORT}`;
 const RUN = String(Date.now() % 100000000).padStart(8, "0");
@@ -191,7 +191,7 @@ test.describe("registro en línea", () => {
     }
   });
 
-  test("en caja se confirma el teléfono y se activa el cupón", async ({ page }) => {
+  test("en caja se confirma el teléfono, y el cupón se activa con la primera compra", async ({ page }) => {
     await loginPin(page, PIN.luis);
     const combobox = page.locator("#customer");
     await combobox.fill(PHONE.slice(2));
@@ -199,14 +199,23 @@ test.describe("registro en línea", () => {
     await expect(page.getByText("Se registró en línea.")).toBeVisible();
     await expect(page.getByText(PHONE.slice(-4), { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Confirmar teléfono" }).click();
-    await expect(page.getByText("su cupón de bienvenida ya está activo")).toBeVisible();
+    await expect(page.getByText("Teléfono confirmado.")).toBeVisible();
     await expect(page.getByText("Se registró en línea.")).toHaveCount(0);
 
     const customer = await db.customer.findUniqueOrThrow({ where: { phone: PHONE }, include: { discountCodes: true, loyaltyCard: true } });
     expect(customer.webConfirmedAt).not.toBeNull();
-    expect(customer.discountCodes[0].isActive).toBe(true);
+    // Confirmar el teléfono ya no activa el cupón: espera su primera compra.
+    expect(customer.discountCodes[0]).toMatchObject({ isActive: false, awaitsFirstSale: true });
+    const cardPage = await page.context().newPage();
+    await cardPage.goto(`${PUBLIC}/lealtad/${customer.loyaltyCard!.code}`);
+    await expect(cardPage.getByText(/Cupón de bienvenida: \d+%/)).toBeVisible();
+    await expect(cardPage.locator("body")).not.toContainText(customer.discountCodes[0].code);
+    await cardPage.close();
 
-    // La tarjeta ya muestra el cupón activo, con su código.
+    // Al cobrar su primera compra la tarjeta ya lo muestra, con su código.
+    await addProduct(page, "Latte", ["Chico", "Caliente"]);
+    await payExactCash(page);
+    await expect.poll(async () => (await db.discountCode.findUniqueOrThrow({ where: { id: customer.discountCodes[0].id } })).isActive).toBe(true);
     await page.goto(`${PUBLIC}/lealtad/${customer.loyaltyCard!.code}`);
     await expect(page.getByText(customer.discountCodes[0].code)).toBeVisible();
     await expect(page.getByText(/Cupón de bienvenida: \d+%/)).toHaveCount(0);

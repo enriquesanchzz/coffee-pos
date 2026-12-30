@@ -16,7 +16,7 @@ import {
   type VariantTemperature,
 } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID, MAX_LINE_QUANTITY } from "@/lib/constants";
+import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID, DELIVERY_PRODUCT_ID, MAX_LINE_QUANTITY } from "@/lib/constants";
 import {
   getSessionEmployeeId,
   findEmployeeByPin,
@@ -32,13 +32,15 @@ import { zonedClock } from "@/lib/time";
 import { unitLabel } from "@/lib/utils";
 import { describePieceShortage, SHORTAGE_ERROR_PREFIX } from "@/lib/stock";
 import { assertOnlinePaymentApplied } from "@/lib/online-payments";
-import { buildOrderPriceCaps, takeOrderPrice } from "@/lib/online-order-price";
+import { acceptedOrderDiscount, buildOrderPriceCaps, takeOrderPrice } from "@/lib/online-order-price";
 import { deliveryVariantIdFor, reservedPiecesByVariant } from "@/lib/online-store";
 import { DEFAULT_PRICE_ROUNDING_STEP, roundPrice } from "@/lib/price-rounding";
 import { extraComputedPrice } from "@/lib/catalog";
 import { AUTHORIZATION_REQUIRED_PREFIX, TAB_FREE_CORRECTION_MINUTES } from "@/lib/tab-corrections";
-import { BUSINESS_UNIT_LABELS } from "@/lib/business-unit";
-import { variantLabel } from "@/lib/coupon-label";
+import { checkDiscountCode, computeDiscount, releaseOrderCoupon, validateAndConsumeDiscountCode, type DiscountLine } from "@/lib/discount-rules";
+import { activateWelcomeCoupon, revertWelcomeCoupon, withdrawReleasedWelcomeCoupon } from "@/lib/welcome-coupon-activation";
+import { notifyWelcomeCoupons } from "@/lib/whatsapp-notify";
+import { couponLabel, COUPON_LABEL_INCLUDE } from "@/lib/coupon-label";
 import { CUSTOMER_OPTION_INCLUDE, toCustomerOption, type CustomerOption } from "@/lib/customers";
 import { assertVoucherUsable, issueVoucher, normalizeVoucherCode, redeemVoucherPayments, restoreVoucherPayments } from "@/lib/vouchers";
 import { findSaleIdByFolio, getSaleForReturn, type SaleForReturn } from "@/lib/returns";
@@ -169,124 +171,8 @@ function resolvePaymentTips(payments: PaymentInput[], saleTip: Prisma.Decimal) {
   return resolved;
 }
 
-// PORCENTAJE -> % del subtotal; MONTO_FIJO -> monto directo; PRECIO_FINAL
-// -> el total resultante ES `value` (el descuento es la diferencia).
-function computeDiscount(
-  type: DiscountType,
-  value: Prisma.Decimal,
-  subtotal: Prisma.Decimal
-): Prisma.Decimal {
-  switch (type) {
-    case "PORCENTAJE":
-      return subtotal.mul(value).div(100);
-    case "MONTO_FIJO":
-      return value;
-    case "PRECIO_FINAL":
-      return subtotal.sub(value);
-  }
-}
-
-// Valida un DiscountCode (existe/activo/no expirado y, si es personal —
-// ver DiscountCode.customerId, ej. el cupón de bienvenida de
-// actions/customers.ts — que sea del cliente correcto y no se haya
-// usado ya) y regresa el monto de descuento. Si es personal, lo marca
-// usado dentro de la misma transacción de la venta — si la venta
-// termina fallando por otra razón, la transacción entera se revierte
-// junto con esta marca. Compartido por createSale y closeTab.
-// Línea de la cuenta vista por un cupón: si es "descontable" (no trae ya
-// una promoción automática), de qué negocio es y su precio por pieza.
-export type DiscountLine = {
-  productVariantId: string | null;
-  businessUnit: BusinessUnit;
-  unitPrice: Prisma.Decimal;
-  variantPrice: Prisma.Decimal | null;
-  lineTotal: Prisma.Decimal;
-  discountable: boolean;
-};
-
-// Sobre qué monto aplica un cupón: toda la cuenta descontable, solo las
-// líneas de su negocio (businessUnit) o una pieza de su producto
-// (productVariantId — precio de lista de la variante, sin extras).
-async function discountBaseForCode(
-  tx: Prisma.TransactionClient | typeof prisma,
-  code: { businessUnit: BusinessUnit | null; productVariantId: string | null },
-  lines: DiscountLine[]
-): Promise<Prisma.Decimal> {
-  const discountable = lines.filter((l) => l.discountable);
-  if (code.productVariantId) {
-    const line = discountable.find((l) => l.productVariantId === code.productVariantId);
-    if (!line && lines.some((l) => l.productVariantId === code.productVariantId)) {
-      throw new Error("El producto de este cupón ya trae una promoción en esta cuenta: no se acumulan.");
-    }
-    if (!line) {
-      const variant = await tx.productVariant.findUnique({
-        where: { id: code.productVariantId },
-        include: { product: { select: { name: true } } },
-      });
-      const label = variant ? `${variant.product.name} (${variantLabel(variant)})` : "el producto del cupón";
-      throw new Error(`Este cupón es para ${label}: agrégalo a la cuenta.`);
-    }
-    const price = line.variantPrice ?? line.unitPrice;
-    return Prisma.Decimal.min(price, line.unitPrice);
-  }
-  const base = discountable
-    .filter((l) => !code.businessUnit || l.businessUnit === code.businessUnit)
-    .reduce((sum, l) => sum.add(l.lineTotal), new Prisma.Decimal(0));
-  if (code.businessUnit && base.lessThanOrEqualTo(0)) {
-    throw new Error(`Este cupón es solo para productos de ${BUSINESS_UNIT_LABELS[code.businessUnit]}.`);
-  }
-  return base;
-}
-
-async function checkDiscountCode(
-  tx: Prisma.TransactionClient | typeof prisma,
-  input: { discountCodeId: string; customerId?: string; lines: DiscountLine[] }
-) {
-  const code = await tx.discountCode.findUniqueOrThrow({ where: { id: input.discountCodeId } });
-  if (!code.isActive || (code.expiresAt && code.expiresAt < new Date())) {
-    throw new Error("Este código de descuento ya no es válido.");
-  }
-  if (code.customerId) {
-    if (code.customerId !== input.customerId) {
-      throw new Error("Este cupón es para otro cliente.");
-    }
-    if (code.usedAt && !code.isReusable) {
-      throw new Error("Este cupón ya se usó.");
-    }
-  }
-  const base = await discountBaseForCode(tx, code, input.lines);
-  // Redondeado a centavos aquí, para que vista previa, descuento guardado y
-  // total cobrado usen exactamente el mismo número. Producto gratis: la
-  // pieza completa (el cupón se guarda como $0 a propósito, ver
-  // createOneTimeReward en lib/loyalty-points.ts).
-  const amount = (code.productVariantId ? base : computeDiscount(code.type, code.value, base)).toDecimalPlaces(2);
-  if (amount.lessThan(0) || amount.greaterThan(base)) {
-    throw new Error("El descuento no puede ser mayor al subtotal de la venta.");
-  }
-  if (amount.isZero()) {
-    throw new Error("Este código no descuenta nada en esta cuenta: sus productos ya traen promoción.");
-  }
-  return { code, amount };
-}
-
-async function validateAndConsumeDiscountCode(
-  tx: Prisma.TransactionClient,
-  input: { discountCodeId: string; customerId?: string; lines: DiscountLine[] }
-): Promise<Prisma.Decimal> {
-  const { code, amount } = await checkDiscountCode(tx, input);
-  // Personal de un uso → se marca usado; reusable (descuento permanente de
-  // nivel) se queda disponible.
-  // Condicional: si dos cajas cobran el mismo cupón a la vez, solo una gana.
-  if (code.customerId && !code.isReusable) {
-    const claimed = await tx.discountCode.updateMany({
-      where: { id: code.id, usedAt: null, isActive: true },
-      data: { usedAt: new Date() },
-    });
-    if (claimed.count === 0) throw new Error("Este cupón ya se usó.");
-  }
-  return amount;
-}
-
+// Líneas de la cuenta vistas por un cupón (la regla está en
+// lib/discount-rules.ts). El envío es una línea más, pero ningún cupón lo descuenta.
 function resolvedToDiscountLines(items: ResolvedSaleItem[]): DiscountLine[] {
   return items.map((item) => ({
     productVariantId: item.productVariantId,
@@ -295,6 +181,7 @@ function resolvedToDiscountLines(items: ResolvedSaleItem[]): DiscountLine[] {
     variantPrice: item.variantPrice,
     lineTotal: item.lineTotal,
     discountable: !item.hasAutomaticPromotion,
+    isDelivery: item.productId === DELIVERY_PRODUCT_ID,
   }));
 }
 
@@ -303,7 +190,7 @@ function resolvedToDiscountLines(items: ResolvedSaleItem[]): DiscountLine[] {
 async function persistedDiscountLines(tx: Prisma.TransactionClient | typeof prisma, saleId: string): Promise<DiscountLine[]> {
   const items = await tx.saleItem.findMany({
     where: { saleId },
-    include: { productVariant: { select: { price: true, product: { select: { category: { select: { businessUnit: true } } } } } } },
+    include: { productVariant: { select: { price: true, productId: true, product: { select: { category: { select: { businessUnit: true } } } } } } },
   });
   return items.map((item) => ({
     productVariantId: item.productVariantId,
@@ -312,6 +199,7 @@ async function persistedDiscountLines(tx: Prisma.TransactionClient | typeof pris
     variantPrice: item.productVariant?.price ?? null,
     lineTotal: item.lineTotal,
     discountable: item.comboId === null && item.lineTotal.equals(item.unitPrice.mul(item.quantity)),
+    isDelivery: item.productVariant?.productId === DELIVERY_PRODUCT_ID,
   }));
 }
 
@@ -370,6 +258,9 @@ type ResolvedSaleItem = {
   hasAutomaticPromotion: boolean;
   // Se cobró a precio de mayoreo (SaleItem.isWholesale).
   isWholesale?: boolean;
+  // Pieza de un pedido en línea con cupón: su precio ya se aceptó con ese
+  // descuento, así que no entra a otra promoción.
+  priceAccepted?: boolean;
   // Para cupones con alcance (DiscountCode.businessUnit / productVariantId).
   businessUnit: BusinessUnit;
   variantPrice: Prisma.Decimal;
@@ -447,7 +338,7 @@ async function applyPromotions(
   // al 50%" como ejemplo de Día temático.
   function isEligible(item: ResolvedSaleItem) {
     const hasRealModifier = item.modifiers.some((m) => !m.priceDelta.equals(0));
-    return !hasRealModifier && item.extraIngredients.length === 0 && !item.hasAutomaticPromotion;
+    return !hasRealModifier && item.extraIngredients.length === 0 && !item.hasAutomaticPromotion && !item.priceAccepted;
   }
 
   // Un ingrediente extra sí puede ir dentro de un paquete (a diferencia
@@ -459,7 +350,7 @@ async function applyPromotions(
   }
   function comboEligible(item: ResolvedSaleItem) {
     const hasRealModifier = item.modifiers.some((m) => !m.priceDelta.equals(0));
-    return !hasRealModifier && !item.hasAutomaticPromotion;
+    return !hasRealModifier && !item.hasAutomaticPromotion && !item.priceAccepted;
   }
 
   // --- Paquetes (Combo) — match por PRODUCTO+cantidad (cualquier
@@ -623,16 +514,65 @@ async function orderPriceCapsFor(db: Prisma.TransactionClient, onlineOrderId: st
     select: {
       status: true,
       deliveryFee: true,
+      discountTotal: true,
       deliveryZone: { select: { variantId: true } },
       items: { select: { productVariantId: true, unitPrice: true, quantity: true } },
     },
   });
   if (!order || (order.status !== "NUEVO" && order.status !== "LISTO")) return null;
+  const exact = order.discountTotal.gt(0);
   const caps = buildOrderPriceCaps(
-    order.items.map((i) => ({ productVariantId: i.productVariantId, unitPrice: i.unitPrice.toNumber(), quantity: i.quantity }))
+    order.items.map((i) => ({ productVariantId: i.productVariantId, unitPrice: i.unitPrice.toNumber(), quantity: i.quantity })),
+    exact
   );
-  if (order.deliveryFee.gt(0)) caps.set(deliveryVariantIdFor(order), { price: order.deliveryFee.toNumber(), remaining: 1 });
+  if (order.deliveryFee.gt(0)) caps.set(deliveryVariantIdFor(order), { price: order.deliveryFee.toNumber(), remaining: 1, exact });
   return caps;
+}
+
+// Cupón que el cliente usó al pedir en línea: en caja viene aplicado con lo
+// que se le descontó entonces, aunque ya haya vencido. No se vuelve a validar
+// ni a consumir (quedó apartado al crear el pedido).
+async function orderCouponFor(db: Prisma.TransactionClient, onlineOrderId: string | undefined, sold: ResolvedSaleItem[]) {
+  if (!onlineOrderId) return null;
+  const order = await db.onlineOrder.findUnique({
+    where: { id: onlineOrderId },
+    select: {
+      folio: true,
+      status: true,
+      discountTotal: true,
+      discountCode: { include: COUPON_LABEL_INCLUDE },
+      items: {
+        select: {
+          productVariantId: true,
+          unitPrice: true,
+          listPrice: true,
+          quantity: true,
+          productVariant: { select: { product: { select: { category: { select: { businessUnit: true } } } } } },
+        },
+      },
+    },
+  });
+  if (!order || (order.status !== "NUEVO" && order.status !== "LISTO") || order.discountTotal.lessThanOrEqualTo(0)) return null;
+  const code = order.discountCode;
+  const amount = acceptedOrderDiscount(
+    order.discountTotal.toNumber(),
+    order.items.map((i) => ({
+      productVariantId: i.productVariantId,
+      unitPrice: i.unitPrice.toNumber(),
+      quantity: i.quantity,
+      eligible:
+        i.listPrice === null && (!code?.businessUnit || i.productVariant.product.category.businessUnit === code.businessUnit),
+    })),
+    sold,
+    code?.productVariantId ?? null
+  );
+  return {
+    folio: order.folio,
+    codeId: code?.id ?? null,
+    customerId: code?.customerId ?? null,
+    label: code ? couponLabel(code) : "Descuento",
+    amount: new Prisma.Decimal(amount),
+  };
 }
 
 async function resolveSaleItems(
@@ -893,6 +833,7 @@ async function resolveSaleItems(
       comboId: null,
       hasAutomaticPromotion: wholesale !== null,
       isWholesale: wholesale !== null,
+      priceAccepted: orderCaps?.get(variant.id)?.exact ?? false,
       businessUnit: variant.product.category.businessUnit,
       variantPrice: listPrice,
     });
@@ -1214,19 +1155,23 @@ export const previewSaleTotal = safeAction(async function previewSaleTotal(
   // Si este empleado puede confirmar la venta aun con faltantes
   // (Configuración → Inventario).
   canOverrideShortage: boolean;
+  // Cupón que ya trae el pedido en línea (no admite otro descuento).
+  orderCoupon: { label: string; amount: number } | null;
 }> {
   await assertSessionEmployee(employeeId);
   if (items.length === 0) {
-    return { subtotal: 0, discountableSubtotal: 0, appliedPromotions: [], shortages: [], canOverrideShortage: true };
+    return { subtotal: 0, discountableSubtotal: 0, appliedPromotions: [], shortages: [], canOverrideShortage: true, orderCoupon: null };
   }
 
-  const { subtotal, discountableSubtotal, appliedPromotions, consumption } = await resolveSaleItems(prisma, items, {
+  const { saleItemsData, subtotal, discountableSubtotal, appliedPromotions, consumption } = await resolveSaleItems(prisma, items, {
     strict: true,
     onlineOrderId,
     customerId,
   });
   const shortages = await findShortages(prisma, consumption, onlineOrderId);
+  const orderCoupon = await orderCouponFor(prisma, onlineOrderId, saleItemsData);
   return {
+    orderCoupon: orderCoupon && { label: orderCoupon.label, amount: orderCoupon.amount.toNumber() },
     subtotal: subtotal.toNumber(),
     discountableSubtotal: discountableSubtotal.toNumber(),
     appliedPromotions,
@@ -1322,7 +1267,7 @@ export const createSale = safeAction(async function createSale(input: CreateSale
   // venta ya registrada no vuelve a pedir PIN).
   await assertPosIdentified();
 
-  const sale = await prisma.$transaction(async (tx) => {
+  const { createdSale: sale, welcomeCoupons } = await prisma.$transaction(async (tx) => {
     const shift = await tx.shift.findUnique({ where: { id: input.shiftId } });
     if (!shift || shift.status !== "ABIERTO" || shift.branchId !== input.branchId) {
       throw new Error("No hay un turno abierto válido para esta venta.");
@@ -1356,8 +1301,16 @@ export const createSale = safeAction(async function createSale(input: CreateSale
     if (input.discountCodeId && input.manualDiscount) {
       throw new Error("Solo se puede aplicar un tipo de descuento por venta.");
     }
+    const orderCoupon = await orderCouponFor(tx, input.onlineOrderId, saleItemsData);
+    if (orderCoupon && (input.discountCodeId || input.manualDiscount || input.redeemPoints)) {
+      throw new Error(`El pedido ${orderCoupon.folio} ya trae un cupón: no admite otro descuento.`);
+    }
+    if (orderCoupon?.customerId && orderCoupon.customerId !== input.customerId) {
+      throw new Error(`El cupón del pedido ${orderCoupon.folio} es de su cliente: cobra el pedido a su nombre.`);
+    }
 
-    let discountTotal = new Prisma.Decimal(0);
+    const orderCouponUsed = orderCoupon !== null && orderCoupon.amount.greaterThan(0);
+    let discountTotal = orderCoupon?.amount ?? new Prisma.Decimal(0);
     let manualDiscountData: {
       type: DiscountType;
       value: Prisma.Decimal;
@@ -1427,7 +1380,7 @@ export const createSale = safeAction(async function createSale(input: CreateSale
         tableNumber: input.tableNumber?.trim().slice(0, 60) || null,
         domicilioOrigen: input.orderType === "DOMICILIO" ? input.domicilioOrigen ?? null : null,
         customerId: input.customerId || null,
-        discountCodeId: input.discountCodeId || null,
+        discountCodeId: orderCoupon ? (orderCouponUsed ? orderCoupon.codeId : null) : input.discountCodeId || null,
         subtotal,
         discountTotal,
         pointsRedeemed: redemption?.points ?? 0,
@@ -1468,10 +1421,16 @@ export const createSale = safeAction(async function createSale(input: CreateSale
       saleId: createdSale.id,
     });
 
+    let welcomeCoupons: string[] = [];
     if (redemption && input.customerId) await recordRedemption(tx, createdSale.id, input.customerId, redemption.quotes);
     if (input.customerId) {
       await awardSalePoints(tx, createdSale.id, input.customerId);
+      // Después del descuento: no sirve en esta misma compra.
+      welcomeCoupons = await activateWelcomeCoupon(tx, createdSale.id, input.customerId);
     }
+
+    // En caja se quitó todo lo que descontaba su cupón: no se gastó.
+    if (orderCoupon && input.onlineOrderId && !orderCouponUsed) await releaseOrderCoupon(tx, input.onlineOrderId);
 
     if (input.onlineOrderId) {
       const { count } = await tx.onlineOrder.updateMany({
@@ -1481,8 +1440,9 @@ export const createSale = safeAction(async function createSale(input: CreateSale
       if (count === 0) throw new Error("Ese pedido en línea ya se cobró o se canceló.");
     }
 
-    return createdSale;
+    return { createdSale, welcomeCoupons };
   });
+  notifyWelcomeCoupons(welcomeCoupons);
 
   await consumePosIdentification();
   // Cajón de dinero (lib/cash-drawer.ts): se abre al cobrar en efectivo.
@@ -1759,7 +1719,7 @@ export const closeTab = safeAction(async function closeTab(input: CloseTabInput)
   if (alreadyClosed && alreadyClosed.id === input.saleId) return serializeSale(alreadyClosed);
   await assertPosIdentified();
 
-  const sale = await prisma.$transaction(async (tx) => {
+  const { closedSale: sale, welcomeCoupons } = await prisma.$transaction(async (tx) => {
     let existing = await loadOpenTab(tx, input.saleId, input.branchId, input.shiftId);
     const tabCustomerId = input.customerId || existing.customerId;
     if (tabCustomerId) await lockCustomer(tx, tabCustomerId);
@@ -1908,13 +1868,16 @@ export const closeTab = safeAction(async function closeTab(input: CloseTabInput)
       );
     }
 
+    let welcomeCoupons: string[] = [];
     if (redemption && customerId) await recordRedemption(tx, closedSale.id, customerId, redemption.quotes);
     if (customerId) {
       await awardSalePoints(tx, closedSale.id, customerId);
+      welcomeCoupons = await activateWelcomeCoupon(tx, closedSale.id, customerId);
     }
 
-    return closedSale;
+    return { closedSale, welcomeCoupons };
   });
+  notifyWelcomeCoupons(welcomeCoupons);
 
   await consumePosIdentification();
   if (input.payments.some((p) => p.method === "EFECTIVO" && p.amount > 0)) openCashDrawerAfterCash();
@@ -2473,7 +2436,10 @@ export const cancelSale = safeAction(async function cancelSale(input: CancelSale
     }
     if (sale.discountCodeId) {
       await withdrawReleasedCouponIfUnearned(tx, sale.discountCodeId);
+      await withdrawReleasedWelcomeCoupon(tx, sale.discountCodeId);
     }
+    // Si esta venta activó el cupón de bienvenida, vuelve a esperar.
+    await revertWelcomeCoupon(tx, sale.id);
     await restoreVoucherPayments(tx, sale.id);
   });
 
@@ -2675,7 +2641,9 @@ export const createSaleReturn = safeAction(async function createSaleReturn(input
           await tx.discountCode.update({ where: { id: code.id }, data: { usedAt: null } });
         }
         await withdrawReleasedCouponIfUnearned(tx, sale.discountCodeId);
+        await withdrawReleasedWelcomeCoupon(tx, sale.discountCodeId);
       }
+      await revertWelcomeCoupon(tx, sale.id);
     }
 
     // Inventario: lo que consume hoy la receta de cada pieza (ver

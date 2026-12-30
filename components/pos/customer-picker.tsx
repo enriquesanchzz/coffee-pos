@@ -135,7 +135,6 @@ export function CustomerPicker({
   const [justCreatedCustomer, setJustCreatedCustomer] = useState<{
     id: string;
     loyaltyCardCode: string;
-    welcomeCouponCode: string | null;
     whatsapp: CardSendResult;
   } | null>(null);
 
@@ -223,7 +222,6 @@ export function CustomerPicker({
         setJustCreatedCustomer({
           id: created.id,
           loyaltyCardCode: created.loyaltyCardCode,
-          welcomeCouponCode: created.welcomeCouponCode,
           whatsapp: created.whatsapp,
         });
       } catch (err) {
@@ -398,7 +396,7 @@ export function CustomerPicker({
           customerId={justCreatedCustomer.id}
           phone={selectedCustomer?.phone ?? ""}
           loyaltyCardCode={justCreatedCustomer.loyaltyCardCode}
-          welcomeCouponCode={justCreatedCustomer.welcomeCouponCode}
+          welcomeCouponCode={null}
           initialResult={justCreatedCustomer.whatsapp}
         />
       ) : (
@@ -495,9 +493,9 @@ export function CustomerPicker({
   );
 }
 
-// Cliente que se registró en línea (patadeperro.club/registro): su cupón de
-// bienvenida se activa hasta que quien atiende confirma que el teléfono es
-// suyo — así inventar teléfonos en el sitio no da cupones.
+// Cliente que se registró en línea (patadeperro.club/registro): quien atiende
+// confirma que el teléfono es suyo. El cupón de bienvenida no depende de esto:
+// se activa con su primera compra.
 function WebSignupConfirm({
   employeeId,
   customer,
@@ -516,7 +514,7 @@ function WebSignupConfirm({
     <div className="flex basis-full flex-col gap-2 rounded-md border border-primary/40 bg-primary/10 p-3 text-sm">
       <p>
         <span className="font-semibold">Se registró en línea.</span> Pregúntale su teléfono: debe terminar en{" "}
-        <span className="font-mono font-semibold">{lastDigits}</span>. Al confirmarlo se activa su cupón de bienvenida.
+        <span className="font-mono font-semibold">{lastDigits}</span>. Su cupón de bienvenida se activa con su primera compra.
       </p>
       {error && <Alert variant="error">{error}</Alert>}
       <Button
@@ -529,7 +527,7 @@ function WebSignupConfirm({
             try {
               const updated = await confirmWebCustomer({ employeeId, customerId: customer.id });
               onConfirmed(updated);
-              notify("Teléfono confirmado: su cupón de bienvenida ya está activo.");
+              notify("Teléfono confirmado.");
             } catch (err) {
               setError(err instanceof Error ? err.message : "No se pudo confirmar.");
             }

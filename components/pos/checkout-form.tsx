@@ -185,6 +185,9 @@ export function CheckoutForm({
   // valida el monto exacto al cobrar y rechaza un desajuste con seguridad.
   const [verifiedDiscountableSubtotal, setVerifiedDiscountableSubtotal] = useState<number | null>(null);
   const [appliedPromotions, setAppliedPromotions] = useState<AppliedPromotion[]>([]);
+  // Cupón que el cliente usó al pedir en línea: ya viene aplicado y el
+  // pedido no admite otro descuento.
+  const [orderCoupon, setOrderCoupon] = useState<{ label: string; amount: number } | null>(null);
   // Insumos que no alcanzan para esta ronda — se advierte y solo se cobra
   // si el cajero confirma "vender de todos modos" (QA-003).
   const [shortages, setShortages] = useState<StockShortage[]>([]);
@@ -219,6 +222,7 @@ export function CheckoutForm({
       setVerifiedDiscountableSubtotal(0);
       setAppliedPromotions([]);
       setShortages([]);
+      setOrderCoupon(null);
       return;
     }
     let cancelled = false;
@@ -234,6 +238,7 @@ export function CheckoutForm({
           appliedPromotions: promos,
           shortages: missing,
           canOverrideShortage: canOverride,
+          orderCoupon: coupon,
         }) => {
           if (!cancelled) {
             setVerifiedSubtotal(serverSubtotal);
@@ -241,6 +246,11 @@ export function CheckoutForm({
             setAppliedPromotions(promos);
             setShortages(missing);
             setCanOverrideShortage(canOverride);
+            setOrderCoupon(coupon);
+            if (coupon) {
+              setDiscountMode("NINGUNO");
+              resetDiscountState();
+            }
           }
         }
       )
@@ -438,8 +448,9 @@ export function CheckoutForm({
   // computeDiscountableSubtotal — así que activeTabBaseTotal se suma tal
   // cual, igual que antes).
   const discountableBase = (verifiedDiscountableSubtotal ?? subtotal()) + (activeTabBaseTotal ?? 0);
-  const discountPreview =
-    discountMode === "CODIGO" && resolvedCode
+  const discountPreview = orderCoupon
+    ? orderCoupon.amount
+    : discountMode === "CODIGO" && resolvedCode
       ? codeAmount ?? (resolvedCode.scoped ? 0 : previewDiscountAmount(resolvedCode.type, resolvedCode.value, discountableBase))
       : discountMode === "MANUAL"
         ? previewDiscountAmount(manualType, Number(manualValue) || 0, discountableBase)
@@ -977,8 +988,15 @@ export function CheckoutForm({
           propina): así el Total de arriba ya es el definitivo cuando se
           captura lo recibido y el cambio sale bien. Cupón o descuento va
           plegado (es lo menos frecuente) y se queda abierto mientras haya un
-          descuento a medio capturar. */}
-      <div className="rounded-md border border-border">
+          descuento a medio capturar. Un pedido en línea con cupón ya trae el
+          suyo y no admite otro. */}
+      {orderCoupon && (
+        <p className="rounded-md border border-border p-3 text-sm" data-testid="cupon-del-pedido">
+          <span className="font-medium">Cupón del pedido: {orderCoupon.label}</span>{" "}
+          <span className="tabular-nums">−{formatCurrency(orderCoupon.amount)}</span>. Ya está aplicado; no admite otro descuento.
+        </p>
+      )}
+      <div className={cn("rounded-md border border-border", orderCoupon && "hidden")}>
         <button
           type="button"
           onClick={() => setAdjustOpen((v) => !v)}

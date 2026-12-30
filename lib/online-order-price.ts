@@ -11,12 +11,16 @@ export type OrderPriceCap = {
   price: number;
   // Piezas del pedido a ese precio que aún no se usan en esta venta.
   remaining: number;
+  // Pedido con cupón: se cobra exactamente el precio aceptado, aunque el
+  // actual haya bajado (el total ya se le dijo, y pudo pagarse en línea).
+  exact?: boolean;
 };
 
 // Piezas por variante del pedido. Una variante repetida (no debería) se
 // queda con el precio más bajo.
 export function buildOrderPriceCaps(
-  items: { productVariantId: string; unitPrice: number; quantity: number }[]
+  items: { productVariantId: string; unitPrice: number; quantity: number }[],
+  exact = false
 ): Map<string, OrderPriceCap> {
   const caps = new Map<string, OrderPriceCap>();
   for (const item of items) {
@@ -24,6 +28,7 @@ export function buildOrderPriceCaps(
     caps.set(item.productVariantId, {
       price: prev ? Math.min(prev.price, item.unitPrice) : item.unitPrice,
       remaining: (prev?.remaining ?? 0) + item.quantity,
+      ...(exact ? { exact } : {}),
     });
   }
   return caps;
@@ -44,5 +49,48 @@ export function takeOrderPrice(
   const cap = caps?.get(variantId);
   if (!cap || !plainLine || quantity > cap.remaining) return currentPrice;
   cap.remaining -= quantity;
-  return Math.min(currentPrice, cap.price);
+  return cap.exact ? cap.price : Math.min(currentPrice, cap.price);
+}
+
+// Pedido con cupón: en caja se cobra lo que el cliente aceptó al pedir. Si
+// se entrega completo es el descuento del pedido, tal cual; si en caja se
+// quitaron piezas, la parte que toca a las que se quedan. Las que se agregan
+// en caja no entran.
+export type OrderDiscountItem = {
+  productVariantId: string;
+  unitPrice: number;
+  quantity: number;
+  // El cupón aplicó a esta línea.
+  eligible: boolean;
+};
+
+export function acceptedOrderDiscount(
+  discountTotal: number,
+  items: OrderDiscountItem[],
+  sold: { productVariantId: string; quantity: number }[],
+  // Cupón de producto gratis: vale por una pieza de esta variante.
+  freeVariantId: string | null = null
+): number {
+  const soldBy = new Map<string, number>();
+  for (const line of sold) soldBy.set(line.productVariantId, (soldBy.get(line.productVariantId) ?? 0) + line.quantity);
+  if (freeVariantId) return (soldBy.get(freeVariantId) ?? 0) > 0 ? discountTotal : 0;
+  const cents = (n: number) => Math.round(n * 100);
+  let ordered = 0;
+  let kept = 0;
+  for (const item of items) {
+    if (!item.eligible) continue;
+    ordered += cents(item.unitPrice) * item.quantity;
+    kept += cents(item.unitPrice) * Math.min(item.quantity, soldBy.get(item.productVariantId) ?? 0);
+  }
+  if (ordered === 0 || kept === ordered) return discountTotal;
+  return Math.round((cents(discountTotal) * kept) / ordered) / 100;
+}
+
+// Total de un pedido en línea: la única suma. El descuento del cupón nunca
+// toca el envío.
+type Amount = number | { toNumber(): number };
+const num = (n: Amount) => (typeof n === "number" ? n : n.toNumber());
+
+export function onlineOrderTotal(order: { subtotal: Amount; discountTotal: Amount; deliveryFee: Amount }): number {
+  return Math.round((num(order.subtotal) - num(order.discountTotal) + num(order.deliveryFee)) * 100) / 100;
 }

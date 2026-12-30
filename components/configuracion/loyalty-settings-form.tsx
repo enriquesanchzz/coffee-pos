@@ -125,7 +125,7 @@ export function LoyaltySettingsForm({ initial }: { initial: BusinessSettings }) 
             value={couponPercent}
             onChange={(e) => setCouponPercent(e.target.value)}
           />
-          <p className="text-xs text-muted-foreground">0 = no se regala cupón al registrar un cliente.</p>
+          <p className="text-xs text-muted-foreground">Se activa con la primera compra del cliente. 0 = no se regala.</p>
         </div>
         <div className="flex flex-col gap-1">
           <Label htmlFor="welcome-days">Vigencia del cupón (días)</Label>
@@ -138,7 +138,7 @@ export function LoyaltySettingsForm({ initial }: { initial: BusinessSettings }) 
             value={validDays}
             onChange={(e) => setValidDays(e.target.value)}
           />
-          <p className="text-xs text-muted-foreground">Vacío = no vence.</p>
+          <p className="text-xs text-muted-foreground">Desde que se activa. Vacío = no vence.</p>
         </div>
       </div>
     </SettingsCard>

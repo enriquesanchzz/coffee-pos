@@ -70,7 +70,8 @@ function FormError({ state }: { state: ReturnType<typeof useFormState> }) {
   );
 }
 
-export function LoginForm({ signupEnabled }: { signupEnabled: boolean }) {
+// next: a dónde va al entrar (rutas fijas de la página, nunca una URL libre).
+export function LoginForm({ signupEnabled, next = "/cuenta" }: { signupEnabled: boolean; next?: "/cuenta" | "/tienda/carrito" }) {
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const state = useFormState();
@@ -91,7 +92,7 @@ export function LoginForm({ signupEnabled }: { signupEnabled: boolean }) {
           )
         )
           return;
-        void state.send("/api/cuenta/entrar", { phone, password }, () => window.location.assign("/cuenta"));
+        void state.send("/api/cuenta/entrar", { phone, password }, () => window.location.assign(next));
       }}
     >
       <div className="flex flex-col gap-1.5">

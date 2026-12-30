@@ -2772,12 +2772,9 @@ se piden en línea: se capturan en Clientes.
   `lib/public-signup.ts`: valida todo, campo trampa contra bots, límite de 20
   registros por IP y 300 en total por hora (en memoria). Los errores de captura
   no gastan cupo.
-- **Cupón de bienvenida inactivo** (`Customer.source = WEB`): se activa
-  cuando quien atiende confirma el teléfono en el POS (aviso "Se registró en
-  línea" en el cliente elegido → `confirmWebCustomer`), y su vigencia corre
-  desde ahí. Así inventar teléfonos no da cupones. Al cliente se
-  le dice "Se activa tras tu primera compra": esa regla se programa junto con
-  los cupones en línea; mientras, sigue activándose al confirmar el teléfono.
+- **Cupón de bienvenida inactivo:** se activa con la primera compra del
+  cliente (`docs/cupones-tienda.md`). Confirmar el teléfono en el POS (aviso
+  "Se registró en línea" → `confirmWebCustomer`) ya no lo activa.
 - **Teléfono repetido**: aviso genérico, sin decir de quién es ("entra a
   tu cuenta o escríbenos por WhatsApp"). En el POS, cualquier cliente elegido con teléfono y tarjeta tiene
   "Enviar tarjeta por WhatsApp" (antes solo el recién creado). Los mensajes
@@ -2886,7 +2883,7 @@ Sin conexión todo sigue como antes (links manuales).
     listo/en camino y cancelado (en las acciones de `/pedidos`). La tarjeta
     del pedido muestra el estado; si ya salió, el botón manual pasa a
     "Escribirle por WhatsApp".
-  - Tarjeta: bienvenida con cupón al crear un cliente que **aceptó
+  - Tarjeta (y su cupón, al activarse con la primera compra): al crear un cliente que **aceptó
     WhatsApp** (casilla nueva en Clientes y en el alta rápida del POS) y al
     confirmar en caja un registro web con permiso. "Enviar tarjeta por
     WhatsApp" (`components/clientes/send-card-whatsapp.tsx`) la manda
@@ -3753,3 +3750,12 @@ La guía está en `docs/pago-en-linea.md`. El dueño eligió Clip; Mercado Pago 
 - **Base de datos:** migración `20270117100000_pago_en_linea_clip`.
 - **A mano en Windows:** agregar `api/tienda/clip` al `path` de `C:\PataDePerro\tunel\config.yml`. No hay variables de entorno nuevas.
 - **Sin probar contra Clip real:** no hay modo de prueba para este producto. Falta la compra real de poco monto y su reembolso.
+
+## Cupones en la tienda y cupón de bienvenida (30/12/2026)
+
+Fase 2 del rediseño. La guía está en `docs/cupones-tienda.md`.
+
+- **Qué es:** el cliente usa un cupón o código al pedir en línea y paga ese total en Clip o al recibir. El cupón de bienvenida se activa con la primera compra, no al confirmar el teléfono.
+- **En el código:** la regla de cupones salió de `actions/pos.ts` a `lib/discount-rules.ts`; la comparten la caja y la tienda.
+- **Base de datos:** migración `20270119100000_cupon_pedido_en_linea`.
+- **A mano en Windows:** agregar `api/tienda/cupon` al `path` de `C:\PataDePerro\tunel\config.yml`.

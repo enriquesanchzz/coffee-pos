@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { getBusinessSettings } from "@/lib/settings";
 import { getSignedInCustomer } from "@/lib/customer-account";
 import { formatCurrency } from "@/lib/utils";
+import { onlineOrderTotal } from "@/lib/online-order-price";
 import { formatDateTime } from "@/lib/time";
 import { StoreShell } from "@/components/publico/store-shell";
 import { BackButton } from "@/components/publico/back-button";
@@ -36,7 +37,7 @@ export default async function CuentaPage({ searchParams }: { searchParams: Promi
       where: { customerId: me.id, kind: "PEDIDO" },
       orderBy: { createdAt: "desc" },
       take: 5,
-      select: { id: true, folio: true, publicToken: true, status: true, subtotal: true, deliveryFee: true, createdAt: true },
+      select: { id: true, folio: true, publicToken: true, status: true, subtotal: true, discountTotal: true, deliveryFee: true, createdAt: true },
     }),
     searchParams,
   ]);
@@ -97,7 +98,7 @@ export default async function CuentaPage({ searchParams }: { searchParams: Promi
                     </span>
                     <span className="block text-sm text-pdp-text-2">{formatDateTime(o.createdAt)}</span>
                   </span>
-                  <span className="font-semibold tabular-nums">{formatCurrency(o.subtotal.add(o.deliveryFee).toNumber())}</span>
+                  <span className="font-semibold tabular-nums">{formatCurrency(onlineOrderTotal(o))}</span>
                 </Link>
               </li>
             ))}

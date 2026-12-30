@@ -1,6 +1,7 @@
 import "server-only";
 import { headers } from "next/headers";
 import { Prisma } from "@prisma/client";
+import { onlineOrderTotal } from "./online-order-price";
 import { prisma } from "./prisma";
 import { DEFAULT_BRANCH_ID } from "./constants";
 import { normalizePhoneMx } from "./validation";
@@ -235,11 +236,11 @@ export async function getCartResults(now = new Date()) {
   if (carts.length === 0) return summarizeCartResults([], []);
   const orders = await prisma.onlineOrder.findMany({
     where: { kind: "PEDIDO", phone: { in: Array.from(new Set(carts.map((c) => c.phone))) }, status: { notIn: ["CANCELADO", "POR_PAGAR"] }, createdAt: { gte: since } },
-    select: { id: true, phone: true, createdAt: true, subtotal: true, deliveryFee: true },
+    select: { id: true, phone: true, createdAt: true, subtotal: true, discountTotal: true, deliveryFee: true },
   });
   return summarizeCartResults(
     carts.map((c) => ({ phone: c.phone, remindedAt: c.remindedAt! })),
-    orders.map((o) => ({ id: o.id, phone: o.phone, at: o.createdAt, total: o.subtotal.toNumber() + o.deliveryFee.toNumber() })),
+    orders.map((o) => ({ id: o.id, phone: o.phone, at: o.createdAt, total: onlineOrderTotal(o) })),
     CART_RESULT_DAYS
   );
 }
