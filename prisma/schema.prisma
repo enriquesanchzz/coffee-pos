@@ -894,7 +894,9 @@ model UnitConversion {
 // Características que pide el alta de un producto según su categoría.
 enum ProductTrait {
   PREPARADO // se prepara con receta (bebidas, comida); sin existencias por pieza
-  TALLA // talla, medidas y razas de ejemplo
+  TALLA // talla de cada variante (XS, S, M…)
+  MEDIDAS // medidas de ropa: cuello, pecho, lomo, peso y razas de ejemplo
+  TAMANO // tamaño de cada variante (chico, mediano, grande…)
   COLOR
   COMESTIBLE // ingredientes (alergias de mascotas) y caducidad
   MORDIDA

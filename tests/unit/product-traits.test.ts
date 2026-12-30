@@ -26,5 +26,11 @@ test("normalizeTraits: solo valores del negocio, sin repetir y en orden", () => 
 
 test("resumen de lo que pide una categoría", () => {
   assert.equal(traitsSummary([]), "Solo nombre, precio y existencias");
-  assert.equal(traitsSummary(["TALLA", "COLOR"]), "Talla y medidas · Color");
+  assert.equal(traitsSummary(["TALLA", "COLOR"]), "Talla · Color");
+  assert.equal(traitsSummary(["TALLA", "MEDIDAS", "COLOR"]), "Talla · Medidas de ropa · Color");
+});
+
+test("Talla, Medidas de ropa y Tamaño son casillas separadas y van en orden", () => {
+  assert.deepEqual(normalizeTraits(["COLOR", "TAMANO", "MEDIDAS", "TALLA"], "PET_SHOP"), ["TALLA", "MEDIDAS", "TAMANO", "COLOR"]);
+  assert.deepEqual(normalizeTraits(["TAMANO"], "CAFE"), ["TAMANO"]);
 });

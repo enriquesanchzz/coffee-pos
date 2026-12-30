@@ -19,7 +19,19 @@ export const PRODUCT_TRAITS: {
     hint: "Bebidas y comida: temperatura, onzas, receta, leches y extras. Sin existencias por pieza.",
     units: ["CAFE", "PET_SHOP"],
   },
-  { value: "TALLA", label: "Talla y medidas", hint: "Talla, cuello, pecho, lomo, peso y razas de ejemplo.", units: ["PET_SHOP", "CAFE"] },
+  { value: "TALLA", label: "Talla", hint: "Talla de cada variante (XS, S, M…).", units: ["PET_SHOP", "CAFE"] },
+  {
+    value: "MEDIDAS",
+    label: "Medidas de ropa",
+    hint: "Cuello, pecho, lomo, peso y razas de ejemplo.",
+    units: ["PET_SHOP", "CAFE"],
+  },
+  {
+    value: "TAMANO",
+    label: "Tamaño",
+    hint: "Tamaño de cada variante (chico, mediano, grande…): camas, transportadoras, platos.",
+    units: ["PET_SHOP", "CAFE"],
+  },
   { value: "COLOR", label: "Color", hint: "Color de cada variante.", units: ["PET_SHOP", "CAFE"] },
   {
     value: "COMESTIBLE",
@@ -67,7 +79,7 @@ export function hasTrait(traits: readonly ProductTrait[], trait: ProductTrait) {
   return traits.includes(trait);
 }
 
-// Resumen corto para la tarjeta de una categoría ("Talla y medidas · Color").
+// Resumen corto para la tarjeta de una categoría ("Talla · Medidas de ropa · Color").
 export function traitsSummary(traits: readonly ProductTrait[]): string {
   if (traits.length === 0) return "Solo nombre, precio y existencias";
   return traits.map((t) => PRODUCT_TRAITS.find((p) => p.value === t)?.label ?? t).join(" · ");
