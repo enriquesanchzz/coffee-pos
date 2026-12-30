@@ -622,6 +622,12 @@ model Branch {
   // loyaltyPointValue pesos. Por negocio: si se puede canjear, compra
   // mínima, % máximo de la compra y tope en pesos por venta.
   loyaltyPointValue           Decimal           @default(1) @db.Decimal(10, 2)
+  // Presupuesto de recompensas (% de las ventas): indicador del reporte de
+  // lealtad, no un límite. Puntos generados / bienvenida / cumpleaños y
+  // niveles; el total es la suma.
+  loyaltyBudgetPointsPercent  Decimal           @default(2) @db.Decimal(5, 2)
+  loyaltyBudgetWelcomePercent Decimal           @default(0.5) @db.Decimal(5, 2)
+  loyaltyBudgetRewardsPercent Decimal           @default(0.5) @db.Decimal(5, 2)
   loyaltyRedeemEnabledCafe    Boolean           @default(true)
   loyaltyRedeemEnabledPetShop Boolean           @default(true)
   loyaltyRedeemMinCafe        Decimal           @default(200) @db.Decimal(10, 2)

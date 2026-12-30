@@ -1,6 +1,7 @@
 "use server";
 
 import { safeAction } from "@/lib/safe-action";
+import { budgetProblem, type LoyaltyBudget } from "@/lib/loyalty-budget-shared";
 import { auditSettings } from "@/lib/audit";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -313,6 +314,25 @@ export const updateRedeemSettings = safeAction(auditSettings("Canje de puntos", 
   revalidatePath("/", "layout");
 }));
 
+// Presupuesto de recompensas (% de las ventas): solo indicador del reporte
+// de lealtad, no cambia qué se entrega.
+function budgetData(budget: LoyaltyBudget) {
+  const problem = budgetProblem(budget);
+  if (problem) throw new Error(problem);
+  const pct = (n: number) => Math.round(n * 100) / 100;
+  return {
+    loyaltyBudgetPointsPercent: pct(budget.pointsPercent),
+    loyaltyBudgetWelcomePercent: pct(budget.welcomePercent),
+    loyaltyBudgetRewardsPercent: pct(budget.rewardsPercent),
+  };
+}
+
+export const updateLoyaltyBudget = safeAction(auditSettings("Presupuesto de lealtad", async function updateLoyaltyBudget(input: LoyaltyBudget) {
+  await requireConfigActor();
+  await prisma.branch.update({ where: { id: DEFAULT_BRANCH_ID }, data: budgetData(input) });
+  revalidatePath("/", "layout");
+}));
+
 // Exclusiones del programa de puntos: % de puntos de una categoría o de un
 // producto (null = normal / como su categoría, 0 = excluido, 50 = mitad).
 // Aplica a los cobros siguientes.
@@ -617,7 +637,7 @@ export const updateTaxSettings = safeAction(auditSettings("Impuestos", async fun
 
 // Restaura una sección a los valores originales (los @default del schema).
 export const resetSettingsSection = safeAction(auditSettings("Restablecer sección", async function resetSettingsSection(
-  section: "cobro" | "caja" | "lealtad" | "canje" | "cumpleanos" | "recordatorios" | "descuentos" | "inventario" | "seguridad" | "impuestos"
+  section: "cobro" | "caja" | "lealtad" | "canje" | "presupuesto" | "cumpleanos" | "recordatorios" | "descuentos" | "inventario" | "seguridad" | "impuestos"
 ) {
   await requireConfigActor();
   const d = DEFAULT_SETTINGS;
@@ -645,6 +665,7 @@ export const resetSettingsSection = safeAction(auditSettings("Restablecer secci�
       welcomeCouponValidDays: d.welcomeCouponValidDays,
     },
     canje: redeemData(d.loyaltyRedeem),
+    presupuesto: budgetData(d.loyaltyBudget),
     cumpleanos: {
       birthdayCustomerPercent: d.birthdayCustomerPercent,
       birthdayPetPercent: d.birthdayPetPercent,
