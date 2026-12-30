@@ -173,6 +173,8 @@ export function NewProductForm({
   const [condition, setCondition] = useState<ItemCondition | "">("");
   const [conditionNote, setConditionNote] = useState("");
   const [breeds, setBreeds] = useState<string[]>([]);
+  // Tamaño de un producto sin variantes (con variantes va como propiedad).
+  const [singleSize, setSingleSize] = useState("");
   const [hasVariants, setHasVariants] = useState(false);
   // En qué cambian las variantes; null = lo que sugiere la categoría.
   const [chosenProperties, setChosenProperties] = useState<string[] | null>(null);
@@ -212,8 +214,15 @@ export function NewProductForm({
 
   // Propiedades de las variantes (lib/variant-properties-shared.ts): la
   // categoría sugiere Talla y/o Color; se pueden cambiar (hasta 2).
-  const suggestedProperties = [...(asks("TALLA") ? ["Talla"] : []), ...(asks("COLOR") ? ["Color"] : [])];
+  const suggestedProperties = [
+    ...(asks("TALLA") ? ["Talla"] : []),
+    ...(asks("TAMANO") ? ["Tamaño"] : []),
+    ...(asks("COLOR") ? ["Color"] : []),
+  ].slice(0, PROPERTIES_MAX);
+  // Sin variantes, un tamaño capturado se guarda como su propiedad.
+  const singleSizeValue = !hasVariants && !prepared && asks("TAMANO") ? singleSize.trim() : "";
   const properties = hasVariants && !prepared ? (chosenProperties ?? suggestedProperties) : [];
+  const savedProperties = hasVariants ? properties : singleSizeValue ? ["Tamaño"] : [];
   const valuesOf = (v: VariantDraft) => properties.map((_, i) => v.propertyValues[i] ?? "");
   const variantName = (v: VariantDraft) => (properties.length > 0 ? variantNameFromValues(valuesOf(v)) : v.name.trim());
 
@@ -296,7 +305,7 @@ export function NewProductForm({
         const created = await createProductWithRecipe({
           employeeId,
           productName: name,
-          variantProperties: properties,
+          variantProperties: savedProperties,
           type: prepared ? "RECETA" : "REVENTA_DIRECTA",
           photos,
           showOnline: !hideOnline,
@@ -309,7 +318,7 @@ export function NewProductForm({
           dogSizes: asks("TAMANO_PERRO") ? dogSizes : [],
           condition: asks("CONDICION") && condition ? condition : null,
           conditionNote: asks("CONDICION") ? conditionNote : "",
-          breedExamples: asks("TALLA") ? breeds : [],
+          breedExamples: asks("MEDIDAS") ? breeds : [],
           categoryId: isNew ? undefined : categoryId,
           newCategoryName: isNew ? newCategory.name : undefined,
           newCategoryIcon: isNew && !newParent ? newCategory.icon || undefined : undefined,
@@ -320,7 +329,7 @@ export function NewProductForm({
           newSupplierName: canCost && supplierChoice === NEW_SUPPLIER ? newSupplierName : undefined,
           variants: list.map((v) => ({
             name: hasVariants ? variantName(v) : SINGLE_VARIANT_NAME,
-            propertyValues: properties.length > 0 ? valuesOf(v) : undefined,
+            propertyValues: !hasVariants && singleSizeValue ? [singleSizeValue] : properties.length > 0 ? valuesOf(v) : undefined,
             price: Number(v.price) || 0,
             lines: prepared ? linesToInput(v.lines) : [],
             temperature: prepared ? v.temperature || undefined : undefined,
@@ -329,7 +338,7 @@ export function NewProductForm({
             extraOptions: prepared ? modifierOptionsToInput(v.extraOptions) : [],
             size: asks("TALLA") ? v.size || undefined : undefined,
             color: asks("COLOR") ? v.color || undefined : undefined,
-            measures: asks("TALLA")
+            measures: asks("MEDIDAS")
               ? { neckCm: v.neckCm, chestCm: v.chestCm, backCm: v.backCm, weightMinKg: v.weightMinKg, weightMaxKg: v.weightMaxKg }
               : undefined,
             cost: canCost && v.cost.trim() ? Number(v.cost) : undefined,
@@ -359,6 +368,19 @@ export function NewProductForm({
     targetFoodCostPercent,
   };
 
+  const singleSizeInput = asks("TAMANO") && !prepared && (
+    <div className="flex w-40 flex-col gap-1">
+      <Label htmlFor="single-size">Tamaño (opcional)</Label>
+      <Input
+        id="single-size"
+        maxLength={PROPERTY_VALUE_MAX}
+        value={singleSize}
+        onChange={(e) => setSingleSize(e.target.value)}
+        placeholder="ej. Mediano"
+      />
+    </div>
+  );
+
   function variantDetails(v: VariantDraft) {
     return (
       <>
@@ -378,7 +400,8 @@ export function NewProductForm({
             )}
           </div>
         )}
-        {asks("TALLA") && (
+        {!hasVariants && singleSizeInput}
+        {asks("MEDIDAS") && (
           <fieldset className="flex flex-col gap-2">
             <legend className="text-sm font-medium">Medidas (opcional)</legend>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
@@ -679,7 +702,7 @@ export function NewProductForm({
               </div>
             </div>
           )}
-          {asks("TALLA") && (
+          {asks("MEDIDAS") && (
             <TagInput
               id="product-breeds"
               phrases
@@ -836,7 +859,9 @@ export function NewProductForm({
               </Button>
             </div>
           ) : (
-            (asks("TALLA") || asks("COLOR") || prepared) && <div className="flex flex-col gap-3">{variantDetails(variants[0])}</div>
+            (asks("TALLA") || asks("COLOR") || asks("MEDIDAS") || asks("TAMANO") || prepared) && (
+              <div className="flex flex-col gap-3">{variantDetails(variants[0])}</div>
+            )
           )}
         </Step>
       )}

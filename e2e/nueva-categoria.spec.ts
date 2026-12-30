@@ -14,7 +14,7 @@ const COLLAR = `Collar Cat ${STAMP}`;
 test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async () => {
-  const padre = await db.productCategory.create({ data: { name: PADRE, businessUnit: "PET_SHOP", traits: ["TALLA", "COLOR"] } });
+  const padre = await db.productCategory.create({ data: { name: PADRE, businessUnit: "PET_SHOP", traits: ["TALLA", "MEDIDAS", "COLOR"] } });
   // La principal ya tiene un producto propio (como Juguetes en la tienda).
   await db.product.create({
     data: { name: COLLAR, categoryId: padre.id, type: "REVENTA_DIRECTA", variants: { create: { name: "Única", price: 150 } } },
@@ -96,5 +96,5 @@ test("subcategoría: hereda lo que pide la principal y se le agrega el primer pr
     "aria-pressed",
     "true"
   );
-  await expect(page.getByText(/Esta categoría pide: Talla y medidas · Color\./)).toBeVisible();
+  await expect(page.getByText(/Esta categoría pide: Talla · Medidas de ropa · Color\./)).toBeVisible();
 });

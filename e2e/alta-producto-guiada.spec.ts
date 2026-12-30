@@ -10,17 +10,21 @@ const LIMPIEZA = `Limpieza Alta ${STAMP}`;
 const PREMIOS = `Comestibles Alta ${STAMP}`;
 const BEBIDAS = `Bebidas Alta ${STAMP}`;
 const POSTRES = `Postres Alta ${STAMP}`;
+const CAMAS = `Camas Alta ${STAMP}`;
+const SOLO_TALLA = `Collares Alta ${STAMP}`;
 
 test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async () => {
   await db.productCategory.createMany({
     data: [
-      { name: ROPA, businessUnit: "PET_SHOP", traits: ["TALLA", "COLOR", "CONDICION"] },
+      { name: ROPA, businessUnit: "PET_SHOP", traits: ["TALLA", "MEDIDAS", "COLOR", "CONDICION"] },
       { name: LIMPIEZA, businessUnit: "PET_SHOP", traits: [] },
       { name: PREMIOS, businessUnit: "PET_SHOP", traits: ["COMESTIBLE", "TAMANO_PERRO"] },
       { name: BEBIDAS, businessUnit: "CAFE", traits: ["PREPARADO"] },
       { name: POSTRES, businessUnit: "CAFE", traits: [] },
+      { name: CAMAS, businessUnit: "PET_SHOP", traits: ["TAMANO", "COLOR"] },
+      { name: SOLO_TALLA, businessUnit: "PET_SHOP", traits: ["TALLA"] },
     ],
   });
 });
@@ -46,7 +50,7 @@ test("ropa con tallas: medidas, costo con proveedor nuevo, existencias y código
   // Solo las categorías de Pet Shop.
   await expect(chips.getByRole("button", { name: BEBIDAS, exact: true })).toHaveCount(0);
   await chips.getByRole("button", { name: ROPA, exact: true }).click();
-  await expect(page.getByText("Esta categoría pide: Talla y medidas · Color · Estado de la pieza.")).toBeVisible();
+  await expect(page.getByText("Esta categoría pide: Talla · Medidas de ropa · Color · Estado de la pieza.")).toBeVisible();
 
   await page.getByLabel("Nombre", { exact: true }).fill(name);
   await addTestPhoto(page);
@@ -205,7 +209,7 @@ test("categoría nueva dentro de otra: hereda lo que pide y queda guardada", asy
   await page.getByLabel("Nombre de la categoría").fill(sub);
   await page.getByLabel("Dentro de").selectOption({ label: ROPA });
   await expect(page.getByLabel(`Pide lo mismo que ${ROPA}`)).toBeChecked();
-  await expect(page.getByText("Esta categoría pide: Talla y medidas · Color · Estado de la pieza.")).toBeVisible();
+  await expect(page.getByText("Esta categoría pide: Talla · Medidas de ropa · Color · Estado de la pieza.")).toBeVisible();
   await page.getByLabel("Nombre", { exact: true }).fill(name);
   await page.getByLabel("Talla", { exact: true }).fill("L");
   await addTestPhoto(page);
@@ -385,4 +389,54 @@ test("producto ya creado: se cambian sus propiedades y los nombres se arman solo
   ]);
   // La tabla de variantes ya muestra los nombres nuevos.
   await expect(page.getByRole("button", { name: "Abrir 2 m · Rojo" })).toBeVisible();
+});
+
+test("Talla, Medidas de ropa y Tamaño son casillas separadas", async ({ page }) => {
+  await loginAdmin(page);
+  // Solo Talla: pide la talla, sin medidas de ropa ni razas.
+  await startNewProduct(page, "Pet Shop", SOLO_TALLA);
+  await expect(page.getByText("Esta categoría pide: Talla.")).toBeVisible();
+  await page.getByLabel("Nombre", { exact: true }).fill(`Collar Alta ${STAMP}`);
+  await expect(page.getByLabel("Talla", { exact: true })).toBeVisible();
+  await expect(page.getByText("Medidas (opcional)")).toHaveCount(0);
+  await expect(page.getByLabel("Razas de ejemplo (opcional)")).toHaveCount(0);
+
+  // Tamaño sin variantes: se captura y queda como su propiedad.
+  const cama = `Cama Alta ${STAMP}`;
+  await startNewProduct(page, "Pet Shop", CAMAS);
+  await expect(page.getByText("Esta categoría pide: Tamaño · Color.")).toBeVisible();
+  await page.getByLabel("Nombre", { exact: true }).fill(cama);
+  await addTestPhoto(page);
+  await expect(page.getByLabel("Talla", { exact: true })).toHaveCount(0);
+  await page.getByLabel("Tamaño (opcional)").fill("Mediano");
+  await page.getByLabel("Color", { exact: true }).fill("Gris");
+  await page.getByLabel("Costo", { exact: true }).fill("300");
+  await page.getByLabel("Precio", { exact: true }).fill("650");
+  await page.getByRole("button", { name: "Crear producto" }).click();
+  await expect.poll(async () => (await db.product.findFirst({ where: { name: cama } }))?.id ?? null).not.toBeNull();
+  const single = await db.product.findFirstOrThrow({ where: { name: cama }, include: { variants: true } });
+  expect(single.variantProperties).toEqual(["Tamaño"]);
+  expect(single.variants[0]).toMatchObject({ name: "Única", propertyValues: ["Mediano"], color: "Gris" });
+
+  // Con variantes, la categoría sugiere Tamaño y Color como propiedades.
+  await startNewProduct(page, "Pet Shop", CAMAS);
+  await page.getByLabel("Nombre", { exact: true }).fill(`Cama doble Alta ${STAMP}`);
+  await page.getByRole("group", { name: "¿Tiene variantes?" }).getByRole("button", { name: /^Sí/ }).click();
+  const props = page.getByRole("group", { name: "Propiedades de las variantes" });
+  await expect(props.getByRole("button", { name: "Tamaño", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(props.getByRole("button", { name: "Color", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(props.getByRole("button", { name: "Talla", exact: true })).toHaveAttribute("aria-pressed", "false");
+
+  // En la categoría son 3 casillas.
+  await page.goto("/productos");
+  await page.getByRole("group", { name: "Negocio" }).getByRole("button", { name: "Pet Shop", exact: true }).click();
+  await page.getByRole("navigation", { name: "Categorías" }).getByRole("button", { name: `Editar categoría ${CAMAS}` }).click();
+  const dialog = page.getByRole("dialog", { name: "Editar categoría" });
+  await expect(dialog.getByRole("checkbox", { name: /^Talla/ })).not.toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: /^Medidas de ropa/ })).not.toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: /^Tamaño Tamaño de cada variante/ })).toBeChecked();
+  await dialog.getByRole("checkbox", { name: /^Medidas de ropa/ }).check();
+  await dialog.getByRole("button", { name: "Guardar" }).click();
+  await expect(page.getByText("Categoría actualizada.")).toBeVisible();
+  expect((await db.productCategory.findUniqueOrThrow({ where: { name: CAMAS } })).traits).toEqual(["MEDIDAS", "TAMANO", "COLOR"]);
 });
