@@ -15,6 +15,7 @@ import { ChangePasswordForm, SignOutButton } from "@/components/publico/account-
 export const metadata: Metadata = { title: "Mi cuenta", robots: { index: false } };
 
 const STATUS: Record<OnlineOrderStatus, string> = {
+  POR_PAGAR: "Esperando tu pago",
   NUEVO: "Recibido",
   LISTO: "Listo",
   ENTREGADO: "Entregado",

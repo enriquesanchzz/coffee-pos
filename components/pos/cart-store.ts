@@ -5,7 +5,7 @@ import type { CreateSaleItemInput } from "@/actions/pos";
 import { randomId } from "@/lib/id";
 import { MAX_LINE_QUANTITY } from "@/lib/constants";
 
-export type OnlineOrderInCart = { id: string; folio: string; layaway?: { voucherCode: string; paid: number } | null };
+export type OnlineOrderInCart = { id: string; folio: string; prepaid?: { voucherCode: string; paid: number; online: boolean } | null };
 
 export type CartModifier = {
   modifierOptionId: string;
@@ -117,7 +117,7 @@ type CartState = {
   setActiveTabId: (activeTabId: string | null) => void;
   // Pedido de la tienda en línea que se está cobrando (Pedidos en línea →
   // "Cobrar en caja"): createSale lo marca entregado. Se suelta al limpiar.
-  // layaway: apartado (lib/layaways.ts) con el vale de sus abonos.
+  // prepaid: el vale con lo ya pagado (apartado o pago en línea).
   onlineOrder: OnlineOrderInCart | null;
   setOnlineOrder: (onlineOrder: OnlineOrderInCart | null) => void;
   addLine: (input: AddLineInput) => void;

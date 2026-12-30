@@ -46,6 +46,8 @@ export type SlackOrderInput = {
   notes: string | null;
   subtotal: number;
   deliveryFee: number;
+  // Ya pagó con Clip (lib/online-payments.ts).
+  paidOnline?: boolean;
   items: { productName: string; variantName: string; quantity: number; unitPrice: number }[];
 };
 
@@ -73,18 +75,20 @@ export function buildOrderSlackMessage(order: SlackOrderInput, siteName: string)
       ? `Subtotal ${formatCurrency(order.subtotal)} · Envío ${formatCurrency(order.deliveryFee)} · *Total ${totalText}*`
       : `*Total ${totalText}*`;
 
+  const paidText = order.paidOnline ? "\n:white_check_mark: *Pagado en línea*" : "";
+
   const blocks: SlackPayload["blocks"] = [
     section(`:shopping_bags: *Pedido nuevo ${slackEscape(order.folio)}* — ${totalText}`),
     section(
       `*Cliente:* ${slackEscape(order.name.trim())} · ${slackEscape(formatPhoneMx(order.phone))}\n*Entrega:* ${delivery}`,
     ),
-    section(`*Artículos*\n${lines.join("\n")}\n${amounts}`),
+    section(`*Artículos*\n${lines.join("\n")}\n${amounts}${paidText}`),
   ];
   if (order.notes?.trim()) blocks.push(section(`*Notas:* ${slackEscape(order.notes.trim())}`));
   blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: `${slackEscape(siteName)} · se atiende en Pedidos en línea del POS` }] });
 
   // `text` es lo que sale en la notificación del celular.
-  return { text: `Pedido nuevo ${slackEscape(order.folio)} — ${totalText} (${slackEscape(order.name.trim())})`, blocks };
+  return { text: `Pedido nuevo ${slackEscape(order.folio)} — ${totalText}${order.paidOnline ? " · pagado en línea" : ""} (${slackEscape(order.name.trim())})`, blocks };
 }
 
 export function buildTestSlackMessage(siteName: string): SlackPayload {

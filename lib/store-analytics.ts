@@ -120,7 +120,7 @@ export async function getStoreAnalytics(days: number, now = new Date()) {
     prisma.storeEvent.count({ where: { type: "VISITA", createdAt: inRange } }),
     prisma.storeEvent.groupBy({ by: ["visitorId"], where: { type: "VISITA", createdAt: inRange } }),
     prisma.storeEvent.count({ where: { type: "PEDIDO", createdAt: inRange } }),
-    prisma.onlineOrder.count({ where: { kind: "PEDIDO", status: { not: "CANCELADO" }, createdAt: inRange } }),
+    prisma.onlineOrder.count({ where: { kind: "PEDIDO", status: { notIn: ["CANCELADO", "POR_PAGAR"] }, createdAt: inRange } }),
     // Visitas y pedidos por fuente (el pedido cuenta para la fuente de su visita).
     prisma.$queryRaw<{ source: string; visits: bigint; orders: bigint }[]>`
       SELECT v.source AS source, count(*) AS visits, count(p.id) AS orders

@@ -367,15 +367,15 @@ export function CheckoutForm({
   const [voucherInput, setVoucherInput] = useState("");
   const [voucherError, setVoucherError] = useState<string | null>(null);
   const [voucherLoading, setVoucherLoading] = useState(false);
-  // Apartado cargado en la cuenta: el vale de sus abonos se aplica solo, una
-  // vez por apartado (si se quita, no se vuelve a poner).
-  const layawayApplied = useRef<string | null>(null);
+  // Apartado o pedido pagado en línea: el vale con lo ya pagado se aplica
+  // solo, una vez por pedido (si se quita, no se vuelve a poner).
+  const prepaidApplied = useRef<string | null>(null);
   useEffect(() => {
-    const layaway = onlineOrder?.layaway;
-    if (!open || !onlineOrder || !layaway || layawayApplied.current === onlineOrder.id) return;
-    layawayApplied.current = onlineOrder.id;
-    if (layaway.paid > 0) {
-      setVoucher({ code: layaway.voucherCode, balance: layaway.paid });
+    const prepaid = onlineOrder?.prepaid;
+    if (!open || !onlineOrder || !prepaid || prepaidApplied.current === onlineOrder.id) return;
+    prepaidApplied.current = onlineOrder.id;
+    if (prepaid.paid > 0) {
+      setVoucher({ code: prepaid.voucherCode, balance: prepaid.paid });
       setSplitRows(null);
     }
   }, [open, onlineOrder]);
@@ -1154,8 +1154,10 @@ export function CheckoutForm({
         {voucher ? (
           <div className="flex items-center justify-between gap-2 text-sm">
             <span>
-              {voucher.code === onlineOrder?.layaway?.voucherCode ? (
-                <>Abonos del apartado {onlineOrder.folio}: </>
+              {voucher.code === onlineOrder?.prepaid?.voucherCode ? (
+                <>
+                  {onlineOrder.prepaid.online ? "Pago en línea del pedido" : "Abonos del apartado"} {onlineOrder.folio}:{" "}
+                </>
               ) : (
                 <>
                   Vale <span className="font-mono">{voucher.code}</span>{" "}

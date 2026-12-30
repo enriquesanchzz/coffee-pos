@@ -75,7 +75,7 @@ export async function siteNameForSlack(): Promise<string> {
 export async function notifyOrderSlack(orderId: string): Promise<SlackSendResult | null> {
   const config = await getSlackConfig();
   if (!isSlackReady(config)) return null;
-  const order = await prisma.onlineOrder.findUnique({ where: { id: orderId }, include: { items: true } });
+  const order = await prisma.onlineOrder.findUnique({ where: { id: orderId }, include: { items: true, onlinePayment: true } });
   if (!order) return null;
   const payload = buildOrderSlackMessage(
     {
@@ -88,6 +88,7 @@ export async function notifyOrderSlack(orderId: string): Promise<SlackSendResult
       notes: order.notes,
       subtotal: order.subtotal.toNumber(),
       deliveryFee: order.deliveryFee.toNumber(),
+      paidOnline: order.onlinePayment?.status === "PAGADO",
       items: order.items.map((i) => ({
         productName: i.productName,
         variantName: i.variantName,

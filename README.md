@@ -46,6 +46,7 @@ en [`docs/adr-nomada-pos.md`](docs/adr-nomada-pos.md).
 | [`docs/quiz-tienda.md`](docs/quiz-tienda.md) | Quiz "¿Qué le compro?" de la tienda: preguntas sobre la mascota y productos recomendados. |
 | [`docs/tienda-proximamente.md`](docs/tienda-proximamente.md) | Antes de abrir la tienda: "En construcción" con cuenta regresiva y registro, sin compras; abre sola en la fecha. |
 | [`docs/mejoras-tienda.md`](docs/mejoras-tienda.md) | Una página por categoría para Google, marca de los productos, cambios y WhatsApp en la ficha, y redes sociales en el pie. |
+| [`docs/pago-en-linea.md`](docs/pago-en-linea.md) | Pago en línea con Clip: cómo activarlo, 30 minutos para pagar, entrega en caja, reembolsos y conciliación. |
 | [`docs/CONTINUE.md`](docs/CONTINUE.md) | Estado exacto del repo, qué falta, y cómo retomar el desarrollo. **Léelo primero si vas a seguir construyendo.** |
 
 ## Stack

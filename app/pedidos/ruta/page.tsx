@@ -122,7 +122,7 @@ function StopList({ stops, showDate, today }: { stops: RouteStop[]; showDate?: b
               <span className="font-semibold">
                 {stop.folio} · {stop.name}
               </span>
-              <span className="font-semibold tabular-nums">Cobrar {formatCurrency(stop.total)}</span>
+              <span className="font-semibold tabular-nums">{stop.due > 0 ? `Cobrar ${formatCurrency(stop.due)}` : "Ya pagó en línea"}</span>
             </p>
             <p className="break-words">{stop.address}</p>
             <p className="text-muted-foreground">

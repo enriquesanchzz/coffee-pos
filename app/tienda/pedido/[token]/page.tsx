@@ -1,13 +1,17 @@
 import type { Metadata } from "next";
-import { AlertTriangle, CalendarDays, CheckCircle2, Circle, XCircle } from "lucide-react";
+import Link from "next/link";
+import { AlertTriangle, CalendarDays, CheckCircle2, Circle, CreditCard, XCircle } from "lucide-react";
 import { formatDeliveryDate } from "@/lib/delivery-schedule-shared";
 import { todayKey } from "@/lib/delivery-schedule";
 import { getBusinessSettings } from "@/lib/settings";
-import { getOrderByToken } from "@/lib/online-store";
+import { getOrderByToken, type OnlineOrderView } from "@/lib/online-store";
+import { prisma } from "@/lib/prisma";
 import { orNotFound } from "@/lib/not-found";
 import { formatCurrency, toWhatsAppNumber } from "@/lib/utils";
-import { formatDateTime } from "@/lib/time";
-import { pdpSecondaryButton } from "@/components/publico/pdp-field";
+import { formatDateTime, formatTime } from "@/lib/time";
+import { syncOnlinePayment } from "@/lib/online-payments";
+import { PaymentWatcher } from "@/components/publico/payment-watcher";
+import { pdpPrimaryButton, pdpSecondaryButton } from "@/components/publico/pdp-field";
 import { StoreShell } from "@/components/publico/store-shell";
 import { cn } from "@/lib/utils";
 import { getSurveyForOrder } from "@/lib/reviews";
@@ -19,9 +23,31 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: { absolute: `Tu pedido · ${publicSiteName}` }, robots: { index: false } };
 }
 
+// Consulta a Clip sin que un Clip lento detenga la página: a los 6 s se
+// muestra como va, y la página se vuelve a actualizar sola.
+async function syncOrderPayment(token: string) {
+  const sync = prisma.onlineOrder
+    .findUnique({ where: { publicToken: token }, select: { status: true, onlinePayment: { select: { id: true } } } })
+    .then((o) => (o?.status === "POR_PAGAR" && o.onlinePayment ? syncOnlinePayment({ id: o.onlinePayment.id }, 4_000) : undefined))
+    .catch((err) => console.error("[clip] página del pedido", err));
+  await Promise.race([sync, new Promise((resolve) => setTimeout(resolve, 6_000))]);
+}
+
+function refundText(payment: OnlineOrderView["payment"]) {
+  if (!payment) return "";
+  if (payment.status === "VENCIDO") return "No se te cobró nada. ";
+  if (payment.status === "REEMBOLSADO")
+    return `Te reembolsamos ${formatCurrency(payment.amount)} a la tarjeta con la que pagaste; tu banco puede tardar unos días en mostrarlo. `;
+  if (payment.status === "PAGADO" || payment.status === "REEMBOLSANDO")
+    return `Te vamos a reembolsar ${formatCurrency(payment.amount)} a la tarjeta con la que pagaste. `;
+  return "";
+}
+
 // Página del pedido para el cliente (el link no se puede adivinar: token).
 export default async function TiendaPedidoPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
+  // Al regresar de Clip (o si recarga) se consulta cómo va su pago.
+  if (/^[a-z0-9]{10,40}$/.test(token)) await syncOrderPayment(token);
   const [settings, order, survey] = await Promise.all([
     getBusinessSettings(),
     orNotFound(getOrderByToken(token)),
@@ -29,7 +55,7 @@ export default async function TiendaPedidoPage({ params }: { params: Promise<{ t
   ]);
   const pickup = order.fulfillment === "RECOGER";
   const steps = [
-    { label: "Recibimos tu pedido", done: true },
+    { label: order.payment ? "Recibimos tu pedido y tu pago" : "Recibimos tu pedido", done: true },
     { label: pickup ? "Listo para recoger" : "Listo para enviar", done: order.status === "LISTO" || order.status === "ENTREGADO" },
     { label: pickup ? "Recogido" : "Entregado", done: order.status === "ENTREGADO" },
   ];
@@ -39,15 +65,18 @@ export default async function TiendaPedidoPage({ params }: { params: Promise<{ t
   const storeWhatsApp = contactPhone ? toWhatsAppNumber(contactPhone) : null;
   const firstName = order.name.split(" ")[0];
   const open = order.status === "NUEVO" || order.status === "LISTO";
+  const waiting = order.status === "POR_PAGAR";
+  const paid = order.payment?.status === "PAGADO";
   const failed = open && order.deliveryFailedAt !== null;
 
   return (
     <StoreShell settings={settings} wide={false}>
+      {order.payment && <PaymentWatcher token={token} state={waiting ? "esperando" : order.status === "CANCELADO" ? "cancelado" : "pagado"} />}
       <div className="mt-5 flex flex-col gap-4 rounded-pdp-panel bg-pdp-surface p-6">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-pdp-text-2">Pedido {order.folio}</p>
           <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.3px]">
-            {order.status === "CANCELADO" ? "Pedido cancelado" : `¡Gracias, ${firstName}!`}
+            {order.status === "CANCELADO" ? "Pedido cancelado" : waiting ? "Falta tu pago" : `¡Gracias, ${firstName}!`}
           </h1>
           <p className="text-sm text-pdp-text-2">{formatDateTime(order.createdAt)}</p>
         </div>
@@ -56,9 +85,26 @@ export default async function TiendaPedidoPage({ params }: { params: Promise<{ t
           <p className="flex items-start gap-2 rounded-[18px] border-2 border-pdp-caramel-dark p-3 text-sm">
             <XCircle className="mt-0.5 h-4 w-4 flex-shrink-0 text-pdp-caramel-dark" strokeWidth={2} aria-hidden="true" />
             <span>
-              Este pedido se canceló{order.cancelReason ? `: ${order.cancelReason}` : "."} Si tienes dudas, escríbenos.
+              Este pedido se canceló{order.cancelReason ? `: ${order.cancelReason}` : "."} {refundText(order.payment)}Si tienes dudas,
+              escríbenos.
             </span>
           </p>
+        ) : waiting ? (
+          <div className="flex flex-col gap-3" data-testid="pedido-por-pagar">
+            <p className="text-sm">
+              Tienes hasta las {formatTime(order.payment!.expiresAt, { hour: "numeric", minute: "2-digit" })} para pagar; mientras, te
+              apartamos tus piezas. Si no se completa el pago, el pedido se cancela solo.
+            </p>
+            {order.payment!.checkoutUrl && (
+              <a href={order.payment!.checkoutUrl} className={cn(pdpPrimaryButton, "min-h-14 gap-2")}>
+                <CreditCard className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+                Pagar {formatCurrency(order.payment!.amount)}
+              </a>
+            )}
+            <p role="status" className="text-sm text-pdp-text-2">
+              ¿Ya pagaste? Espera unos segundos: esta página se actualiza sola.
+            </p>
+          </div>
         ) : failed ? (
           <p className="flex items-start gap-2 rounded-[18px] border-2 border-pdp-caramel-dark p-3 text-sm" data-testid="pedido-no-entregado">
             <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-pdp-caramel-dark" strokeWidth={2} aria-hidden="true" />
@@ -104,7 +150,18 @@ export default async function TiendaPedidoPage({ params }: { params: Promise<{ t
             <span>Total</span>
             <span className="tabular-nums">{formatCurrency(order.total)}</span>
           </li>
+          {paid && order.status !== "CANCELADO" && (
+            <li className="flex justify-between gap-2 font-medium" data-testid="pedido-pagado">
+              <span>Pagado en línea</span>
+              <span className="tabular-nums">{formatCurrency(order.payment!.amount)}</span>
+            </li>
+          )}
         </ul>
+        {order.status === "CANCELADO" && order.payment?.status === "VENCIDO" && settings.storeOpen && (
+          <Link href="/tienda/carrito" className={cn(pdpPrimaryButton, "min-h-14")}>
+            Volver a mi carrito
+          </Link>
+        )}
 
         {pickup ? (
           <div className="flex flex-col gap-1 text-sm">
@@ -117,15 +174,16 @@ export default async function TiendaPedidoPage({ params }: { params: Promise<{ t
                     {displayAddress(storeAddress)}
                   </a>
                 </>
-              ) : null}{" "}
-              y pagas ahí. Te avisamos por WhatsApp cuando esté listo.
+              ) : null}
+              {order.payment ? null : " "}
+{order.payment ? "." : "y pagas ahí."} Te avisamos por WhatsApp cuando esté listo.
             </p>
             {storeHours && <p className="text-pdp-text-2">Horario: {storeHours}</p>}
           </div>
         ) : (
           <p className="text-sm">
             Te lo llevamos a: {order.address}
-            {order.deliveryZoneName ? ` (${order.deliveryZoneName})` : ""}. Pagas al recibir.
+            {order.deliveryZoneName ? ` (${order.deliveryZoneName})` : ""}.{order.payment ? "" : " Pagas al recibir."}
           </p>
         )}
         {!pickup && order.deliveryDate && open && !failed && (

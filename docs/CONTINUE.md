@@ -2827,8 +2827,8 @@ recoger/entregar** (sin pasarela). Corría en la Mac; hoy, en Windows.
 - **Puerta pública** (`server.js`): GET a las rutas de `/tienda` y
   `/api/tienda/carrito`; POST solo `/api/tienda/pedido` (y `/api/registro`).
   `/pedidos` no se ve desde internet. Mismas rutas en el túnel.
-- **Fuera de v1**: pago en línea (Mercado Pago/Stripe: pedir credenciales
-  antes), paqueterías, bebidas, avisos automáticos por WhatsApp (falta la API).
+- **Fuera de v1**: pago en línea (se hizo después con Clip,
+  `docs/pago-en-linea.md`), paqueterías, bebidas, avisos automáticos por WhatsApp (falta la API).
 - **Fotos y descripción** (rama `fotos-descripcion`): galería de hasta 8
   fotos por producto (`Product.imageUrl` = principal, la del POS;
   `Product.imageUrls` = las demás; `normalizeProductPhotos`). Se suben varias
@@ -3739,4 +3739,13 @@ La guía está en `docs/mejoras-tienda.md`.
 - **Qué es:** cada categoría es una página propia para Google, los productos de Pet Shop tienen marca (filtro y ficha), la ficha dice los días de cambio y deja preguntar por WhatsApp, y el pie lleva redes sociales.
 - **Base de datos:** migración `20270116100000_marca_y_redes`.
 - **Al actualizar:** capturar la marca de los productos y las redes en Configuración → Sitio web.
-- **Pendiente de decidir:** pago en línea opcional (Mercado Pago).
+- **Pago en línea:** se hizo después con Clip (sección siguiente).
+
+## Pago en línea con Clip (30/12/2026)
+
+La guía está en `docs/pago-en-linea.md`. El dueño eligió Clip; Mercado Pago quedó descartado.
+
+- **Qué es:** el cliente puede pagar con tarjeta en la página de Clip. Viene apagado y se activa en Configuración → Pago en línea.
+- **Base de datos:** migración `20270117100000_pago_en_linea_clip`.
+- **A mano en Windows:** agregar `api/tienda/clip` al `path` de `C:\PataDePerro\tunel\config.yml`. No hay variables de entorno nuevas.
+- **Sin probar contra Clip real:** no hay modo de prueba para este producto. Falta la compra real de poco monto y su reembolso.

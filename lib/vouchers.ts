@@ -37,8 +37,8 @@ export type VoucherPayment = { method: string; amount: number; tipAmount: number
 // Cobra de los vales los renglones VALE de una venta: valida el código y el
 // saldo y lo descuenta de forma condicional (dos cajas con el mismo vale: solo
 // una gana). Regresa, por renglón, el id del vale (null si no es VALE).
-// onlineOrderId: el pedido o apartado que se está cobrando. El vale de los
-// abonos de un apartado abierto solo paga ese apartado (lib/layaways.ts).
+// onlineOrderId: el pedido o apartado que se está cobrando. El vale con lo
+// ya pagado de uno abierto solo paga ese (lib/layaways.ts, lib/online-payments.ts).
 export async function redeemVoucherPayments(tx: Tx, payments: VoucherPayment[], onlineOrderId?: string): Promise<(string | null)[]> {
   const used = new Set<string>();
   const ids: (string | null)[] = [];
@@ -53,7 +53,7 @@ export async function redeemVoucherPayments(tx: Tx, payments: VoucherPayment[], 
     used.add(code);
     if (!(payment.amount > 0)) throw new Error("El pago con vale debe ser mayor a cero.");
     if (payment.tipAmount > 0) throw new Error("La propina no se puede pagar con vale.");
-    const voucher = await tx.voucher.findUnique({ where: { code }, include: { layaway: { select: { id: true, folio: true, status: true } } } });
+    const voucher = await tx.voucher.findUnique({ where: { code }, include: { layaway: { select: { id: true, kind: true, folio: true, status: true } } } });
     if (!voucher) throw new Error(`El vale ${code} no existe.`);
     assertVoucherUsable(voucher.layaway, code, onlineOrderId);
     if (voucher.expiresAt && voucher.expiresAt < new Date()) throw new Error(`El vale ${code} ya venció.`);
@@ -71,15 +71,16 @@ export async function redeemVoucherPayments(tx: Tx, payments: VoucherPayment[], 
   return ids;
 }
 
-// Los abonos de un apartado abierto se juntan en su vale: no se gastan en
-// otra compra mientras el apartado siga abierto.
+// Los abonos de un apartado, o el pago en línea de un pedido, se guardan en
+// su vale: no se gastan en otra compra mientras siga abierto.
 export function assertVoucherUsable(
-  layaway: { id: string; folio: string; status: string } | null,
+  order: { id: string; kind: string; folio: string; status: string } | null,
   code: string,
   onlineOrderId?: string
 ) {
-  if (layaway && (layaway.status === "NUEVO" || layaway.status === "LISTO") && layaway.id !== onlineOrderId) {
-    throw new Error(`El vale ${code} guarda los abonos del apartado ${layaway.folio}: se usa al entregarlo.`);
+  if (order && (order.status === "NUEVO" || order.status === "LISTO") && order.id !== onlineOrderId) {
+    const what = order.kind === "APARTADO" ? "los abonos del apartado" : "el pago en línea del pedido";
+    throw new Error(`El vale ${code} guarda ${what} ${order.folio}: se usa al entregarlo.`);
   }
 }
 

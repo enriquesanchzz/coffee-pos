@@ -4,6 +4,7 @@ import { notifyOrderSlack } from "@/lib/slack";
 import { OrderError, placeOnlineOrder, type PlaceOrderInput } from "@/lib/online-store";
 import { syncAppTimeZone } from "@/lib/settings";
 import { markCartsOrdered } from "@/lib/saved-carts";
+import { OnlinePaymentError, startOnlinePayment } from "@/lib/online-payments";
 
 // Pedido de la tienda en línea (carrito → /tienda/carrito). Ruta y no Server
 // Action: la puerta pública solo deja pasar POST a rutas de la lista y
@@ -24,7 +25,12 @@ export async function POST(request: Request) {
   }
   try {
     await syncAppTimeZone();
-    const { id, publicToken, folio } = await placeOnlineOrder(input);
+    const { id, publicToken, folio, payOnline } = await placeOnlineOrder(input);
+    // Pago en línea: va a la página de Clip. Los avisos salen cuando se
+    // confirma el pago (lib/online-payments.ts), no antes.
+    if (payOnline) {
+      return NextResponse.json({ ok: true, publicToken, folio, paymentUrl: await startOnlinePayment(id) });
+    }
     // El WhatsApp de "recibimos tu pedido" y el aviso al canal de Slack salen
     // después de responder, para que el cliente no espere a Meta ni a Slack.
     after(() => notifyOrderWhatsApp(id, "RECIBIDO").catch((err) => console.error("[whatsapp] pedido recibido", err)));
@@ -33,7 +39,7 @@ export async function POST(request: Request) {
     after(() => markCartsOrdered(input.phone).catch((err) => console.error("carrito guardado", err)));
     return NextResponse.json({ ok: true, publicToken, folio });
   } catch (err) {
-    if (err instanceof OrderError) {
+    if (err instanceof OrderError || err instanceof OnlinePaymentError) {
       return NextResponse.json({ ok: false, error: err.message }, { status: 400 });
     }
     console.error("pedido en línea", err);

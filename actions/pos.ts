@@ -31,6 +31,7 @@ import { includedTax, PAYMENT_METHOD_LABELS } from "@/lib/settings-shared";
 import { zonedClock } from "@/lib/time";
 import { unitLabel } from "@/lib/utils";
 import { describePieceShortage, SHORTAGE_ERROR_PREFIX } from "@/lib/stock";
+import { assertOnlinePaymentApplied } from "@/lib/online-payments";
 import { buildOrderPriceCaps, takeOrderPrice } from "@/lib/online-order-price";
 import { deliveryVariantIdFor, reservedPiecesByVariant } from "@/lib/online-store";
 import { DEFAULT_PRICE_ROUNDING_STEP, roundPrice } from "@/lib/price-rounding";
@@ -1381,6 +1382,8 @@ export const createSale = safeAction(async function createSale(input: CreateSale
       throw new Error("El total pagado no coincide con el total de la venta más la propina.");
     }
 
+    if (input.onlineOrderId) await assertOnlinePaymentApplied(tx, input.onlineOrderId, input.payments);
+
     const createdSale = await tx.sale.create({
       data: {
         branchId: input.branchId,
@@ -2460,7 +2463,7 @@ export const lookupVoucher = safeAction(async function lookupVoucher(input: { em
   await assertSessionEmployee(input.employeeId);
   const code = normalizeVoucherCode(input.code);
   const voucher = code
-    ? await prisma.voucher.findUnique({ where: { code }, include: { layaway: { select: { id: true, folio: true, status: true } } } })
+    ? await prisma.voucher.findUnique({ where: { code }, include: { layaway: { select: { id: true, kind: true, folio: true, status: true } } } })
     : null;
   if (!voucher) throw new Error(code ? `El vale ${code} no existe.` : "Captura el código del vale.");
   assertVoucherUsable(voucher.layaway, code);

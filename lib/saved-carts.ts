@@ -234,7 +234,7 @@ export async function getCartResults(now = new Date()) {
   const carts = await prisma.savedCart.findMany({ where: { remindedAt: { gte: since } }, select: { phone: true, remindedAt: true } });
   if (carts.length === 0) return summarizeCartResults([], []);
   const orders = await prisma.onlineOrder.findMany({
-    where: { kind: "PEDIDO", phone: { in: Array.from(new Set(carts.map((c) => c.phone))) }, status: { not: "CANCELADO" }, createdAt: { gte: since } },
+    where: { kind: "PEDIDO", phone: { in: Array.from(new Set(carts.map((c) => c.phone))) }, status: { notIn: ["CANCELADO", "POR_PAGAR"] }, createdAt: { gte: since } },
     select: { id: true, phone: true, createdAt: true, subtotal: true, deliveryFee: true },
   });
   return summarizeCartResults(
