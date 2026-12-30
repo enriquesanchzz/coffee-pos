@@ -36,32 +36,52 @@ test.describe("Auditoría dic 2026 (UX)", () => {
     await expect(page.getByRole("button", { name: "Exacto" })).toHaveCount(0);
   });
 
-  test("Subcategorías: el botón de regreso dice a qué categoría vuelve", async ({ page }) => {
+  test("Subcategorías: salen en una segunda fila y se regresa a toda la categoría", async ({ page }) => {
     await loginPin(page, PIN.ana);
+    const cards = page.getByTestId("tarjeta-pos");
+    await expect(page.getByRole("group", { name: /^Subcategorías de/ })).toHaveCount(0);
     await page.getByRole("navigation", { name: "Categorías" }).getByRole("button", { name: "Café y Espresso" }).click();
-    // Tarjeta de subcategoría (lleva la inicial o el ícono antes del nombre).
-    const latteCard = page.locator(".aspect-\\[4\\/3\\]").filter({ has: page.getByText("Latte", { exact: true }) });
-    await latteCard.click();
-    const back = page.getByTestId("volver-subcategorias");
-    await expect(back).toHaveText("Café y Espresso");
-    await expect(back).toHaveAccessibleName("Volver a Café y Espresso");
-    await back.click();
-    await expect(latteCard).toBeVisible();
+    const sub = page.getByRole("group", { name: "Subcategorías de Café y Espresso" });
+    // Sin elegir subcategoría se ve toda la categoría.
+    const all = sub.getByRole("button", { name: "Todo en Café y Espresso" });
+    await expect(all).toHaveAttribute("aria-pressed", "true");
+    const total = await cards.count();
+    await sub.getByRole("button", { name: "Latte", exact: true }).click();
+    await expect(cards.filter({ hasText: "Latte" }).first()).toBeVisible();
+    expect(await cards.count()).toBeLessThan(total);
+    await all.click();
+    await expect(cards).toHaveCount(total);
   });
 
-  test("Más vendidos arriba del catálogo abre el producto", async ({ page }) => {
+  test("Todo empieza por lo más vendido y abre el producto", async ({ page }) => {
     await loginPin(page, PIN.ana);
-    const row = page.getByTestId("mas-vendidos");
-    // La base de prueba tiene ventas de Latte de las corridas anteriores y
-    // de este mismo archivo.
-    await expect(row).toBeVisible();
-    await expect(row.getByRole("heading", { name: "Más vendidos" })).toBeVisible();
-    await row.getByRole("button").first().click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-    // Al buscar se oculta: los resultados ocupan su lugar.
-    await page.keyboard.press("Escape");
-    await page.getByLabel("Buscar en todo el menú").fill("latte");
-    await expect(row).toBeHidden();
+    // Una venta de Latte más grande que todo lo anterior: queda en primer lugar.
+    const latte = await db.productVariant.findFirstOrThrow({ where: { isActive: true, product: { name: "Latte", isActive: true } } });
+    const shift = await db.shift.findFirstOrThrow({ where: { status: "ABIERTO" } });
+    const sale = await db.sale.create({
+      data: {
+        branchId: DEFAULT_BRANCH_ID,
+        shiftId: shift.id,
+        employeeId: shift.cashierId,
+        orderType: "PARA_LLEVAR",
+        status: "COMPLETADA",
+        subtotal: 0,
+        total: 0,
+        items: { create: { productVariantId: latte.id, quantity: 100_000, unitPrice: 0, lineTotal: 0 } },
+      },
+    });
+    try {
+      await page.reload();
+      const nav = page.getByRole("navigation", { name: "Categorías" });
+      await expect(nav.getByRole("button", { name: "Todo", exact: true })).toHaveAttribute("aria-pressed", "true");
+      const first = page.getByTestId("tarjeta-pos").first();
+      await expect(first).toContainText("Latte");
+      await first.click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+    } finally {
+      await db.saleItem.deleteMany({ where: { saleId: sale.id } });
+      await db.sale.delete({ where: { id: sale.id } });
+    }
   });
 
   test.describe("selector Cafetería / Pet Shop", () => {
@@ -98,11 +118,11 @@ test.describe("Auditoría dic 2026 (UX)", () => {
       await expect(nav.getByRole("button", { name: CATEGORY })).toBeVisible();
       await expect(nav.getByRole("button", { name: "Café y Espresso" })).toHaveCount(0);
       await nav.getByRole("button", { name: CATEGORY }).click();
-      await expect(page.locator(".aspect-square:visible").filter({ hasText: PRODUCT })).toBeVisible();
+      await expect(page.getByTestId("tarjeta-pos").filter({ hasText: PRODUCT })).toBeVisible();
 
       // El buscador sigue buscando en los dos negocios.
       await page.getByLabel("Buscar en todo el menú").fill("latte");
-      await expect(page.locator(".aspect-square:visible").filter({ hasText: "Latte" }).first()).toBeVisible();
+      await expect(page.getByTestId("tarjeta-pos").filter({ hasText: "Latte" }).first()).toBeVisible();
     });
   });
 

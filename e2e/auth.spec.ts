@@ -11,7 +11,7 @@ test.describe("Acceso", () => {
 
   test("PIN correcto entra al POS", async ({ page }) => {
     await loginPin(page, PIN.luis);
-    await expect(page.getByText("Cuenta actual")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Cuenta" })).toBeVisible();
   });
 
   test("Administración con email y password", async ({ page }) => {

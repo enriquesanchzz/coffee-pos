@@ -4,14 +4,15 @@ import { addProduct, db, loginAdmin, loginPin, PIN, expectSaleRegistered } from 
 test.describe("QA-005 POS en celular", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test("la cuenta se abre como hoja inferior y Confirmar queda a la vista", async ({ page }) => {
+  test("la cuenta se abre a pantalla completa y Confirmar queda a la vista", async ({ page }) => {
     await loginPin(page, PIN.ana);
     await addProduct(page, "Latte", ["Chico", "Caliente"]);
-    const bar = page.getByRole("button", { name: /Ver cuenta · 1 producto/ });
+    const bar = page.getByRole("button", { name: /Ver cuenta · 1 pieza/ });
     await expect(bar).toBeVisible();
     await bar.click();
     const sheet = page.getByRole("region", { name: "Cuenta" });
     await expect(sheet).toBeVisible();
+    expect(await sheet.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 });
     await sheet.getByRole("button", { name: "Cobrar" }).click();
     await sheet.getByRole("button", { name: "Exacto" }).click();
     const confirm = sheet.getByRole("button", { name: /^(Cobrar \$|Faltan \$|Calculando…|Cobrando…)/ });

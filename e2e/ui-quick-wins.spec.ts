@@ -6,7 +6,13 @@ test.describe("Quick wins UI/UX", () => {
   test("el botón final dice cuánto falta y luego cuánto y cómo se cobra", async ({ page }) => {
     await loginPin(page, PIN.ana);
     await addProduct(page, "Latte", ["Chico", "Caliente"]);
+    // "Total" solo si no falta calcular nada; con promociones o cliente, el
+    // monto de la cuenta es un subtotal.
+    const customer = await db.customer.create({ data: { name: `Subtotal E2E ${Date.now() % 100000}` } });
+    await expect(page.getByTestId("total-cuenta")).toBeVisible();
+    await pickOption(page.locator("#customer"), customer.name, new RegExp(`^${customer.name}`));
     await expect(page.getByText("Descuentos y propina, al cobrar")).toBeVisible();
+    await page.getByRole("button", { name: "Quitar cliente" }).click();
     await page.getByRole("button", { name: "Cobrar", exact: true }).click();
 
     // Sin efectivo capturado el botón explica lo que falta.
@@ -68,13 +74,15 @@ test.describe("Quick wins UI/UX", () => {
     await expectSaleRegistered(page);
   });
 
-  test("tipo de orden, mesa y cliente van arriba del catálogo en tablet y dentro de la cuenta en celular", async ({ page }) => {
+  test("tipo de orden, mesa y cliente van arriba de la cuenta, en una sola copia, en tablet y en celular", async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 });
     await loginPin(page, PIN.ana);
     const cuenta = page.locator("section#cuenta");
-    await expect(page.locator("#table-number")).toBeVisible();
-    await expect(cuenta.locator("#table-number")).toHaveCount(0);
-    await expect(cuenta.locator("#customer")).toHaveCount(0);
+    await expect(cuenta.locator("#table-number")).toBeVisible();
+    await expect(cuenta.locator("#customer")).toBeVisible();
+    await expect(page.locator("#table-number")).toHaveCount(1);
+    await expect(page.locator("#customer")).toHaveCount(1);
+    await expect(page.getByTestId("catalogo-pos").locator("#customer")).toHaveCount(0);
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: /Ver cuenta/ }).click();
@@ -122,7 +130,7 @@ test.describe("Quick wins UI/UX", () => {
     await expect(receipt).toContainText("Venta registrada");
 
     await page.getByLabel("Buscar en todo el menú").fill("Latte");
-    await page.locator(".aspect-square:visible").filter({ hasText: "Latte" }).first().click();
+    await page.getByTestId("tarjeta-pos").filter({ hasText: "Latte" }).first().click();
     await expect(receipt).toBeHidden();
     await expect(page.getByRole("dialog").getByRole("button", { name: "Agregar al carrito" })).toBeVisible();
   });

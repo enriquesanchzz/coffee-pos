@@ -67,12 +67,12 @@ test.afterAll(async () => {
 });
 
 function cartLines(page: Page) {
-  return page.locator("li").filter({ has: page.getByTestId("linea-etiquetas") });
+  return page.getByTestId("linea-cuenta");
 }
 
 async function openProduct(page: Page, name: string) {
   await page.getByLabel("Buscar en todo el menú").fill(name);
-  await page.locator(".aspect-square:visible").filter({ hasText: name }).first().click();
+  await page.getByTestId("tarjeta-pos").filter({ hasText: name }).first().click();
 }
 
 test("extras curados: solo los marcados, con su nombre, y se agregan en 1 toque", async ({ page }) => {
@@ -162,16 +162,16 @@ test("Inventario: 'Se vende como extra' con nombre propio aparece en el POS", as
 test("pieza única: no se puede cobrar 2 y, si ya no hay, el cobro se bloquea", async ({ page }) => {
   await loginPin(page, PIN.ana);
   await page.getByLabel("Buscar en todo el menú").fill(UNIQUE);
-  const card = page.locator(".aspect-square:visible").filter({ hasText: UNIQUE });
+  const card = page.getByTestId("tarjeta-pos").filter({ hasText: UNIQUE });
   await expect(card.getByTestId("etiqueta-piezas")).toHaveText("Pieza única");
   await card.click();
   const cart = cartLines(page);
   const line = cart.filter({ hasText: UNIQUE });
   await expect(line).toBeVisible();
-  await expect(line.getByTestId("linea-etiquetas")).toContainText("Pet Shop");
-  await expect(line.getByTestId("linea-etiquetas")).toContainText("Pieza única");
-  // Ni con "+" ni tocándola otra vez.
-  await expect(line.getByRole("button", { name: `Agregar uno de ${UNIQUE} Única` })).toBeDisabled();
+  await expect(page.getByRole("region", { name: "Pet Shop" }).getByTestId("linea-cuenta")).toContainText(UNIQUE);
+  await expect(line.getByTestId("linea-existencias")).toHaveText("Pieza única");
+  // Sin "+", y tocándola otra vez tampoco se agrega.
+  await expect(line.getByRole("button", { name: `Agregar uno de ${UNIQUE} Única` })).toHaveCount(0);
   await card.click();
   await expect(page.locator('[data-toast-placement="catalogo"]').filter({ hasText: "pieza única" })).toBeVisible();
   await expect(line.getByLabel("Cantidad: 1")).toBeVisible();
@@ -199,23 +199,36 @@ test("cuenta mixta: negocio en cada línea, 'Quedan N' y precio por unidad", asy
   await loginPin(page, PIN.ana);
   await addProduct(page, "Latte", ["Chico", "Caliente"]);
   await page.getByLabel("Buscar en todo el menú").fill(FEW);
-  const card = page.locator(".aspect-square:visible").filter({ hasText: FEW });
+  const card = page.getByTestId("tarjeta-pos").filter({ hasText: FEW });
   await expect(card.getByTestId("etiqueta-piezas")).toHaveText("Quedan 3");
   await card.click();
   const cart = cartLines(page);
   const latte = cart.filter({ hasText: "Latte" });
   const bone = cart.filter({ hasText: FEW });
-  await expect(latte.getByTestId("linea-etiquetas")).toContainText("Cafetería");
-  await expect(bone.getByTestId("linea-etiquetas")).toContainText("Pet Shop");
+  const cafe = page.getByRole("region", { name: "Cafetería" });
+  const pet = page.getByRole("region", { name: "Pet Shop" });
+  await expect(cafe.getByTestId("linea-cuenta")).toHaveCount(1);
+  await expect(cafe.getByTestId("linea-cuenta")).toContainText("Latte");
+  await expect(pet.getByTestId("linea-cuenta")).toHaveCount(1);
+  await expect(pet.getByTestId("linea-cuenta")).toContainText(FEW);
+  await expect(bone.getByTestId("linea-existencias")).toHaveText("Quedan 3");
   const plus = bone.getByRole("button", { name: `Agregar uno de ${FEW} Única` });
   await plus.click();
   await plus.click();
   await expect(bone.getByLabel("Cantidad: 3")).toBeVisible();
   await expect(plus).toBeDisabled();
+  await expect(bone.getByTestId("linea-existencias")).toHaveText("Ya no quedan más");
+  await expect(card.getByTestId("tarjeta-cantidad")).toContainText("3");
+  await expect(pet.getByTestId("subtotal-negocio")).toHaveText("$447.00");
   await expect(bone.getByTestId("precio-unitario")).toHaveText("$149.00 c/u");
-  for (const name of [`Quitar ${FEW} Única`, /^Quitar Latte/]) {
-    await page.getByRole("button", { name }).first().click();
-  }
+  // "−" baja de una en una; en la última, el mismo botón quita el producto.
+  await bone.getByRole("button", { name: `Quitar uno de ${FEW} Única` }).click();
+  await bone.getByRole("button", { name: `Quitar uno de ${FEW} Única` }).click();
+  await bone.getByRole("button", { name: `Quitar ${FEW} Única` }).click();
+  await expect(bone).toHaveCount(0);
+  // Con un solo negocio no hay subtotal por negocio.
+  await expect(page.getByTestId("subtotal-negocio")).toHaveCount(0);
+  await latte.getByRole("button", { name: /^Quitar Latte/ }).click();
 });
 
 test("chip del cliente: su tarjeta lo elige solo y muestra puntos y cupones", async ({ page }) => {

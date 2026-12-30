@@ -6,9 +6,8 @@ test.describe("Auditoría dic 2026 (baja)", () => {
   test("H7: buscar 'espresso' pone primero el producto Espresso", async ({ page }) => {
     await loginPin(page, PIN.ana);
     await page.getByLabel("Buscar en todo el menú").fill("espresso");
-    const first = page.locator(".aspect-square:visible").first();
-    // La tarjeta lleva la inicial antes del nombre: "E" + "Espresso" + precio.
-    await expect(first).toHaveText(/^E?\s*Espresso\s*Desde/);
+    const first = page.getByTestId("tarjeta-pos").first();
+    await expect(first).toHaveText(/^Espresso\s*Desde/);
   });
 
   test("H8: los avisos de Deshacer no tapan Cobrar ni el subtotal", async ({ page }) => {

@@ -84,7 +84,7 @@ test.describe.serial("Lealtad por puntos", () => {
     // Producto de Pet Shop de una sola presentación: un toque lo agrega, sin
     // diálogo (ni ingredientes que ofrecer).
     await page.getByLabel("Buscar en todo el menú").fill(PET_PRODUCT);
-    await page.locator(".aspect-square:visible").filter({ hasText: PET_PRODUCT }).first().click();
+    await page.getByTestId("tarjeta-pos").filter({ hasText: PET_PRODUCT }).first().click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Cuenta" }).getByText(PET_PRODUCT)).toBeVisible();
     await page.getByRole("button", { name: "Cobrar" }).click();

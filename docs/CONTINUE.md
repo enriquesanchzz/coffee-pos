@@ -3759,3 +3759,16 @@ Fase 2 del rediseño. La guía está en `docs/cupones-tienda.md`.
 - **En el código:** la regla de cupones salió de `actions/pos.ts` a `lib/discount-rules.ts`; la comparten la caja y la tienda.
 - **Base de datos:** migración `20270119100000_cupon_pedido_en_linea`.
 - **A mano en Windows:** agregar `api/tienda/cupon` al `path` de `C:\PataDePerro\tunel\config.yml`.
+
+## Rediseño del POS: catálogo y cuenta (30/12/2026)
+
+Fase 3 del rediseño. Solo presentación: precios, inventario, promociones, permisos y cobro no cambian. Sin migraciones ni variables nuevas.
+
+- **Catálogo** (`components/pos/catalog-browser.tsx`): navegador propio del POS, ya no usa `CategoryDrilldown` (ese sigue en Productos, Compras e Inventario). Buscador y aviso de caja; Cafetería / Pet Shop y botones de caja; categorías en una fila y subcategorías en una segunda. "Todo" abre primero y se ordena con `getTopSellerProductIds` (sustituye a la fila "Más vendidos").
+- **Tarjeta** (`product-card.tsx`): `<button data-testid="tarjeta-pos">` con foto de 108 px; sin foto, ícono de la categoría (o el del negocio). Muestra cuántas piezas van en la cuenta.
+- **Cuenta** (`cart-panel.tsx`): el tipo de orden, la mesa y el cliente (`order-bar.tsx`) van arriba de la cuenta a cualquier ancho. Líneas por negocio (`lib/pos-catalog.ts`). "−" en la última pieza es un bote de basura; la pieza única no lleva "+". "Vaciar" ofrece Deshacer.
+- **"Total" o "Subtotal":** dice "Total" solo si no hay promociones encendidas (`hasActivePromotions`), cliente elegido, pedido en línea ni cuenta retomada. En esos casos el monto final sale al cobrar.
+- **Cuentas en espera:** con la cuenta vacía se listan en la columna (`HeldTabsList`, hasta 4). El botón con el número sigue abriendo el diálogo.
+- **Celular:** "Ver cuenta" abre la cuenta a pantalla completa.
+- **Apariencia:** letra Jost disponible y token `--card` (tarjetas blancas sobre fondo claro; ver `themeCssVars`). Colores de la marca: acento `#1A2B1E`, fondo `#F7F3ED`.
+- El ancho de la cuenta (360/400/440 px) no cambió: de él dependen `dialog.tsx` y `toast.tsx`.

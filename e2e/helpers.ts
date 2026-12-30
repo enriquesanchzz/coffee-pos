@@ -45,7 +45,7 @@ export async function addProduct(page: Page, name: string, options: string[] = [
   // Lo agregado desde el diálogo también avisa "… agregado.": se marcan los
   // avisos que ya estaban para no confundirlos con el de este toque.
   await page.locator('[data-toast-placement="catalogo"]').evaluateAll((els) => els.forEach((el) => el.setAttribute("data-e2e-seen", "")));
-  await page.locator(".aspect-square:visible").filter({ hasText: name }).first().click();
+  await page.getByTestId("tarjeta-pos").filter({ hasText: name }).first().click();
   const dialog = page.getByRole("dialog");
   // Productos de tienda de una sola presentación se agregan con un toque,
   // sin diálogo (lib/pos-quick.ts): basta con su aviso.

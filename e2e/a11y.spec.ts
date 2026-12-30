@@ -114,7 +114,7 @@ test("venta completa solo con teclado", async ({ page }) => {
 
   await page.getByLabel("Buscar en todo el menú").focus();
   await page.keyboard.type("Latte");
-  await page.locator(".aspect-square:visible").filter({ hasText: "Latte" }).first().focus();
+  await page.getByTestId("tarjeta-pos").filter({ hasText: "Latte" }).first().focus();
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog");
   for (const name of ["Chico", "Caliente"]) {

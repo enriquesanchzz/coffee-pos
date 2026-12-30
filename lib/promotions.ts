@@ -139,3 +139,14 @@ export async function getPromotions(): Promise<PromotionListItem[]> {
     })),
   }));
 }
+
+// ¿Hay algún paquete, 2x1 o día temático encendido? Se calculan al cobrar, así
+// que con uno encendido la cuenta del POS dice "Subtotal" y no "Total". No
+// mira día ni horario: puede empezar con la cuenta ya abierta en pantalla.
+export async function hasActivePromotions(): Promise<boolean> {
+  const [promotion, combo] = await Promise.all([
+    prisma.promotion.findFirst({ where: { isActive: true }, select: { id: true } }),
+    prisma.combo.findFirst({ where: { isActive: true }, select: { id: true } }),
+  ]);
+  return promotion !== null || combo !== null;
+}

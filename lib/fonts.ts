@@ -38,8 +38,8 @@ export const fontSerif = localFont({
 });
 
 // Tienda en línea y registro de Pata de Perro: solo se aplica en su marco
-// (components/publico/store-shell.tsx), así el POS no la descarga. Un solo
-// archivo variable cubre 400, 500, 600 y 700.
+// (components/publico/store-shell.tsx); en el sistema es una opción más de
+// Apariencia (lib/theme.ts). Un solo archivo variable cubre 400 a 700.
 export const fontJost = localFont({
   src: "../assets/fonts/jost-latin-variable.woff2",
   weight: "400 700",
@@ -48,4 +48,4 @@ export const fontJost = localFont({
   display: "swap",
 });
 
-export const FONT_VARIABLE_CLASSES = `${fontSans.variable} ${fontRounded.variable} ${fontSerif.variable}`;
+export const FONT_VARIABLE_CLASSES = `${fontSans.variable} ${fontRounded.variable} ${fontSerif.variable} ${fontJost.variable}`;
