@@ -108,7 +108,7 @@ export async function signInCustomer(input: { phone?: unknown; password?: unknow
 
   if (await isLockedOut(LOGIN_SCOPE)) throw new AccountError("Demasiados intentos. Espera unos minutos e intenta de nuevo.");
   const now = Date.now();
-  if (phoneLocked(phone, now)) throw new AccountError("Demasiados intentos con este teléfono. Intenta más tarde o pide ayuda en caja.");
+  if (phoneLocked(phone, now)) throw new AccountError("Demasiados intentos con este teléfono. Intenta más tarde o escríbenos por WhatsApp.");
 
   const customer = await prisma.customer.findUnique({
     where: { phone },
@@ -157,19 +157,19 @@ export function hashLinkToken(token: string) {
 // Contraseña desde un link de caja (un solo uso, vence en 7 días).
 export async function setPasswordWithLink(input: { token?: unknown; password?: unknown }) {
   const token = typeof input.token === "string" ? input.token : "";
-  if (!/^[A-Za-z0-9_-]{20,80}$/.test(token)) throw new AccountError("Este link no es válido. Pide uno nuevo en caja.");
+  if (!/^[A-Za-z0-9_-]{20,80}$/.test(token)) throw new AccountError("Este link no es válido. Pídenos uno nuevo por WhatsApp.");
   const link = await prisma.customerPasswordLink.findUnique({
     where: { tokenHash: hashLinkToken(token) },
     select: { id: true, customerId: true, expiresAt: true, usedAt: true, customer: { select: { phone: true } } },
   });
   if (!link || link.usedAt || link.expiresAt < new Date()) {
-    throw new AccountError("Este link ya no sirve (se usó o venció). Pide uno nuevo en caja.");
+    throw new AccountError("Este link ya no sirve (se usó o venció). Pídenos uno nuevo por WhatsApp.");
   }
   const password = checkPassword(input.password, link.customer.phone);
   await setPasswordAndSignIn(link.customerId, password, async (tx) => {
     // Marcarlo usado dentro de la transacción: dos envíos a la vez, gana uno.
     const used = await tx.customerPasswordLink.updateMany({ where: { id: link.id, usedAt: null }, data: { usedAt: new Date() } });
-    if (used.count !== 1) throw new AccountError("Este link ya se usó. Pide uno nuevo en caja.");
+    if (used.count !== 1) throw new AccountError("Este link ya se usó. Pídenos uno nuevo por WhatsApp.");
   });
 }
 
@@ -185,9 +185,9 @@ export async function setFirstPasswordFromCard(input: { cardCode?: unknown; pass
   });
   if (!card) throw new AccountError("No encontramos tu tarjeta.");
   if (card.customer.passwordHash) {
-    throw new AccountError("Tu cuenta ya tiene contraseña. Entra con ella o pide en caja un link para cambiarla.");
+    throw new AccountError("Tu cuenta ya tiene contraseña. Entra con ella o pídenos por WhatsApp un link para cambiarla.");
   }
-  if (!card.customer.phone) throw new AccountError("Tu tarjeta no tiene teléfono. Pídelo en caja para crear tu cuenta.");
+  if (!card.customer.phone) throw new AccountError("Tu tarjeta no tiene teléfono. Escríbenos por WhatsApp para crear tu cuenta.");
   const password = checkPassword(input.password, card.customer.phone);
   // Sin carrera: solo si sigue sin contraseña.
   const hash = await hashSecret(password);

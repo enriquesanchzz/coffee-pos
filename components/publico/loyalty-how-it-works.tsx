@@ -3,10 +3,10 @@ import type { LoyaltyInfo } from "@/lib/loyalty-info";
 import { cn } from "@/lib/utils";
 
 // "Cómo funciona tu tarjeta": qué gana el cliente, con la configuración
-// real del negocio (lib/loyalty-info.ts). En el registro y en la tarjeta.
+// real del negocio (lib/loyalty-info.ts). En la tarjeta.
 export function LoyaltyHowItWorks({ info, className }: { info: LoyaltyInfo; className?: string }) {
   const gifts = [
-    info.welcomePercent > 0 && `${info.welcomePercent}% de descuento de bienvenida en tu primera compra.`,
+    info.welcomePercent > 0 && `${info.welcomePercent}% de descuento de bienvenida. Se activa tras tu primera compra.`,
     info.birthdayCustomerPercent > 0 && `${info.birthdayCustomerPercent}% de descuento en tu cumpleaños.`,
     info.birthdayPetPercent > 0 && `${info.birthdayPetPercent}% de descuento en el cumpleaños de cada una de tus mascotas.`,
   ].filter((g): g is string => !!g);
@@ -70,7 +70,7 @@ export function LoyaltyHowItWorks({ info, className }: { info: LoyaltyInfo; clas
       )}
 
       <Step icon={QrCode} title="Úsala al pagar">
-        <p>Muestra tu QR o di tu teléfono en caja: tus puntos se suman solos y ahí mismo usas tus cupones.</p>
+        <p>Pide en línea con el teléfono de tu tarjeta: tus puntos se suman solos y usas tus descuentos al pagar.</p>
       </Step>
     </section>
   );

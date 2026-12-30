@@ -26,6 +26,16 @@ export async function loginAdmin(page: Page, email = "ana@nomada.cafe", password
   await page.waitForURL("**/administracion");
 }
 
+// Pasos 1 y 2 de la página de registro (portada antes de abrir y
+// /registro). Al terminar, la cuenta ya existe y sigue el paso de la mascota.
+export async function fillSignup(page: Page, { name, phone, password }: { name: string; phone: string; password: string }) {
+  await page.getByLabel("¿Cómo te llamas?").fill(name);
+  await page.getByRole("button", { name: "Quiero mi tarjeta" }).click();
+  await page.getByLabel("Tu WhatsApp").fill(phone);
+  await page.getByLabel("Crea una contraseña").fill(password);
+  await page.getByLabel(/Acepto el/).check();
+}
+
 // Busca un producto en el POS, lo abre y lo agrega con las opciones dadas
 // (nombres de botón exactos del diálogo, ej. ["Grande", "Frío"]).
 export async function addProduct(page: Page, name: string, options: string[] = []) {

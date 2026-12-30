@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { registerWebCustomer, SignupError, type WebSignupInput } from "@/lib/public-signup";
+import { DuplicatePhoneError, registerWebCustomer, SignupError, type WebSignupInput } from "@/lib/public-signup";
 import { syncAppTimeZone } from "@/lib/settings";
 import { startCustomerSession } from "@/lib/customer-account";
 
@@ -30,11 +30,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, cardCode });
   } catch (err) {
     if (err instanceof SignupError) {
-      return NextResponse.json({ ok: false, error: err.message }, { status: 400 });
+      return NextResponse.json(
+        { ok: false, error: err.message, duplicatePhone: err instanceof DuplicatePhoneError || undefined },
+        { status: 400 }
+      );
     }
     console.error("registro en línea", err);
     return NextResponse.json(
-      { ok: false, error: "No se pudo completar el registro. Intenta de nuevo o regístrate en caja." },
+      { ok: false, error: "No se pudo completar el registro. Intenta de nuevo o escríbenos por WhatsApp." },
       { status: 500 }
     );
   }

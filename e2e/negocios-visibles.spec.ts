@@ -84,7 +84,7 @@ test("Cafetería oculta: la tarjeta solo muestra Pet Shop (puntos, cupones y có
 
 test("Cafetería oculta: el registro no la menciona", async ({ page }) => {
   await page.goto(`${PUBLIC}/registro`);
-  await expect(page.getByRole("heading", { name: "Cómo funciona tu tarjeta" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Compra y desbloquea premios" })).toBeVisible();
   expect(await mainText(page)).not.toMatch(/cafeter/i);
 });
 

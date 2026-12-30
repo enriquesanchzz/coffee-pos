@@ -65,7 +65,7 @@ export default async function CuentaPage({ searchParams }: { searchParams: Promi
             <ChevronRight className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
           </Link>
         ) : (
-          <p className="rounded-[18px] bg-pdp-surface p-4 text-sm">Pide en caja tu tarjeta digital y aquí la verás.</p>
+          <p className="rounded-[18px] bg-pdp-surface p-4 text-sm">Pídenos por WhatsApp tu tarjeta digital y aquí la verás.</p>
         )}
         {settings.storeOpen && (
           <Link href="/tienda?favoritos=1" className={row}>

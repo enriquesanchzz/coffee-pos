@@ -133,8 +133,7 @@ export function LoginForm({ signupEnabled }: { signupEnabled: boolean }) {
       </button>
       <div className="flex flex-col gap-2 rounded-[18px] bg-pdp-surface p-4 text-sm">
         <p>
-          <strong className="font-semibold">¿Olvidaste tu contraseña o ya eras cliente en caja?</strong> Pídenos en caja o por WhatsApp un
-          link para crearla.
+          <strong className="font-semibold">¿Olvidaste tu contraseña o aún no tienes una?</strong> Pídenos por WhatsApp un link para crearla.
         </p>
         <p>Si ya abriste tu tarjeta en este celular, también puedes crearla desde ahí.</p>
       </div>

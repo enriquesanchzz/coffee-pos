@@ -14,7 +14,6 @@ import { StoreCatalog } from "@/components/publico/store-catalog";
 import { StoreHero } from "@/components/publico/store-hero";
 import { loyaltyStripData } from "@/components/publico/loyalty-strip";
 import { getSignedInCustomer } from "@/lib/customer-account";
-import { getLoyaltyInfo } from "@/lib/loyalty-info";
 import { StoreComingSoon } from "@/components/publico/store-coming-soon";
 import { getLiveStoreBanners } from "@/lib/store-banners";
 import { StoreBanners } from "@/components/publico/store-banners";
@@ -77,15 +76,15 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
   };
 }
 
-// Tienda en línea (Pet Shop). Antes de la fecha de apertura: "En
-// construcción" con cuenta regresiva y registro (lib/store-launch.ts).
+// Tienda en línea (Pet Shop). Antes de la fecha de apertura: la página de
+// registro a la tarjeta, con la fecha (lib/store-launch.ts).
 // Cerrada → la portada es el registro.
 export default async function TiendaPage({ searchParams }: Props) {
   const settings = await getBusinessSettings();
   if (settings.storeComingSoon) {
     return (
-      <StoreShell settings={settings}>
-        <StoreComingSoon settings={settings} info={await getLoyaltyInfo(settings)} />
+      <StoreShell settings={settings} compact>
+        <StoreComingSoon settings={settings} />
       </StoreShell>
     );
   }

@@ -41,23 +41,32 @@ test.describe("S2 formularios: todos los errores a la vez", () => {
     await expect(page.locator("#phone")).toHaveAttribute("aria-invalid", "true");
   });
 
-  test("registro en línea, con mascota", async ({ page }) => {
+  test("registro en línea, paso por paso", async ({ page }) => {
+    await db.branch.updateMany({ data: { webSignupEnabled: true } });
     await page.goto(`${PUBLIC}/registro`);
-    await page.getByRole("button", { name: "+ Agregar mascota" }).click();
-    await page.getByLabel("Teléfono (WhatsApp)").fill("55 12");
-    await page.getByLabel(/acepto el/).check();
-    await page.getByRole("button", { name: "Crear mi tarjeta" }).click();
-
-    await expect(page.getByRole("alert").filter({ hasText: "Revisa" })).toHaveText("Revisa los 4 campos marcados.");
-    await expectFieldError(page, "signup-name", "Escribe tu nombre.");
-    await expectFieldError(page, "signup-phone", /10 dígitos/);
-    await expectFieldError(page, "signup-password", "Crea una contraseña para tu cuenta.");
-    const petName = page.getByLabel("Nombre", { exact: true });
-    await expect(petName).toHaveAttribute("aria-invalid", "true");
-    await expect(page.getByText("El nombre de la mascota 1 es obligatorio.")).toBeVisible();
+    // El botón siempre está activo; al tocarlo se marca lo que falta.
+    await page.getByRole("button", { name: "Quiero mi tarjeta" }).click();
+    await expectFieldError(page, "signup-name", "Escribe tu nombre para empezar.");
     await expect(page.locator("#signup-name")).toBeFocused();
-    // La ayuda del teléfono sigue ligada al campo.
+    await page.getByLabel("¿Cómo te llamas?").fill("Tutor S2");
+    await expect(page.getByTestId("tarjeta-registro")).toContainText("Tutor S2");
+    await page.getByRole("button", { name: "Quiero mi tarjeta" }).click();
+    await expect(page.getByRole("heading", { name: "Ya casi es tuya, Tutor" })).toBeFocused();
+
+    await page.getByLabel("Tu WhatsApp").fill("55 12");
+    await expect(page.locator("#signup-phone-hint")).toHaveText("Faltan 6 dígitos");
     await expect(page.locator("#signup-phone")).toHaveAttribute("aria-describedby", /signup-phone-hint/);
+    await expect(page.getByLabel(/Acepto el/)).not.toBeChecked();
+    await expect(page.getByLabel("Quiero promociones por WhatsApp")).not.toBeChecked();
+    await page.getByRole("button", { name: "Obtener mi tarjeta" }).click();
+    await expectFieldError(page, "signup-phone", "Faltan 6 dígitos");
+    await expectFieldError(page, "signup-password", "Usa 8 caracteres o más.");
+    await expectFieldError(page, "signup-privacy", "Acéptalo para obtener tu tarjeta.");
+    await expect(page.locator("#signup-phone")).toBeFocused();
+    // Al corregir un campo se le quita su error; los demás siguen.
+    await page.getByLabel("Tu WhatsApp").fill("5512345678");
+    await expect(page.locator("#signup-phone")).not.toHaveAttribute("aria-invalid", "true");
+    await expect(page.locator("#signup-password")).toHaveAttribute("aria-invalid", "true");
   });
 
   test.describe("carrito de la tienda", () => {

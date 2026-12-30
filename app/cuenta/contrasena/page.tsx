@@ -30,7 +30,7 @@ export default async function ContrasenaPage({ searchParams }: { searchParams: S
     state =
       row && !row.usedAt && row.expiresAt > new Date()
         ? { ok: true, name: row.customer.name, phone: row.customer.phone, source: { link } }
-        : { ok: false, message: "Este link ya no sirve (se usó o venció). Pídenos uno nuevo en caja o por WhatsApp." };
+        : { ok: false, message: "Este link ya no sirve (se usó o venció). Pídenos uno nuevo por WhatsApp." };
   } else if (tarjeta && /^[A-Za-z0-9_-]{1,40}$/.test(tarjeta)) {
     const card = await prisma.loyaltyCard.findUnique({
       where: { code: tarjeta },
@@ -39,12 +39,12 @@ export default async function ContrasenaPage({ searchParams }: { searchParams: S
     state = !card
       ? { ok: false, message: "No encontramos tu tarjeta." }
       : card.customer.passwordHash
-        ? { ok: false, message: "Tu cuenta ya tiene contraseña. Entra con ella; si la olvidaste, pídenos en caja un link para cambiarla." }
+        ? { ok: false, message: "Tu cuenta ya tiene contraseña. Entra con ella; si la olvidaste, pídenos por WhatsApp un link para cambiarla." }
         : !card.customer.phone
-          ? { ok: false, message: "Tu tarjeta no tiene teléfono. Pídelo en caja para crear tu cuenta." }
+          ? { ok: false, message: "Tu tarjeta no tiene teléfono. Escríbenos por WhatsApp para crear tu cuenta." }
           : { ok: true, name: card.customer.name, phone: card.customer.phone, source: { tarjeta } };
   } else {
-    state = { ok: false, message: "Este link no es válido. Pídenos uno nuevo en caja o por WhatsApp." };
+    state = { ok: false, message: "Este link no es válido. Pídenos uno nuevo por WhatsApp." };
   }
 
   return (

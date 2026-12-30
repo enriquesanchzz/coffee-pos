@@ -180,11 +180,13 @@ test("'Mi tarjeta' abre la tarjeta guardada en el celular", async ({ page }) => 
   });
   if (!card?.code) throw new Error("La tarjeta de prueba no tiene código.");
   await page.goto(`${PUBLIC}/registro`);
-  await expect(page.getByTestId("tarjeta-existente")).toContainText("¿Ya tienes tarjeta?");
+  await page.getByRole("link", { name: "Ya tengo tarjeta" }).click();
+  await expect(page.getByRole("button", { name: "Entrar" })).toBeVisible();
+  await expect(page.getByTestId("tarjeta-existente")).toHaveCount(0);
   await page.goto(`${PUBLIC}/lealtad/${card.code}`);
   await page.goto(`${PUBLIC}/tienda`);
   await expect(page.getByRole("link", { name: "Mi tarjeta" })).toHaveAttribute("href", `/lealtad/${card.code}`);
-  await page.goto(`${PUBLIC}/registro`);
+  await page.goto(`${PUBLIC}/cuenta/entrar`);
   await expect(page.getByTestId("tarjeta-existente").getByRole("link", { name: "Ver mi tarjeta" })).toHaveAttribute(
     "href",
     `/lealtad/${card.code}`

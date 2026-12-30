@@ -22,6 +22,22 @@ export function phoneProblem(value: string, { required, label = "El teléfono", 
   }
 }
 
+// Teléfono de México mientras se escribe: "Faltan 3 dígitos" (null = vacío o completo).
+export function missingPhoneDigits(value: string): string | null {
+  const digits = value.replace(/\D/g, "").length;
+  if (digits === 0 || digits >= 10) return null;
+  return digits === 9 ? "Falta 1 dígito" : `Faltan ${10 - digits} dígitos`;
+}
+
+// "5512345678" → "551 234 5678". Un número pegado o autollenado con lada de
+// país (52 o 521) se queda en sus 10 dígitos.
+export function formatPhoneInput(value: string): string {
+  let digits = value.replace(/\D/g, "");
+  if (digits.length >= 12 && digits.startsWith("52")) digits = digits.slice(-10);
+  digits = digits.slice(0, 10);
+  return [digits.slice(0, 3), digits.slice(3, 6), digits.slice(6)].filter(Boolean).join(" ");
+}
+
 export function emailProblem(value: string): string | null {
   try {
     normalizeEmail(value);
