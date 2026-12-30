@@ -1,4 +1,5 @@
 import { formatCurrency } from "./utils";
+import { onlineOrderTotal } from "./online-order-price";
 import { FEEDBACK_KINDS, FEEDBACK_TOPICS, type FeedbackKind, type FeedbackTopic } from "./feedback-shared";
 
 // Mensaje de Slack de un pedido en línea nuevo (lib/slack.ts lo manda).
@@ -45,6 +46,8 @@ export type SlackOrderInput = {
   zoneName?: string | null;
   notes: string | null;
   subtotal: number;
+  // Lo que descontó su cupón; no toca el envío.
+  discount?: number;
   deliveryFee: number;
   // Ya pagó con Clip (lib/online-payments.ts).
   paidOnline?: boolean;
@@ -59,7 +62,8 @@ export type SlackPayload = {
 const section = (text: string) => ({ type: "section", text: { type: "mrkdwn", text } });
 
 export function buildOrderSlackMessage(order: SlackOrderInput, siteName: string): SlackPayload {
-  const total = order.subtotal + order.deliveryFee;
+  const discount = order.discount ?? 0;
+  const total = onlineOrderTotal({ ...order, discountTotal: discount });
   const totalText = formatCurrency(total);
   const delivery =
     order.fulfillment === "ENVIO"
@@ -70,10 +74,11 @@ export function buildOrderSlackMessage(order: SlackOrderInput, siteName: string)
     const variant = isPlainVariant(item.variantName) ? "" : ` (${slackEscape(item.variantName.trim())})`;
     return `• ${item.quantity} × ${slackEscape(item.productName.trim())}${variant} — ${formatCurrency(item.unitPrice * item.quantity)}`;
   });
-  const amounts =
-    order.deliveryFee > 0
-      ? `Subtotal ${formatCurrency(order.subtotal)} · Envío ${formatCurrency(order.deliveryFee)} · *Total ${totalText}*`
-      : `*Total ${totalText}*`;
+  const steps = [
+    ...(discount > 0 ? [`Descuento −${formatCurrency(discount)}`] : []),
+    ...(order.deliveryFee > 0 ? [`Envío ${formatCurrency(order.deliveryFee)}`] : []),
+  ];
+  const amounts = [...(steps.length > 0 ? [`Subtotal ${formatCurrency(order.subtotal)}`] : []), ...steps, `*Total ${totalText}*`].join(" · ");
 
   const paidText = order.paidOnline ? "\n:white_check_mark: *Pagado en línea*" : "";
 

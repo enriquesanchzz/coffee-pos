@@ -11,7 +11,8 @@ import { getLoyaltySummary } from "@/lib/loyalty-points";
 import type { CustomerLoyaltyChip } from "@/lib/pos-quick";
 import { normalizeEmail, normalizePhoneMx } from "@/lib/validation";
 import { searchCustomerOptions, CUSTOMER_OPTION_INCLUDE, toCustomerOption, type CustomerOption } from "@/lib/customers";
-import { createWelcomeCoupon, WELCOME_COUPON_PREFIX } from "@/lib/welcome-coupon";
+import { createWelcomeCoupon } from "@/lib/welcome-coupon";
+import { couponLabel } from "@/lib/coupon-label";
 import { sendLoyaltyCardWhatsApp } from "@/lib/whatsapp-notify";
 import type { QueuedWhatsApp } from "@/lib/whatsapp";
 import { createPasswordLink, PASSWORD_LINK_DAYS } from "@/lib/customer-account";
@@ -103,12 +104,10 @@ export const createCustomer = safeAction(async function createCustomer(input: Cr
       data: { customerId: customer.id, stamps: 0 },
     });
 
-    // Cupón de bienvenida: % y vigencia de Configuración → Lealtad
-    // (10%, sin vencimiento por defecto; 0% = no se crea), personal (solo
-    // ese cliente lo puede usar) y de un solo uso — ver
-    // actions/discounts.ts (findDiscountCodeByCode) y actions/pos.ts
-    // (validateAndConsumeDiscountCode).
-    const welcomeCoupon = await createWelcomeCoupon(tx, customer.id, { active: true });
+    // Cupón de bienvenida (Configuración → Lealtad): personal, de un solo uso
+    // y uno por cliente. Nace inactivo: se activa con su primera compra y ahí
+    // empieza su vigencia (lib/welcome-coupon-activation.ts).
+    const welcomeCoupon = await createWelcomeCoupon(tx, customer.id);
 
     return { customer, loyaltyCard, welcomeCoupon };
   });
@@ -120,7 +119,8 @@ export const createCustomer = safeAction(async function createCustomer(input: Cr
   return {
     id: customer.id,
     loyaltyCardCode: loyaltyCard.code!,
-    welcomeCouponCode: welcomeCoupon?.code ?? null,
+    // % del cupón que recibe con su primera compra (null = sin cupón).
+    pendingWelcomeLabel: welcomeCoupon ? couponLabel({ ...welcomeCoupon, productVariant: null }) : null,
     whatsapp: whatsapp ? { status: whatsapp.status, error: whatsapp.error } : null,
   };
 });
@@ -232,9 +232,8 @@ export const getCustomerLoyaltyChip = safeAction(async function getCustomerLoyal
 });
 
 // Registro en línea: quien atiende confirma en caja que el teléfono es del
-// cliente (se lo pregunta o ve su tarjeta en el celular) y eso activa su
-// cupón de bienvenida, con la vigencia de Configuración → Lealtad contada
-// desde hoy. Ver lib/public-signup.ts.
+// cliente (se lo pregunta o ve su tarjeta en el celular). Su cupón de
+// bienvenida se activa aparte, con su primera compra. Ver lib/public-signup.ts.
 export const confirmWebCustomer = safeAction(async function confirmWebCustomer(input: {
   employeeId: string;
   customerId: string;
@@ -246,32 +245,14 @@ export const confirmWebCustomer = safeAction(async function confirmWebCustomer(i
     const current = await tx.customer.findUnique({ where: { id: input.customerId } });
     if (!current) throw new Error("No se encontró al cliente.");
     if (current.source === "WEB" && !current.webConfirmedAt) {
-      const now = new Date();
-      await tx.customer.update({ where: { id: current.id }, data: { webConfirmedAt: now } });
-      const branch = await tx.branch.findUnique({
-        where: { id: DEFAULT_BRANCH_ID },
-        select: { welcomeCouponValidDays: true },
-      });
-      const validDays = branch?.welcomeCouponValidDays ?? null;
-      await tx.discountCode.updateMany({
-        where: {
-          customerId: current.id,
-          isActive: false,
-          usedAt: null,
-          code: { startsWith: WELCOME_COUPON_PREFIX },
-        },
-        data: {
-          isActive: true,
-          expiresAt: validDays ? new Date(now.getTime() + validDays * 24 * 60 * 60 * 1000) : null,
-        },
-      });
+      await tx.customer.update({ where: { id: current.id }, data: { webConfirmedAt: new Date() } });
     }
     return tx.customer.findUniqueOrThrow({ where: { id: current.id }, include: CUSTOMER_OPTION_INCLUDE });
   });
 
   revalidatePath("/clientes");
   revalidatePath(`/clientes/${customer.id}`);
-  // Registro web con permiso de WhatsApp: su tarjeta y cupón ya activo.
+  // Registro web con permiso de WhatsApp: su tarjeta.
   if (customer.whatsappOptInAt && customer.phone) await sendWelcomeQuietly(customer.id);
   return toCustomerOption(customer);
 });

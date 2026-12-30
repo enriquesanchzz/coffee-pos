@@ -9,8 +9,10 @@ import { ExistingCardNotice } from "@/components/publico/install-card-hint";
 export const metadata: Metadata = { title: "Entra a tu cuenta", robots: { index: false } };
 
 // Entrar con teléfono y contraseña (lib/customer-account.ts).
-export default async function EntrarPage() {
-  if (await getSignedInCustomer()) redirect("/cuenta");
+// ?volver=carrito: viene de "Usar tus descuentos" y regresa a su carrito.
+export default async function EntrarPage({ searchParams }: { searchParams: Promise<{ volver?: string }> }) {
+  const next = (await searchParams).volver === "carrito" ? "/tienda/carrito" : "/cuenta";
+  if (await getSignedInCustomer()) redirect(next);
   const settings = await getBusinessSettings();
   return (
     <StoreShell settings={settings} wide={false}>
@@ -19,7 +21,7 @@ export default async function EntrarPage() {
         <p className="mt-1 text-sm text-pdp-text-2">Con tu teléfono y tu contraseña ves tu tarjeta y tus favoritos desde cualquier celular.</p>
       </div>
       <ExistingCardNotice className="mb-5" />
-      <LoginForm signupEnabled={settings.webSignupEnabled} />
+      <LoginForm signupEnabled={settings.webSignupEnabled} next={next} />
     </StoreShell>
   );
 }

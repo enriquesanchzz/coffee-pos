@@ -4,8 +4,9 @@ import { LoyaltyStrip, type LoyaltyStripData } from "./loyalty-strip";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarDays, ChevronLeft, CircleCheck, CreditCard, HandCoins, MapPin, PawPrint, ShoppingBag, Store, Truck } from "lucide-react";
+import { CalendarDays, ChevronLeft, CircleCheck, CreditCard, HandCoins, MapPin, PawPrint, ShoppingBag, Store, Ticket, TicketPercent, Truck } from "lucide-react";
 import { formatDeliveryDate } from "@/lib/delivery-schedule-shared";
+import { formatDate } from "@/lib/time";
 import {
   collectErrors,
   errorSummary,
@@ -68,12 +69,15 @@ export function StoreCheckout({
   config,
   customer = null,
   loyalty = null,
+  coupons = [],
 }: {
   config: StoreCheckoutConfig;
   // Franja de lealtad (sin sesión y con texto configurado).
   loyalty?: LoyaltyStripData | null;
   // Con sesión de la cuenta: su nombre y teléfono ya vienen escritos.
   customer?: { name: string; phone: string | null } | null;
+  // Con sesión: sus cupones vigentes (lib/online-store.ts listStoreCoupons).
+  coupons?: StoreCoupon[];
 }) {
   const router = useRouter();
   const lines = useStoreCart((s) => s.lines);
@@ -109,6 +113,13 @@ export function StoreCheckout({
   const [step, setStep] = useState<"datos" | "confirmar">("datos");
   // Pedido aceptado: la animación se queda hasta abrir la página del pedido.
   const [placed, setPlaced] = useState(false);
+  // Un solo cupón o código por pedido. El servidor dice cuánto descuenta
+  // (/api/tienda/cupon) y se vuelve a preguntar si cambia el carrito.
+  const [couponCode, setCouponCode] = useState<string | null>(null);
+  const [coupon, setCoupon] = useState<AppliedCoupon | null>(null);
+  const [couponError, setCouponError] = useState<string | null>(null);
+  // Sube cuando el servidor avisa que algo cambió: recarga precios y cupón.
+  const [refresh, setRefresh] = useState(0);
   const errorRef = useRef<HTMLDivElement>(null);
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
 
@@ -187,7 +198,37 @@ export function StoreCheckout({
     return () => {
       cancelled = true;
     };
-  }, [hydrated, idsKey]);
+  }, [hydrated, idsKey, refresh]);
+
+  // Descuento del cupón elegido para lo que hay ahora en el carrito. Si ya no
+  // se puede usar, se quita y se dice por qué.
+  const cartKey = lines
+    .map((l) => `${l.variantId}:${l.quantity}:${info?.get(l.variantId)?.price ?? ""}`)
+    .sort()
+    .join(",");
+  useEffect(() => {
+    setCoupon(null);
+    if (!couponCode || !hydrated || !cartKey) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      const result = await quoteCoupon(
+        couponCode,
+        useStoreCart.getState().lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity }))
+      );
+      if (cancelled) return;
+      if ("error" in result) {
+        setCouponCode(null);
+        setCouponError(result.error);
+      } else {
+        setCoupon(result);
+        setCouponError(null);
+      }
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [couponCode, cartKey, hydrated, refresh]);
 
   if (sending || placed) return <PreparingOrder payOnline={payOnline} />;
   if (!hydrated || (info === null && !loadError)) {
@@ -207,6 +248,10 @@ export function StoreCheckout({
   // null: con envío y sin zona elegida todavía.
   const shipping =
     fulfillment === "ENVIO" ? (zone ? deliveryFeeFor(subtotal, zone.fee, zone.freeFrom) : null) : 0;
+  const discount = coupon?.discount ?? 0;
+  // Elegido pero aún sin calcular: no se avanza con un total a medias.
+  const couponPending = couponCode !== null && coupon === null;
+  const total = Math.round((subtotal - discount + (shipping ?? 0)) * 100) / 100;
   const overStock = items.some((i) => i.line.quantity > i.variant.available);
 
   if (lines.length === 0) {
@@ -228,6 +273,7 @@ export function StoreCheckout({
   function handleReview(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (couponPending) return;
     // S2: todos los campos a la vez (mismas reglas que lib/online-store.ts).
     const errors = collectErrors({
       "order-name": requiredProblem(name, "Tu nombre es obligatorio."),
@@ -271,6 +317,9 @@ export function StoreCheckout({
             deliveryDate: chosenDate || undefined,
             notes,
             payment: payOnline ? "EN_LINEA" : "AL_RECIBIR",
+            // Con cupón: el total que está viendo; si ya no es ese, el
+            // servidor no toma el pedido.
+            ...(coupon ? { couponCode: coupon.code, expectedTotal: total } : {}),
             privacyAccepted,
             website,
           }),
@@ -282,6 +331,7 @@ export function StoreCheckout({
         publicToken?: string;
         paymentUrl?: string;
         error?: string;
+        coupon?: boolean;
       } | null;
       if (data?.ok && data.publicToken && data.paymentUrl) {
         // El carrito se vacía hasta que el pago se confirma
@@ -299,6 +349,8 @@ export function StoreCheckout({
         return;
       }
       setError(data?.error ?? "No se pudo enviar tu pedido. Intenta de nuevo.");
+      // El cupón o el total cambiaron: se recalcula antes de reintentar.
+      if (data?.coupon) setRefresh((n) => n + 1);
     } catch {
       setError("No hay conexión. Revisa tu internet e intenta de nuevo.");
     }
@@ -390,6 +442,8 @@ export function StoreCheckout({
           </ul>
           <Totals
             subtotal={subtotal}
+            discount={couponPending ? null : discount}
+            discountLabel={coupon?.label ?? null}
             shipping={shipping}
             fulfillment={fulfillment}
             deliveryFee={zone?.fee ?? config.zones[0]?.fee ?? 0}
@@ -419,12 +473,13 @@ export function StoreCheckout({
           </span>
         </label>
 
+        {couponError && <PdpAlert tone="warning">{couponError} Quitamos el descuento: revisa tu total.</PdpAlert>}
         {errorBox}
         <button
           type="button"
           onClick={placeOrder}
           className={cn(pdpPrimaryButton, "h-[60px] w-full rounded-[20px]")}
-          disabled={!privacyAccepted || overStock || items.length === 0}
+          disabled={!privacyAccepted || overStock || couponPending || items.length === 0}
         >
           {payOnline ? "Ir a pagar" : "Hacer pedido"}
         </button>
@@ -716,6 +771,18 @@ export function StoreCheckout({
             })}
           </ul>
         </section>
+
+        <CouponSection
+          signedIn={customer !== null}
+          coupons={coupons}
+          selected={couponCode}
+          applied={coupon}
+          error={couponError}
+          onSelect={(code) => {
+            setCouponError(null);
+            setCouponCode(code);
+          }}
+        />
       </div>
 
       <form onSubmit={handleReview} noValidate className="flex flex-col gap-4 self-start">
@@ -792,6 +859,8 @@ export function StoreCheckout({
           <h2 className="sr-only">Resumen</h2>
           <Totals
             subtotal={subtotal}
+            discount={couponPending ? null : discount}
+            discountLabel={coupon?.label ?? null}
             shipping={shipping}
             fulfillment={fulfillment}
             deliveryFee={zone?.fee ?? config.zones[0]?.fee ?? 0}
@@ -805,7 +874,7 @@ export function StoreCheckout({
         <button
           type="submit"
           className={cn(pdpPrimaryButton, "h-[60px] w-full rounded-[20px]")}
-          disabled={overStock || items.length === 0}
+          disabled={overStock || couponPending || items.length === 0}
         >
           Revisar pedido
         </button>
@@ -832,6 +901,8 @@ const sentenceCase = (text: string) => text.charAt(0).toUpperCase() + text.slice
 // Subtotal, entrega y total (en el carrito y al confirmar).
 function Totals({
   subtotal,
+  discount,
+  discountLabel,
   shipping,
   fulfillment,
   deliveryFee,
@@ -840,6 +911,9 @@ function Totals({
   payOnline,
 }: {
   subtotal: number;
+  // 0: sin cupón. null: calculándose.
+  discount: number | null;
+  discountLabel: string | null;
   // null: falta elegir la zona.
   shipping: number | null;
   fulfillment: "RECOGER" | "ENVIO";
@@ -863,15 +937,21 @@ function Totals({
           <dt className="text-pdp-text-2">Subtotal</dt>
           <dd className="font-medium tabular-nums">{formatCurrency(subtotal)}</dd>
         </div>
+        {discount !== 0 && (
+          <div className="flex justify-between gap-3" data-testid="resumen-descuento">
+            <dt className="text-pdp-text-2">Descuento{discountLabel && ` · ${discountLabel}`}</dt>
+            <dd className="font-medium tabular-nums">{discount === null ? "Calculando…" : `−${formatCurrency(discount)}`}</dd>
+          </div>
+        )}
         <div className="flex justify-between">
-          <dt className="text-pdp-text-2">Entrega</dt>
+          <dt className="text-pdp-text-2">{fulfillment === "ENVIO" ? "Envío" : "Entrega"}</dt>
           <dd className="font-medium tabular-nums">
             {shipping === null ? "Según tu zona" : shipping === 0 ? "Gratis" : formatCurrency(shipping)}
           </dd>
         </div>
         <div className="mt-1 flex items-baseline justify-between gap-3 border-t border-pdp-border pt-3">
           <dt className="text-base font-semibold">Total a pagar {moment}</dt>
-          <dd className="text-[22px] font-bold tabular-nums">{formatCurrency(subtotal + (shipping ?? 0))}</dd>
+          <dd className="text-[22px] font-bold tabular-nums">{formatCurrency(Math.max(0, subtotal - (discount ?? 0)) + (shipping ?? 0))}</dd>
         </div>
       </dl>
       {freeShippingNote && (
@@ -895,6 +975,141 @@ function Totals({
         </p>
       )}
     </div>
+  );
+}
+
+export type StoreCoupon = { code: string; label: string; expiresAt: string | null };
+type AppliedCoupon = { code: string; label: string; discount: number };
+
+async function quoteCoupon(code: string, items: { variantId: string; quantity: number }[]): Promise<AppliedCoupon | { error: string }> {
+  try {
+    const res = await fetch("/api/tienda/cupon", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, items }),
+    });
+    const data = (await res.json()) as { ok: boolean; error?: string } & AppliedCoupon;
+    if (data.ok) return { code: data.code, label: data.label, discount: data.discount };
+    return { error: data.error ?? "No se pudo calcular tu descuento." };
+  } catch {
+    return { error: "No hay conexión y no pudimos calcular tu descuento." };
+  }
+}
+
+// "Tus descuentos": con sesión, sus cupones (se elige uno); sin sesión, el
+// enlace para entrar y volver aquí (el carrito vive en el navegador). Los
+// códigos generales se escriben, con o sin sesión.
+function CouponSection({
+  signedIn,
+  coupons,
+  selected,
+  applied,
+  error,
+  onSelect,
+}: {
+  signedIn: boolean;
+  coupons: StoreCoupon[];
+  selected: string | null;
+  applied: AppliedCoupon | null;
+  error: string | null;
+  onSelect: (code: string | null) => void;
+}) {
+  const [typed, setTyped] = useState("");
+  const ownSelected = coupons.some((c) => c.code === selected);
+  // Un código general aplicado (no es uno de sus cupones).
+  const generalCode = selected !== null && !ownSelected ? selected : null;
+  function applyTyped() {
+    const code = typed.trim().toUpperCase().replace(/\s+/g, "");
+    if (!code) return;
+    onSelect(code);
+    setTyped("");
+  }
+  return (
+    <section aria-labelledby="descuentos-titulo" className="flex flex-col gap-3 rounded-pdp-panel bg-pdp-surface p-4" data-testid="tus-descuentos">
+      <h2 id="descuentos-titulo" className="text-base font-semibold">
+        Tus descuentos
+      </h2>
+      {!signedIn ? (
+        <Link href="/cuenta/entrar?volver=carrito" className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-2">
+          Entra a tu cuenta para usar tus descuentos
+        </Link>
+      ) : coupons.length === 0 ? (
+        <p className="text-sm text-pdp-text-2">Por ahora no tienes cupones para usar aquí.</p>
+      ) : (
+        <div role="radiogroup" aria-labelledby="descuentos-titulo" className="grid gap-2 sm:grid-cols-2">
+          {coupons.map((c) => (
+            <DeliveryOption
+              key={c.code}
+              name="cupon"
+              value={c.code}
+              checked={selected === c.code}
+              onChange={onSelect}
+              title={c.label}
+              detail={c.expiresAt ? `Vence el ${formatDate(c.expiresAt)}` : c.code}
+              Icon={TicketPercent}
+            />
+          ))}
+          <DeliveryOption
+            name="cupon"
+            value=""
+            checked={selected === null}
+            onChange={() => onSelect(null)}
+            title="Sin descuento"
+            detail="Guardar mis cupones"
+            Icon={Ticket}
+          />
+        </div>
+      )}
+      {generalCode ? (
+        <p className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] bg-pdp-bg px-3 py-1 text-sm">
+          <span>
+            Código <span className="font-mono font-semibold">{generalCode}</span>
+            {applied && ` · ${applied.label}`}
+          </span>
+          <button
+            type="button"
+            onClick={() => onSelect(null)}
+            className="inline-flex h-11 items-center px-2 text-sm underline underline-offset-2"
+            aria-label={`Quitar el código ${generalCode}`}
+          >
+            Quitar
+          </button>
+        </p>
+      ) : (
+        <div className="flex flex-col gap-1.5">
+          <PdpLabel htmlFor="order-coupon">¿Tienes un código?</PdpLabel>
+          <div className="flex gap-2">
+            <input
+              id="order-coupon"
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              maxLength={40}
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                applyTyped();
+              }}
+              className={cn(pdpInput, "min-w-0 flex-1 uppercase")}
+            />
+            <button
+              type="button"
+              onClick={applyTyped}
+              disabled={!typed.trim()}
+              className="inline-flex flex-shrink-0 items-center justify-center rounded-pdp-btn border-2 border-pdp-ink bg-pdp-surface px-5 text-sm font-semibold text-pdp-ink hover:bg-pdp-bg disabled:opacity-50"
+            >
+              Aplicar
+            </button>
+          </div>
+        </div>
+      )}
+      <p role="status" className="text-sm font-medium empty:hidden">
+        {applied ? `Te descontamos ${formatCurrency(applied.discount)}.` : selected ? "Calculando tu descuento…" : null}
+      </p>
+      {error && <PdpAlert>{error}</PdpAlert>}
+    </section>
   );
 }
 

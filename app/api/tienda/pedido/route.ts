@@ -1,7 +1,8 @@
 import { after, NextResponse } from "next/server";
 import { notifyOrderWhatsApp } from "@/lib/whatsapp-notify";
 import { notifyOrderSlack } from "@/lib/slack";
-import { OrderError, placeOnlineOrder, type PlaceOrderInput } from "@/lib/online-store";
+import { getSignedInCustomer } from "@/lib/customer-account";
+import { OrderCouponError, OrderError, placeOnlineOrder, type PlaceOrderInput } from "@/lib/online-store";
 import { syncAppTimeZone } from "@/lib/settings";
 import { markCartsOrdered } from "@/lib/saved-carts";
 import { OnlinePaymentError, startOnlinePayment } from "@/lib/online-payments";
@@ -25,7 +26,11 @@ export async function POST(request: Request) {
   }
   try {
     await syncAppTimeZone();
-    const { id, publicToken, folio, payOnline } = await placeOnlineOrder(input);
+    const { id, publicToken, folio, payOnline } = await placeOnlineOrder(
+      input,
+      // Un cupón personal solo vale con la sesión de su dueño.
+      input.couponCode ? ((await getSignedInCustomer())?.id ?? null) : null
+    );
     // Pago en línea: va a la página de Clip. Los avisos salen cuando se
     // confirma el pago (lib/online-payments.ts), no antes.
     if (payOnline) {
@@ -40,7 +45,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, publicToken, folio });
   } catch (err) {
     if (err instanceof OrderError || err instanceof OnlinePaymentError) {
-      return NextResponse.json({ ok: false, error: err.message }, { status: 400 });
+      // coupon: el carrito vuelve a calcular el descuento y el total.
+      return NextResponse.json({ ok: false, error: err.message, coupon: err instanceof OrderCouponError }, { status: 400 });
     }
     console.error("pedido en línea", err);
     return NextResponse.json(

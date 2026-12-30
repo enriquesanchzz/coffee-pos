@@ -78,22 +78,34 @@ test.describe.serial("Cupones en pesos", () => {
     });
   });
 
-  test("bienvenida: un cupón de $20 por cliente, con compra mínima de $400 y 30 días", async () => {
-    const coupon = await db.$transaction((tx) => createWelcomeCoupon(tx, customerId, { active: true }));
+  test("bienvenida: un cupón de $20 por cliente, con compra mínima de $400, que espera la primera compra", async () => {
+    const coupon = await db.$transaction((tx) => createWelcomeCoupon(tx, customerId));
     expect(coupon?.type).toBe("MONTO_FIJO");
     expect(coupon?.value.toNumber()).toBe(20);
     expect(coupon?.minPurchase?.toNumber()).toBe(400);
-    const days = (coupon!.expiresAt!.getTime() - Date.now()) / 86_400_000;
-    expect(days).toBeGreaterThan(29.9);
-    expect(days).toBeLessThan(30.1);
+    expect([coupon?.isActive, coupon?.awaitsFirstSale, coupon?.expiresAt]).toEqual([false, true, null]);
     welcomeCode = coupon!.code;
     // Una sola vez por cliente.
-    expect(await db.$transaction((tx) => createWelcomeCoupon(tx, customerId, { active: true }))).toBeNull();
+    expect(await db.$transaction((tx) => createWelcomeCoupon(tx, customerId))).toBeNull();
     expect(await db.discountCode.count({ where: { customerId, code: { startsWith: "BIENVENIDA-" } } })).toBe(1);
   });
 
   test("en Caja la bienvenida no aplica abajo de $400; arriba descuenta $20 y el nivel da su cupón en pesos", async ({ page }) => {
     await loginPin(page, PIN.ana);
+    // Primera compra ($300, 6 puntos): activa la bienvenida por 30 días.
+    await pickOption(page.locator("#customer"), customerName, new RegExp(`^${customerName}`));
+    await page.getByTestId("confirmar-cliente").getByRole("button").click();
+    await addProduct(page, PRODUCT);
+    await page.getByRole("button", { name: "Cobrar" }).click();
+    await page.getByRole("button", { name: "Exacto" }).click();
+    await page.getByRole("button", { name: /^Cobrar \$300\.00/ }).click();
+    await expectSaleRegistered(page);
+    const activated = await db.discountCode.findUniqueOrThrow({ where: { code: welcomeCode } });
+    expect(activated.isActive).toBe(true);
+    expect(Math.round((activated.expiresAt!.getTime() - Date.now()) / 86_400_000)).toBe(30);
+    expect(await db.loyaltyTierGrant.count({ where: { customerId, tierId } })).toBe(0);
+
+    await page.goto("/pos");
     await pickOption(page.locator("#customer"), customerName, new RegExp(`^${customerName}`));
     await page.getByTestId("confirmar-cliente").getByRole("button").click();
     await addProduct(page, PRODUCT);
@@ -115,7 +127,7 @@ test.describe.serial("Cupones en pesos", () => {
     expect(sale.discountTotal.toNumber()).toBe(20);
     expect((await db.discountCode.findUniqueOrThrow({ where: { code: welcomeCode } })).usedAt).not.toBeNull();
 
-    // 11 puntos (1 por cada $50 de $580): cruza el nivel de 10 y recibe $20 en Pet Shop.
+    // 6 + 11 puntos (1 por cada $50 de $580): cruza el nivel de 10 y recibe $20 en Pet Shop.
     const grant = await db.loyaltyTierGrant.findFirstOrThrow({ where: { customerId, tierId }, include: { discountCode: true } });
     expect(grant.discountCode?.type).toBe("MONTO_FIJO");
     expect(grant.discountCode?.value.toNumber()).toBe(20);

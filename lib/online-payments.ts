@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { recordAudit } from "./audit";
 import { issueVoucher } from "./vouchers";
+import { releaseOrderCoupon } from "./discount-rules";
 import { ClipError, clipReturnOrigin, createCheckout, getCheckout, getRefund, requestRefund, type ClipRefund } from "./clip";
 import { LATE_CHECK_DAYS, readCheckout, RELEASE_AFTER_MINUTES } from "./online-payments-shared";
 import { notifyOrderWhatsApp } from "./whatsapp-notify";
@@ -62,11 +63,13 @@ async function expire(paymentId: string, orderId: string, error: string | null =
   });
 }
 
-function cancelUnpaid(tx: Prisma.TransactionClient, orderId: string) {
-  return tx.onlineOrder.updateMany({
+// El cupón que apartó el pedido se libera junto con sus piezas.
+async function cancelUnpaid(tx: Prisma.TransactionClient, orderId: string) {
+  const { count } = await tx.onlineOrder.updateMany({
     where: { id: orderId, status: "POR_PAGAR" },
     data: { status: "CANCELADO", cancelReason: UNPAID_REASON, closedAt: new Date() },
   });
+  if (count > 0) await releaseOrderCoupon(tx, orderId);
 }
 
 // Clip confirmó el pago. Se reclama con el estado: el aviso, la página del
@@ -142,7 +145,9 @@ export async function syncOnlinePayment(where: Prisma.OnlinePaymentWhereUniqueIn
   }
   // Sin respuesta final mucho después de vencer: se liberan las piezas y el
   // pago se sigue revisando (ver processOnlinePayments).
-  if (now.getTime() - payment.expiresAt.getTime() > RELEASE_AFTER_MINUTES * MINUTE) await cancelUnpaid(prisma, payment.order.id);
+  if (now.getTime() - payment.expiresAt.getTime() > RELEASE_AFTER_MINUTES * MINUTE) {
+    await prisma.$transaction((tx) => cancelUnpaid(tx, payment.order.id));
+  }
 }
 
 export type RefundOutcome = { status: "REEMBOLSADO" | "REEMBOLSANDO" | "PAGADO"; error: string | null };

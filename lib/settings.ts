@@ -55,6 +55,11 @@ export async function getBusinessSettings(): Promise<BusinessSettings> {
     loyaltyEarnMethodPetShop: branch.loyaltyEarnMethodPetShop,
     loyaltyEarnValuePetShop: branch.loyaltyEarnValuePetShop.toNumber(),
     loyaltyResetAtTopLevel: branch.loyaltyResetAtTopLevel,
+    loyaltyBudget: {
+      pointsPercent: branch.loyaltyBudgetPointsPercent.toNumber(),
+      welcomePercent: branch.loyaltyBudgetWelcomePercent.toNumber(),
+      rewardsPercent: branch.loyaltyBudgetRewardsPercent.toNumber(),
+    },
     loyaltyRedeem: {
       pointValue: branch.loyaltyPointValue.toNumber(),
       rules: {

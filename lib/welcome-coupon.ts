@@ -18,12 +18,12 @@ type Tx = Prisma.TransactionClient;
 // Cupón de bienvenida de un cliente nuevo, con los ajustes de Configuración
 // → Lealtad: en pesos con compra mínima (welcomeCouponAmount > 0) o en %
 // (versión anterior). Uno por cliente: si ya tiene uno, no se crea otro.
-// active = false: registro en línea; se activa (y su vigencia empieza) al
-// confirmarlo en caja (confirmWebCustomer).
-export async function createWelcomeCoupon(tx: Tx, customerId: string, options: { active: boolean }) {
+// Nace inactivo y se activa con su primera compra; su vigencia corre desde
+// ahí (lib/welcome-coupon-activation.ts).
+export async function createWelcomeCoupon(tx: Tx, customerId: string) {
   const branch = await tx.branch.findUnique({
     where: { id: DEFAULT_BRANCH_ID },
-    select: { welcomeCouponPercent: true, welcomeCouponValidDays: true, welcomeCouponAmount: true, welcomeCouponMinPurchase: true },
+    select: { welcomeCouponPercent: true, welcomeCouponAmount: true, welcomeCouponMinPurchase: true },
   });
   if (!branch) return null;
   const amount = branch.welcomeCouponAmount;
@@ -34,7 +34,6 @@ export async function createWelcomeCoupon(tx: Tx, customerId: string, options: {
     select: { id: true },
   });
   if (existing) return null;
-  const validDays = branch.welcomeCouponValidDays;
   return tx.discountCode.create({
     data: {
       code: generateWelcomeCouponCode(),
@@ -42,8 +41,8 @@ export async function createWelcomeCoupon(tx: Tx, customerId: string, options: {
       value: fixed ? amount : branch.welcomeCouponPercent,
       minPurchase: fixed && branch.welcomeCouponMinPurchase.greaterThan(0) ? branch.welcomeCouponMinPurchase : null,
       customerId,
-      isActive: options.active,
-      expiresAt: options.active && validDays ? new Date(Date.now() + validDays * 86_400_000) : null,
+      isActive: false,
+      awaitsFirstSale: true,
     },
   });
 }

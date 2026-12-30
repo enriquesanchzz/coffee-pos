@@ -58,6 +58,7 @@ export const REPORTES_SECTIONS: NavChild[] = [
   { href: "/reportes?view=estadisticas", label: "Estadísticas" },
   { href: "/reportes/horas", label: "Horas pico" },
   { href: "/reportes?view=clientes", label: "Clientes" },
+  { href: "/reportes?view=lealtad", label: "Lealtad" },
   { href: "/reportes/tienda", label: "Tienda en línea" },
 ];
 

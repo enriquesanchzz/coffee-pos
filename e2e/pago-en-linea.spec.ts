@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { db, expectSaleRegistered, loginAdmin, loginPin, PIN, stockOf } from "./helpers";
+import { db, expectSaleRegistered, hashPassword, loginAdmin, loginPin, PIN, stockOf } from "./helpers";
 import { CLIP_MOCK_PORT, PUBLIC_PORT } from "../playwright.config";
 
 // Pago en línea con Clip (lib/online-payments.ts) contra un simulador local
@@ -311,6 +311,53 @@ test("si no paga a tiempo se cancela solo y la pieza vuelve a la tienda", async 
   await expect(page.getByText(/No se te cobró nada/)).toBeVisible();
   expect(await available(request)).toBe(before);
   expect((await orderOf(folio)).onlinePayment!.status).toBe("VENCIDO");
+});
+
+test("con cupón: Clip cobra el total con descuento, vencer lo libera y en caja coincide", async ({ request, page }) => {
+  const coupon = await db.discountCode.create({ data: { code: `CLIP${STAMP}`, type: "PORCENTAJE", value: 10 } });
+  const customer = await db.customer.create({
+    data: { name: `Cupón Clip ${STAMP}`, phone: `30${STAMP}`, passwordHash: hashPassword("perrito-feliz-1"), passwordSetAt: new Date() },
+  });
+  await db.discountCode.update({ where: { id: coupon.id }, data: { customerId: customer.id } });
+  expect((await request.post(`${PUBLIC}/api/cuenta/entrar`, { data: { phone: customer.phone, password: "perrito-feliz-1" } })).status()).toBe(200);
+  const buy = async () => {
+    const res = await request.post(`${PUBLIC}/api/tienda/pedido`, {
+      data: orderData({ phone: customer.phone, couponCode: coupon.code, expectedTotal: 314.55 }),
+    });
+    const data = await res.json();
+    expect(data, JSON.stringify(data)).toMatchObject({ ok: true });
+    return { folio: data.folio as string, token: data.publicToken as string, checkout: checkouts.get(String(data.paymentUrl).split("/").pop()!)! };
+  };
+  const used = async () => (await db.discountCode.findUniqueOrThrow({ where: { id: coupon.id } })).usedAt !== null;
+
+  // 349.50 − 34.95
+  const lost = await buy();
+  expect(lost.checkout.amount).toBe(314.55);
+  expect(await used()).toBe(true);
+  lost.checkout.status = "CHECKOUT_EXPIRED";
+  await page.goto(`${PUBLIC}/tienda/pedido/${lost.token}`);
+  await expect(page.getByRole("heading", { name: "Pedido cancelado" })).toBeVisible();
+  expect(await used()).toBe(false);
+
+  const { folio, checkout } = await buy();
+  checkout.status = "CHECKOUT_COMPLETED";
+  checkout.receipt = "RCUPON1";
+  await webhook(request, checkout.id);
+  await expect.poll(async () => (await orderOf(folio)).status).toBe("NUEVO");
+  expect((await orderOf(folio)).voucher?.balance.toNumber()).toBe(314.55);
+
+  await loginPin(page, PIN.ana);
+  await page.evaluate(() => localStorage.clear());
+  await page.goto("/pedidos");
+  await card(page, folio).getByRole("link", { name: "Entregar en caja" }).click();
+  await page.getByRole("button", { name: "Cobrar" }).click();
+  await expect(page.getByTestId("vale-checkout")).toContainText("paga $314.55");
+  await page.getByRole("button", { name: /^Cobrar \$/ }).last().click();
+  await expectSaleRegistered(page);
+  const done = await db.onlineOrder.findUniqueOrThrow({ where: { folio }, include: { voucher: true, sale: true } });
+  expect(done.voucher?.balance.toNumber()).toBe(0);
+  expect(done.sale?.total.toNumber()).toBe(314.55);
+  expect(done.sale?.discountCodeId).toBe(coupon.id);
 });
 
 test("un pago que llega con el pedido ya cancelado queda por reembolsar", async ({ request, page }) => {

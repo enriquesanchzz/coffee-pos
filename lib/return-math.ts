@@ -14,6 +14,9 @@ export type ReturnableItem = {
   returnedBefore: number;
   // false: el envío y lo que no se puede devolver (no cuenta para "completa").
   returnable: boolean;
+  // El envío de una venta con cupón: el descuento no lo tocó, así que las
+  // piezas cargan con todo el descuento.
+  undiscounted?: boolean;
 };
 
 export type ReturnRequestLine = { saleItemId: string; quantity: number };
@@ -40,6 +43,8 @@ export function computeReturnRefund(input: {
   const subtotalCents = cents(input.saleSubtotal);
   const remainingCents = Math.max(0, totalCents - cents(input.alreadyRefunded));
 
+  const fullCents = input.items.reduce((sum, item) => sum + (item.undiscounted ? cents(item.lineTotal) : 0), 0);
+
   const lines: { saleItemId: string; quantity: number; amountCents: number }[] = [];
   for (const line of input.request) {
     if (line.quantity === 0) continue;
@@ -57,7 +62,7 @@ export function computeReturnRefund(input: {
           : `Solo quedan ${available} ${available === 1 ? "pieza" : "piezas"} por devolver de ese producto.`
       );
     }
-    const share = subtotalCents > 0 ? totalCents / subtotalCents : 0;
+    const share = subtotalCents > fullCents ? Math.max(0, totalCents - fullCents) / (subtotalCents - fullCents) : 0;
     const amountCents = Math.round(((cents(item.lineTotal) * line.quantity) / item.quantity) * share);
     lines.push({ saleItemId: item.id, quantity: line.quantity, amountCents });
   }

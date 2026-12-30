@@ -18,6 +18,10 @@ import { kitAvailability, pieceDemand } from "./kits-shared";
 import { storeComingSoon, storeOpenNow } from "./store-launch";
 import { currentPrice, promoActive, promoFields } from "./promo-price-shared";
 import { isOnlinePaymentReady } from "./clip";
+import { checkDiscountCode, DiscountError, validateAndConsumeDiscountCode, type DiscountLine } from "./discount-rules";
+import { COUPON_LABEL_INCLUDE, couponLabel } from "./coupon-label";
+import { onlineOrderTotal } from "./online-order-price";
+import { isLockedOut, recordFailure, tooManyAttemptsError } from "./rate-limit";
 import { amountDue, PAY_WINDOW_MINUTES, type OnlinePaymentState } from "./online-payments-shared";
 
 // Tienda en línea de Pata de Perro (patadeperro.club/tienda). Solo Pet Shop
@@ -535,6 +539,175 @@ export function variantLabel(productName: string, variantName: string) {
 // --- Pedido ----------------------------------------------------------------
 
 export class OrderError extends Error {}
+// El cupón no se puede usar, o el total ya no es el que vio el cliente: el
+// carrito se vuelve a calcular antes de reintentar.
+export class OrderCouponError extends OrderError {}
+
+// Cupón de un carrito. Uno personal exige la sesión de su dueño: nunca basta
+// su teléfono. invalidCode en el error: cuenta como intento de adivinar.
+const BAD_COUPON = "Ese código no existe o ya no se puede usar. Si es un cupón de tu tarjeta, entra a tu cuenta.";
+
+async function findStoreCoupon(db: Db, raw: unknown, signedInId: string | null) {
+  const text = typeof raw === "string" ? raw.trim().toUpperCase().replace(/\s+/g, "") : "";
+  const code = text && text.length <= 40 ? await db.discountCode.findUnique({ where: { code: text } }) : null;
+  // El mismo aviso para todo: no revela que el código es de otra persona.
+  if (!code || (code.customerId && code.customerId !== signedInId)) throw new DiscountError(BAD_COUPON, true);
+  return code;
+}
+
+type StoreCartVariant = Prisma.ProductVariantGetPayload<{ include: { product: { include: { category: { select: { businessUnit: true } } } } } }>;
+const CART_VARIANT_INCLUDE = { product: { include: { category: { select: { businessUnit: true } } } } } satisfies Prisma.ProductVariantInclude;
+
+type StorePrice = { unitPrice: Prisma.Decimal; listPrice: Prisma.Decimal | null; flashSaleId: string | null };
+
+// Una pieza en oferta relámpago o con precio promocional ya trae promoción:
+// el cupón no la vuelve a descontar.
+function storeDiscountLines(variants: StoreCartVariant[], prices: Map<string, StorePrice>, quantities: Map<string, number>): DiscountLine[] {
+  return variants.map((v) => {
+    const { unitPrice, listPrice } = prices.get(v.id)!;
+    return {
+      productVariantId: v.id,
+      businessUnit: v.product.category.businessUnit,
+      unitPrice,
+      variantPrice: unitPrice,
+      lineTotal: unitPrice.mul(quantities.get(v.id)!),
+      discountable: listPrice === null,
+    };
+  });
+}
+
+// Precio de cada variante del carrito, siempre calculado aquí: oferta
+// relámpago vigente, precio promocional o el normal. Dentro de la transacción
+// del pedido, para que dos pedidos no se pasen del tope de una oferta.
+async function priceStoreCart(db: Db, variants: StoreCartVariant[], quantities: Map<string, number>) {
+  const offers = await activeFlashOffers(db, [...new Set(variants.map((v) => v.productId))]);
+  const offerUnits = new Map<string, number>();
+  const prices = new Map<string, StorePrice>();
+  let subtotal = new Prisma.Decimal(0);
+  for (const v of variants) {
+    const qty = quantities.get(v.id)!;
+    const offer = offers.get(v.productId);
+    // Precio promocional vigente (lib/promo-price-shared.ts); la oferta
+    // relámpago solo si deja el precio más bajo.
+    const promo = currentPrice(promoFields(v));
+    if (offer && flashPrice(v.price.toNumber(), offer.percent) < promo) {
+      const used = (offerUnits.get(v.productId) ?? 0) + qty;
+      if (offer.remaining !== null && used > offer.remaining) {
+        throw new OrderError(
+          `De ${v.product.name} quedan ${offer.remaining} ${offer.remaining === 1 ? "pieza" : "piezas"} en oferta. Baja la cantidad para llevártela${offer.remaining === 1 ? "" : "s"} a precio de oferta.`
+        );
+      }
+      offerUnits.set(v.productId, used);
+      const unitPrice = new Prisma.Decimal(flashPrice(v.price.toNumber(), offer.percent));
+      prices.set(v.id, { unitPrice, listPrice: v.price, flashSaleId: offer.saleId });
+    } else if (promo < v.price.toNumber()) {
+      prices.set(v.id, { unitPrice: new Prisma.Decimal(promo), listPrice: v.price, flashSaleId: null });
+    } else {
+      prices.set(v.id, { unitPrice: v.price, listPrice: null, flashSaleId: null });
+    }
+    subtotal = subtotal.add(prices.get(v.id)!.unitPrice.mul(qty));
+  }
+  return { prices, subtotal };
+}
+
+function cartQuantities(items: unknown): Map<string, number> {
+  if (!Array.isArray(items) || items.length === 0) throw new OrderError("Tu carrito está vacío.");
+  const quantities = new Map<string, number>();
+  for (const item of items) {
+    const qty = Number(item?.quantity);
+    if (typeof item?.variantId !== "string" || !Number.isInteger(qty) || qty < 1 || qty > 50) {
+      throw new OrderError("Revisa las cantidades de tu carrito.");
+    }
+    quantities.set(item.variantId, (quantities.get(item.variantId) ?? 0) + qty);
+  }
+  if (quantities.size > 30) throw new OrderError("Máximo 30 productos distintos por pedido.");
+  return quantities;
+}
+
+function storeCartVariants(db: Db, quantities: Map<string, number>) {
+  return db.productVariant.findMany({
+    where: { id: { in: [...quantities.keys()] }, ...STORE_VARIANT_WHERE, product: STORE_PRODUCT_WHERE },
+    include: CART_VARIANT_INCLUDE,
+  });
+}
+
+// Intentos con códigos que no sirven, por conexión: para que no se adivinen.
+const COUPON_ATTEMPTS = "cupon-tienda";
+
+export async function assertCouponAttempts() {
+  if (await isLockedOut(COUPON_ATTEMPTS)) throw new OrderCouponError((await tooManyAttemptsError()).message);
+}
+
+async function toCouponError(err: DiscountError): Promise<OrderCouponError> {
+  if (err.invalidCode) await recordFailure(COUPON_ATTEMPTS);
+  return new OrderCouponError(err.message);
+}
+
+// Consultas de descuento por conexión (el carrito pide una por cambio).
+const MAX_QUOTES = 120;
+const QUOTE_WINDOW_MS = 10 * 60 * 1000;
+const quotesPerIp = new Map<string, number[]>();
+
+async function takeQuoteSlot() {
+  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const now = Date.now();
+  const mine = (quotesPerIp.get(ip) ?? []).filter((t) => now - t < QUOTE_WINDOW_MS);
+  if (mine.length >= MAX_QUOTES) throw new OrderCouponError("Demasiados intentos seguidos. Espera unos minutos.");
+  mine.push(now);
+  if (quotesPerIp.size > 5000) quotesPerIp.clear();
+  quotesPerIp.set(ip, mine);
+}
+
+// Cuánto descuenta un cupón en este carrito (POST /api/tienda/cupon). Solo
+// consulta: el cupón se aparta al hacer el pedido.
+export async function quoteStoreCoupon(input: { items?: unknown; code?: unknown }, signedInId: string | null) {
+  await takeQuoteSlot();
+  await assertCouponAttempts();
+  try {
+    return await quoteCoupon(input, signedInId);
+  } catch (err) {
+    if (err instanceof DiscountError) throw await toCouponError(err);
+    throw err;
+  }
+}
+
+async function quoteCoupon(input: { items?: unknown; code?: unknown }, signedInId: string | null) {
+  const quantities = cartQuantities(input.items);
+  const coupon = await findStoreCoupon(prisma, input.code, signedInId);
+  const variants = await storeCartVariants(prisma, quantities);
+  if (variants.length !== quantities.size) {
+    throw new OrderError("Algún producto de tu carrito ya no está disponible. Revisa tu carrito.");
+  }
+  const { prices, subtotal } = await priceStoreCart(prisma, variants, quantities);
+  const { code, amount } = await checkDiscountCode(prisma, {
+    discountCodeId: coupon.id,
+    customerId: signedInId ?? undefined,
+    lines: storeDiscountLines(variants, prices, quantities),
+    place: "tienda",
+  });
+  const label = await prisma.discountCode.findUniqueOrThrow({ where: { id: code.id }, include: COUPON_LABEL_INCLUDE });
+  return { code: code.code, label: couponLabel(label), discount: amount.toNumber(), subtotal: subtotal.toNumber() };
+}
+
+// Cupones que el cliente con sesión puede elegir en su carrito.
+// La tienda solo vende Pet Shop: los de Cafetería no se ofrecen aquí.
+export async function listStoreCoupons(customerId: string) {
+  const codes = await prisma.discountCode.findMany({
+    where: {
+      customerId,
+      isActive: true,
+      OR: [{ usedAt: null }, { isReusable: true }],
+      AND: [
+        { OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+        { OR: [{ businessUnit: null }, { businessUnit: "PET_SHOP" }] },
+        { OR: [{ productVariantId: null }, { productVariant: { product: { category: { businessUnit: "PET_SHOP" } } } }] },
+      ],
+    },
+    include: COUPON_LABEL_INCLUDE,
+    orderBy: { id: "asc" },
+  });
+  return codes.map((c) => ({ code: c.code, label: couponLabel(c), expiresAt: c.expiresAt?.toISOString() ?? null }));
+}
 
 export type PlaceOrderInput = {
   items: { variantId: string; quantity: number }[];
@@ -554,6 +727,10 @@ export type PlaceOrderInput = {
   payment?: "EN_LINEA" | "AL_RECIBIR";
   // Campo trampa (ver components/publico/signup-form.tsx).
   website?: string;
+  // Un cupón o código, y el total que el cliente vio con él: si ya no es el
+  // mismo, el pedido no pasa y se le enseña el nuevo.
+  couponCode?: string;
+  expectedTotal?: number;
 };
 
 const WINDOW_MS = 60 * 60 * 1000;
@@ -592,7 +769,12 @@ export function randomFolio(prefix = "PDP") {
   return `${prefix}-${Math.floor(1000 + Math.random() * 9000)}${Math.floor(Math.random() * 10)}`;
 }
 
-export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: string; publicToken: string; folio: string; payOnline: boolean }> {
+// signedInId: cliente con sesión en la tienda (lib/customer-account.ts), o
+// null. Solo importa si el pedido trae un cupón personal.
+export async function placeOnlineOrder(
+  input: PlaceOrderInput,
+  signedInId: string | null = null
+): Promise<{ id: string; publicToken: string; folio: string; payOnline: boolean }> {
   const branch = await prisma.branch.findUnique({ where: { id: DEFAULT_BRANCH_ID } });
   if (branch && storeComingSoon(branch)) throw new OrderError("La tienda en línea todavía no abre. ¡Muy pronto!");
   if (!branch || !storeOpenNow(branch)) throw new OrderError("La tienda en línea no está recibiendo pedidos por ahora.");
@@ -656,27 +838,16 @@ export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: st
     throw new OrderError("El pago en línea no está disponible por ahora. Elige pagar al recibir.");
   }
 
-  if (!Array.isArray(input.items) || input.items.length === 0) throw new OrderError("Tu carrito está vacío.");
-  const quantities = new Map<string, number>();
-  for (const item of input.items) {
-    const qty = Number(item?.quantity);
-    if (typeof item?.variantId !== "string" || !Number.isInteger(qty) || qty < 1 || qty > 50) {
-      throw new OrderError("Revisa las cantidades de tu carrito.");
-    }
-    quantities.set(item.variantId, (quantities.get(item.variantId) ?? 0) + qty);
-  }
-  if (quantities.size > 30) throw new OrderError("Máximo 30 productos distintos por pedido.");
+  const quantities = cartQuantities(input.items);
 
   await takeSlot();
+  if (input.couponCode) await assertCouponAttempts();
 
   for (let attempt = 0; ; attempt++) {
     try {
       return await prisma.$transaction(
         async (tx) => {
-          const variants = await tx.productVariant.findMany({
-            where: { id: { in: [...quantities.keys()] }, ...STORE_VARIANT_WHERE, product: STORE_PRODUCT_WHERE },
-            include: { product: true },
-          });
+          const variants = await storeCartVariants(tx, quantities);
           if (variants.length !== quantities.size) {
             throw new OrderError("Algún producto de tu carrito ya no está disponible. Revisa tu carrito.");
           }
@@ -691,53 +862,49 @@ export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: st
               `Tu carrito lleva más ${short.label} de las que hay (quedan ${short.left}), contando las que vienen en kits. Baja alguna cantidad.`
             );
           }
-          // Oferta relámpago: se cobra la vigente al pedir (dentro de la
-          // transacción, para que dos pedidos no se pasen del tope).
-          const offers = await activeFlashOffers(tx, [...new Set(variants.map((v) => v.productId))]);
-          const offerUnits = new Map<string, number>();
-          const prices = new Map<string, { unitPrice: Prisma.Decimal; listPrice: Prisma.Decimal | null; flashSaleId: string | null }>();
-          let subtotal = new Prisma.Decimal(0);
           for (const v of variants) {
-            const qty = quantities.get(v.id)!;
             const left = available.get(v.id) ?? 0;
-            if (qty > left) {
+            if (quantities.get(v.id)! > left) {
               throw new OrderError(
                 left === 0
                   ? `${v.product.name} (${v.name}) se agotó. Quítalo de tu carrito.`
                   : `De ${v.product.name} (${v.name}) solo quedan ${left}.`
               );
             }
-            const offer = offers.get(v.productId);
-            // Precio promocional vigente (lib/promo-price-shared.ts); la
-            // oferta relámpago solo si deja el precio más bajo.
-            const promo = currentPrice(promoFields(v));
-            if (offer && flashPrice(v.price.toNumber(), offer.percent) < promo) {
-              const used = (offerUnits.get(v.productId) ?? 0) + qty;
-              if (offer.remaining !== null && used > offer.remaining) {
-                throw new OrderError(
-                  `De ${v.product.name} quedan ${offer.remaining} ${offer.remaining === 1 ? "pieza" : "piezas"} en oferta. Baja la cantidad para llevártela${offer.remaining === 1 ? "" : "s"} a precio de oferta.`
-                );
-              }
-              offerUnits.set(v.productId, used);
-              const unitPrice = new Prisma.Decimal(flashPrice(v.price.toNumber(), offer.percent));
-              prices.set(v.id, { unitPrice, listPrice: v.price, flashSaleId: offer.saleId });
-            } else if (promo < v.price.toNumber()) {
-              prices.set(v.id, { unitPrice: new Prisma.Decimal(promo), listPrice: v.price, flashSaleId: null });
-            } else {
-              prices.set(v.id, { unitPrice: v.price, listPrice: null, flashSaleId: null });
-            }
-            subtotal = subtotal.add(prices.get(v.id)!.unitPrice.mul(qty));
           }
+          const { prices, subtotal } = await priceStoreCart(tx, variants, quantities);
           const deliveryFee = zone
             ? deliveryFeeFor(subtotal.toNumber(), zone.fee.toNumber(), zone.freeFrom?.toNumber() ?? null)
             : 0;
-          const orderTotal = subtotal.add(deliveryFee);
+          // Cupón: se calcula de nuevo y queda apartado para este pedido en la
+          // misma transacción (dos pedidos no usan el mismo). El envío gratis
+          // se midió arriba, antes del descuento, y el envío no se descuenta.
+          const coupon = input.couponCode ? await findStoreCoupon(tx, input.couponCode, signedInId) : null;
+          const discount = coupon
+            ? await validateAndConsumeDiscountCode(tx, {
+                discountCodeId: coupon.id,
+                customerId: signedInId ?? undefined,
+                lines: storeDiscountLines(variants, prices, quantities),
+                place: "tienda",
+              })
+            : new Prisma.Decimal(0);
+          const orderTotal = subtotal.sub(discount).add(deliveryFee);
+          if (coupon && !(Math.abs(Number(input.expectedTotal) - orderTotal.toNumber()) < 0.005)) {
+            throw new OrderCouponError("El total de tu pedido cambió. Revísalo y vuelve a enviarlo.");
+          }
           if (payOnline && orderTotal.lessThan(1)) throw new OrderError("El pago en línea es desde $1.00. Elige pagar al recibir.");
 
           // Cliente: el del teléfono si ya existe (sin modificarlo: el pedido
           // guarda su propia dirección), o uno nuevo con tarjeta, igual que el
-          // registro en línea (cupón de bienvenida por activar en caja).
+          // registro en línea (cupón de bienvenida por activar con su compra).
           let customer = await tx.customer.findUnique({ where: { phone }, select: { id: true } });
+          // Con un cupón personal el pedido es de su dueño, el de la sesión.
+          if (coupon?.customerId) {
+            if (customer && customer.id !== coupon.customerId) {
+              throw new OrderCouponError("Tu cupón solo se puede usar con el teléfono de tu cuenta. Cámbialo o quita el cupón.");
+            }
+            customer = { id: coupon.customerId };
+          }
           if (!customer) {
             const now = new Date();
             customer = await tx.customer.create({
@@ -745,7 +912,8 @@ export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: st
               select: { id: true },
             });
             await tx.loyaltyCard.create({ data: { customerId: customer.id } });
-            await createWelcomeCoupon(tx, customer.id, { active: false });
+            // Se activa con su primera compra (lib/welcome-coupon-activation.ts).
+            await createWelcomeCoupon(tx, customer.id);
           }
 
           const order = await tx.onlineOrder.create({
@@ -768,6 +936,8 @@ export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: st
               notes,
               subtotal,
               deliveryFee,
+              discountCodeId: coupon?.id ?? null,
+              discountTotal: discount,
               items: {
                 create: variants.map((v) => ({
                   productVariantId: v.id,
@@ -789,6 +959,7 @@ export async function placeOnlineOrder(input: PlaceOrderInput): Promise<{ id: st
     } catch (err) {
       const code = err && typeof err === "object" && "code" in err ? (err as { code: string }).code : null;
       if ((code === "P2034" || code === "P2002") && attempt < 3) continue;
+      if (err instanceof DiscountError) throw await toCouponError(err);
       throw err;
     }
   }
@@ -801,6 +972,7 @@ export const ORDER_INCLUDE = {
   deliveryZone: { select: { variantId: true } },
   sale: { select: { id: true, total: true, createdAt: true } },
   onlinePayment: true,
+  discountCode: { include: COUPON_LABEL_INCLUDE },
   whatsappMessages: {
     orderBy: { createdAt: "asc" },
     select: { id: true, kind: true, status: true, error: true, createdAt: true },
@@ -825,6 +997,8 @@ export type OnlineOrderView = {
   notes: string | null;
   subtotal: number;
   deliveryFee: number;
+  // Cupón que usó al pedir; null = sin cupón. El total ya lo trae restado.
+  discount: { amount: number; label: string } | null;
   total: number;
   // Pago en línea con Clip; null = paga al recibir. due: lo que falta cobrarle.
   payment: {
@@ -851,6 +1025,7 @@ export type OnlineOrderView = {
 export function toOrderView(order: Prisma.OnlineOrderGetPayload<{ include: typeof ORDER_INCLUDE }>): OnlineOrderView {
   const subtotal = order.subtotal.toNumber();
   const deliveryFee = order.deliveryFee.toNumber();
+  const total = onlineOrderTotal(order);
   const payment = order.onlinePayment && {
     status: order.onlinePayment.status,
     amount: order.onlinePayment.amount.toNumber(),
@@ -876,9 +1051,12 @@ export function toOrderView(order: Prisma.OnlineOrderGetPayload<{ include: typeo
     notes: order.notes,
     subtotal,
     deliveryFee,
-    total: subtotal + deliveryFee,
+    discount: order.discountTotal.gt(0)
+      ? { amount: order.discountTotal.toNumber(), label: order.discountCode ? couponLabel(order.discountCode) : "" }
+      : null,
+    total,
     payment,
-    due: amountDue(subtotal + deliveryFee, payment),
+    due: amountDue(total, payment),
     createdAt: order.createdAt.toISOString(),
     readyAt: order.readyAt?.toISOString() ?? null,
     closedAt: order.closedAt?.toISOString() ?? null,

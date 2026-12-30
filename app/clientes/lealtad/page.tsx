@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { ClientesLayout } from "@/components/clientes/clientes-layout";
 import { LoyaltySettingsForm } from "@/components/configuracion/loyalty-settings-form";
 import { RedeemSettingsForm } from "@/components/configuracion/redeem-settings-form";
+import { LoyaltyBudgetForm } from "@/components/configuracion/loyalty-budget-form";
 import { LoyaltyExclusionsCard } from "@/components/configuracion/loyalty-exclusions-card";
 import { BUSINESS_UNIT_LABELS } from "@/lib/business-unit";
 import { BirthdaySettingsForm } from "@/components/configuracion/birthday-settings-form";
@@ -106,6 +107,7 @@ export default async function ClientesLealtadPage() {
         }))}
       />
       <BirthdaySettingsForm initial={settings} />
+      <LoyaltyBudgetForm initial={settings} />
         </SettingsHeadingLevel>
       </div>
       </ClientesLayout>

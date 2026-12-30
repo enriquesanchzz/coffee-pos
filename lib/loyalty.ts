@@ -3,7 +3,6 @@ import { BUSINESS_UNITS, isProgramVisible, isUnitVisible } from "./public-busine
 import { prisma } from "./prisma";
 import { getLoyaltySummary, type LoyaltyProgramSummary } from "./loyalty-points";
 import { couponLabel, COUPON_LABEL_INCLUDE } from "./coupon-label";
-import { WELCOME_COUPON_PREFIX } from "./welcome-coupon";
 
 export type PublicLoyaltyCard = {
   customerName: string;
@@ -38,7 +37,6 @@ export async function getPublicLoyaltyCard(
     : null;
   const card = survivor ? { ...found, customerId: survivor.id, customer: survivor } : found;
 
-  const webPending = card.customer.source === "WEB" && !card.customer.webConfirmedAt;
   const [programs, coupons, pendingWelcome] = await Promise.all([
     getLoyaltySummary(prisma, card.customerId),
     prisma.discountCode.findMany({
@@ -51,11 +49,10 @@ export async function getPublicLoyaltyCard(
       include: COUPON_LABEL_INCLUDE,
       orderBy: { id: "asc" },
     }),
-    webPending
-      ? prisma.discountCode.findFirst({
-          where: { customerId: card.customerId, isActive: false, usedAt: null, code: { startsWith: WELCOME_COUPON_PREFIX } },
-        })
-      : null,
+    // Cupón de bienvenida que espera su primera compra.
+    prisma.discountCode.findFirst({
+      where: { customerId: card.customerId, awaitsFirstSale: true, isActive: false, usedAt: null },
+    }),
   ]);
 
   return {

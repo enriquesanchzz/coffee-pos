@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { expect, test } from "@playwright/test";
-import { db, loginAdmin, loginPin, PIN } from "./helpers";
+import { db, loginAdmin, loginPin, payExactCash, PIN } from "./helpers";
 import { PUBLIC_PORT, WHATSAPP_MOCK_PORT } from "../playwright.config";
 import { zonedDateKey } from "../lib/time";
 
@@ -229,7 +229,7 @@ test("número sin WhatsApp: queda fallido y el pedido ofrece avisar a mano", asy
   expect((await db.whatsAppMessage.findUniqueOrThrow({ where: { id: failed.id } })).status).toBe("FALLIDO");
 });
 
-test("alta en Clientes con permiso de WhatsApp: le llega su bienvenida con cupón", async ({ page }) => {
+test("alta en Clientes con permiso de WhatsApp: le llega su tarjeta, y su cupón al activarse con la primera compra", async ({ page, request }) => {
   await loginAdmin(page);
   await page.goto("/clientes/nuevo");
   await page.getByLabel("Nombre").fill(`Lucía WA ${STAMP}`);
@@ -237,9 +237,10 @@ test("alta en Clientes con permiso de WhatsApp: le llega su bienvenida con cupó
   await page.getByLabel("Acepta recibir WhatsApp").check();
   await page.getByRole("button", { name: "Crear cliente" }).click();
   await expect(page.getByText("Tarjeta enviada por WhatsApp")).toBeVisible();
-  const [welcome] = sentTo(phone("3333"), "tarjeta_bienvenida");
-  expect(welcome.params[0]).toBe("Lucía");
-  expect(welcome.params[4]).toMatch(/^BIENVENIDA-/);
+  // Aún sin cupón que ofrecer: solo su tarjeta.
+  const [cardMessage] = sentTo(phone("3333"), "tarjeta_lealtad");
+  expect(cardMessage.params[0]).toBe("Lucía");
+  expect(sentTo(phone("3333"), "tarjeta_bienvenida")).toHaveLength(0);
   const customer = await db.customer.findFirstOrThrow({ where: { phone: phone("3333") } });
   expect(customer.whatsappOptInAt).not.toBeNull();
 
@@ -253,6 +254,36 @@ test("alta en Clientes con permiso de WhatsApp: le llega su bienvenida con cupó
   await page.getByRole("button", { name: "Enviar tarjeta por WhatsApp" }).click();
   await expect(page.getByText("Tarjeta enviada por WhatsApp", { exact: true })).toBeVisible();
   expect(sentTo(phone("4444"), "tarjeta_lealtad")).toHaveLength(1);
+
+  // Primera compra de cada quien: el cupón se activa y solo se le avisa a
+  // quien aceptó WhatsApp.
+  for (const suffix of ["3333", "4444"]) {
+    const res = await request.post(`${PUBLIC}/api/tienda/pedido`, {
+      data: {
+        items: [{ variantId: productVariantId, quantity: 1 }],
+        fulfillment: "RECOGER",
+        name: "Primera Compra",
+        phone: phone(suffix),
+        privacyAccepted: true,
+      },
+    });
+    expect(res.ok(), await res.text()).toBe(true);
+    const { folio } = await res.json();
+    await loginPin(page, PIN.luis);
+    await page.evaluate(() => localStorage.clear());
+    await page.goto("/pedidos");
+    await page.locator("li").filter({ hasText: folio }).getByRole("link", { name: "Cobrar en caja" }).click();
+    await page.waitForURL(/\/pos$/);
+    await expect(page.getByText(`Pedido ${folio}`).first()).toBeVisible();
+    await payExactCash(page);
+    const coupon = await db.discountCode.findFirstOrThrow({ where: { customer: { phone: phone(suffix) } } });
+    expect(coupon.isActive).toBe(true);
+  }
+  await expect.poll(() => sentTo(phone("3333"), "tarjeta_bienvenida").length).toBe(1);
+  const [welcome] = sentTo(phone("3333"), "tarjeta_bienvenida");
+  expect(welcome.params[0]).toBe("Lucía");
+  expect(welcome.params[4]).toMatch(/^BIENVENIDA-/);
+  expect(sentTo(phone("4444"), "tarjeta_bienvenida")).toHaveLength(0);
 });
 
 test("envío diario: recordatorio y cumpleaños solo a quien aceptó, sin repetir", async ({ page }) => {

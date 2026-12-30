@@ -140,6 +140,12 @@ export default async function TiendaPedidoPage({ params }: { params: Promise<{ t
               <span className="tabular-nums">{formatCurrency(item.unitPrice * item.quantity)}</span>
             </li>
           ))}
+          {order.discount && (
+            <li className="flex justify-between gap-2" data-testid="pedido-descuento">
+              <span>Descuento{order.discount.label && <span className="text-pdp-text-2"> · {order.discount.label}</span>}</span>
+              <span className="tabular-nums">−{formatCurrency(order.discount.amount)}</span>
+            </li>
+          )}
           {!pickup && (
             <li className="flex justify-between gap-2">
               <span>Envío</span>

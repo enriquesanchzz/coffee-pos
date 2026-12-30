@@ -194,8 +194,8 @@ export async function registerWebCustomer(
       });
       const card = await tx.loyaltyCard.create({ data: { customerId: customer.id, stamps: 0 } });
 
-      // Se activa al confirmar en caja (y su vigencia corre desde ahí).
-      await createWelcomeCoupon(tx, customer.id, { active: false });
+      // Se activa con su primera compra (lib/welcome-coupon-activation.ts).
+      await createWelcomeCoupon(tx, customer.id);
 
       for (const pet of data.pets) {
         await tx.pet.create({ data: petData(customer.id, pet, now) });

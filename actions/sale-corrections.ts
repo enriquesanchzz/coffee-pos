@@ -8,6 +8,8 @@ import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { assertSessionEmployee } from "@/lib/session";
 import { requireAdminRole, requirePermission } from "@/lib/permissions";
 import { awardSalePoints, lockCustomer, revertSalePoints } from "@/lib/loyalty-points";
+import { notifyWelcomeCoupons } from "@/lib/whatsapp-notify";
+import { activateWelcomeCoupon, revertWelcomeCoupon } from "@/lib/welcome-coupon-activation";
 import { saleFolio } from "@/lib/folio";
 import { searchCustomerOptions } from "@/lib/customers";
 import { loadCorrectionContext } from "@/lib/sale-corrections";
@@ -98,6 +100,7 @@ export const correctSaleCustomer = safeAction(async function correctSaleCustomer
   await requireCorrector(input.employeeId);
   const reason = cleanCorrectionReason(input.reason);
   const newId = typeof input.customerId === "string" && input.customerId ? input.customerId : null;
+  let welcomeCoupons: string[] = [];
   await prisma.$transaction(async (tx) => {
     await lockSale(tx, input.saleId);
     const loaded = await loadCorrectionContext(tx, input.saleId);
@@ -119,7 +122,13 @@ export const correctSaleCustomer = safeAction(async function correctSaleCustomer
     }
     if (old) await revertSalePoints(tx, input.saleId, old.id);
     await tx.sale.update({ where: { id: input.saleId }, data: { customerId: next?.id ?? null } });
-    if (next) await awardSalePoints(tx, input.saleId, next.id);
+    // Cupón de bienvenida: el que activó esta venta vuelve a esperar y se
+    // activa el del cliente correcto.
+    await revertWelcomeCoupon(tx, input.saleId);
+    if (next) {
+      await awardSalePoints(tx, input.saleId, next.id);
+      welcomeCoupons = await activateWelcomeCoupon(tx, input.saleId, next.id);
+    }
 
     const label = (c: { name: string } | null) => c?.name ?? "Sin cliente";
     const summary = `Cliente: ${label(old)} → ${label(next)}`;
@@ -140,6 +149,7 @@ export const correctSaleCustomer = safeAction(async function correctSaleCustomer
       tx
     );
   });
+  notifyWelcomeCoupons(welcomeCoupons);
   refresh(input.saleId);
 });
 

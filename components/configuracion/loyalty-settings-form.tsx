@@ -142,7 +142,7 @@ export function LoyaltySettingsForm({ initial }: { initial: BusinessSettings }) 
           ))}
         </div>
         <p className="text-xs text-muted-foreground">
-          Uno por cliente, al registrarse. No se combina con otro cupón ni con puntos.
+          Uno por cliente, al registrarse. Se activa con su primera compra y sirve desde la siguiente. No se combina con otro cupón ni con puntos.
         </p>
       </div>
 
@@ -201,7 +201,7 @@ export function LoyaltySettingsForm({ initial }: { initial: BusinessSettings }) 
             value={validDays}
             onChange={(e) => setValidDays(e.target.value)}
           />
-          <p className="text-xs text-muted-foreground">Vacío = no vence.</p>
+          <p className="text-xs text-muted-foreground">Desde que se activa. Vacío = no vence.</p>
         </div>
       </div>
     </SettingsCard>
