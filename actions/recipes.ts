@@ -964,12 +964,23 @@ export const updateProductCategory = safeAction(async function updateProductCate
   await requireAdminRole(input.employeeId, DEFAULT_BRANCH_ID);
 
   const parent = input.parentId
-    ? await prisma.productCategory.findUniqueOrThrow({ where: { id: input.parentId }, select: { businessUnit: true } })
+    ? await prisma.productCategory.findUniqueOrThrow({ where: { id: input.parentId }, select: { businessUnit: true, parentId: true } })
     : null;
   const current = await prisma.productCategory.findUniqueOrThrow({
     where: { id: input.categoryId },
-    select: { businessUnit: true },
+    select: { businessUnit: true, _count: { select: { children: true } } },
   });
+  // Solo 2 niveles: una categoría con subcategorías no puede ir dentro de otra,
+  // ni una subcategoría ser padre.
+  if (parent && current._count.children > 0) {
+    throw new Error("Esta categoría tiene subcategorías: no puede ir dentro de otra.");
+  }
+  if (parent?.parentId) throw new Error("Las subcategorías van dentro de una categoría principal.");
+  const taken = await prisma.productCategory.findFirst({
+    where: { name: { equals: name, mode: "insensitive" }, id: { not: input.categoryId } },
+    select: { name: true },
+  });
+  if (taken) throw new Error(`Ya existe la categoría "${taken.name}".`);
   const businessUnit = parent
     ? parent.businessUnit
     : isBusinessUnit(input.businessUnit)
@@ -1272,6 +1283,64 @@ export const setProductVariantProperties = safeAction(async function setProductV
       tx
     );
   });
+  revalidatePath("/productos");
+  revalidatePath("/pos");
+  revalidatePath("/tienda", "layout");
+});
+
+// Borrar una categoría de Productos. Si tiene subcategorías no se puede
+// (primero se borran o se mueven). Si tiene productos (también los de la
+// papelera), se mueven a otra categoría del mismo negocio antes de borrarla.
+export const deleteProductCategory = safeAction(async function deleteProductCategory(input: {
+  employeeId: string;
+  categoryId: string;
+  moveToCategoryId?: string;
+}) {
+  await assertSessionEmployee(input.employeeId);
+  await requirePermission(input.employeeId, DEFAULT_BRANCH_ID, "PRODUCTO_CREAR");
+  await requireAdminRole(input.employeeId, DEFAULT_BRANCH_ID);
+
+  await prisma.$transaction(async (tx) => {
+    const category = await tx.productCategory.findUnique({
+      where: { id: input.categoryId },
+      select: { name: true, businessUnit: true, _count: { select: { children: true, products: true } } },
+    });
+    if (!category) throw new Error("La categoría ya no existe.");
+    if (category._count.children > 0) {
+      throw new Error(
+        `${category.name} tiene ${category._count.children} ${category._count.children === 1 ? "subcategoría" : "subcategorías"}: bórralas o muévelas primero.`
+      );
+    }
+    let movedTo: string | null = null;
+    if (category._count.products > 0) {
+      if (!input.moveToCategoryId) throw new Error(`Elige a qué categoría pasan sus ${category._count.products} productos.`);
+      if (input.moveToCategoryId === input.categoryId) throw new Error("Elige otra categoría para sus productos.");
+      const target = await tx.productCategory.findUnique({
+        where: { id: input.moveToCategoryId },
+        select: { name: true, businessUnit: true },
+      });
+      if (!target) throw new Error("La categoría elegida ya no existe.");
+      if (target.businessUnit !== category.businessUnit) throw new Error("Sus productos solo pueden pasar a una categoría del mismo negocio.");
+      await tx.product.updateMany({ where: { categoryId: input.categoryId }, data: { categoryId: input.moveToCategoryId } });
+      movedTo = target.name;
+    }
+    await tx.productCategory.delete({ where: { id: input.categoryId } });
+    await recordAudit(
+      {
+        action: "catalogo.categoria",
+        actorId: input.employeeId,
+        summary: movedTo
+          ? `Borró la categoría ${category.name}; sus ${category._count.products} productos pasaron a ${movedTo}`
+          : `Borró la categoría ${category.name}`,
+        entityType: "ProductCategory",
+        entityId: input.categoryId,
+        details: { productos: category._count.products, movidosA: movedTo },
+      },
+      tx
+    );
+  });
+
+  await ensurePetStockItems();
   revalidatePath("/productos");
   revalidatePath("/pos");
   revalidatePath("/tienda", "layout");

@@ -38,6 +38,7 @@ import {
   fetchVariantRecipeDetail as fetchVariantRecipeDetailAction,
   setProductActive as setProductActiveAction,
   updateProductCategory as updateProductCategoryAction,
+  deleteProductCategory as deleteProductCategoryAction,
   createProductCategory as createProductCategoryAction,
 } from "@/actions/recipes";
 import { Alert } from "@/components/ui/alert";
@@ -53,6 +54,7 @@ import { useToast } from "@/components/ui/toast";
 // Ver lib/action-result.ts: convierte {__actionError} de vuelta en Error.
 const fetchVariantRecipeDetail = withActionErrors(fetchVariantRecipeDetailAction);
 const updateProductCategory = withActionErrors(updateProductCategoryAction);
+const deleteProductCategory = withActionErrors(deleteProductCategoryAction);
 const createProductCategory = withActionErrors(createProductCategoryAction);
 const deleteProduct = withActionErrors(deleteProductAction);
 const setProductActive = withActionErrors(setProductActiveAction);
@@ -121,17 +123,20 @@ export function ProductosWorkspace({
     (p) => p.businessUnit === unit
   );
 
-  // Con productos visibles, o vacía y sin subcategorías (recién creada):
-  // si no, una categoría nueva no aparecería hasta tener su primer producto.
+  // Todas las categorías del negocio, también las vacías (para poder
+  // editarlas o borrarlas); las vacías se marcan "Sin productos".
+  const productCountByCategory = new Map<string, number>();
+  for (const p of products) productCountByCategory.set(p.categoryId, (productCountByCategory.get(p.categoryId) ?? 0) + 1);
   const drilldownCategories: DrilldownCategory[] = categories
-    .filter(
-      (c) =>
-        visibleProducts.some((p) => p.categoryId === c.id) ||
-        (c.businessUnit === unit &&
-          !products.some((p) => p.categoryId === c.id) &&
-          !categories.some((child) => child.parentId === c.id))
-    )
-    .map((c) => ({ id: c.id, name: c.name, icon: c.icon, parentId: c.parentId, parentName: c.parentName }));
+    .filter((c) => c.businessUnit === unit || visibleProducts.some((p) => p.categoryId === c.id))
+    .map((c) => ({
+      id: c.id,
+      name: c.name,
+      icon: c.icon,
+      parentId: c.parentId,
+      parentName: c.parentName,
+      empty: !visibleProducts.some((p) => p.categoryId === c.id),
+    }));
 
   function backToBrowse() {
     setSelectedProductId(null);
@@ -486,10 +491,15 @@ export function ProductosWorkspace({
       {editingCategory && (
         <EditCategoryDialog
           category={editingCategory}
+          productCount={productCountByCategory.get(editingCategory.id) ?? 0}
           categories={categories}
           employeeId={employeeId}
           onClose={() => setEditingCategory(null)}
           onSaved={() => {
+            setEditingCategory(null);
+            router.refresh();
+          }}
+          onDeleted={() => {
             setEditingCategory(null);
             router.refresh();
           }}
@@ -591,18 +601,23 @@ function ProductDangerZone({
 // que se está viendo).
 function EditCategoryDialog({
   category,
+  productCount = 0,
   defaultUnit = "CAFE",
   categories,
   employeeId,
   onClose,
   onSaved,
+  onDeleted,
 }: {
   category: DrilldownCategory | null;
+  // Productos de la categoría (activos e inactivos), para borrarla.
+  productCount?: number;
   defaultUnit?: BusinessUnit;
   categories: ProductCategoryOption[];
   employeeId: string;
   onClose: () => void;
   onSaved: (categoryId: string) => void;
+  onDeleted?: () => void;
 }) {
   const isNew = category === null;
   const current = category ? categories.find((c) => c.id === category.id) : undefined;
@@ -623,6 +638,26 @@ function EditCategoryDialog({
   const parentOptions = categories.filter(
     (c) => c.id !== category?.id && !c.parentId && (!isNew || c.businessUnit === businessUnit)
   );
+  // Solo 2 niveles: una categoría con subcategorías no va dentro de otra.
+  const childCount = category ? categories.filter((c) => c.parentId === category.id).length : 0;
+  // Borrar: sus productos pasan a otra categoría del mismo negocio.
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [moveTo, setMoveTo] = useState("");
+  const moveOptions = categories.filter((c) => c.id !== category?.id && c.businessUnit === current?.businessUnit);
+
+  function handleDelete() {
+    if (!category) return;
+    setError(null);
+    startTransition(async () => {
+      try {
+        await deleteProductCategory({ employeeId, categoryId: category.id, moveToCategoryId: moveTo || undefined });
+        notify(`Categoría ${category.name} borrada.`);
+        onDeleted?.();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "No se pudo borrar la categoría.");
+      }
+    });
+  }
 
   function handleSave() {
     setError(null);
@@ -682,6 +717,11 @@ function EditCategoryDialog({
           </div>
         )}
         <CategoryIconPicker value={icon} onChange={setIcon} />
+        {childCount > 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Tiene {childCount} {childCount === 1 ? "subcategoría" : "subcategorías"}, así que es una categoría principal.
+          </p>
+        ) : (
         <div className="flex flex-col gap-1">
           <Label htmlFor="edit-category-parent">Categoría padre (opcional)</Label>
           <Select id="edit-category-parent" value={parentId} onChange={(e) => setParentId(e.target.value)}>
@@ -693,6 +733,7 @@ function EditCategoryDialog({
             ))}
           </Select>
         </div>
+        )}
         {parentUnit ? (
           <p className="text-sm text-muted-foreground">
             Negocio: <span className="font-medium text-foreground">{BUSINESS_UNIT_LABELS[parentUnit]}</span> — lo hereda de su
@@ -724,6 +765,52 @@ function EditCategoryDialog({
             Cancelar
           </Button>
         </div>
+        {category && (
+          <div className="flex flex-col gap-2 border-t border-border pt-3">
+            {childCount > 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Para borrarla, primero borra o mueve sus subcategorías.
+              </p>
+            ) : !confirmDelete ? (
+              <Button type="button" variant="outline" className="w-fit text-destructive" onClick={() => setConfirmDelete(true)}>
+                Borrar categoría
+              </Button>
+            ) : (
+              <>
+                {productCount > 0 ? (
+                  <div className="flex flex-col gap-1">
+                    <Label htmlFor="delete-category-move">
+                      Tiene {productCount} {productCount === 1 ? "producto" : "productos"}. ¿A qué categoría {productCount === 1 ? "pasa" : "pasan"}?
+                    </Label>
+                    <Select id="delete-category-move" value={moveTo} onChange={(e) => setMoveTo(e.target.value)}>
+                      <option value="">Elige una categoría</option>
+                      {moveOptions.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.parentName ? `${c.parentName} › ${c.name}` : c.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                ) : (
+                  <p className="text-sm">¿Borrar {category.name}? No tiene productos.</p>
+                )}
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    disabled={isPending || (productCount > 0 && !moveTo)}
+                    onClick={handleDelete}
+                  >
+                    {isPending ? "Borrando..." : "Sí, borrar"}
+                  </Button>
+                  <Button type="button" variant="ghost" onClick={() => setConfirmDelete(false)}>
+                    No
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
       </div>
     </Dialog>
   );
