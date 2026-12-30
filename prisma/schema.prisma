@@ -256,6 +256,11 @@ model OnlineOrder {
   discountCodeId     String?
   discountCode       DiscountCode?          @relation(fields: [discountCodeId], references: [id], onDelete: SetNull)
   discountTotal      Decimal                @default(0) @db.Decimal(10, 2)
+  // Puntos del saldo que el cliente usó al pedir y lo que pagaron (nunca
+  // junto con cupón). Quedan apartados hasta que el pedido se cobra o se
+  // cancela (lib/online-order-points.ts).
+  pointsUsed         Int                    @default(0)
+  pointsDiscount     Decimal                @default(0) @db.Decimal(10, 2)
   saleId             String?                @unique
   sale               Sale?                  @relation(fields: [saleId], references: [id])
   cancelReason       String?

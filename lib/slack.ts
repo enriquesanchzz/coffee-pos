@@ -87,7 +87,7 @@ export async function notifyOrderSlack(orderId: string): Promise<SlackSendResult
       zoneName: order.deliveryZoneName,
       notes: order.notes,
       subtotal: order.subtotal.toNumber(),
-      discount: order.discountTotal.toNumber(),
+      discount: order.discountTotal.add(order.pointsDiscount).toNumber(),
       deliveryFee: order.deliveryFee.toNumber(),
       paidOnline: order.onlinePayment?.status === "PAGADO",
       items: order.items.map((i) => ({

@@ -21,6 +21,10 @@ import { isOnlinePaymentReady } from "./clip";
 import { checkDiscountCode, DiscountError, validateAndConsumeDiscountCode, type DiscountLine } from "./discount-rules";
 import { COUPON_LABEL_INCLUDE, couponLabel } from "./coupon-label";
 import { onlineOrderTotal } from "./online-order-price";
+import { lockCustomer } from "./loyalty-points";
+import { availablePoints, loadRedeemConfig, quoteForCustomer } from "./loyalty-wallet";
+import { redemptionTotal, STORE_POINTS_CODE } from "./loyalty-redeem-shared";
+import { holdOrderPoints } from "./online-order-points";
 import { isLockedOut, recordFailure, tooManyAttemptsError } from "./rate-limit";
 import { amountDue, PAY_WINDOW_MINUTES, type OnlinePaymentState } from "./online-payments-shared";
 
@@ -689,6 +693,32 @@ async function quoteCoupon(input: { items?: unknown; code?: unknown }, signedInI
   return { code: code.code, label: couponLabel(label), discount: amount.toNumber(), subtotal: subtotal.toNumber() };
 }
 
+// Cuánto pagan los puntos del cliente con sesión en este carrito (POST
+// /api/tienda/cupon con points: true). Solo consulta: se apartan al pedir.
+export async function quoteStorePoints(input: { items?: unknown }, signedInId: string | null) {
+  await takeQuoteSlot();
+  if (!signedInId) throw new OrderCouponError("Entra a tu cuenta para usar tus puntos.");
+  const quantities = cartQuantities(input.items);
+  const variants = await storeCartVariants(prisma, quantities);
+  if (variants.length !== quantities.size) {
+    throw new OrderError("Algún producto de tu carrito ya no está disponible. Revisa tu carrito.");
+  }
+  const { prices, subtotal } = await priceStoreCart(prisma, variants, quantities);
+  const quotes = await quoteForCustomer(prisma, signedInId, storeDiscountLines(variants, prices, quantities));
+  const { points, amount } = redemptionTotal(quotes.filter((q) => q.points > 0));
+  if (points <= 0) {
+    throw new OrderCouponError(quotes.find((q) => q.reason)?.reason ?? "Tu carrito no tiene productos que se puedan pagar con puntos.");
+  }
+  return { code: STORE_POINTS_CODE, label: `Puntos (${points.toLocaleString("es-MX")} pts)`, discount: amount, points, subtotal: subtotal.toNumber() };
+}
+
+// Puntos de Pet Shop del cliente con sesión, para ofrecerlos en el carrito.
+export async function storePointsBalance(customerId: string) {
+  const [available, config] = await Promise.all([availablePoints(prisma, customerId), loadRedeemConfig(prisma)]);
+  const rule = config.rules.PET_SHOP;
+  return { points: Math.floor(available.PET_SHOP), enabled: rule.enabled, minPurchase: rule.minPurchase };
+}
+
 // Cupones que el cliente con sesión puede elegir en su carrito.
 // La tienda solo vende Pet Shop: los de Cafetería no se ofrecen aquí.
 export async function listStoreCoupons(customerId: string) {
@@ -731,6 +761,8 @@ export type PlaceOrderInput = {
   // mismo, el pedido no pasa y se le enseña el nuevo.
   couponCode?: string;
   expectedTotal?: number;
+  // Pagar parte con los puntos del saldo (con sesión; nunca con cupón).
+  usePoints?: boolean;
 };
 
 const WINDOW_MS = 60 * 60 * 1000;
@@ -839,6 +871,9 @@ export async function placeOnlineOrder(
   }
 
   const quantities = cartQuantities(input.items);
+  const usePoints = input.usePoints === true;
+  if (usePoints && input.couponCode) throw new OrderCouponError("Los puntos no se combinan con cupones: elige uno.");
+  if (usePoints && !signedInId) throw new OrderCouponError("Entra a tu cuenta para usar tus puntos.");
 
   await takeSlot();
   if (input.couponCode) await assertCouponAttempts();
@@ -888,8 +923,22 @@ export async function placeOnlineOrder(
                 place: "tienda",
               })
             : new Prisma.Decimal(0);
-          const orderTotal = subtotal.sub(discount).add(deliveryFee);
-          if (coupon && !(Math.abs(Number(input.expectedTotal) - orderTotal.toNumber()) < 0.005)) {
+          // Puntos: los mismos topes que en caja, con el saldo bloqueado; se
+          // apartan para este pedido (lib/online-order-points.ts).
+          const folio = randomFolio();
+          let points: { points: number; amount: number } | null = null;
+          if (usePoints && signedInId) {
+            await lockCustomer(tx, signedInId);
+            try {
+              points = await holdOrderPoints(tx, signedInId, folio, storeDiscountLines(variants, prices, quantities));
+            } catch (err) {
+              // Choque con otro pedido a la vez: se reintenta abajo.
+              if (err instanceof Prisma.PrismaClientKnownRequestError) throw err;
+              throw new OrderCouponError(err instanceof Error ? err.message : "No se pudieron usar tus puntos.");
+            }
+          }
+          const orderTotal = subtotal.sub(discount).sub(points?.amount ?? 0).add(deliveryFee);
+          if ((coupon || points) && !(Math.abs(Number(input.expectedTotal) - orderTotal.toNumber()) < 0.005)) {
             throw new OrderCouponError("El total de tu pedido cambió. Revísalo y vuelve a enviarlo.");
           }
           if (payOnline && orderTotal.lessThan(1)) throw new OrderError("El pago en línea es desde $1.00. Elige pagar al recibir.");
@@ -898,6 +947,13 @@ export async function placeOnlineOrder(
           // guarda su propia dirección), o uno nuevo con tarjeta, igual que el
           // registro en línea (cupón de bienvenida por activar con su compra).
           let customer = await tx.customer.findUnique({ where: { phone }, select: { id: true } });
+          // Con puntos el pedido es de quien tiene la sesión.
+          if (points && signedInId) {
+            if (customer && customer.id !== signedInId) {
+              throw new OrderCouponError("Tus puntos solo se pueden usar con el teléfono de tu cuenta. Cámbialo o quita los puntos.");
+            }
+            customer = { id: signedInId };
+          }
           // Con un cupón personal el pedido es de su dueño, el de la sesión.
           if (coupon?.customerId) {
             if (customer && customer.id !== coupon.customerId) {
@@ -918,7 +974,7 @@ export async function placeOnlineOrder(
 
           const order = await tx.onlineOrder.create({
             data: {
-              folio: randomFolio(),
+              folio,
               ...(payOnline
                 ? {
                     status: "POR_PAGAR",
@@ -938,6 +994,8 @@ export async function placeOnlineOrder(
               deliveryFee,
               discountCodeId: coupon?.id ?? null,
               discountTotal: discount,
+              pointsUsed: points?.points ?? 0,
+              pointsDiscount: points?.amount ?? 0,
               items: {
                 create: variants.map((v) => ({
                   productVariantId: v.id,
@@ -1053,7 +1111,9 @@ export function toOrderView(order: Prisma.OnlineOrderGetPayload<{ include: typeo
     deliveryFee,
     discount: order.discountTotal.gt(0)
       ? { amount: order.discountTotal.toNumber(), label: order.discountCode ? couponLabel(order.discountCode) : "" }
-      : null,
+      : order.pointsDiscount.gt(0)
+        ? { amount: order.pointsDiscount.toNumber(), label: `Puntos (${order.pointsUsed.toLocaleString("es-MX")} pts)` }
+        : null,
     total,
     payment,
     due: amountDue(total, payment),

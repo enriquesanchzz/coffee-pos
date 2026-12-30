@@ -28,8 +28,8 @@ export async function POST(request: Request) {
     await syncAppTimeZone();
     const { id, publicToken, folio, payOnline } = await placeOnlineOrder(
       input,
-      // Un cupón personal solo vale con la sesión de su dueño.
-      input.couponCode ? ((await getSignedInCustomer())?.id ?? null) : null
+      // Un cupón personal o los puntos solo valen con la sesión de su dueño.
+      input.couponCode || input.usePoints ? ((await getSignedInCustomer())?.id ?? null) : null
     );
     // Pago en línea: va a la página de Clip. Los avisos salen cuando se
     // confirma el pago (lib/online-payments.ts), no antes.

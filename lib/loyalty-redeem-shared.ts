@@ -34,6 +34,10 @@ export const REDEEM_LIMITS = {
 
 const UNITS: BusinessUnit[] = ["CAFE", "PET_SHOP"];
 
+// Valor de la opción "Usar mis puntos" en el carrito de la tienda (no es un
+// cupón: ningún código lleva "*").
+export const STORE_POINTS_CODE = "*PUNTOS";
+
 const toCents = (n: number) => Math.round(n * 100);
 
 // % de puntos que da un producto: el suyo, si no el de su categoría, si no

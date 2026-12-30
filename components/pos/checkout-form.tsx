@@ -187,7 +187,7 @@ export function CheckoutForm({
   const [appliedPromotions, setAppliedPromotions] = useState<AppliedPromotion[]>([]);
   // Cupón que el cliente usó al pedir en línea: ya viene aplicado y el
   // pedido no admite otro descuento.
-  const [orderCoupon, setOrderCoupon] = useState<{ label: string; amount: number } | null>(null);
+  const [orderCoupon, setOrderCoupon] = useState<{ kind: "CUPON" | "PUNTOS"; label: string; amount: number } | null>(null);
   // Insumos que no alcanzan para esta ronda — se advierte y solo se cobra
   // si el cajero confirma "vender de todos modos" (QA-003).
   const [shortages, setShortages] = useState<StockShortage[]>([]);
@@ -989,10 +989,10 @@ export function CheckoutForm({
           captura lo recibido y el cambio sale bien. Cupón o descuento va
           plegado (es lo menos frecuente) y se queda abierto mientras haya un
           descuento a medio capturar. Un pedido en línea con cupón ya trae el
-          suyo y no admite otro. */}
+          suyo y no admite otro; lo mismo con los puntos que apartó. */}
       {orderCoupon && (
         <p className="rounded-md border border-border p-3 text-sm" data-testid="cupon-del-pedido">
-          <span className="font-medium">Cupón del pedido: {orderCoupon.label}</span>{" "}
+          <span className="font-medium">{orderCoupon.kind === "PUNTOS" ? "Pagado con" : "Cupón del pedido:"} {orderCoupon.label}</span>{" "}
           <span className="tabular-nums">−{formatCurrency(orderCoupon.amount)}</span>. Ya está aplicado; no admite otro descuento.
         </p>
       )}
