@@ -43,6 +43,7 @@ export const AUDIT_ACTIONS = {
   "catalogo.precio": "Cambió precios",
   "catalogo.producto": "Cambió un producto",
   "catalogo.borrar": "Borró un producto",
+  "catalogo.categoria": "Borró una categoría",
   "catalogo.mayoreo": "Cambió el precio de mayoreo",
   "catalogo.promocion": "Cambió el precio promocional",
   "descuentos.codigo": "Cambió un código de descuento",

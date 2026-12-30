@@ -14,13 +14,25 @@ export type DrilldownCategory = {
   icon: string | null;
   parentId: string | null;
   parentName: string | null;
+  // Sin productos (Productos muestra también las categorías vacías para
+  // poder editarlas o borrarlas).
+  empty?: boolean;
 };
 
 type TopEntry =
   | { kind: "standalone"; category: DrilldownCategory }
   // own: la categoría padre también tiene productos propios (Juguetes con
   // sus subcategorías): se muestran debajo de las tarjetas.
-  | { kind: "parent"; id: string; name: string; icon: string | null; children: DrilldownCategory[]; own?: DrilldownCategory };
+  // self: la categoría padre misma, si viene en la lista (para editarla).
+  | {
+      kind: "parent";
+      id: string;
+      name: string;
+      icon: string | null;
+      children: DrilldownCategory[];
+      own?: DrilldownCategory;
+      self?: DrilldownCategory;
+    };
 
 // Agrupa en árbol de 2 niveles — misma idea que buildNavEntries de
 // components/pos/catalog-browser.tsx (ahora compartida entre POS y
@@ -60,7 +72,8 @@ function buildTopEntries(categories: DrilldownCategory[]): TopEntry[] {
     if (entry.kind !== "standalone") return true;
     const group = parents.get(entry.category.id);
     if (!group) return true;
-    group.own = entry.category;
+    group.self = entry.category;
+    if (!entry.category.empty) group.own = entry.category;
     return false;
   });
   const entries: TopEntry[] = [...merged, ...Array.from(parents.values())];
@@ -189,10 +202,10 @@ export function CategoryDrilldown({
                 <CategoryIcon icon={icon} className="h-4 w-4 flex-shrink-0" />
                 <span className="min-w-0 break-words leading-snug">{name}</span>
               </button>
-              {onEditCategory && (entry.kind === "standalone" || entry.own) && (
+              {onEditCategory && (entry.kind === "standalone" || entry.self) && (
                 <button
                   type="button"
-                  onClick={() => onEditCategory(entry.kind === "standalone" ? entry.category : entry.own!)}
+                  onClick={() => onEditCategory(entry.kind === "standalone" ? entry.category : entry.self!)}
                   // Siempre presente: en touch y con teclado no hay hover
                   // (E10). Con mouse se atenúa hasta pasar por encima.
                   className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0"
@@ -245,8 +258,8 @@ export function CategoryDrilldown({
             <div className="flex flex-col gap-4">
             <div className="grid auto-rows-min grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-3 pr-1 sm:gap-4">
               {activeTop.children.map((child) => (
+                <div key={child.id} className="relative">
                 <Card
-                  key={child.id}
                   className="flex aspect-[4/3] cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl p-4 text-center transition-shadow hover:shadow-md"
                   onClick={() => setActiveSubId(child.id)}
                 >
@@ -263,7 +276,23 @@ export function CategoryDrilldown({
                     </span>
                   )}
                   <p className="text-sm font-medium leading-tight">{child.name}</p>
+                  {child.empty && <p className="text-xs text-muted-foreground">Sin productos</p>}
                 </Card>
+                {onEditCategory && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onEditCategory(child);
+                    }}
+                    className="absolute right-1 top-1 flex h-9 w-9 items-center justify-center rounded text-muted-foreground hover:bg-muted"
+                    title="Editar subcategoría"
+                    aria-label={`Editar subcategoría ${child.name}`}
+                  >
+                    <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
+                  </button>
+                )}
+                </div>
               ))}
             </div>
             {activeTop.own && (
