@@ -443,6 +443,13 @@ function DetailsStep({ name, whatsappHref, onDone }: { name: string; whatsappHre
           </span>
         </label>
         <FieldNote id="signup-privacy" error={errors["signup-privacy"]} />
+        <p className="text-sm text-pdp-text-2">
+          Consulta las{" "}
+          <Link href="/terminos#lealtad" target="_blank" className="underline underline-offset-[3px]">
+            reglas del programa de lealtad
+          </Link>
+          .
+        </p>
         <label className="flex min-h-[46px] cursor-pointer items-center gap-3 text-[17px]">
           <input
             type="checkbox"

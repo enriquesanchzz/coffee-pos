@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ChevronRight, Heart, IdCard, Package } from "lucide-react";
+import { ChevronRight, FileText, Heart, IdCard, Package } from "lucide-react";
 import type { OnlineOrderStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getBusinessSettings } from "@/lib/settings";
@@ -80,6 +80,14 @@ export default async function CuentaPage({ searchParams }: { searchParams: Promi
             <ChevronRight className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
           </Link>
         )}
+        <Link href="/terminos#lealtad" className={row}>
+          <FileText className="h-5 w-5 flex-shrink-0 text-pdp-caramel-dark" strokeWidth={2} aria-hidden="true" />
+          <span className="flex-1">
+            <span className="block font-semibold">Reglas del programa de lealtad</span>
+            <span className="block text-sm text-pdp-text-2">Cómo ganas y usas tus puntos y cupones</span>
+          </span>
+          <ChevronRight className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+        </Link>
       </nav>
 
       {orders.length > 0 && (
