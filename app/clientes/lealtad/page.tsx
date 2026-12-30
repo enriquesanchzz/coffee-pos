@@ -9,6 +9,9 @@ import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { PageHeader } from "@/components/layout/page-header";
 import { ClientesLayout } from "@/components/clientes/clientes-layout";
 import { LoyaltySettingsForm } from "@/components/configuracion/loyalty-settings-form";
+import { RedeemSettingsForm } from "@/components/configuracion/redeem-settings-form";
+import { LoyaltyExclusionsCard } from "@/components/configuracion/loyalty-exclusions-card";
+import { BUSINESS_UNIT_LABELS } from "@/lib/business-unit";
 import { BirthdaySettingsForm } from "@/components/configuracion/birthday-settings-form";
 import { LoyaltyTiersEditor } from "@/components/configuracion/loyalty-tiers-editor";
 
@@ -23,7 +26,7 @@ export default async function ClientesLealtadPage() {
   const actor = await requireAdminPage("/clientes/lealtad");
   const settings = await getBusinessSettings();
   const programs = activePrograms(settings.loyaltyMode);
-  const [tiers, balances, variants] = await Promise.all([
+  const [tiers, balances, variants, categories, products] = await Promise.all([
     prisma.loyaltyTier.findMany({
       orderBy: { pointsRequired: "asc" },
       include: { rewardVariant: { include: { product: { select: { name: true } } } } },
@@ -33,6 +36,15 @@ export default async function ClientesLealtadPage() {
       where: { isActive: true, product: { isActive: true } },
       include: { product: { select: { name: true } } },
       orderBy: [{ product: { name: "asc" } }, { name: "asc" }],
+    }),
+    prisma.productCategory.findMany({
+      select: { id: true, name: true, businessUnit: true, loyaltyEarnPercent: true, parent: { select: { name: true } } },
+      orderBy: [{ businessUnit: "asc" }, { name: "asc" }],
+    }),
+    prisma.product.findMany({
+      where: { deletedAt: null },
+      select: { id: true, name: true, loyaltyEarnPercent: true, category: { select: { name: true } } },
+      orderBy: { name: "asc" },
     }),
   ]);
 
@@ -56,6 +68,16 @@ export default async function ClientesLealtadPage() {
         />
         <SettingsHeadingLevel level="h2">
       <LoyaltySettingsForm initial={settings} />
+      <RedeemSettingsForm initial={settings} />
+      <LoyaltyExclusionsCard
+        categories={categories.map((c) => ({
+          id: c.id,
+          name: c.parent ? `${c.parent.name} › ${c.name}` : c.name,
+          unitLabel: BUSINESS_UNIT_LABELS[c.businessUnit],
+          percent: c.loyaltyEarnPercent,
+        }))}
+        products={products.map((p) => ({ id: p.id, name: p.name, categoryName: p.category.name, percent: p.loyaltyEarnPercent }))}
+      />
       <LoyaltyTiersEditor
         programs={programs.map((program) => ({
           program,

@@ -35,7 +35,7 @@ test("porcentaje, monto fijo y precio final, a centavos", () => {
 });
 
 test("ni el envío ni una línea con promoción reciben el descuento", () => {
-  const lines = [line("collar", 200), line("oferta", 80, 1, { discountable: false }), line("envio", 60, 1, { discountable: false })];
+  const lines = [line("collar", 200), line("oferta", 80, 1, { discountable: false }), line("envio", 60, 1, { isDelivery: true })];
   assert.equal(amount(code("PORCENTAJE", 10), lines), 20);
   assert.throws(() => amount(code("PORCENTAJE", 10), lines.slice(1), "tienda"), /ya traen promoción/);
 });

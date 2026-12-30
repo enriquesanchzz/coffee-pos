@@ -12,7 +12,7 @@ El cliente usa **un** cupón o código al pedir en `/tienda/carrito`, y paga exa
 ## Reglas
 
 - Son las mismas de la caja; hay una sola regla en `lib/discount-rules.ts`.
-- **El envío nunca se descuenta**, tampoco en caja. El envío gratis se mide antes del descuento.
+- **Un cupón nunca descuenta el envío**, tampoco en caja. El envío gratis se mide antes del descuento.
 - **Una pieza en oferta relámpago o con precio promocional** no recibe el cupón en la tienda.
 - **Un cupón personal** exige la sesión de su dueño. Su teléfono solo no basta, y el pedido queda a su nombre.
 - Adivinar códigos se bloquea por conexión, con los intentos y minutos de Configuración → Seguridad.
@@ -28,7 +28,7 @@ El cliente usa **un** cupón o código al pedir en `/tienda/carrito`, y paga exa
 
 ## En caja
 
-- El pedido trae su descuento y **no admite otro** (ni código ni manual).
+- El pedido trae su descuento y **no admite otro** (ni código, ni manual, ni puntos).
 - Se cobra al precio que el cliente aceptó, aunque el producto haya bajado. Un pedido sin cupón sigue como antes: el precio más bajo de los dos.
 - Si quitas piezas, se descuenta la parte de las que se quedan. Lo que agregues va a precio normal.
 

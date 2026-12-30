@@ -55,6 +55,23 @@ export async function getBusinessSettings(): Promise<BusinessSettings> {
     loyaltyEarnMethodPetShop: branch.loyaltyEarnMethodPetShop,
     loyaltyEarnValuePetShop: branch.loyaltyEarnValuePetShop.toNumber(),
     loyaltyResetAtTopLevel: branch.loyaltyResetAtTopLevel,
+    loyaltyRedeem: {
+      pointValue: branch.loyaltyPointValue.toNumber(),
+      rules: {
+        CAFE: {
+          enabled: branch.loyaltyRedeemEnabledCafe,
+          minPurchase: branch.loyaltyRedeemMinCafe.toNumber(),
+          maxPercent: branch.loyaltyRedeemPercentCafe,
+          maxAmount: branch.loyaltyRedeemMaxCafe.toNumber(),
+        },
+        PET_SHOP: {
+          enabled: branch.loyaltyRedeemEnabledPetShop,
+          minPurchase: branch.loyaltyRedeemMinPetShop.toNumber(),
+          maxPercent: branch.loyaltyRedeemPercentPetShop,
+          maxAmount: branch.loyaltyRedeemMaxPetShop.toNumber(),
+        },
+      },
+    },
     welcomeCouponPercent: branch.welcomeCouponPercent,
     welcomeCouponValidDays: branch.welcomeCouponValidDays,
     birthdayCustomerPercent: branch.birthdayCustomerPercent,

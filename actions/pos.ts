@@ -48,6 +48,8 @@ import { computeReturnRefund } from "@/lib/return-math";
 import { saleFolio } from "@/lib/folio";
 import { recordAudit } from "@/lib/audit";
 import { awardSalePoints, getSaleLoyaltySummary, lockCustomer, revertSalePoints, withdrawReleasedCouponIfUnearned, type SaleLoyaltySummary } from "@/lib/loyalty-points";
+import { deductReturnWallet, getWalletSummary, quoteForCustomer, recordRedemption, redemptionForSale, type WalletSummary } from "@/lib/loyalty-wallet";
+import type { RedeemQuote } from "@/lib/loyalty-redeem-shared";
 import { WHOLESALE_PROMOTION_NAME, wholesaleUnitPrice } from "@/lib/wholesale-shared";
 import { currentPrice, promoFields } from "@/lib/promo-price-shared";
 
@@ -95,6 +97,10 @@ export type CreateSaleInput = {
   customerId?: string;
   discountCodeId?: string;
   manualDiscount?: ManualDiscountInput;
+  // Pagar parte con el saldo de puntos del cliente (lib/loyalty-wallet.ts):
+  // el servidor calcula cuánto con los topes; no se combina con cupón ni
+  // descuento manual.
+  redeemPoints?: boolean;
   // Pedido de la tienda en línea que se está cobrando (lib/online-store.ts):
   // queda ENTREGADO y ligado a esta venta en la misma transacción.
   onlineOrderId?: string;
@@ -166,7 +172,7 @@ function resolvePaymentTips(payments: PaymentInput[], saleTip: Prisma.Decimal) {
 }
 
 // Líneas de la cuenta vistas por un cupón (la regla está en
-// lib/discount-rules.ts). El envío es una línea más, pero nunca se descuenta.
+// lib/discount-rules.ts). El envío es una línea más, pero ningún cupón lo descuenta.
 function resolvedToDiscountLines(items: ResolvedSaleItem[]): DiscountLine[] {
   return items.map((item) => ({
     productVariantId: item.productVariantId,
@@ -174,7 +180,8 @@ function resolvedToDiscountLines(items: ResolvedSaleItem[]): DiscountLine[] {
     unitPrice: item.unitPrice,
     variantPrice: item.variantPrice,
     lineTotal: item.lineTotal,
-    discountable: !item.hasAutomaticPromotion && item.productId !== DELIVERY_PRODUCT_ID,
+    discountable: !item.hasAutomaticPromotion,
+    isDelivery: item.productId === DELIVERY_PRODUCT_ID,
   }));
 }
 
@@ -191,10 +198,8 @@ async function persistedDiscountLines(tx: Prisma.TransactionClient | typeof pris
     unitPrice: item.unitPrice,
     variantPrice: item.productVariant?.price ?? null,
     lineTotal: item.lineTotal,
-    discountable:
-      item.comboId === null &&
-      item.lineTotal.equals(item.unitPrice.mul(item.quantity)) &&
-      item.productVariant?.productId !== DELIVERY_PRODUCT_ID,
+    discountable: item.comboId === null && item.lineTotal.equals(item.unitPrice.mul(item.quantity)),
+    isDelivery: item.productVariant?.productId === DELIVERY_PRODUCT_ID,
   }));
 }
 
@@ -1213,6 +1218,30 @@ export const previewDiscountCode = safeAction(async function previewDiscountCode
   return { amount: amount.toNumber() };
 });
 
+// Saldo de puntos del cliente y cuánto puede usar en esta cuenta (Caja).
+// Mismo cálculo que el cobro; al cobrar se vuelve a calcular.
+export const previewPointsRedemption = safeAction(async function previewPointsRedemption(input: {
+  employeeId: string;
+  customerId: string;
+  items: CreateSaleItemInput[];
+  tabId?: string;
+  onlineOrderId?: string;
+}): Promise<{ wallet: WalletSummary; quotes: RedeemQuote[] }> {
+  await assertSessionEmployee(input.employeeId);
+  const roundLines =
+    input.items.length > 0
+      ? resolvedToDiscountLines(
+          (await resolveSaleItems(prisma, input.items, { onlineOrderId: input.onlineOrderId, customerId: input.customerId })).saleItemsData
+        )
+      : [];
+  const tabLines = input.tabId ? await persistedDiscountLines(prisma, input.tabId) : [];
+  const [wallet, quotes] = await Promise.all([
+    getWalletSummary(prisma, input.customerId),
+    quoteForCustomer(prisma, input.customerId, [...tabLines, ...roundLines]),
+  ]);
+  return { wallet, quotes };
+});
+
 // Puntos de la venta recién cobrada, para el diálogo "Venta registrada".
 export const fetchSaleLoyalty = safeAction(async function fetchSaleLoyalty(input: {
   employeeId: string;
@@ -1273,7 +1302,7 @@ export const createSale = safeAction(async function createSale(input: CreateSale
       throw new Error("Solo se puede aplicar un tipo de descuento por venta.");
     }
     const orderCoupon = await orderCouponFor(tx, input.onlineOrderId, saleItemsData);
-    if (orderCoupon && (input.discountCodeId || input.manualDiscount)) {
+    if (orderCoupon && (input.discountCodeId || input.manualDiscount || input.redeemPoints)) {
       throw new Error(`El pedido ${orderCoupon.folio} ya trae un cupón: no admite otro descuento.`);
     }
     if (orderCoupon?.customerId && orderCoupon.customerId !== input.customerId) {
@@ -1320,6 +1349,9 @@ export const createSale = safeAction(async function createSale(input: CreateSale
       };
     }
 
+    const redemption = await redemptionForSale(tx, input, input.customerId, resolvedToDiscountLines(saleItemsData));
+    if (redemption) discountTotal = new Prisma.Decimal(redemption.amount);
+
     if (discountTotal.lessThan(0) || discountTotal.greaterThan(discountableSubtotal)) {
       throw new Error("El descuento no puede ser mayor al subtotal de la venta.");
     }
@@ -1351,6 +1383,8 @@ export const createSale = safeAction(async function createSale(input: CreateSale
         discountCodeId: orderCoupon ? (orderCouponUsed ? orderCoupon.codeId : null) : input.discountCodeId || null,
         subtotal,
         discountTotal,
+        pointsRedeemed: redemption?.points ?? 0,
+        pointsDiscount: redemption?.amount ?? 0,
         total,
         tipAmount,
         taxAmount,
@@ -1388,6 +1422,7 @@ export const createSale = safeAction(async function createSale(input: CreateSale
     });
 
     let welcomeCoupons: string[] = [];
+    if (redemption && input.customerId) await recordRedemption(tx, createdSale.id, input.customerId, redemption.quotes);
     if (input.customerId) {
       await awardSalePoints(tx, createdSale.id, input.customerId);
       // Después del descuento: no sirve en esta misma compra.
@@ -1670,6 +1705,7 @@ export type CloseTabInput = {
   customerId?: string;
   discountCodeId?: string;
   manualDiscount?: ManualDiscountInput;
+  redeemPoints?: boolean;
 };
 
 export const closeTab = safeAction(async function closeTab(input: CloseTabInput) {
@@ -1769,6 +1805,14 @@ export const closeTab = safeAction(async function closeTab(input: CloseTabInput)
       };
     }
 
+    const redemption = await redemptionForSale(
+      tx,
+      input,
+      input.customerId || existing.customerId,
+      input.redeemPoints ? await persistedDiscountLines(tx, existing.id) : []
+    );
+    if (redemption) discountTotal = new Prisma.Decimal(redemption.amount);
+
     if (discountTotal.lessThan(0) || discountTotal.greaterThan(discountableSubtotal)) {
       throw new Error("El descuento no puede ser mayor al subtotal de la cuenta.");
     }
@@ -1793,6 +1837,8 @@ export const closeTab = safeAction(async function closeTab(input: CloseTabInput)
         status: "COMPLETADA",
         clientRequestId: input.clientRequestId || null,
         discountTotal,
+        pointsRedeemed: redemption?.points ?? 0,
+        pointsDiscount: redemption?.amount ?? 0,
         total,
         tipAmount,
         taxAmount,
@@ -1823,6 +1869,7 @@ export const closeTab = safeAction(async function closeTab(input: CloseTabInput)
     }
 
     let welcomeCoupons: string[] = [];
+    if (redemption && customerId) await recordRedemption(tx, closedSale.id, customerId, redemption.quotes);
     if (customerId) {
       await awardSalePoints(tx, closedSale.id, customerId);
       welcomeCoupons = await activateWelcomeCoupon(tx, closedSale.id, customerId);
@@ -2576,6 +2623,13 @@ export const createSaleReturn = safeAction(async function createSaleReturn(input
 
     // Mismo orden de bloqueo que closeTab y cancelSale: venta → cliente →
     // inventario.
+    if (!refund.completesSale && sale.customerId && sale.total.greaterThan(0)) {
+      // Devolución parcial: se quitan los puntos canjeables ganados en
+      // proporción a lo reembolsado (lib/loyalty-wallet.ts).
+      await lockCustomer(tx, sale.customerId);
+      const refunded = new Prisma.Decimal(detail.alreadyRefunded).add(refundAmount);
+      await deductReturnWallet(tx, sale.id, sale.customerId, refunded.div(sale.total).toNumber());
+    }
     if (refund.completesSale) {
       if (sale.customerId) {
         await lockCustomer(tx, sale.customerId);

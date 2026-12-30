@@ -8,7 +8,7 @@ import { BUSINESS_UNIT_LABELS } from "@/lib/business-unit";
 import { cn, formatCurrency } from "@/lib/utils";
 import { CategoryDrilldown, type DrilldownCategory } from "@/components/catalog/category-drilldown";
 import { ProductCard } from "./product-card";
-import { matchesSearch, sortByRelevance } from "@/lib/search";
+import { normalizeSearch, searchFilter, sortByRelevance } from "@/lib/search";
 
 function productGrid(products: CatalogProduct[], onSelectProduct: (p: CatalogProduct) => void, emptyText: string) {
   if (products.length === 0) {
@@ -106,12 +106,14 @@ export function CatalogBrowser({
   }
 
   // En todo el catálogo (Cafetería y Pet Shop), sin acentos y también por
-  // categoría/subcategoría ("cafe frio"). Primero el nombre exacto, luego
-  // los que empiezan con el texto (H7).
+  // categoría/subcategoría ("cafe frio"), variante y sabor ("fresa" encuentra
+  // Malteada y Soda Italiana). Perdona ortografía e inglés (lib/search.ts).
+  // Primero el nombre exacto, luego los que empiezan con el texto (H7).
   function searchResults(q: string) {
+    const entries = catalog.flatMap((c) => c.products.map((p) => ({ p, c })));
     return sortByRelevance(
       q,
-      catalog.flatMap((c) => c.products.filter((p) => matchesSearch(q, p.name, c.name, c.parentName))),
+      searchFilter(q, entries, ({ p, c }) => [p.name, c.name, c.parentName, ...productSearchExtras(p)]).map((e) => e.p),
       (p) => p.name
     );
   }
@@ -171,4 +173,19 @@ export function CatalogBrowser({
       }}
     />
   );
+}
+
+// Nombres de variantes y opciones de los modificadores de sabor, sin
+// repetir. Solo los grupos "Sabor": con todas las opciones, "almendra"
+// sacaría cada bebida que ofrece leche de almendra.
+function productSearchExtras(product: CatalogProduct): string[] {
+  const extras = new Set<string>();
+  for (const v of product.variants) {
+    extras.add(v.name);
+    for (const g of v.modifierGroups) {
+      if (!normalizeSearch(g.name).includes("sabor")) continue;
+      for (const o of g.options) extras.add(o.name);
+    }
+  }
+  return [...extras];
 }

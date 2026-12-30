@@ -11,7 +11,7 @@ import { withdrawReleasedWelcomeCoupon } from "./welcome-coupon-activation";
 //   cliente y una vez (salvo el reutilizable de un nivel).
 // - El alcance puede ser toda la cuenta, un negocio o una pieza de un producto.
 // - Una línea que ya trae promoción no recibe otro descuento.
-// - El envío nunca se descuenta: ni como línea del POS (discountable: false)
+// - El envío nunca se descuenta: ni como línea del POS (isDelivery)
 //   ni en la tienda, donde va aparte.
 
 type Db = Prisma.TransactionClient | PrismaClient;
@@ -35,8 +35,10 @@ export type DiscountLine = {
   // Precio de lista de la variante, sin extras.
   variantPrice: Prisma.Decimal | null;
   lineTotal: Prisma.Decimal;
-  // false: ya trae una promoción, o es el envío.
+  // false: ya trae una promoción.
   discountable: boolean;
+  // El envío no recibe cupones (sí cuenta para pagar con puntos, lib/loyalty-wallet.ts).
+  isDelivery?: boolean;
 };
 
 export type DiscountScope = {
@@ -70,7 +72,7 @@ export function computeDiscount(type: DiscountType, value: Prisma.Decimal, subto
 // negocio (businessUnit) o una pieza de su producto (productVariantId).
 function discountBase(code: DiscountScope, lines: DiscountLine[], place: DiscountPlace, productLabel: string): Prisma.Decimal {
   const text = PLACE_TEXT[place];
-  const discountable = lines.filter((l) => l.discountable);
+  const discountable = lines.filter((l) => l.discountable && !l.isDelivery);
   if (code.productVariantId) {
     const line = discountable.find((l) => l.productVariantId === code.productVariantId);
     if (!line && lines.some((l) => l.productVariantId === code.productVariantId)) {
