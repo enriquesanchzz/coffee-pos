@@ -4,6 +4,8 @@ import { DEFAULT_BRANCH_ID } from "./constants";
 import { netByUnit } from "./business-unit";
 import { couponLabel, COUPON_LABEL_INCLUDE } from "./coupon-label";
 import { pointsForSplit, type EarnRule } from "./loyalty-earn";
+import { earnableByUnit } from "./loyalty-redeem-shared";
+import { creditSaleWallet, earnPercentByVariant, revertSaleWallet, saleRedemptionByUnit } from "./loyalty-wallet";
 
 // Lealtad por puntos (reemplaza los sellos). Reglas:
 //
@@ -78,11 +80,15 @@ export async function loadLoyaltyConfig(db: Db): Promise<LoyaltyConfig> {
 }
 
 
+// Lo que genera puntos en cada negocio: lo cobrado (después del cupón y de
+// lo pagado con puntos, sin propina), cada línea según su % de puntos
+// (productos excluidos o de bajo margen, lib/loyalty-redeem-shared.ts).
 async function saleUnitSplit(db: Db, saleId: string) {
   const sale = await db.sale.findUniqueOrThrow({
     where: { id: saleId },
     select: {
       total: true,
+      pointsDiscount: true,
       discountCode: { select: { businessUnit: true, productVariantId: true } },
       items: {
         select: {
@@ -96,15 +102,22 @@ async function saleUnitSplit(db: Db, saleId: string) {
       },
     },
   });
-  return netByUnit(
-    sale.items.map((item) => ({
-      unit: item.productVariant?.product.category.businessUnit ?? "CAFE",
-      amount: item.lineTotal.toNumber(),
-      productVariantId: item.productVariantId,
-      discountable: item.comboId === null && item.lineTotal.equals(item.unitPrice.mul(item.quantity)),
-    })),
-    sale.total.toNumber(),
-    sale.discountCode
+  const lines = sale.items.map((item) => ({
+    unit: item.productVariant?.product.category.businessUnit ?? ("CAFE" as const),
+    amount: item.lineTotal.toNumber(),
+    productVariantId: item.productVariantId,
+    discountable: item.comboId === null && item.lineTotal.equals(item.unitPrice.mul(item.quantity)),
+  }));
+  // Los puntos usados se restan aparte, del negocio que los usó.
+  const unitNet = netByUnit(lines, sale.total.add(sale.pointsDiscount).toNumber(), sale.discountCode);
+  const [percents, redeemed] = await Promise.all([
+    earnPercentByVariant(db, lines.map((l) => l.productVariantId)),
+    saleRedemptionByUnit(db, saleId),
+  ]);
+  return earnableByUnit(
+    lines.map((l) => ({ unit: l.unit, amount: l.amount, earnPercent: l.productVariantId ? percents.get(l.productVariantId) ?? 100 : 100 })),
+    unitNet,
+    redeemed
   );
 }
 
@@ -327,6 +340,10 @@ export async function awardSalePoints(
       });
     }
   }
+  // Saldo canjeable: lo mismo que el progreso, solo por compras.
+  if ((options.reason ?? "VENTA") === "VENTA") {
+    await creditSaleWallet(tx, saleId, customerId, { CAFE: points.CAFE, PET_SHOP: points.PET_SHOP });
+  }
   for (const program of activePrograms(config.mode)) {
     await evaluateTiers(tx, customerId, program, config, points[program], saleId, options.issueOneTimeRewards ?? true);
   }
@@ -345,6 +362,8 @@ async function withdrawGrant(tx: Tx, grant: { id: string; discountCodeId: string
 export async function revertSalePoints(tx: Tx, saleId: string, customerId: string) {
   await lockCustomer(tx, customerId);
   await lockLoyaltyConfig(tx, "shared");
+  // Saldo canjeable: se quitan los ganados y se regresan los usados.
+  await revertSaleWallet(tx, saleId, customerId);
   const entries = await tx.loyaltyPointsEntry.findMany({
     where: { saleId, customerId, reason: { in: ["VENTA", "CONVERSION", "CANCELACION"] } },
   });

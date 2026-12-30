@@ -46,7 +46,7 @@ export function customerCorrectionBlock(ctx: CorrectionContext): string | null {
   if (ctx.status !== "COMPLETADA") return "Solo se corrigen ventas cobradas.";
   if (ctx.returns > 0) return "La venta tiene devoluciones: ya no se puede cambiar el cliente.";
   if (ctx.fromOnlineOrder) return "La venta es de un pedido en línea: el cliente es el que hizo el pedido.";
-  if (ctx.usedCustomerCoupon) return "La venta usó un cupón o descuento del cliente: no se puede pasar a otro.";
+  if (ctx.usedCustomerCoupon) return "La venta usó un cupón o los puntos del cliente: no se puede pasar a otro.";
   return null;
 }
 

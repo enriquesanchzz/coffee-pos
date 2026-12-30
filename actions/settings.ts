@@ -16,6 +16,7 @@ import { Prisma, type BusinessUnit, type LoyaltyEarnMethod, type LoyaltyProgram,
 import { parseSizeGuide, SIZE_GUIDE_MAX_ROWS, type SizeGuideRow } from "@/lib/store-sheet";
 import { BUSINESS_UNITS } from "@/lib/public-business";
 import { earnRuleProblem } from "@/lib/loyalty-earn";
+import { REDEEM_LIMITS, redeemRuleProblem, type RedeemConfig } from "@/lib/loyalty-redeem-shared";
 import { activePrograms, loadLoyaltyConfig, lockLoyaltyConfig, syncAllPermanentDiscounts } from "@/lib/loyalty-points";
 import { issueDueBirthdayCoupons } from "@/lib/birthdays";
 import { isValidRoundingStep } from "@/lib/price-rounding";
@@ -282,6 +283,54 @@ export const updateLoyaltySettings = safeAction(auditSettings("Lealtad", async f
     },
   }));
   revalidatePath("/", "layout");
+}));
+
+function redeemData(config: RedeemConfig) {
+  if (!Number.isFinite(config.pointValue) || config.pointValue < REDEEM_LIMITS.pointValue.min || config.pointValue > REDEEM_LIMITS.pointValue.max) {
+    throw new Error(`El valor del punto debe estar entre $${REDEEM_LIMITS.pointValue.min} y $${REDEEM_LIMITS.pointValue.max}.`);
+  }
+  const problem = redeemRuleProblem(config.rules.CAFE, "Cafetería") ?? redeemRuleProblem(config.rules.PET_SHOP, "Pet Shop");
+  if (problem) throw new Error(problem);
+  const money = (n: number) => Math.round(n * 100) / 100;
+  return {
+    loyaltyPointValue: money(config.pointValue),
+    loyaltyRedeemEnabledCafe: Boolean(config.rules.CAFE.enabled),
+    loyaltyRedeemMinCafe: money(config.rules.CAFE.minPurchase),
+    loyaltyRedeemPercentCafe: config.rules.CAFE.maxPercent,
+    loyaltyRedeemMaxCafe: money(config.rules.CAFE.maxAmount),
+    loyaltyRedeemEnabledPetShop: Boolean(config.rules.PET_SHOP.enabled),
+    loyaltyRedeemMinPetShop: money(config.rules.PET_SHOP.minPurchase),
+    loyaltyRedeemPercentPetShop: config.rules.PET_SHOP.maxPercent,
+    loyaltyRedeemMaxPetShop: money(config.rules.PET_SHOP.maxAmount),
+  };
+}
+
+// Canje de puntos (Lealtad → Canje de puntos). Aplica a los cobros
+// siguientes; los saldos no cambian.
+export const updateRedeemSettings = safeAction(auditSettings("Canje de puntos", async function updateRedeemSettings(input: RedeemConfig) {
+  await requireConfigActor();
+  await prisma.branch.update({ where: { id: DEFAULT_BRANCH_ID }, data: redeemData(input) });
+  revalidatePath("/", "layout");
+}));
+
+// Exclusiones del programa de puntos: % de puntos de una categoría o de un
+// producto (null = normal / como su categoría, 0 = excluido, 50 = mitad).
+// Aplica a los cobros siguientes.
+export const setLoyaltyEarnPercent = safeAction(auditSettings("Puntos por producto", async function setLoyaltyEarnPercent(input: {
+  kind: "CATEGORIA" | "PRODUCTO";
+  id: string;
+  percent: number | null;
+}) {
+  await requireConfigActor();
+  const percent = input.percent === null ? null : wholeNumber(input.percent, "El porcentaje de puntos", 0, 100);
+  if (input.kind === "CATEGORIA") {
+    await prisma.productCategory.update({ where: { id: input.id }, data: { loyaltyEarnPercent: percent } });
+  } else if (input.kind === "PRODUCTO") {
+    await prisma.product.update({ where: { id: input.id }, data: { loyaltyEarnPercent: percent } });
+  } else {
+    throw new Error("Elige una categoría o un producto.");
+  }
+  revalidatePath("/clientes/lealtad");
 }));
 
 // Cupones de cumpleaños (lib/birthdays.ts). No tocan puntos ni niveles, así
@@ -568,7 +617,7 @@ export const updateTaxSettings = safeAction(auditSettings("Impuestos", async fun
 
 // Restaura una sección a los valores originales (los @default del schema).
 export const resetSettingsSection = safeAction(auditSettings("Restablecer sección", async function resetSettingsSection(
-  section: "cobro" | "caja" | "lealtad" | "cumpleanos" | "recordatorios" | "descuentos" | "inventario" | "seguridad" | "impuestos"
+  section: "cobro" | "caja" | "lealtad" | "canje" | "cumpleanos" | "recordatorios" | "descuentos" | "inventario" | "seguridad" | "impuestos"
 ) {
   await requireConfigActor();
   const d = DEFAULT_SETTINGS;
@@ -595,6 +644,7 @@ export const resetSettingsSection = safeAction(auditSettings("Restablecer secci�
       welcomeCouponPercent: d.welcomeCouponPercent,
       welcomeCouponValidDays: d.welcomeCouponValidDays,
     },
+    canje: redeemData(d.loyaltyRedeem),
     cumpleanos: {
       birthdayCustomerPercent: d.birthdayCustomerPercent,
       birthdayPetPercent: d.birthdayPetPercent,
