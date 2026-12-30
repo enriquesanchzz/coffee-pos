@@ -37,6 +37,12 @@ export function LoyaltySettingsForm({ initial }: { initial: BusinessSettings }) 
   const [petValue, setPetValue] = useSyncedState(String(initial.loyaltyEarnValuePetShop));
   const [resetAtTop, setResetAtTop] = useSyncedState(initial.loyaltyResetAtTopLevel);
   const [couponPercent, setCouponPercent] = useSyncedState(String(initial.welcomeCouponPercent));
+  const [couponAmount, setCouponAmount] = useSyncedState(String(initial.welcomeCouponAmount));
+  const [couponMin, setCouponMin] = useSyncedState(String(initial.welcomeCouponMinPurchase));
+  // En pesos (programa actual) o en % (como antes). En pesos manda sobre el %.
+  const [couponKind, setCouponKind] = useSyncedState<"MONTO" | "PORCENTAJE">(
+    initial.welcomeCouponAmount > 0 || initial.welcomeCouponPercent === 0 ? "MONTO" : "PORCENTAJE"
+  );
   const [validDays, setValidDays] = useSyncedState(initial.welcomeCouponValidDays ? String(initial.welcomeCouponValidDays) : "");
 
   // Ejemplo en vivo, para que el admin vea qué significa cada regla.
@@ -56,7 +62,10 @@ export function LoyaltySettingsForm({ initial }: { initial: BusinessSettings }) 
           loyaltyEarnMethodPetShop: petMethod,
           loyaltyEarnValuePetShop: petValue.trim() === "" ? NaN : Number(petValue),
           loyaltyResetAtTopLevel: resetAtTop,
-          welcomeCouponPercent: Number(couponPercent),
+          // El tipo que no se usa se manda en 0 (en pesos manda sobre el %).
+          welcomeCouponPercent: couponKind === "PORCENTAJE" ? numberOrNaN(couponPercent) : 0,
+          welcomeCouponAmount: couponKind === "MONTO" ? numberOrNaN(couponAmount) : 0,
+          welcomeCouponMinPurchase: couponKind === "MONTO" ? (couponMin.trim() === "" ? 0 : numberOrNaN(couponMin)) : 0,
           welcomeCouponValidDays: validDays.trim() === "" ? null : Number(validDays),
         })
       }
@@ -113,20 +122,74 @@ export function LoyaltySettingsForm({ initial }: { initial: BusinessSettings }) 
         </span>
       </label>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="welcome-percent">Cupón de bienvenida (%)</Label>
-          <Input
-            id="welcome-percent"
-            type="number"
-            min="0"
-            max="100"
-            step="1"
-            value={couponPercent}
-            onChange={(e) => setCouponPercent(e.target.value)}
-          />
-          <p className="text-xs text-muted-foreground">Se activa con la primera compra del cliente. 0 = no se regala.</p>
+      <div className="flex flex-col gap-1">
+        <Label id="welcome-kind">Cupón de bienvenida</Label>
+        <div role="radiogroup" aria-labelledby="welcome-kind" className="grid gap-2 sm:grid-cols-2">
+          {WELCOME_KINDS.map((k) => (
+            <button
+              key={k.value}
+              type="button"
+              role="radio"
+              aria-checked={couponKind === k.value}
+              onClick={() => setCouponKind(k.value)}
+              className={cn(
+                "flex min-h-11 items-center rounded-md border px-3 py-2 text-left text-sm",
+                couponKind === k.value ? "border-primary bg-primary/10" : "border-input hover:bg-muted"
+              )}
+            >
+              {k.label}
+            </button>
+          ))}
         </div>
+        <p className="text-xs text-muted-foreground">
+          Uno por cliente, al registrarse. Se activa con su primera compra y sirve desde la siguiente. No se combina con otro cupón ni con puntos.
+        </p>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        {couponKind === "MONTO" ? (
+          <>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="welcome-amount">Cupón de bienvenida ($)</Label>
+              <Input
+                id="welcome-amount"
+                type="number"
+                min="0"
+                step="1"
+                value={couponAmount}
+                onChange={(e) => setCouponAmount(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">0 = no se regala cupón.</p>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="welcome-min">Compra mínima para usarlo ($)</Label>
+              <Input
+                id="welcome-min"
+                type="number"
+                min="0"
+                step="1"
+                placeholder="Sin mínimo"
+                value={couponMin}
+                onChange={(e) => setCouponMin(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">Vacío o 0 = sin mínimo.</p>
+            </div>
+          </>
+        ) : (
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="welcome-percent">Cupón de bienvenida (%)</Label>
+            <Input
+              id="welcome-percent"
+              type="number"
+              min="0"
+              max="100"
+              step="1"
+              value={couponPercent}
+              onChange={(e) => setCouponPercent(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">0 = no se regala cupón.</p>
+          </div>
+        )}
         <div className="flex flex-col gap-1">
           <Label htmlFor="welcome-days">Vigencia del cupón (días)</Label>
           <Input
@@ -143,6 +206,16 @@ export function LoyaltySettingsForm({ initial }: { initial: BusinessSettings }) 
       </div>
     </SettingsCard>
   );
+}
+
+const WELCOME_KINDS: { value: "MONTO" | "PORCENTAJE"; label: string }[] = [
+  { value: "MONTO", label: "En pesos, con compra mínima" },
+  { value: "PORCENTAJE", label: "Porcentaje de descuento" },
+];
+
+// Vacío no es 0: NaN para que el servidor lo rechace.
+function numberOrNaN(value: string) {
+  return value.trim() === "" ? NaN : Number(value);
 }
 
 const EARN_METHODS: { value: LoyaltyEarnMethod; label: string }[] = [

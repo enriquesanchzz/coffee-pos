@@ -25,6 +25,9 @@ import { birthdayCouponUnit, normalizePublicUnits } from "./public-business";
 export type BirthdayConfig = {
   customerPercent: number;
   petPercent: number;
+  // Tope en pesos de cada cupón (null = sin tope).
+  customerMaxDiscount: number | null;
+  petMaxDiscount: number | null;
   validDays: number;
   leadDays: number;
   // Negocios que ve el cliente.
@@ -38,6 +41,8 @@ async function loadBirthdayConfig(): Promise<BirthdayConfig | null> {
       timeZone: true,
       birthdayCustomerPercent: true,
       birthdayPetPercent: true,
+      birthdayCustomerMaxDiscount: true,
+      birthdayPetMaxDiscount: true,
       birthdayCouponValidDays: true,
       birthdayLeadDays: true,
       publicBusinessUnits: true,
@@ -49,6 +54,8 @@ async function loadBirthdayConfig(): Promise<BirthdayConfig | null> {
   return {
     customerPercent: branch.birthdayCustomerPercent,
     petPercent: branch.birthdayPetPercent,
+    customerMaxDiscount: branch.birthdayCustomerMaxDiscount?.toNumber() ?? null,
+    petMaxDiscount: branch.birthdayPetMaxDiscount?.toNumber() ?? null,
     validDays: Math.max(1, branch.birthdayCouponValidDays),
     leadDays: Math.max(0, branch.birthdayLeadDays),
     visibleUnits: normalizePublicUnits(branch.publicBusinessUnits),
@@ -90,6 +97,7 @@ type Subject = {
   birthDate: Date;
   birthDateSetAt: Date | null;
   percent: number;
+  maxDiscount: number | null;
   businessUnit: BusinessUnit;
 };
 
@@ -120,6 +128,7 @@ async function grantBirthdayCoupon(subject: Subject, occurrence: { day: string; 
           code: rewardCode("CUMPLE"),
           type: "PORCENTAJE",
           value: subject.percent,
+          maxDiscount: subject.maxDiscount,
           businessUnit: subject.businessUnit,
           customerId: subject.customerId,
           category: "CLIENTE_ESPECIFICO",
@@ -162,6 +171,7 @@ export async function issueDueBirthdayCoupons(now: Date = new Date()): Promise<n
         birthDate: c.birthDate,
         birthDateSetAt: c.birthDateSetAt,
         percent: config.customerPercent,
+        maxDiscount: config.customerMaxDiscount,
         businessUnit: birthdayCouponUnit("CAFE", config.visibleUnits),
       });
     }
@@ -174,6 +184,7 @@ export async function issueDueBirthdayCoupons(now: Date = new Date()): Promise<n
           birthDate: pet.birthDate!,
           birthDateSetAt: pet.birthDateSetAt,
           percent: config.petPercent,
+          maxDiscount: config.petMaxDiscount,
           businessUnit: birthdayCouponUnit("PET_SHOP", config.visibleUnits),
         });
       }

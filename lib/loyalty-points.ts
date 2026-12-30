@@ -5,6 +5,7 @@ import { netByUnit } from "./business-unit";
 import { couponLabel, COUPON_LABEL_INCLUDE } from "./coupon-label";
 import { pointsForSplit, type EarnRule } from "./loyalty-earn";
 import { earnableByUnit } from "./loyalty-redeem-shared";
+import { tierRewardAmount } from "./loyalty-tier-reward";
 import { creditSaleWallet, earnPercentByVariant, revertSaleWallet, saleRedemptionByUnit } from "./loyalty-wallet";
 
 // Lealtad por puntos (reemplaza los sellos). Reglas:
@@ -153,6 +154,14 @@ export function rewardCode(prefix: string) {
 async function createOneTimeReward(tx: Tx, customerId: string, program: LoyaltyProgram, tier: LoyaltyTier): Promise<string | null> {
   const expiresAt = tier.rewardValidDays ? new Date(Date.now() + tier.rewardValidDays * 86_400_000) : null;
   const base = { customerId, expiresAt, category: "CLIENTE_ESPECIFICO" as const, type: "PORCENTAJE" as const };
+  const amount = tierRewardAmount(tier);
+  if (amount) {
+    // Cupón de importe fijo, solo en el negocio del programa.
+    const code = await tx.discountCode.create({
+      data: { ...base, code: rewardCode("NIVEL"), type: "MONTO_FIJO", value: amount, businessUnit: PROGRAM_UNIT[program] },
+    });
+    return code.id;
+  }
   if (tier.rewardType === "CUPON_PORCENTAJE" && tier.rewardPercent) {
     const code = await tx.discountCode.create({
       data: { ...base, code: rewardCode("NIVEL"), value: tier.rewardPercent, businessUnit: PROGRAM_UNIT[program] },

@@ -185,7 +185,7 @@ function toFoundCode(code: CodeForLabel): FoundDiscountCode {
     code: code.code,
     type: code.type,
     value: code.value.toNumber(),
-    scoped: code.businessUnit !== null || code.productVariantId !== null,
+    scoped: code.businessUnit !== null || code.productVariantId !== null || code.minPurchase != null || code.maxDiscount != null,
     label: couponLabel(code),
   };
 }

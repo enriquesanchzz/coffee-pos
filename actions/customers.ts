@@ -11,7 +11,8 @@ import { getLoyaltySummary } from "@/lib/loyalty-points";
 import type { CustomerLoyaltyChip } from "@/lib/pos-quick";
 import { normalizeEmail, normalizePhoneMx } from "@/lib/validation";
 import { searchCustomerOptions, CUSTOMER_OPTION_INCLUDE, toCustomerOption, type CustomerOption } from "@/lib/customers";
-import { generateWelcomeCouponCode } from "@/lib/welcome-coupon";
+import { createWelcomeCoupon } from "@/lib/welcome-coupon";
+import { pesos } from "@/lib/loyalty-tier-reward";
 import { sendLoyaltyCardWhatsApp } from "@/lib/whatsapp-notify";
 import type { QueuedWhatsApp } from "@/lib/whatsapp";
 import { createPasswordLink, PASSWORD_LINK_DAYS } from "@/lib/customer-account";
@@ -70,6 +71,12 @@ export type CreateCustomerInput = {
 };
 
 
+// "10%" o "$20 en compras desde $400", para el aviso del alta.
+function welcomeValueText(code: { type: string; value: { toNumber(): number }; minPurchase: { toNumber(): number } | null }) {
+  const value = code.type === "PORCENTAJE" ? `${code.value.toNumber()}%` : pesos(code.value.toNumber());
+  return code.minPurchase ? `${value} en compras desde ${pesos(code.minPurchase.toNumber())}` : value;
+}
+
 export const createCustomer = safeAction(async function createCustomer(input: CreateCustomerInput) {
   await assertSessionEmployee(input.employeeId);
   const name = input.name.trim();
@@ -103,28 +110,10 @@ export const createCustomer = safeAction(async function createCustomer(input: Cr
       data: { customerId: customer.id, stamps: 0 },
     });
 
-    // Cupón de bienvenida: % de Configuración → Lealtad (0% = no se crea),
-    // personal (solo ese cliente lo puede usar) y de un solo uso. Nace
-    // inactivo: se activa con su primera compra y ahí empieza su vigencia
-    // (lib/welcome-coupon-activation.ts).
-    const branch = await tx.branch.findUnique({
-      where: { id: DEFAULT_BRANCH_ID },
-      select: { welcomeCouponPercent: true },
-    });
-    const couponPercent = branch?.welcomeCouponPercent ?? 10;
-    const welcomeCoupon =
-      couponPercent > 0
-        ? await tx.discountCode.create({
-            data: {
-              code: generateWelcomeCouponCode(),
-              type: "PORCENTAJE",
-              value: couponPercent,
-              customerId: customer.id,
-              isActive: false,
-              awaitsFirstSale: true,
-            },
-          })
-        : null;
+    // Cupón de bienvenida (Configuración → Lealtad): personal, de un solo uso
+    // y uno por cliente. Nace inactivo: se activa con su primera compra y ahí
+    // empieza su vigencia (lib/welcome-coupon-activation.ts).
+    const welcomeCoupon = await createWelcomeCoupon(tx, customer.id);
 
     return { customer, loyaltyCard, welcomeCoupon };
   });
@@ -137,7 +126,7 @@ export const createCustomer = safeAction(async function createCustomer(input: Cr
     id: customer.id,
     loyaltyCardCode: loyaltyCard.code!,
     // % del cupón que recibe con su primera compra (null = sin cupón).
-    pendingWelcomePercent: welcomeCoupon ? welcomeCoupon.value.toNumber() : null,
+    pendingWelcomeLabel: welcomeCoupon ? welcomeValueText(welcomeCoupon) : null,
     whatsapp: whatsapp ? { status: whatsapp.status, error: whatsapp.error } : null,
   };
 });

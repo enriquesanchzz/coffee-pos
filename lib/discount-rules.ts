@@ -46,13 +46,21 @@ export type DiscountScope = {
   value: Prisma.Decimal;
   businessUnit: BusinessUnit | null;
   productVariantId: string | null;
+  // Compra mínima sobre lo que el cupón puede descontar (bienvenida) y tope
+  // en pesos de un cupón de % (cumpleaños). null = sin mínimo / sin tope.
+  minPurchase?: Prisma.Decimal | null;
+  maxDiscount?: Prisma.Decimal | null;
 };
+
+function money(value: Prisma.Decimal) {
+  return `$${value.toNumber().toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
 
 // Cómo se le dice a la cuenta en los avisos.
 export type DiscountPlace = "caja" | "tienda";
 const PLACE_TEXT = {
-  caja: { inIt: "en esta cuenta", toIt: "a la cuenta", ofIt: "de la venta" },
-  tienda: { inIt: "en tu carrito", toIt: "a tu carrito", ofIt: "de tu carrito" },
+  caja: { it: "esta cuenta", inIt: "en esta cuenta", toIt: "a la cuenta", ofIt: "de la venta" },
+  tienda: { it: "tu carrito", inIt: "en tu carrito", toIt: "a tu carrito", ofIt: "de tu carrito" },
 } as const;
 
 // PORCENTAJE -> % del subtotal; MONTO_FIJO -> monto directo; PRECIO_FINAL
@@ -101,7 +109,16 @@ export function discountAmountFor(
   productLabel = "el producto del cupón"
 ): Prisma.Decimal {
   const base = discountBase(code, lines, place, productLabel);
-  const amount = (code.productVariantId ? base : computeDiscount(code.type, code.value, base)).toDecimalPlaces(2);
+  if (code.minPurchase && base.lessThan(code.minPurchase)) {
+    throw new DiscountError(
+      `Este cupón es para compras desde ${money(code.minPurchase)}; ${PLACE_TEXT[place].it} lleva ${money(base)}.`
+    );
+  }
+  let amount = (code.productVariantId ? base : computeDiscount(code.type, code.value, base)).toDecimalPlaces(2);
+  if (code.maxDiscount && amount.greaterThan(code.maxDiscount)) amount = code.maxDiscount.toDecimalPlaces(2);
+  if (code.type === "MONTO_FIJO" && !code.productVariantId && amount.greaterThan(base)) {
+    throw new DiscountError(`Este cupón de ${money(amount)} es mayor que ${PLACE_TEXT[place].it} (${money(base)}): agrega más productos.`);
+  }
   if (amount.lessThan(0) || amount.greaterThan(base)) {
     throw new DiscountError(`El descuento no puede ser mayor al subtotal ${PLACE_TEXT[place].ofIt}.`);
   }

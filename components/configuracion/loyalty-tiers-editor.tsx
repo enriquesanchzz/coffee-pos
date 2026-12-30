@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import type { LoyaltyProgram, LoyaltyRewardType } from "@prisma/client";
+import type { LoyaltyProgram } from "@prisma/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,6 +15,7 @@ import { deleteLoyaltyTier as deleteLoyaltyTierAction, saveLoyaltyTier as saveLo
 import { withActionErrors } from "@/lib/action-result";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+import { pesos, type TierRewardKind } from "@/lib/loyalty-tier-reward";
 
 const saveLoyaltyTier = withActionErrors(saveLoyaltyTierAction);
 const deleteLoyaltyTier = withActionErrors(deleteLoyaltyTierAction);
@@ -25,15 +26,17 @@ export type LoyaltyTierRow = {
   name: string;
   pointsRequired: number;
   benefits: string | null;
-  rewardType: LoyaltyRewardType;
+  rewardType: TierRewardKind;
   rewardPercent: number | null;
+  rewardAmount: number | null;
   rewardVariantId: string | null;
   rewardVariantLabel: string | null;
   rewardValidDays: number | null;
   customerCount: number;
 };
 
-const REWARDS: { value: LoyaltyRewardType; label: string; hint: string }[] = [
+const REWARDS: { value: TierRewardKind; label: string; hint: string }[] = [
+  { value: "CUPON_MONTO", label: "Cupón en pesos", hint: "Un cupón de importe fijo, de un solo uso, al alcanzar el nivel." },
   { value: "CUPON_PORCENTAJE", label: "Cupón de %", hint: "Un cupón de un solo uso al alcanzar el nivel." },
   { value: "PRODUCTO_GRATIS", label: "Producto gratis", hint: "Un cupón por una pieza del producto elegido." },
   { value: "DESCUENTO_PERMANENTE", label: "Descuento permanente", hint: "Un % en cada compra mientras tenga el nivel." },
@@ -46,14 +49,17 @@ type Draft = {
   name: string;
   pointsRequired: string;
   benefits: string;
-  rewardType: LoyaltyRewardType;
+  rewardType: TierRewardKind;
   rewardPercent: string;
+  rewardAmount: string;
   rewardVariantId: string;
   rewardValidDays: string;
 };
 
 function describeReward(tier: LoyaltyTierRow, scope: string) {
   switch (tier.rewardType) {
+    case "CUPON_MONTO":
+      return `Cupón de ${pesos(tier.rewardAmount ?? 0)}${scope}${tier.rewardValidDays ? `, vence en ${tier.rewardValidDays} días` : ""}`;
     case "CUPON_PORCENTAJE":
       return `Cupón de ${tier.rewardPercent}%${scope}${tier.rewardValidDays ? `, vence en ${tier.rewardValidDays} días` : ""}`;
     case "PRODUCTO_GRATIS":
@@ -111,10 +117,11 @@ export function LoyaltyTiersEditor({
       name: "",
       pointsRequired: "",
       benefits: "",
-      rewardType: "CUPON_PORCENTAJE",
+      rewardType: "CUPON_MONTO",
       rewardPercent: "10",
+      rewardAmount: "20",
       rewardVariantId: "",
-      rewardValidDays: "",
+      rewardValidDays: "30",
     };
   }
 
@@ -127,6 +134,7 @@ export function LoyaltyTiersEditor({
       benefits: tier.benefits ?? "",
       rewardType: tier.rewardType,
       rewardPercent: tier.rewardPercent ? String(tier.rewardPercent) : "",
+      rewardAmount: tier.rewardAmount ? String(tier.rewardAmount) : "",
       rewardVariantId: tier.rewardVariantId ?? "",
       rewardValidDays: tier.rewardValidDays ? String(tier.rewardValidDays) : "",
     };
@@ -143,6 +151,7 @@ export function LoyaltyTiersEditor({
           benefits: d.benefits,
           rewardType: d.rewardType,
           rewardPercent: d.rewardPercent.trim() === "" ? null : Number(d.rewardPercent),
+          rewardAmount: d.rewardAmount.trim() === "" ? null : Number(d.rewardAmount),
           rewardVariantId: d.rewardVariantId || null,
           rewardValidDays: d.rewardValidDays.trim() === "" ? null : Number(d.rewardValidDays),
         }),
@@ -258,7 +267,8 @@ function TierForm({
   onCancel: () => void;
 }) {
   const needsPercent = draft.rewardType === "CUPON_PORCENTAJE" || draft.rewardType === "DESCUENTO_PERMANENTE";
-  const isOneTime = draft.rewardType === "CUPON_PORCENTAJE" || draft.rewardType === "PRODUCTO_GRATIS";
+  const isOneTime =
+    draft.rewardType === "CUPON_PORCENTAJE" || draft.rewardType === "CUPON_MONTO" || draft.rewardType === "PRODUCTO_GRATIS";
   return (
     <div className="flex flex-col gap-3 rounded-md border border-border p-3">
       <p className="text-sm font-medium">{draft.id ? "Editar nivel" : "Nuevo nivel"}</p>
@@ -282,7 +292,7 @@ function TierForm({
 
       <div className="flex flex-col gap-1">
         <Label id="tier-reward">Recompensa</Label>
-        <div role="radiogroup" aria-labelledby="tier-reward" className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+        <div role="radiogroup" aria-labelledby="tier-reward" className="grid grid-cols-2 gap-2 lg:grid-cols-5">
           {REWARDS.map((r) => (
             <button
               key={r.value}
@@ -303,6 +313,19 @@ function TierForm({
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
+        {draft.rewardType === "CUPON_MONTO" && (
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="tier-amount">Monto del cupón ($)</Label>
+            <Input
+              id="tier-amount"
+              type="number"
+              min="1"
+              step="1"
+              value={draft.rewardAmount}
+              onChange={(e) => onChange({ ...draft, rewardAmount: e.target.value })}
+            />
+          </div>
+        )}
         {needsPercent && (
           <div className="flex flex-col gap-1">
             <Label htmlFor="tier-percent">% de descuento</Label>
