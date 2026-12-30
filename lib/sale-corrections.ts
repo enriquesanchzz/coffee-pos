@@ -24,7 +24,8 @@ export async function loadCorrectionContext(db: Db, saleId: string) {
     shiftOpen: sale.shift.status === "ABIERTO",
     returns: sale._count.returns,
     fromOnlineOrder: !!sale.onlineOrder,
-    usedCustomerCoupon: !!sale.discountCode?.customerId,
+    // Cupón personal o puntos del cliente: eran suyos, no se pasan a otro.
+    usedCustomerCoupon: !!sale.discountCode?.customerId || sale.pointsRedeemed > 0,
   };
   return { sale, ctx };
 }

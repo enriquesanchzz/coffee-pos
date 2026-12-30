@@ -181,7 +181,8 @@ test.describe.serial("Configuración del sistema", () => {
     await page.getByLabel("Mascota: % en Pet Shop").fill("8");
     await page.getByLabel("Vigencia (días)").fill("5");
     await page.getByLabel("Fecha registrada con (días de anticipación)").fill("15");
-    await save(page, 1);
+    // Tercera tarjeta con Guardar: Puntos, Canje de puntos, Cumpleaños.
+    await save(page, 2);
     // El aviso "guardado" de la tarjeta anterior puede seguir en pantalla: se espera a la base.
     await expect
       .poll(async () => {

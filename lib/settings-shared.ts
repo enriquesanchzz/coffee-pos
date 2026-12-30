@@ -1,4 +1,5 @@
 import type { BusinessUnit, LoyaltyEarnMethod, LoyaltyMode, PaymentMethod } from "@prisma/client";
+import { DEFAULT_REDEEM_RULE, type RedeemConfig } from "./loyalty-redeem-shared";
 import type { SizeGuideRow } from "./store-sheet";
 
 // Ajustes del sistema que antes estaban fijos en el código. Viven como
@@ -71,6 +72,8 @@ export type BusinessSettings = {
   loyaltyEarnMethodPetShop: LoyaltyEarnMethod;
   loyaltyEarnValuePetShop: number;
   loyaltyResetAtTopLevel: boolean;
+  // Canje de puntos (lib/loyalty-redeem-shared.ts).
+  loyaltyRedeem: RedeemConfig;
   welcomeCouponPercent: number;
   welcomeCouponValidDays: number | null;
   birthdayCustomerPercent: number;
@@ -193,11 +196,12 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   cashDifferenceTolerance: 0,
   loyaltyStampsPerReward: 5,
   loyaltyMode: "SEPARADO",
-  loyaltyEarnMethodCafe: "PORCENTAJE",
-  loyaltyEarnValueCafe: 5,
-  loyaltyEarnMethodPetShop: "PORCENTAJE",
-  loyaltyEarnValuePetShop: 1,
+  loyaltyEarnMethodCafe: "POR_MONTO",
+  loyaltyEarnValueCafe: 50,
+  loyaltyEarnMethodPetShop: "POR_MONTO",
+  loyaltyEarnValuePetShop: 50,
   loyaltyResetAtTopLevel: false,
+  loyaltyRedeem: { pointValue: 1, rules: { CAFE: DEFAULT_REDEEM_RULE, PET_SHOP: DEFAULT_REDEEM_RULE } },
   welcomeCouponPercent: 10,
   welcomeCouponValidDays: null,
   birthdayCustomerPercent: 0,

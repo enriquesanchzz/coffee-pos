@@ -19,6 +19,7 @@ import {
   closeTab as closeTabAction,
   previewSaleTotal as previewSaleTotalAction,
   previewDiscountCode as previewDiscountCodeAction,
+  previewPointsRedemption as previewPointsRedemptionAction,
   type AppliedPromotion,
   type OpenTabDetail,
   type StockShortage,
@@ -37,6 +38,8 @@ import { suggestedCashAmounts } from "@/lib/cash-count";
 import { withActionErrors, NetworkError } from "@/lib/action-result";
 import { randomId } from "@/lib/id";
 import { describePieceShortage } from "@/lib/stock";
+import type { WalletSummary } from "@/lib/loyalty-wallet";
+import type { RedeemQuote } from "@/lib/loyalty-redeem-shared";
 
 // Ver lib/action-result.ts: convierte {__actionError} de vuelta en Error.
 const createSale = withActionErrors(createSaleAction);
@@ -45,6 +48,7 @@ const previewSaleTotal = withActionErrors(previewSaleTotalAction);
 const findDiscountCodeByCode = withActionErrors(findDiscountCodeByCodeAction);
 const listCustomerCoupons = withActionErrors(listCustomerCouponsAction);
 const previewDiscountCode = withActionErrors(previewDiscountCodeAction);
+const previewPointsRedemption = withActionErrors(previewPointsRedemptionAction);
 const updateCustomer = withActionErrors(updateCustomerAction);
 const lookupVoucher = withActionErrors(lookupVoucherAction);
 
@@ -54,7 +58,8 @@ const discountModes = [
   { value: "CODIGO", label: "Código" },
   { value: "MANUAL", label: "Manual" },
 ] as const;
-type DiscountMode = (typeof discountModes)[number]["value"];
+// PUNTOS se elige desde el recuadro de recompensas del cliente.
+type DiscountMode = (typeof discountModes)[number]["value"] | "PUNTOS";
 
 const discountTypeLabels: Record<DiscountType, string> = {
   PORCENTAJE: "% porcentaje",
@@ -319,6 +324,37 @@ export function CheckoutForm({
     };
   }, [selectedCustomer, employeeId]);
 
+  // Saldo de puntos del cliente y cuánto puede usar en esta cuenta (topes
+  // de Administración → Lealtad). El servidor lo vuelve a calcular al cobrar.
+  const [pointsInfo, setPointsInfo] = useState<{ wallet: WalletSummary; quotes: RedeemQuote[] } | null>(null);
+  useEffect(() => {
+    setPointsInfo(null);
+    if (!selectedCustomer || !open) return;
+    let cancelled = false;
+    previewPointsRedemption({
+      employeeId,
+      customerId: selectedCustomer.id,
+      items: lines.map(cartLineToSaleItemInput),
+      tabId: activeTabId ?? undefined,
+      onlineOrderId: onlineOrder?.id,
+    })
+      .then((info) => {
+        if (!cancelled) setPointsInfo(info);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedCustomer, lines, activeTabId, activeTabSummary, employeeId, onlineOrder?.id, open]);
+  const pointsQuotes = pointsInfo?.quotes ?? [];
+  const pointsUsable = pointsQuotes.reduce((sum, q) => sum + Math.round(q.amount * 100), 0) / 100;
+  const pointsUsablePoints = pointsQuotes.reduce((sum, q) => sum + q.points, 0);
+  const walletUnits = (pointsInfo?.wallet.units ?? []).filter((u) => u.points !== 0);
+  // Si la cuenta cambia y ya no alcanza, se quita el canje.
+  useEffect(() => {
+    if (discountMode === "PUNTOS" && pointsInfo && pointsUsable <= 0) setDiscountMode("NINGUNO");
+  }, [discountMode, pointsInfo, pointsUsable]);
+
   function applyCustomerCoupon(coupon: FoundDiscountCode) {
     setDiscountMode("CODIGO");
     setCodeInput(coupon.code);
@@ -407,7 +443,9 @@ export function CheckoutForm({
       ? codeAmount ?? (resolvedCode.scoped ? 0 : previewDiscountAmount(resolvedCode.type, resolvedCode.value, discountableBase))
       : discountMode === "MANUAL"
         ? previewDiscountAmount(manualType, Number(manualValue) || 0, discountableBase)
-        : 0;
+        : discountMode === "PUNTOS"
+          ? pointsUsable
+          : 0;
   const total = Math.max(0, Math.round((rawSubtotal - discountPreview) * 100) / 100);
   const totalCents = Math.round(total * 100);
   // Vale de saldo a favor (devoluciones): paga parte o todo el total, nunca
@@ -628,6 +666,7 @@ export function CheckoutForm({
               : []),
         ];
         const discountCodeId = discountMode === "CODIGO" ? resolvedCode?.id : undefined;
+        const redeemPoints = discountMode === "PUNTOS" ? true : undefined;
         const manualDiscount =
           discountMode === "MANUAL"
             ? {
@@ -655,6 +694,7 @@ export function CheckoutForm({
             customerId: selectedCustomer?.id,
             discountCodeId,
             manualDiscount,
+            redeemPoints,
             allowShortage: allowShortageNow,
             clientRequestId,
           });
@@ -676,6 +716,7 @@ export function CheckoutForm({
             customerId: selectedCustomer?.id,
             discountCodeId,
             manualDiscount,
+            redeemPoints,
             allowShortage: allowShortageNow,
             clientRequestId,
             onlineOrderId: onlineOrder?.id,
@@ -819,10 +860,12 @@ export function CheckoutForm({
   const adjustVisible = adjustOpen || adjustForcedOpen;
   const adjustSummary =
     discountPreview > 0
-      ? `−${formatCurrency(discountPreview)}${discountMode === "CODIGO" && resolvedCode ? ` · ${resolvedCode.label}` : ""}`
+      ? `−${formatCurrency(discountPreview)}${discountMode === "CODIGO" && resolvedCode ? ` · ${resolvedCode.label}` : discountMode === "PUNTOS" ? " · Puntos" : ""}`
       : customerCoupons.length > 0
         ? `${customerCoupons.length} ${customerCoupons.length === 1 ? "cupón disponible" : "cupones disponibles"}`
-        : "";
+        : pointsUsable > 0
+          ? `${formatCurrency(pointsUsable)} en puntos`
+          : "";
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
     if (e.key !== "Enter") return;
@@ -952,9 +995,24 @@ export function CheckoutForm({
         </button>
         {adjustVisible && (
           <div id="checkout-adjust" className="flex flex-col gap-4 border-t border-border p-3">
-      {customerCoupons.length > 0 && (
+      {(customerCoupons.length > 0 || walletUnits.length > 0) && (
         <div className="flex flex-col gap-2 rounded-md border border-primary/40 bg-primary/5 p-3">
-          <p className="text-sm font-medium">Cupones de {selectedCustomer?.name}</p>
+          <p className="text-sm font-medium">Recompensas de {selectedCustomer?.name}</p>
+          {walletUnits.length > 0 && (
+            <div className="flex flex-col gap-1 text-sm" data-testid="saldo-puntos">
+              <p>
+                Saldo de puntos:{" "}
+                {walletUnits
+                  .map((u) => `${u.points.toLocaleString("es-MX")} pts (${formatCurrency(u.value)})${walletUnits.length > 1 || u.unit === "PET_SHOP" ? ` en ${u.unit === "CAFE" ? "Cafetería" : "Pet Shop"}` : ""}`)
+                  .join(" · ")}
+              </p>
+              <p className="text-muted-foreground">
+                {pointsUsable > 0
+                  ? `En esta compra puede usar ${formatCurrency(pointsUsable)} (${pointsUsablePoints.toLocaleString("es-MX")} pts). El resto se queda en su saldo.`
+                  : pointsQuotes.find((q) => q.reason)?.reason ?? "Esta cuenta no tiene productos que se puedan pagar con puntos."}
+              </p>
+            </div>
+          )}
           {!customerVerified ? (
             <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
               Confirma que es {selectedCustomer?.name} (pregúntale su nombre o escanea su tarjeta) para usar sus cupones.
@@ -964,6 +1022,18 @@ export function CheckoutForm({
             </p>
           ) : (
           <div className="flex flex-wrap gap-2">
+            {pointsUsable > 0 && (
+              <SegmentedButton
+                selected={discountMode === "PUNTOS"}
+                className="flex-none"
+                onClick={() => {
+                  resetDiscountState();
+                  setDiscountMode(discountMode === "PUNTOS" ? "NINGUNO" : "PUNTOS");
+                }}
+              >
+                Usar {formatCurrency(pointsUsable)} en puntos
+              </SegmentedButton>
+            )}
             {customerCoupons.map((coupon) => {
               const isApplied = discountMode === "CODIGO" && resolvedCode?.id === coupon.id;
               return (
