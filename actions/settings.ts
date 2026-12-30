@@ -301,7 +301,7 @@ export const updateLoyaltySettings = safeAction(auditSettings("Lealtad", async f
   revalidatePath("/", "layout");
 }));
 
-function redeemData(config: RedeemConfig) {
+function redeemData(config: RedeemConfig, validDays: number) {
   if (!Number.isFinite(config.pointValue) || config.pointValue < REDEEM_LIMITS.pointValue.min || config.pointValue > REDEEM_LIMITS.pointValue.max) {
     throw new Error(`El valor del punto debe estar entre $${REDEEM_LIMITS.pointValue.min} y $${REDEEM_LIMITS.pointValue.max}.`);
   }
@@ -310,6 +310,7 @@ function redeemData(config: RedeemConfig) {
   const money = (n: number) => Math.round(n * 100) / 100;
   return {
     loyaltyPointValue: money(config.pointValue),
+    loyaltyPointsValidDays: wholeNumber(validDays, "La vida de los puntos (días)", 0, 3650),
     loyaltyRedeemEnabledCafe: Boolean(config.rules.CAFE.enabled),
     loyaltyRedeemMinCafe: money(config.rules.CAFE.minPurchase),
     loyaltyRedeemPercentCafe: config.rules.CAFE.maxPercent,
@@ -323,9 +324,9 @@ function redeemData(config: RedeemConfig) {
 
 // Canje de puntos (Lealtad → Canje de puntos). Aplica a los cobros
 // siguientes; los saldos no cambian.
-export const updateRedeemSettings = safeAction(auditSettings("Canje de puntos", async function updateRedeemSettings(input: RedeemConfig) {
+export const updateRedeemSettings = safeAction(auditSettings("Canje de puntos", async function updateRedeemSettings(input: RedeemConfig & { validDays: number }) {
   await requireConfigActor();
-  await prisma.branch.update({ where: { id: DEFAULT_BRANCH_ID }, data: redeemData(input) });
+  await prisma.branch.update({ where: { id: DEFAULT_BRANCH_ID }, data: redeemData(input, input.validDays) });
   revalidatePath("/", "layout");
 }));
 
@@ -705,7 +706,7 @@ export const resetSettingsSection = safeAction(auditSettings("Restablecer secci�
       welcomeCouponAmount: d.welcomeCouponAmount,
       welcomeCouponMinPurchase: d.welcomeCouponMinPurchase,
     },
-    canje: redeemData(d.loyaltyRedeem),
+    canje: redeemData(d.loyaltyRedeem, d.loyaltyPointsValidDays),
     presupuesto: budgetData(d.loyaltyBudget),
     cumpleanos: {
       birthdayCustomerPercent: d.birthdayCustomerPercent,

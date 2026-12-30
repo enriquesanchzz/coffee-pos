@@ -638,6 +638,9 @@ model Branch {
   // loyaltyPointValue pesos. Por negocio: si se puede canjear, compra
   // mínima, % máximo de la compra y tope en pesos por venta.
   loyaltyPointValue           Decimal           @default(1) @db.Decimal(10, 2)
+  // Días de vida de los puntos ganados (0 = no vencen). Se gastan primero
+  // los más viejos (lib/loyalty-expiry.ts).
+  loyaltyPointsValidDays      Int               @default(90)
   // Presupuesto de recompensas (% de las ventas): indicador del reporte de
   // lealtad, no un límite. Puntos generados / bienvenida / cumpleaños y
   // niveles; el total es la suma.
@@ -2151,9 +2154,12 @@ model LoyaltyWalletEntry {
   note       String?
   employeeId String?
   createdAt  DateTime            @default(now())
+  // Solo en movimientos que suman puntos: cuándo vencen (null = no vencen).
+  expiresAt  DateTime?
 
   @@index([customerId, createdAt])
   @@index([saleId])
+  @@index([expiresAt])
   @@index([createdAt])
   @@map("loyalty_wallet_entries")
 }

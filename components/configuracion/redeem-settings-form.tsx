@@ -36,6 +36,7 @@ function toRule(d: RuleDraft): RedeemRule {
 
 export function RedeemSettingsForm({ initial }: { initial: BusinessSettings }) {
   const [pointValue, setPointValue] = useSyncedState(String(initial.loyaltyRedeem.pointValue));
+  const [validDays, setValidDays] = useSyncedState(String(initial.loyaltyPointsValidDays));
   const [cafe, setCafe] = useSyncedState<RuleDraft>(toDraft(initial.loyaltyRedeem.rules.CAFE));
   const [pet, setPet] = useSyncedState<RuleDraft>(toDraft(initial.loyaltyRedeem.rules.PET_SHOP));
 
@@ -51,7 +52,11 @@ export function RedeemSettingsForm({ initial }: { initial: BusinessSettings }) {
       title="Canje de puntos"
       description="Los puntos se usan como descuento en compras futuras. Los topes los revisa el sistema al cobrar; el saldo que no se use se conserva. No se combinan con cupones."
       onSave={() =>
-        updateRedeemSettings({ pointValue: num(pointValue), rules: { CAFE: toRule(cafe), PET_SHOP: toRule(pet) } })
+        updateRedeemSettings({
+          pointValue: num(pointValue),
+          validDays: num(validDays),
+          rules: { CAFE: toRule(cafe), PET_SHOP: toRule(pet) },
+        })
       }
       onReset={() => resetSettingsSection("canje")}
     >
@@ -66,6 +71,21 @@ export function RedeemSettingsForm({ initial }: { initial: BusinessSettings }) {
           value={pointValue}
           onChange={(e) => setPointValue(e.target.value)}
         />
+      </div>
+      <div className="flex max-w-xs flex-col gap-1">
+        <Label htmlFor="points-valid-days">Vida de los puntos (días)</Label>
+        <Input
+          id="points-valid-days"
+          type="number"
+          inputMode="numeric"
+          min={0}
+          step="1"
+          value={validDays}
+          onChange={(e) => setValidDays(e.target.value)}
+        />
+        <p className="text-xs text-muted-foreground">
+          Cada compra da puntos que vencen a los días indicados; se gastan primero los más viejos. 0 = no vencen.
+        </p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <RuleFields unit="CAFE" label="Cafetería" draft={cafe} onChange={setCafe} />

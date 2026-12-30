@@ -73,6 +73,8 @@ export type BusinessSettings = {
   loyaltyEarnMethodPetShop: LoyaltyEarnMethod;
   loyaltyEarnValuePetShop: number;
   loyaltyResetAtTopLevel: boolean;
+  // Días de vida de los puntos canjeables (0 = no vencen).
+  loyaltyPointsValidDays: number;
   // Canje de puntos (lib/loyalty-redeem-shared.ts).
   loyaltyRedeem: RedeemConfig;
   // Presupuesto de recompensas (% de ventas), indicador del reporte.
@@ -210,6 +212,7 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   loyaltyEarnMethodPetShop: "POR_MONTO",
   loyaltyEarnValuePetShop: 50,
   loyaltyResetAtTopLevel: false,
+  loyaltyPointsValidDays: 90,
   loyaltyRedeem: { pointValue: 1, rules: { CAFE: DEFAULT_REDEEM_RULE, PET_SHOP: DEFAULT_REDEEM_RULE } },
   loyaltyBudget: DEFAULT_LOYALTY_BUDGET,
   // Programa de lealtad 2027: bienvenida de $20 (compra mínima $400, 30
