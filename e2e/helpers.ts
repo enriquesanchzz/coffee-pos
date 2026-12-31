@@ -88,6 +88,12 @@ export async function addProduct(page: Page, name: string, options: string[] = [
   await search.fill("");
 }
 
+// "¿Es Mariana?": el cliente dicta su celular y se escribe (customer-confirm.tsx).
+export async function confirmPhone(box: Locator, phone: string) {
+  await box.getByRole("button", { name: "Celular", exact: true }).click();
+  await box.getByRole("textbox", { name: /^Celular de / }).fill(phone);
+}
+
 // Cobra la cuenta actual en efectivo con el monto exacto.
 export async function payExactCash(page: Page) {
   await page.getByRole("button", { name: "Cobrar" }).click();

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { db, loginPin, pickOption, PIN, openFold } from "./helpers";
+import { addProduct, confirmPhone, db, loginPin, openFold, PIN } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Correcciones de la auditoría de la tienda (diciembre 2026): headers,
@@ -202,23 +202,41 @@ test("'Mi tarjeta' abre la tarjeta guardada en el celular", async ({ page }) => 
   );
 });
 
-test("en caja: buscado por nombre pide confirmar; con el QR no", async ({ page }) => {
+test("en caja: buscado por nombre pide confirmar antes de usar su cupón; con el QR o su celular no", async ({ page }) => {
+  const phone = `33${STAMP}`;
   const customer = await db.customer.create({
-    data: { name: `Auditoría Caja ${STAMP}`, phone: `33${STAMP}`, loyaltyCard: { create: {} } },
+    data: { name: `Auditoría Caja ${STAMP}`, phone, loyaltyCard: { create: {} } },
     include: { loyaltyCard: true },
   });
+  await db.discountCode.create({ data: { code: `AUD-${STAMP}`, type: "MONTO_FIJO", value: 5, customerId: customer.id } });
   await loginPin(page, PIN.ana);
-  await pickOption(page.locator("#customer"), customer.name, new RegExp(`^${customer.name}`));
-  const confirm = page.getByTestId("confirmar-cliente");
-  await expect(confirm).toBeVisible();
-  await confirm.getByRole("button", { name: /^Sí, es / }).click();
-  await expect(confirm).toHaveCount(0);
+  await addProduct(page, "Latte", ["Grande", "Caliente"]);
+  const strip = page.getByTestId("recompensas-cliente");
+  const coupon = strip.getByRole("button", { name: new RegExp(`AUD-${STAMP}`) });
 
-  await page.getByRole("button", { name: "Quitar" }).click();
-  await page.reload();
+  // En el buscador solo se ve la terminación de su celular.
+  await page.locator("#customer").fill(customer.name);
+  const option = page.getByRole("option", { name: new RegExp(`^${customer.name}`) });
+  await expect(option).toContainText(`··· ${phone.slice(-2)}`);
+  await expect(option).not.toContainText(phone);
+  await option.click();
+  await page.getByRole("button", { name: "Cobrar", exact: true }).click();
+  await expect(strip).toContainText("¿Es Auditoría?");
+  await expect(coupon).toHaveCount(0);
+  await confirmPhone(strip, phone);
+  await expect(coupon).toBeVisible();
+  await page.getByRole("button", { name: "Atrás" }).click();
+
   // El lector escribe el código de la tarjeta en el buscador: si coincide
-  // con una sola tarjeta, se elige solo (rediseño UX fase 2).
-  await page.locator("#customer").fill(customer.loyaltyCard!.code!);
-  await expect(page.getByTestId("cliente-chip")).toContainText(customer.name);
-  await expect(page.getByTestId("confirmar-cliente")).toHaveCount(0);
+  // con una sola tarjeta, se elige solo. Buscar su celular completo también
+  // lo confirma.
+  for (const typed of [customer.loyaltyCard!.code!, phone]) {
+    await page.getByRole("button", { name: "Quitar cliente" }).click();
+    await page.locator("#customer").fill(typed);
+    if (typed === phone) await option.click();
+    await expect(page.getByTestId("cliente-chip")).toContainText(customer.name);
+    await page.getByRole("button", { name: "Cobrar", exact: true }).click();
+    await expect(coupon).toBeVisible();
+    await page.getByRole("button", { name: "Atrás" }).click();
+  }
 });

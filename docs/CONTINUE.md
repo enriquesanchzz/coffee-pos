@@ -3928,3 +3928,15 @@ Fase 12 del rediseño. Solo presentación: sin migraciones, variables, rutas pú
 - **Horas pico** (`lib/peak-hours-shared.ts`): cada cuadro cuenta ventas del periodo; solo "Por semana" es promedio. Con menos de `MIN_SALES_FOR_STAFFING` (30) avisa y no dice dónde reforzar.
 - **Gráficas** (`charts.tsx`): `description` es lo que oye un lector de pantalla; el mismo dato va en texto arriba.
 - Pruebas: `e2e/reportes-pantallas.spec.ts` (periodo, resta, aviso, mapa en celular y accesibilidad de las nueve pantallas) y `tests/unit/report-periods.test.ts`.
+
+## Cobro: puntos del cliente y confirmar con celular o QR (01/01/2027)
+
+Última parte de la Fase 5 del rediseño. Sin migraciones, variables, rutas públicas ni pasos manuales. Biblioteca nueva: `jsqr` (lee el QR dentro de la página; se carga solo al abrir la cámara).
+
+- **Franja de recompensas** (`components/pos/customer-rewards-strip.tsx`): arriba de las formas de pago, solo si el cliente tiene puntos o cupones. Un descuento a la vez; montos y motivos vienen de `previewPointsRedemption`. Con cupón del pedido en línea no sale.
+- **Confirmar al cliente** (`components/pos/customer-confirm.tsx`, reglas en `lib/customer-confirm.ts`): ya no existe "Sí, es…". `customerVerified` cambia con su celular (últimos 10 dígitos) o el QR de su tarjeta. Ya cuentan como confirmados el elegido con su tarjeta, el recién creado y el que se buscó con su celular completo.
+- **Cámara:** necesita HTTPS; en la IP local sale "No se pudo abrir la cámara" y queda el celular o el lector físico. Se apaga al leer, cancelar o salir. No guarda imágenes.
+- **Lector físico:** mientras se confirma, `data-lector-tarjeta` en `<body>` calla a `use-barcode-scanner.ts` para no agregar productos.
+- **Registro en línea:** en Caja se confirma escribiendo su celular; al coincidir se activa su cupón de bienvenida. La tarjeta sola no confirma el teléfono.
+- Al poner o quitar un descuento se borra lo recibido. El buscador de clientes solo enseña la terminación del celular.
+- Pruebas: `e2e/puntos-qr.spec.ts` (con cámara simulada) y `tests/unit/customer-confirm.test.ts`.

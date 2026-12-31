@@ -153,6 +153,11 @@ export function ReceiptPanel({
               {saleReceipt.split && saleReceipt.change !== null && (
                 <p className="text-lg font-semibold">Entrega de cambio {formatCurrency(saleReceipt.change)}</p>
               )}
+              {saleReceipt.pointsUsed > 0 && (
+                <p className="text-base font-semibold" data-testid="puntos-usados">
+                  Usó {saleReceipt.pointsUsed.toLocaleString("es-MX")} {saleReceipt.pointsUsed === 1 ? "punto" : "puntos"}
+                </p>
+              )}
               <p className="mt-2 text-base text-muted-foreground">
                 <span data-testid="folio-venta">
                   Folio <span className="font-mono font-semibold">{saleFolio(saleReceipt.saleId)}</span>
