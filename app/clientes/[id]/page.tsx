@@ -90,9 +90,14 @@ export default async function DetalleClientePage({
                 {customer.wallet.units.map((w) => (
                   <p key={w.unit} className="flex justify-between gap-2">
                     <span>{PROGRAM_LABELS[w.unit]}</span>
-                    <span>
+                    <span className="text-right">
                       <span className="font-semibold">{formatCurrency(Math.max(0, w.value))}</span>
                       <span className="text-muted-foreground"> · {Math.max(0, w.points)} pts</span>
+                      {w.expiresNext && (
+                        <span className="block text-xs text-muted-foreground" data-testid="puntos-vencen">
+                          {w.expiresNext.points} pts vencen el {formatDate(w.expiresNext.date)}
+                        </span>
+                      )}
                     </span>
                   </p>
                 ))}

@@ -13,7 +13,14 @@ export type PublicLoyaltyCard = {
   coupons: { code: string; label: string }[];
   // Saldo para usar como descuento (1 punto = pointValue pesos), por negocio
   // visible. Aparte de los puntos de progreso de nivel (programs).
-  wallet: { unit: BusinessUnit; label: string; points: number; value: number }[];
+  wallet: {
+    unit: BusinessUnit;
+    label: string;
+    points: number;
+    value: number;
+    // Los que vencen primero (lib/loyalty-expiry.ts); null = no vencen.
+    expiresNext: { points: number; date: string } | null;
+  }[];
   // Registro en línea sin confirmar en caja: su cupón de bienvenida espera
   // (inactivo) a que caja confirme su teléfono. Ver lib/public-signup.ts.
   pendingWelcomeLabel: string | null;
@@ -70,7 +77,13 @@ export async function getPublicLoyaltyCard(
       .map((c) => ({ code: c.code, label: couponLabel(c) })),
     wallet: wallet.units
       .filter((u) => isUnitVisible(u.unit, visibleUnits))
-      .map((u) => ({ unit: u.unit, label: BUSINESS_UNIT_LABELS[u.unit], points: Math.max(0, u.points), value: Math.max(0, u.value) })),
+      .map((u) => ({
+        unit: u.unit,
+        label: BUSINESS_UNIT_LABELS[u.unit],
+        points: Math.max(0, u.points),
+        value: Math.max(0, u.value),
+        expiresNext: u.expiresNext,
+      })),
     pendingWelcomeLabel: pendingWelcome ? couponLabel({ ...pendingWelcome, productVariant: null }) : null,
   };
 }

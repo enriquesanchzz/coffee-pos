@@ -1,7 +1,7 @@
 import type { BusinessUnit, LoyaltyProgram, Prisma, PrismaClient } from "@prisma/client";
 import { Prisma as PrismaNS } from "@prisma/client";
 import { DEFAULT_BRANCH_ID } from "./constants";
-import { creditExpiry, expireCustomerPoints, EXPIRY_NOTE } from "./loyalty-expiry";
+import { creditExpiry, expireCustomerPoints, EXPIRY_NOTE, nextExpiries } from "./loyalty-expiry";
 import {
   effectiveEarnPercent,
   quoteRedemption,
@@ -223,18 +223,28 @@ export async function deductReturnWallet(tx: Tx, saleId: string, customerId: str
 
 export type WalletSummary = {
   pointValue: number;
-  units: { unit: BusinessUnit; points: number; value: number }[];
+  // expiresNext: los puntos que vencen primero y cuándo (ISO); null = no
+  // vencen o no hay saldo (lib/loyalty-expiry.ts).
+  units: { unit: BusinessUnit; points: number; value: number; expiresNext: { points: number; date: string } | null }[];
 };
 
 export async function getWalletSummary(db: Db, customerId: string): Promise<WalletSummary> {
-  const [config, available] = await Promise.all([loadRedeemConfig(db), availablePoints(db, customerId)]);
+  const [config, available, expiries] = await Promise.all([
+    loadRedeemConfig(db),
+    availablePoints(db, customerId),
+    nextExpiries(db, customerId),
+  ]);
   return {
     pointValue: config.pointValue,
-    units: UNITS.map((unit) => ({
-      unit,
-      points: available[unit],
-      value: Math.round(available[unit] * config.pointValue * 100) / 100,
-    })),
+    units: UNITS.map((unit) => {
+      const next = expiries[unit];
+      return {
+        unit,
+        points: available[unit],
+        value: Math.round(available[unit] * config.pointValue * 100) / 100,
+        expiresNext: next && next.points > 0 ? { points: next.points, date: next.date.toISOString() } : null,
+      };
+    }),
   };
 }
 
