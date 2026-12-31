@@ -15,8 +15,8 @@ export async function readJsonObject(request: Request, maxBytes = 8_000): Promis
   }
 }
 
-export function jsonError(error: string, status = 400) {
-  return NextResponse.json({ ok: false, error }, { status, headers: { "Cache-Control": "no-store" } });
+export function jsonError(error: string, status = 400, data: Record<string, unknown> = {}) {
+  return NextResponse.json({ ok: false, error, ...data }, { status, headers: { "Cache-Control": "no-store" } });
 }
 
 export function jsonOk(data: Record<string, unknown> = {}) {

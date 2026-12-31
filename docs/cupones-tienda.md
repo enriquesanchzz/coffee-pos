@@ -32,6 +32,13 @@ El cliente usa **un** cupón o código al pedir en `/tienda/carrito`, y paga exa
 - Se cobra al precio que el cliente aceptó, aunque el producto haya bajado. Un pedido sin cupón sigue como antes: el precio más bajo de los dos.
 - Si quitas piezas, se descuenta la parte de las que se quedan. Lo que agregues va a precio normal.
 
+## Puntos
+
+- Con su cuenta abierta, el cliente enciende "Usa tus puntos" en el carrito o al pedir. Se usan los más que permitan los topes de Clientes → Lealtad.
+- Es puntos **o** cupón. Aplicar un cupón apaga los puntos, y al revés.
+- Al pedir quedan apartados. Si se cancela o vence el pago en línea, regresan solos.
+- En caja vale lo que aceptó, aunque los topes hayan cambiado. Si quitas piezas, se usan menos puntos y el resto regresa.
+
 ## Cupón de bienvenida
 
 - Quien se da de alta en caja lo recibe **activo**. Quien se registra en línea (o hace su primer pedido) lo recibe **inactivo**: se activa cuando alguien **confirma su teléfono**.

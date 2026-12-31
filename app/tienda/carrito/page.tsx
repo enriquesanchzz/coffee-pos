@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { isOnlinePaymentReady } from "@/lib/clip";
-import { listStoreCoupons, storePointsBalance } from "@/lib/online-store";
+import { listStoreCoupons } from "@/lib/online-store";
 import { getBusinessSettings } from "@/lib/settings";
 import { StoreShell } from "@/components/publico/store-shell";
 import { StoreCheckout } from "@/components/publico/store-checkout";
@@ -20,13 +20,12 @@ export default async function TiendaCarritoPage() {
   const settings = await getBusinessSettings();
   if (!settings.storeOpen) redirect(settings.storeComingSoon ? "/tienda" : "/registro");
   const [me, onlinePayment] = await Promise.all([getSignedInCustomer(), isOnlinePaymentReady()]);
-  const [coupons, points, saved] = me
+  const [coupons, saved] = me
     ? await Promise.all([
         listStoreCoupons(me.id),
-        storePointsBalance(me.id),
         prisma.customer.findUnique({ where: { id: me.id }, select: { address: true } }),
       ])
-    : [[], null, null];
+    : [[], null];
 
   return (
     <StoreShell settings={settings}>
@@ -51,7 +50,6 @@ export default async function TiendaCarritoPage() {
         }}
         customer={me ? { name: me.name, phone: me.phone, address: saved?.address ?? null } : null}
         coupons={coupons}
-        points={points}
         loyalty={loyaltyStripData(settings, me !== null)}
       />
     </StoreShell>

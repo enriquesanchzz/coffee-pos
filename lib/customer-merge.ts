@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { lockCustomer, syncPermanentDiscounts } from "./loyalty-points";
+import { expireCustomerPoints } from "./loyalty-expiry";
 import { mergeTags } from "./customer-cleanup-shared";
 
 type Tx = Prisma.TransactionClient;
@@ -41,6 +42,9 @@ export async function mergeCustomers(tx: Tx, keepId: string, dropId: string): Pr
   ]);
   if (!keep || !drop) throw new Error("Uno de los clientes ya no existe.");
   if (keep.mergedIntoId || drop.mergedIntoId) throw new Error("Uno de los clientes ya se fusionó con otro. Recarga la página.");
+
+  // Lo vencido sale antes: juntos, el saldo nuevo de uno lo revivía.
+  for (const id of [keepId, dropId]) await expireCustomerPoints(tx, id);
 
   // 1. Datos de contacto: se completan los que le falten al que se queda.
   const filled: string[] = [];
@@ -95,6 +99,8 @@ export async function mergeCustomers(tx: Tx, keepId: string, dropId: string): Pr
   await tx.customerReminder.updateMany(move);
   const pets = (await tx.pet.updateMany(move)).count;
   await tx.loyaltyPointsEntry.updateMany(move);
+  // Incluye los puntos apartados en pedidos en línea sin cobrar.
+  await tx.loyaltyWalletEntry.updateMany(move);
   await tx.customerPasswordLink.deleteMany({ where: { customerId: dropId } });
 
   // Favoritos: llave (cliente, producto); solo los que no tenga ya.
@@ -133,14 +139,25 @@ export async function mergeCustomers(tx: Tx, keepId: string, dropId: string): Pr
     }
   }
 
-  // 4. Puntos: se suman por programa.
+  // 4. Puntos: se suman por programa, los de nivel y el saldo para usar.
   let points = 0;
   for (const balance of await tx.loyaltyBalance.findMany({ where: { customerId: dropId } })) {
     points += balance.points;
     await tx.loyaltyBalance.upsert({
       where: { customerId_program: { customerId: keepId, program: balance.program } },
-      create: { customerId: keepId, program: balance.program, points: balance.points, lifetimePoints: balance.lifetimePoints, cycle: balance.cycle },
-      update: { points: { increment: balance.points }, lifetimePoints: { increment: balance.lifetimePoints } },
+      create: {
+        customerId: keepId,
+        program: balance.program,
+        points: balance.points,
+        lifetimePoints: balance.lifetimePoints,
+        cycle: balance.cycle,
+        available: balance.available,
+      },
+      update: {
+        points: { increment: balance.points },
+        lifetimePoints: { increment: balance.lifetimePoints },
+        available: { increment: balance.available },
+      },
     });
     await tx.loyaltyBalance.delete({ where: { id: balance.id } });
   }
