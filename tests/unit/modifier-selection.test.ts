@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { CatalogModifierGroup } from "@/lib/catalog";
-import { carryModifierSelection, defaultModifierSelection } from "@/components/pos/modifier-selection";
+import { carryModifierSelection, defaultModifierSelection, selectionFromLine } from "@/components/pos/modifier-selection";
 
 // Grupos como los de la base: ids distintos por variante, mismos nombres.
 function groups(variant: string): CatalogModifierGroup[] {
@@ -56,4 +56,22 @@ test("H1: si la opción no existe en la nueva variante, vuelve a la leche base",
 test("H1: una variante sin grupo de leche no hereda selección huérfana", () => {
   const sel = carryModifierSelection(groups("chico"), { "chico-leche": new Set(["chico-soya"]) }, [groups("x")[1]]);
   assert.deepEqual(Object.keys(sel), []);
+});
+
+test("Cambiar: la línea se abre con lo que tenía elegido", () => {
+  const sel = selectionFromLine(groups("chico"), [
+    { modifierOptionId: "chico-soya", name: "Soya" },
+    { modifierOptionId: "chico-crema", name: "Crema" },
+  ]);
+  assert.deepEqual([...sel["chico-leche"]], ["chico-soya"]);
+  assert.deepEqual([...sel["chico-extras"]], ["chico-crema"]);
+});
+
+test("Cambiar: si el catálogo cambió de ids se busca por nombre; lo que ya no existe se suelta", () => {
+  const sel = selectionFromLine(groups("nuevo"), [
+    { modifierOptionId: "viejo-soya", name: "Soya" },
+    { modifierOptionId: "viejo-canela", name: "Canela" },
+  ]);
+  assert.deepEqual([...sel["nuevo-leche"]], ["nuevo-soya"]);
+  assert.equal(sel["nuevo-extras"], undefined);
 });

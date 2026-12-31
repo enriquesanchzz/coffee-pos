@@ -171,3 +171,45 @@ test("U-C2 una línea no pasa de MAX_LINE_QUANTITY", () => {
   s().addLine(latte({ productVariantId: "otro", quantity: 500 }));
   assert.equal(s().lines[1].quantity, MAX_LINE_QUANTITY);
 });
+
+test("updateLine cambia la misma línea: conserva id, lugar y cantidad", () => {
+  s().addLine(latte({ quantity: 3 }));
+  s().addLine(latte({ productVariantId: "bagel", productName: "Bagel", modifiers: [] }));
+  const id = s().lines[0].lineId;
+  const extra = { ingredientId: "shot", name: "Shot", quantity: 1, unit: "PIEZA", priceDelta: 12 };
+  s().updateLine(id, latte({ productVariantId: "latte-grande", variantName: "Grande", unitBasePrice: 55, extraIngredients: [extra], notes: "tibio" }));
+  assert.equal(s().lines.length, 2);
+  const [line] = s().lines;
+  assert.equal(line.lineId, id);
+  assert.equal(line.quantity, 3);
+  assert.equal(line.variantName, "Grande");
+  assert.equal(line.notes, "tibio");
+  assert.deepEqual(line.extraIngredients, [extra]);
+});
+
+test("updateLine junta la línea si queda idéntica a otra, sin perder piezas", () => {
+  s().addLine(latte({ quantity: 2 }));
+  s().addLine(latte({ notes: "tibio" }));
+  const second = s().lines[1].lineId;
+  s().updateLine(second, latte({ quantity: 1 }));
+  assert.equal(s().lines.length, 1);
+  assert.equal(s().lines[0].lineId, second);
+  assert.equal(s().lines[0].quantity, 3);
+});
+
+test("updateLine no junta si rebasa el tope de la línea", () => {
+  s().addLine(latte({ quantity: MAX_LINE_QUANTITY }));
+  s().addLine(latte({ notes: "tibio" }));
+  s().updateLine(s().lines[1].lineId, latte({ quantity: 1 }));
+  assert.deepEqual(s().lines.map((l) => l.quantity), [MAX_LINE_QUANTITY, 1]);
+});
+
+test("updateLine respeta existencias y no revive una línea quitada", () => {
+  s().addLine(latte());
+  const id = s().lines[0].lineId;
+  s().updateLine(id, latte({ productVariantId: "sudadera-m", modifiers: [], quantity: 5, maxQuantity: 2 }));
+  assert.equal(s().lines[0].quantity, 2);
+  s().removeLine(id);
+  s().updateLine(id, latte());
+  assert.equal(s().lines.length, 0);
+});

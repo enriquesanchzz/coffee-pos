@@ -19,10 +19,29 @@ export function isQuickAddProduct(product: Pick<CatalogProduct, "businessUnit" |
 // caliente" no tiene sentido en un juguete.
 export function notesPlaceholder(product: Pick<CatalogProduct, "businessUnit" | "variants">): string {
   if (product.businessUnit === "PET_SHOP") return "Ej. para regalo, quitar etiqueta de precio";
-  const isDrink = product.variants.some(
+  return isDrinkProduct(product) ? "Ej. sin azúcar, bien caliente" : "Ej. de pavo, sin calentar";
+}
+
+// Bebida: su nota la lee la barra ("Nota para barra").
+export function isDrinkProduct(product: Pick<CatalogProduct, "businessUnit" | "variants">): boolean {
+  if (product.businessUnit === "PET_SHOP") return false;
+  return product.variants.some(
     (v) => v.temperature !== null || v.modifierGroups.some((g) => /leche|endulzante|az[uú]car/i.test(g.name))
   );
-  return isDrink ? "Ej. sin azúcar, bien caliente" : "Ej. de pavo, sin calentar";
+}
+
+// Texto del botón mientras falta un grupo obligatorio: "Elige el sabor",
+// "Elige la leche". El nombre del grupo lo escribe el dueño, así que el
+// artículo se deduce de la primera palabra.
+export function chooseGroupLabel(groupName: string): string {
+  const name = groupName.trim();
+  const first = name.split(/\s+/)[0].toLowerCase();
+  const plural = /[aeiouáéíóú]s$|(ciones|dades|eles|ores)$/.test(first);
+  const singular = plural ? first.replace(/s$/, "") : first;
+  const feminine =
+    (/(a|ci[oó]n|cione|dad|dade)$/.test(singular) && !/(ma|d[ií]a)$/.test(singular)) || /^(leche|base|crema)$/.test(singular);
+  const article = plural ? (feminine ? "las" : "los") : feminine ? "la" : "el";
+  return `Elige ${article} ${name.charAt(0).toLowerCase()}${name.slice(1)}`;
 }
 
 // "/" y F2 no deben robarle la tecla a quien escribe en un campo.

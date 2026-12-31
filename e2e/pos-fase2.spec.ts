@@ -105,7 +105,7 @@ test("ningún total lleva centavos: leches y extras calculados se redondean al c
   await dialog.getByRole("button", { name: /^Soya/ }).click();
   await expect(dialog.getByRole("button", { name: /^Soya/ })).not.toContainText(/\.\d[1-9]|\.[1-9]\d/);
   await dialog.getByTestId("extras-rapidos").getByRole("button", { name: /^Agregar Shot/ }).click();
-  await dialog.getByRole("button", { name: "Agregar al carrito" }).click();
+  await dialog.getByRole("button", { name: /^Agregar \$/ }).click();
   await addProduct(page, "Latte", ["Mediano", "Frío"]);
 
   await page.getByRole("button", { name: "Cobrar", exact: true }).click();

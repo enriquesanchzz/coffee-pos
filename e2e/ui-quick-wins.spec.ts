@@ -132,7 +132,7 @@ test.describe("Quick wins UI/UX", () => {
     await page.getByLabel("Buscar en todo el menú").fill("Latte");
     await page.getByTestId("tarjeta-pos").filter({ hasText: "Latte" }).first().click();
     await expect(receipt).toBeHidden();
-    await expect(page.getByRole("dialog").getByRole("button", { name: "Agregar al carrito" })).toBeVisible();
+    await expect(page.getByRole("dialog").getByRole("button", { name: /^Agregar \$/ })).toBeVisible();
   });
 });
 

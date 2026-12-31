@@ -120,15 +120,19 @@ test("Configuración → Sitio web: apagar la Cafetería y no dejar ninguno", as
   await loginAdmin(page);
   await page.goto("/configuracion/sitio-web");
   const group = page.getByRole("group", { name: "Negocios visibles para los clientes" });
+  // El "Guardar" de esta tarjeta: hay varias, y mientras guarda dice
+  // "Guardando...", así que buscar el primer "Guardar" tocaba el de otra.
+  const save = group.locator("xpath=following::button[starts-with(normalize-space(), 'Guarda')][1]");
   await group.getByRole("checkbox", { name: "Cafetería" }).uncheck();
-  await page.getByRole("button", { name: "Guardar", exact: true }).first().click();
+  await save.click();
   await expect
     .poll(async () => (await db.branch.findUniqueOrThrow({ where: { id: BRANCH } })).publicBusinessUnits)
     .toEqual(["PET_SHOP"]);
+  await expect(save).toHaveText("Guardar");
 
   await group.getByRole("checkbox", { name: "Pet Shop" }).uncheck();
   await expect(group.getByText("Deja al menos un negocio visible.")).toBeVisible();
-  await page.getByRole("button", { name: "Guardar", exact: true }).first().click();
+  await save.click();
   await expect(page.getByText("Deja al menos un negocio visible para los clientes.")).toBeVisible();
   expect((await db.branch.findUniqueOrThrow({ where: { id: BRANCH } })).publicBusinessUnits).toEqual(["PET_SHOP"]);
 });
