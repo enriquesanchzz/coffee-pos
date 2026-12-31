@@ -172,6 +172,9 @@
   .pdp-palomita {
     animation: pdp-entra 0.4s cubic-bezier(0.2, 0.9, 0.25, 1.4) 0.3s backwards;
   }
+  .pdp-cae {
+    animation: pdp-cae 0.9s cubic-bezier(0.3, 0.7, 0.4, 1) backwards;
+  }
   .pdp-late {
     animation: pdp-late 0.4s ease-out;
   }
@@ -225,6 +228,12 @@
       transform: scale(0.6) rotate(-10deg);
     }
   }
+  @keyframes pdp-cae {
+    from {
+      opacity: 0;
+      transform: translateY(-180px) rotate(-60deg);
+    }
+  }
   @keyframes pdp-flota {
     50% {
       transform: translateY(-10px) rotate(2deg);
@@ -267,6 +276,7 @@
     .pdp-sube,
     .pdp-estrella,
     .pdp-palomita,
+    .pdp-cae,
     .pdp-late,
     .pdp-brinca,
     .pdp-vuela,

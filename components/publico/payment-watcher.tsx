@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { trackStoreEvent } from "./store-analytics";
 import { useStoreCart } from "./store-cart";
 import { clearPendingPayment } from "./pending-payment";
+import { celebrateOrder } from "./order-celebration";
 
 const REFRESH_MS = 5_000;
 
@@ -24,6 +25,7 @@ export function PaymentWatcher({ token, state }: { token: string; state: "espera
 
   useEffect(() => {
     if (state === "esperando" || !clearPendingPayment(token) || state === "cancelado") return;
+    celebrateOrder(token);
     trackStoreEvent("PEDIDO", { orderToken: token });
     const clear = () => useStoreCart.getState().clear();
     // El carrito se rehidrata en StoreNav: vaciarlo antes no serviría.

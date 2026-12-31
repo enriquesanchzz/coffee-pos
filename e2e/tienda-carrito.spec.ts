@@ -172,10 +172,9 @@ test("el total del carrito es el que cobra el servidor", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Tu carrito" })).toBeVisible();
   await page.getByRole("button", { name: "Pedir" }).click();
   await expect(page.getByLabel("Tu nombre")).toHaveValue(`Cliente F14 ${STAMP}`);
-  await page.getByLabel("Teléfono (WhatsApp)").fill(`38${STAMP}0`);
-  await page.getByLabel("Dirección de entrega").fill("Calle 14");
-  await page.getByRole("button", { name: "Revisar pedido" }).click();
-  await page.getByLabel(/acepto el/).check();
+  await page.getByLabel("Tu WhatsApp").fill(`38${STAMP}0`);
+  await page.getByLabel("Calle, número y colonia").fill("Calle 14");
+  await page.getByLabel(/Acepto el/).check();
   await page.getByRole("button", { name: "Hacer pedido" }).click();
   await page.waitForURL(/\/tienda\/pedido\/[a-z0-9]+$/);
   const order = await db.onlineOrder.findFirstOrThrow({ where: { phone: `38${STAMP}0` } });

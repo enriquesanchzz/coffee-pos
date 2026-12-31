@@ -128,9 +128,8 @@ test("en la tienda muestra lo que trae y el pedido aparta sus piezas", async ({ 
   const pickup = page.getByRole("radio", { name: /Recoger en tienda/ });
   if (await pickup.count()) await pickup.check();
   await page.getByLabel("Tu nombre").fill(`Cliente Kit ${STAMP}`);
-  await page.getByLabel("Teléfono (WhatsApp)").fill(PHONE);
-  await page.getByRole("button", { name: "Revisar pedido" }).click();
-  await page.getByLabel(/acepto el/).check();
+  await page.getByLabel("Tu WhatsApp").fill(PHONE);
+  await page.getByLabel(/Acepto el/).check();
   await page.getByRole("button", { name: "Hacer pedido" }).click();
   await page.waitForURL(/\/tienda\/pedido\/[a-z0-9]+$/);
 

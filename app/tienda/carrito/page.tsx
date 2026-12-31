@@ -9,6 +9,7 @@ import { openingHours, publicAddress } from "@/lib/store-text";
 import { getSignedInCustomer } from "@/lib/customer-account";
 import { loyaltyStripData } from "@/components/publico/loyalty-strip";
 import { todayKey, zoneDeliveryDates } from "@/lib/delivery-schedule";
+import { prisma } from "@/lib/prisma";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { publicSiteName } = await getBusinessSettings();
@@ -19,7 +20,13 @@ export default async function TiendaCarritoPage() {
   const settings = await getBusinessSettings();
   if (!settings.storeOpen) redirect(settings.storeComingSoon ? "/tienda" : "/registro");
   const [me, onlinePayment] = await Promise.all([getSignedInCustomer(), isOnlinePaymentReady()]);
-  const [coupons, points] = me ? await Promise.all([listStoreCoupons(me.id), storePointsBalance(me.id)]) : [[], null];
+  const [coupons, points, saved] = me
+    ? await Promise.all([
+        listStoreCoupons(me.id),
+        storePointsBalance(me.id),
+        prisma.customer.findUnique({ where: { id: me.id }, select: { address: true } }),
+      ])
+    : [[], null, null];
 
   return (
     <StoreShell settings={settings}>
@@ -42,7 +49,7 @@ export default async function TiendaCarritoPage() {
           paymentMethods: settings.storePaymentMethods,
           onlinePayment,
         }}
-        customer={me ? { name: me.name, phone: me.phone } : null}
+        customer={me ? { name: me.name, phone: me.phone, address: saved?.address ?? null } : null}
         coupons={coupons}
         points={points}
         loyalty={loyaltyStripData(settings, me !== null)}

@@ -182,7 +182,7 @@ test("el carrito ya trae nombre y teléfono de la cuenta", async ({ browser }) =
   await page.goto(`${PUBLIC}/tienda/producto/${productId}`);
   await orderFromProduct(page);
   await expect(page.getByLabel("Tu nombre")).toHaveValue(CAJA.name);
-  await expect(page.getByLabel("Teléfono (WhatsApp)")).toHaveValue(CAJA.phone);
+  await expect(page.getByLabel("Tu WhatsApp")).toHaveValue(CAJA.phone);
 });
 
 test("puerta pública: rutas de la cuenta sí, sin ajustes privados", async ({ request }) => {

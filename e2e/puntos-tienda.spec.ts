@@ -152,6 +152,7 @@ test("elige usar sus puntos en el carrito, se apartan y en caja se cobran; anula
     await addFromProduct(page);
   }
   await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
+  await page.getByText("Tengo un cupón o puntos").click();
   await page.getByRole("radio", { name: /Recoger en tienda/ }).check();
 
   // $400: 5% = $20, dentro del tope de $100.
@@ -159,14 +160,14 @@ test("elige usar sus puntos en el carrito, se apartan y en caja se cobran; anula
   await expect(discounts).toContainText("Tienes 300 pts · compras desde $200.00");
   await discounts.getByRole("radio", { name: /Usar mis puntos/ }).check();
   await expect(discounts.getByText("Tus puntos pagan $20.00.")).toBeVisible();
-  await expect(page.getByTestId("resumen-descuento")).toContainText("−$20.00");
+  await expect(page.getByTestId("resumen-descuento")).toContainText("−$20");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await page.getByRole("button", { name: "Revisar pedido" }).click();
-  await page.getByLabel(/acepto el/).check();
+  await page.getByLabel(/Acepto el/).check();
   await page.getByRole("button", { name: "Hacer pedido" }).click();
   await page.waitForURL(/\/tienda\/pedido\/[a-z0-9]+$/);
-  await expect(page.getByTestId("pedido-descuento")).toContainText("−$20.00");
-  await expect(page.getByText("$380.00")).toBeVisible();
+  await expect(page.getByTestId("pedido-descuento")).toContainText("−$20");
+  await expect(page.getByTestId("pedido-total")).toContainText("$380");
+  const promised = (await page.getByTestId("pedido-puntos").locator("strong").innerText()).trim();
 
   const placed = await db.onlineOrder.findFirstOrThrow({ where: { customerId: anaId }, orderBy: { createdAt: "desc" } });
   expect([placed.pointsUsed, placed.pointsDiscount.toNumber(), placed.discountTotal.toNumber()]).toEqual([20, 20, 0]);
@@ -188,6 +189,9 @@ test("elige usar sus puntos en el carrito, se apartan y en caja se cobran; anula
   expect(status).toBe("ENTREGADO");
   expect([sale!.discountTotal, sale!.pointsDiscount, sale!.total].map((n) => n.toNumber())).toEqual([20, 20, 380]);
   expect(sale!.pointsRedeemed).toBe(20);
+  // Los puntos que prometió la página son los que sumó al cobrarse.
+  await page.goto(`${PUBLIC}/tienda/pedido/${placed.publicToken}`);
+  await expect(page.getByTestId("pedido-puntos")).toHaveText(`Sumaste ${promised}`);
   const canje = await db.loyaltyWalletEntry.findMany({ where: { saleId: sale!.id, reason: "CANJE" } });
   expect(canje.map((e) => e.points)).toEqual([-20]);
   // Lo apartado ya no queda suelto: todo es de la venta.

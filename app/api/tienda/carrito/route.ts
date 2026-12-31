@@ -27,7 +27,7 @@ export async function GET(request: Request) {
   return NextResponse.json({ variants, complements }, { headers: { "Cache-Control": "no-store" } });
 }
 
-// POST: guarda el carrito al llegar a "Revisar pedido" (para recordárselo si
+// POST: guarda el carrito al escribir nombre y teléfono (para recordárselo si
 // no termina). Ruta y no Server Action: ver server.js.
 export async function POST(request: Request) {
   const body = await readJsonObject(request, 8_000);

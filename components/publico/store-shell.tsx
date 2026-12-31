@@ -135,7 +135,7 @@ export async function StoreShell({
       {/* Miel solo en la portada (data-vista, store-catalog.tsx). En el
           celular, las listas, la búsqueda, el producto y el carrito llevan su
           propio "Volver". */}
-      <header className="bg-pdp-bg group-has-[[data-vista=portada]]/shell:bg-pdp-honey max-md:group-has-[[data-vista=lista],[data-vista=producto],[data-vista=carrito]]/shell:hidden md:sticky md:top-0 md:z-30">
+      <header className="bg-pdp-bg group-has-[[data-vista=portada]]/shell:bg-pdp-honey max-md:group-has-[[data-testid=pedido-celebracion]]/shell:bg-pdp-honey max-md:group-has-[[data-vista=lista],[data-vista=producto],[data-vista=carrito]]/shell:hidden md:sticky md:top-0 md:z-30">
         <div className="mx-auto flex w-full max-w-[1200px] items-center justify-between gap-3 px-4 py-2.5 md:px-6 md:py-3.5">
           <Link
             href={homeHref}

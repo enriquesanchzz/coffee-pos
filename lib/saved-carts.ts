@@ -30,7 +30,7 @@ import {
 import { storeOpenNow } from "./store-launch";
 
 // Carritos sin terminar de la tienda en línea. El carrito vive en el
-// navegador; al llegar a "Revisar pedido" con nombre y teléfono se guarda
+// navegador; al pedir, en cuanto hay nombre y teléfono se guarda
 // aquí (POST /api/tienda/carrito). Si en 3 h no hay pedido con ese teléfono:
 //   - a quien aceptó WhatsApp y con "Carritos sin terminar" encendido
 //     (Administración → WhatsApp), le llega un recordatorio solo
