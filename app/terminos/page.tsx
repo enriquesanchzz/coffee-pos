@@ -204,6 +204,9 @@ function LoyaltyTerms({
   const welcomeDays = settings.welcomeCouponValidDays;
   const birthdayDays = settings.birthdayCouponValidDays;
   const hasTiers = info.ladders.some((l) => l.tiers.some((t) => t.reward));
+  const pointsDays = settings.loyaltyPointsValidDays;
+  // La tienda en línea solo vende Pet Shop (lib/online-store.ts).
+  const online = redeemable.includes("PET_SHOP");
 
   return (
     <Section title="Programa de lealtad" id="lealtad">
@@ -233,7 +236,8 @@ function LoyaltyTerms({
           <h3 className="font-semibold">Cómo usas tus puntos</h3>
           <ul className="list-disc pl-5">
             <li>
-              Cada punto vale {formatCurrency(pointValue)}. Lo usas como descuento al pagar en caja.
+              Cada punto vale {formatCurrency(pointValue)}. Lo usas como descuento al pagar en caja
+              {online ? `${info.multiBusiness ? " y, los de Pet Shop," : " y"} en la tienda en línea, entrando a tu cuenta` : ""}.
             </li>
             {redeemable.map((u) => {
               const r = rules[u];
@@ -246,7 +250,17 @@ function LoyaltyTerms({
                 </li>
               );
             })}
-            <li>Los puntos que no uses se quedan en tu saldo para la próxima compra.</li>
+            <li>
+              {pointsDays > 0
+                ? `Los puntos que no uses se quedan en tu saldo ${pointsDays} ${pointsDays === 1 ? "día" : "días"} desde que los ganas; después vencen. Siempre se usan primero los más antiguos.`
+                : "Los puntos que no uses se quedan en tu saldo para la próxima compra."}
+            </li>
+            {online && (
+              <li>
+                En la tienda en línea los puntos se apartan al hacer tu pedido. Si el pedido se cancela o no se paga, te los
+                regresamos; si al entregarlo cambia lo que llevas, se ajustan con los mismos topes.
+              </li>
+            )}
             <li>No se usan en productos con promoción ni en productos excluidos del programa.</li>
             <li>En una misma compra usas puntos o un cupón, no los dos; y solo un cupón por compra.</li>
             <li>Los puntos no son dinero: no se cambian por efectivo ni se pasan a otra persona.</li>
