@@ -54,7 +54,7 @@ async function openCheckout(page: Page) {
 }
 
 async function resumeTab(page: Page, name: string) {
-  await page.getByRole("button", { name: /en espera/i }).first().click();
+  await page.getByRole("button", { name: /^Cuentas en espera/ }).click();
   await page.getByRole("dialog").locator("li", { hasText: name }).getByRole("button", { name: "Retomar" }).click();
 }
 
