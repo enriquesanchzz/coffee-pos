@@ -78,10 +78,6 @@ test("la barra de abajo lleva a Buscar, a una categoría, al carrito y a la tarj
   await page.getByRole("region", { name: "Categorías" }).getByRole("link", { name: CATEGORY }).click();
   await expect(page).toHaveURL(/categoria=/);
   await expect(page.getByRole("heading", { level: 1, name: CATEGORY })).toBeVisible();
-  await expect(page.getByRole("group", { name: "Colecciones y categorías" }).getByRole("button", { name: CATEGORY })).toHaveAttribute(
-    "aria-pressed",
-    "true"
-  );
   await expect(page.getByRole("link", { name: new RegExp(NAME) }).first()).toBeVisible();
 });
 

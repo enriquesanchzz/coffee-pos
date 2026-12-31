@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { db, loginAdmin } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
@@ -200,4 +201,22 @@ test("con reducir movimiento nada se anima", async ({ page }) => {
   await page.getByTestId("producto-estrella").getByRole("button", { name: /^Lo quiero/ }).click();
   await expect(page.getByRole("dialog", { name: "Agregado a tu carrito" })).toBeVisible();
   expect(await page.evaluate(() => document.getAnimations().filter((a) => a instanceof CSSAnimation).length)).toBe(0);
+});
+
+test("accesibilidad: portada, búsqueda, lista y Agregado sin faltas graves", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const check = async (what: string) => {
+    const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(" | ")}`), what).toEqual([]);
+  };
+  for (const width of [390, 1180]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const path of ["/tienda", "/tienda?buscar=1", "/tienda?q=xilofono", `/tienda?coleccion=${SLUG}-a`]) {
+      await page.goto(`${PUBLIC}${path}`);
+      await check(`${width} ${path}`);
+    }
+    await page.goto(`${PUBLIC}/tienda`);
+    await page.getByRole("button", { name: /^Lo quiero/ }).filter({ visible: true }).click();
+    await check(`${width} Agregado`);
+  }
 });

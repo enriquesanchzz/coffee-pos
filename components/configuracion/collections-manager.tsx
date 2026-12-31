@@ -258,7 +258,7 @@ function CollectionDialog({
           <span>
             <span className="font-medium">Mostrar en “¿Qué necesita hoy?”</span>
             <span className="block text-muted-foreground">
-              Sale como cuadro en la portada, con su nombre y la foto de su primer producto con piezas. Marca al menos dos.
+              Sale como cuadro en la portada, con la foto de su primer producto con piezas. Marca al menos dos.
             </span>
           </span>
         </label>

@@ -81,7 +81,7 @@ export function StoreNav({
         </Link>
       )}
       {storeEnabled && (
-        <Link href={FAVORITES_HREF} aria-label="Mis favoritos" className={cn(round, "hidden md:inline-flex")}>
+        <Link href={FAVORITES_HREF} aria-label="Favoritos" className={cn(round, "hidden md:inline-flex")}>
           <Heart className="h-[22px] w-[22px]" strokeWidth={2} aria-hidden="true" />
         </Link>
       )}
