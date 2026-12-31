@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { PaymentMethod, DiscountType, ManualDiscountReason } from "@prisma/client";
 import type { DomicilioOrigen } from "@prisma/client";
 import { Button } from "@/components/ui/button";
-import { ChevronDown, ChevronLeft, Trash2, TriangleAlert, Users } from "lucide-react";
+import { ChevronDown, ChevronLeft, Delete, Trash2, TriangleAlert } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
@@ -32,9 +32,14 @@ import {
 } from "@/actions/discounts";
 import { updateCustomer as updateCustomerAction } from "@/actions/customers";
 import type { CustomerOption } from "@/lib/customers";
-import { useCartStore, cartLineToSaleItemInput } from "./cart-store";
+import { useCartStore, cartLineToSaleItemInput, lineUnitPrice } from "./cart-store";
 import { useOrderCustomerStore } from "./order-customer-store";
 import { suggestedCashAmounts } from "@/lib/cash-count";
+import { CASH_KEYS, isCashKey, pressCashKey } from "@/lib/cash-keypad";
+import { cafeShare, cafeTipBase, hasCafeLines, isHighTip as isHighTipFor, tipForPercent, type TipDiscount, type TipLine } from "@/lib/tips";
+import { saleFolio } from "@/lib/folio";
+import { saleWhatsAppHref } from "@/lib/sale-whatsapp";
+import { isTypingTarget } from "@/lib/pos-quick";
 import { withActionErrors, NetworkError } from "@/lib/action-result";
 import { randomId } from "@/lib/id";
 import { describePieceShortage } from "@/lib/stock";
@@ -100,11 +105,21 @@ export type SaleReceipt = {
   change: number | null;
   // IVA contenido (Configuración → Impuestos); 0 si no se desglosa.
   taxIncluded: number;
+  // Pago dividido: el número grande es el total, no el cambio.
+  split: boolean;
+  // "Enviar por WhatsApp"; null si el cliente no tiene teléfono.
+  whatsAppHref: string | null;
 };
 
-// Descuento/método de pago/confirmar — antes vivía en un <Dialog> flotante
-// (CheckoutDialog); ahora es el "modo cobro" de CartPanel, en el mismo
-// panel donde ya se arma la comanda, en vez de un popup encima de todo.
+// "Pelota" en vez de "Pelota · Única".
+function receiptItemName(product: string, variant: string) {
+  return !variant || /^[uú]nica$/i.test(variant.trim()) ? product : `${product} · ${variant}`;
+}
+
+// Cobro en el lugar del catálogo, con la cuenta a la vista (rediseño del POS,
+// fase 5). Son dos piezas del mismo formulario: el panel (en tablet, encima
+// del catálogo; en celular, toda la pantalla) y el pie con el total y el
+// botón, que ocupa el pie de la columna de la cuenta.
 // El cliente/domicilio ya no se capturan aquí — CartPanel los pasa como
 // prop porque CustomerPicker (un hermano) los captura más arriba, junto
 // al selector de tipo de venta.
@@ -119,6 +134,7 @@ export function CheckoutForm({
   domicilioOrigen,
   onConfirmed,
   onCancel,
+  onPendingChange,
 }: {
   // Visible: el formulario no se desmonta al volver con "Atrás"; al abrirse
   // se vuelve a pedir el total y los faltantes (una pieza única pudo
@@ -133,6 +149,8 @@ export function CheckoutForm({
   domicilioOrigen: DomicilioOrigen;
   onConfirmed: (receipt: SaleReceipt) => void;
   onCancel: () => void;
+  // Mientras se registra la venta la cuenta no se puede tocar.
+  onPendingChange?: (pending: boolean) => void;
 }) {
   const { lines, subtotal, clear, orderType, tableNumber, activeTabId, onlineOrder } = useCartStore();
   const activeTabBaseTotal = activeTabSummary?.total;
@@ -141,14 +159,9 @@ export function CheckoutForm({
   const settings = useBusinessSettings();
   const paymentMethods = settings.paymentMethods.map((value) => ({ value, label: PAYMENT_METHOD_LABELS[value] }));
   const [method, setMethod] = useState<PaymentMethod>(settings.paymentMethods[0] ?? "EFECTIVO");
-  const methodPane = (value: PaymentMethod) => ({
-    "data-metodo": value,
-    "aria-hidden": method === value ? undefined : true,
-  });
-  const methodPaneClass = (value: PaymentMethod) => (method === value ? "" : "invisible");
   const [transferNote, setTransferNote] = useState("");
   // Pago dividido (D8, "split-payment flow") — por default la cuenta se
-  // cobra completa con un solo método, como siempre; "Dividir el pago"
+  // cobra completa con un solo método, como siempre; "Dividir"
   // cambia a una lista de pagos — pensado tanto para quien usa dos métodos
   // como para una mesa donde cada quien paga su parte: `amount` es la
   // parte de la cuenta (sin propina) y cada renglón deja su propia
@@ -187,7 +200,10 @@ export function CheckoutForm({
   const [appliedPromotions, setAppliedPromotions] = useState<AppliedPromotion[]>([]);
   // Cupón que el cliente usó al pedir en línea: ya viene aplicado y el
   // pedido no admite otro descuento.
-  const [orderCoupon, setOrderCoupon] = useState<{ label: string; amount: number } | null>(null);
+  const [orderCoupon, setOrderCoupon] = useState<{ label: string; amount: number; scope: TipDiscount["scope"] } | null>(null);
+  // Líneas de esta ronda según el servidor (con promociones y mayoreo): base
+  // de la propina. null = todavía no se calculan.
+  const [roundTipLines, setRoundTipLines] = useState<TipLine[] | null>(null);
   // Insumos que no alcanzan para esta ronda — se advierte y solo se cobra
   // si el cajero confirma "vender de todos modos" (QA-003).
   const [shortages, setShortages] = useState<StockShortage[]>([]);
@@ -223,6 +239,7 @@ export function CheckoutForm({
       setAppliedPromotions([]);
       setShortages([]);
       setOrderCoupon(null);
+      setRoundTipLines([]);
       return;
     }
     let cancelled = false;
@@ -239,6 +256,7 @@ export function CheckoutForm({
           shortages: missing,
           canOverrideShortage: canOverride,
           orderCoupon: coupon,
+          tipLines,
         }) => {
           if (!cancelled) {
             setVerifiedSubtotal(serverSubtotal);
@@ -247,6 +265,7 @@ export function CheckoutForm({
             setShortages(missing);
             setCanOverrideShortage(canOverride);
             setOrderCoupon(coupon);
+            setRoundTipLines(tipLines);
             if (coupon) {
               setDiscountMode("NINGUNO");
               resetDiscountState();
@@ -258,6 +277,7 @@ export function CheckoutForm({
         if (!cancelled) {
           setVerifiedSubtotal(null);
           setVerifiedDiscountableSubtotal(null);
+          setRoundTipLines(null);
           // Sin red no es un error de la cuenta: el aviso de conexión ya lo dice.
           if (!(err instanceof NetworkError)) {
             setPreviewError(err instanceof Error ? err.message : "No se pudo calcular el total de la cuenta.");
@@ -381,6 +401,16 @@ export function CheckoutForm({
   const [tipPercent, setTipPercent] = useState(settings.tipPercents[0] ?? 10);
   const [tipCustom, setTipCustom] = useState("");
   const [cashReceived, setCashReceived] = useState("");
+  // "Exacto" o un billete sugerido: la siguiente cifra empieza de nuevo.
+  const [cashPreset, setCashPreset] = useState(false);
+  function presetCash(amount: number) {
+    setCashReceived(amount.toFixed(2));
+    setCashPreset(true);
+  }
+  function typeCash(key: string) {
+    setCashReceived(pressCashKey(cashReceived, key, cashPreset));
+    setCashPreset(false);
+  }
   const [confirmHighTip, setConfirmHighTip] = useState(false);
 
   const [error, setError] = useState<string | null>(null);
@@ -401,12 +431,16 @@ export function CheckoutForm({
     if (capturedForAccountRef.current === accountSignature) return;
     capturedForAccountRef.current = accountSignature;
     setCashReceived("");
+    setCashPreset(false);
     setError(null);
     // Los pagos divididos también eran de la cuenta anterior: sus montos ya
     // no suman el total nuevo (rediseño UX fase 3).
     setSplitRows(null);
   }, [accountSignature]);
   const [isPending, startTransition] = useTransition();
+  useEffect(() => {
+    onPendingChange?.(isPending);
+  }, [isPending, onPendingChange]);
   // Vale de saldo a favor (devoluciones, ver lib/vouchers.ts).
   const [voucher, setVoucher] = useState<{ code: string; balance: number } | null>(null);
   const [voucherOpen, setVoucherOpen] = useState(false);
@@ -465,14 +499,52 @@ export function CheckoutForm({
   const dueTotal = Math.round((total - voucherApplied) * 100) / 100;
   const dueCents = Math.round(dueTotal * 100);
 
+  // Propina solo sobre lo que se cobra de cafetería (lib/tips.ts).
+  const tipLines: TipLine[] = [
+    ...(activeTabSummary?.items ?? []).map((item) => ({
+      unit: item.businessUnit,
+      amount: item.lineTotal,
+      productVariantId: item.productVariantId,
+      discountable: item.discountable,
+      isDelivery: item.isDelivery,
+    })),
+    ...(roundTipLines ??
+      lines.map((line) => ({
+        unit: line.businessUnit ?? ("CAFE" as const),
+        amount: lineUnitPrice(line) * line.quantity,
+        productVariantId: line.productVariantId,
+        discountable: true,
+      }))),
+  ];
+  const hasCafe = hasCafeLines(tipLines);
+  const tipBase = cafeTipBase(tipLines, {
+    amount: discountPreview,
+    scope: orderCoupon ? orderCoupon.scope : discountMode === "CODIGO" ? resolvedCode?.scope : null,
+    points:
+      !orderCoupon && discountMode === "PUNTOS" ? Object.fromEntries(pointsQuotes.map((q) => [q.unit, q.amount])) : null,
+  });
+  // Se quitó el café: la propina vuelve a cero.
+  useEffect(() => {
+    if (hasCafe) return;
+    setTipMode("NINGUNA");
+    setTipCustom("");
+    setConfirmHighTip(false);
+    setSplitRows((prev) => prev && prev.map((row) => ({ ...row, tipMode: "NINGUNA", tipCustom: "" })));
+  }, [hasCafe]);
+
   // Pago dividido: cada renglón es "la parte" de una persona (sin propina)
   // más su propia propina — las partes suman el total de la cuenta y las
   // propinas se suman encima.
   function splitRowBaseCents(row: SplitRow) {
     return Math.round((Number(row.amount) || 0) * 100);
   }
+  // La cafetería que le toca a esa persona, en proporción a lo que paga.
+  function splitRowCafe(row: SplitRow) {
+    return cafeShare(tipBase, splitRowBaseCents(row) / 100, dueTotal);
+  }
   function splitRowTipCents(row: SplitRow) {
-    if (row.tipMode === "PORCENTAJE") return Math.round((splitRowBaseCents(row) * row.tipPercent) / 100);
+    if (!hasCafe) return 0;
+    if (row.tipMode === "PORCENTAJE") return tipForPercent(splitRowCafe(row), row.tipPercent) * 100;
     if (row.tipMode === "MONTO") return Math.max(0, Math.round((Number(row.tipCustom) || 0) * 100));
     return 0;
   }
@@ -481,26 +553,28 @@ export function CheckoutForm({
   }
   const splitTipCents = (splitRows ?? []).reduce((sum, row) => sum + splitRowTipCents(row), 0);
 
-  const tipValue = isSplit
-    ? splitTipCents / 100
-    : tipMode === "PORCENTAJE"
-      ? Math.round(total * tipPercent) / 100
-      : tipMode === "MONTO"
-        ? Math.max(0, Math.round((Number(tipCustom) || 0) * 100) / 100)
-        : 0;
+  const tipValue = !hasCafe
+    ? 0
+    : isSplit
+      ? splitTipCents / 100
+      : tipMode === "PORCENTAJE"
+        ? tipForPercent(tipBase, tipPercent)
+        : tipMode === "MONTO"
+          ? Math.max(0, Math.round((Number(tipCustom) || 0) * 100) / 100)
+          : 0;
   const totalToCollect = Math.round((dueTotal + tipValue) * 100) / 100;
-  // Propina mayor al umbral (por defecto, la mitad de la cuenta): casi
+  // Propina mayor al umbral (por defecto, la mitad de lo de cafetería): casi
   // siempre es un error de captura (ej. 100000 en vez de 100) — se pide
   // confirmarla (QA-028). Umbral en Configuración → Cobro. En pago
   // dividido se revisa contra la parte de cada persona.
   const isHighTip = isSplit
-    ? (splitRows ?? []).some(
-        (row) => splitRowTipCents(row) > (splitRowBaseCents(row) * settings.highTipThresholdPercent) / 100
+    ? (splitRows ?? []).some((row) =>
+        isHighTipFor(splitRowTipCents(row) / 100, splitRowCafe(row), settings.highTipThresholdPercent)
       )
-    : total > 0 && tipValue > (total * settings.highTipThresholdPercent) / 100;
+    : isHighTipFor(tipValue, tipBase, settings.highTipThresholdPercent);
   const taxIncluded = includedTax(total, settings);
   const cashReceivedCents = Math.round((Number(cashReceived) || 0) * 100);
-  const payWithSuggestions = suggestedCashAmounts(totalToCollect);
+  const payWithSuggestions = suggestedCashAmounts(totalToCollect, 2);
   // H5: un monto negativo no "falta": es un error de captura.
   const isNegativeAmount = (value: string) => value.trim() !== "" && Number(value) < 0;
   const cashReceivedNegative = isNegativeAmount(cashReceived);
@@ -559,13 +633,16 @@ export function CheckoutForm({
     };
   }
   function startSplitPayment() {
+    if (isSplit) return;
     // La propina pasa a capturarse por persona.
     setTipMode("NINGUNA");
     setTipCustom("");
     setSplitRows([newSplitRow(dueTotal > 0 ? dueTotal.toFixed(2) : "", method)]);
   }
-  function cancelSplitPayment() {
+  function pickMethod(value: PaymentMethod | "DIVIDIR") {
+    if (value === "DIVIDIR") return startSplitPayment();
     setSplitRows(null);
+    setMethod(value);
   }
   function addSplitRow() {
     // El nuevo renglón se prellena con lo que falta por asignar.
@@ -742,17 +819,31 @@ export function CheckoutForm({
             ? splitCashRows.length > 0
               ? splitCashRows.reduce((sum, row) => sum + (Number(row.received) || 0), 0)
               : null
-            : method === "EFECTIVO"
+            : method === "EFECTIVO" && totalToCollectCents > 0
               ? cashReceivedCents / 100
               : null,
           change: isSplit
             ? splitCashRows.length > 0
               ? splitChangeCents / 100
               : null
-            : method === "EFECTIVO"
+            : method === "EFECTIVO" && totalToCollectCents > 0
               ? (cashReceivedCents - totalToCollectCents) / 100
               : null,
           taxIncluded,
+          split: isSplit,
+          whatsAppHref: saleWhatsAppHref({
+            phone: selectedCustomer?.phone,
+            businessName: settings.businessName,
+            folio: saleFolio(saleId),
+            items: [
+              ...(activeTabId ? (activeTabSummary?.items ?? []) : []).map((item) => ({
+                name: receiptItemName(item.productName, item.productVariantName),
+                quantity: item.quantity,
+              })),
+              ...lines.map((line) => ({ name: receiptItemName(line.productName, line.variantName), quantity: line.quantity })),
+            ],
+            total: totalToCollect + voucherApplied,
+          }),
         };
         requestIdRef.current = null;
         clear();
@@ -766,6 +857,7 @@ export function CheckoutForm({
         setTipCustom("");
         setConfirmHighTip(false);
         setCashReceived("");
+        setCashPreset(false);
         setSplitRows(null);
         onConfirmed(receipt);
         setOfflineRetry(false);
@@ -802,7 +894,7 @@ export function CheckoutForm({
     isPreviewLoading ||
     (shortages.length > 0 && !allowShortage && !canOverrideShortage) ||
     (isHighTip && !confirmHighTip) ||
-    (tipMode === "MONTO" && Number(tipCustom) < 0) ||
+    (hasCafe && tipMode === "MONTO" && Number(tipCustom) < 0) ||
     verifiedSubtotal === null ||
     (lines.length === 0 && !activeTabId) ||
     (discountMode === "CODIGO" && (!resolvedCode || isCodeAmountLoading || codeAmount === null)) ||
@@ -879,7 +971,8 @@ export function CheckoutForm({
           : "";
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
-    if (e.key !== "Enter") return;
+    // Ya lo atendió el teclado físico (keysRef).
+    if (e.key !== "Enter" || e.nativeEvent.defaultPrevented) return;
     const target = e.target as HTMLElement;
     // En un botón/enlace/selector, Enter debe activar ESE elemento (ej.
     // "+$100"), no cobrar; tampoco en un <textarea> (salto de línea).
@@ -889,53 +982,84 @@ export function CheckoutForm({
     handleConfirm(needsShortageConfirm);
   }
 
-  return (
-    <div className="flex flex-col gap-4 p-4" onKeyDown={handleKeyDown}>
-      {/* Zona A (auditoría UI/UX MF-4): fija arriba — Atrás, de qué cuenta se
-          trata y el Total a cobrar, siempre a la vista al capturar el pago.
-          Tocar el Total abre el desglose. */}
-      {/* Fondo del color de acento (Apariencia): marca a simple vista que se
-          pasó de armar la cuenta a cobrarla. */}
-      <div className="sticky top-0 z-10 -mx-4 -mt-4 flex flex-col gap-2 bg-primary px-4 pb-3 pt-4 text-primary-foreground shadow-sm">
-        <div className="flex items-center gap-3">
-          <Button
-            type="button"
-            variant="outline"
-            className="h-11 border-primary-foreground/40 bg-transparent text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"
-            onClick={onCancel}
-            disabled={isPending}
-            data-shortcut="cerrar"
-          >
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-            Atrás
-          </Button>
-          <div className="flex min-w-0 flex-1 flex-col items-end">
-            <p className="max-w-full truncate text-sm text-primary-foreground/80">{checkoutContext}</p>
-            <button
-              type="button"
-              onClick={() => setShowBreakdown((v) => !v)}
-              aria-expanded={showBreakdown}
-              aria-controls="checkout-breakdown"
-              className="flex min-h-11 items-center gap-1 rounded-md text-3xl font-bold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-primary"
-            >
-              <span className="sr-only">Total a cobrar: </span>
-              {isPreviewLoading || verifiedSubtotal === null ? (
-                <span className="inline-block h-8 w-28 animate-pulse rounded-md bg-primary-foreground/20" aria-label="Calculando total" />
-              ) : (
-                formatCurrency(totalToCollect)
-              )}
-              <ChevronDown
-                className={cn("h-5 w-5 text-primary-foreground/80 transition-transform", showBreakdown && "rotate-180")}
-                aria-hidden="true"
-              />
-              <span className="sr-only">{showBreakdown ? "Ocultar desglose" : "Ver desglose"}</span>
-            </button>
-          </div>
-        </div>
-        {showBreakdown ? (
-          <div id="checkout-breakdown" className="flex flex-col gap-1 text-sm">
+  // Teclado físico sin campo enfocado: las cifras van a "Recibido" y Enter
+  // cobra. Un código de barras (6 o más teclas seguidas, ver
+  // use-barcode-scanner.ts) no es dinero: se deja lo que había antes.
+  const cashActive = open && !isSplit && method === "EFECTIVO" && !isPending;
+  const keysRef = useRef<{ onKey: (e: KeyboardEvent) => void }>({ onKey: () => {} });
+  const burstRef = useRef({ count: 0, last: 0, before: "", preset: false });
+  keysRef.current.onKey = (e) => {
+    if (!open || e.altKey || e.ctrlKey || e.metaKey || isTypingTarget(e.target)) return;
+    if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+    const burst = burstRef.current;
+    if (e.key === "Enter") {
+      const scanned = burst.count >= 6 && performance.now() - burst.last <= 60;
+      burst.count = 0;
+      if (scanned) {
+        e.preventDefault();
+        if (cashActive) {
+          setCashReceived(burst.before);
+          setCashPreset(burst.preset);
+        }
+        return;
+      }
+      const onControl = (e.target as HTMLElement | null)?.closest?.("button, a, select, summary");
+      if (onControl || confirmDisabled) return;
+      e.preventDefault();
+      handleConfirm(needsShortageConfirm);
+      return;
+    }
+    if (e.key.length === 1) {
+      const now = performance.now();
+      if (now - burst.last > 60) {
+        burst.count = 0;
+        burst.before = cashReceived;
+        burst.preset = cashPreset;
+      }
+      burst.count += 1;
+      burst.last = now;
+    }
+    if (cashActive && isCashKey(e.key)) {
+      e.preventDefault();
+      typeCash(e.key);
+    }
+  };
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => keysRef.current.onKey(e);
+    // En captura: el lector detiene su Enter antes de que llegue aquí.
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [open]);
+
+  // Al abrir, el foco pasa al título: "Cobrar" ya no está en pantalla.
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (open) titleRef.current?.focus({ preventScroll: true });
+  }, [open]);
+
+  const loadingTotal = isPreviewLoading || verifiedSubtotal === null;
+  const cashShort = cashReceivedCents < totalToCollectCents;
+  const cards =
+    method === "EFECTIVO"
+      ? {
+          label: cashShort ? "Falta" : "Cambio",
+          value: formatCurrency(Math.abs(cashReceivedCents - totalToCollectCents) / 100),
+        }
+      : {
+          label: method === "TARJETA" ? "Cobra en la terminal" : "Debe llegar",
+          value: formatCurrency(totalToCollect),
+        };
+  const cashChange = method === "EFECTIVO" && !cashShort && cashReceived !== "";
+  const summaryParts = [
+    ...appliedPromotions.map((promo) => `Promoción: ${promo.name} −${formatCurrency(promo.saving)}`),
+    ...(discountPreview > 0 ? [`Descuento −${formatCurrency(discountPreview)}`] : []),
+    ...(tipValue > 0 ? [`Propina +${formatCurrency(tipValue)}`] : []),
+  ];
+  const breakdown = (id: string) => (
+          <div id={id} className="flex flex-col gap-1 text-sm">
             {activeTabId && (
-              <div className="flex items-center justify-between text-primary-foreground/80">
+              <div className="flex items-center justify-between text-muted-foreground">
                 <span>Ya registrado{lines.length > 0 ? " + esta ronda" : ""}</span>
                 <span className="tabular-nums">
                   {formatCurrency(activeTabBaseTotal ?? 0)}
@@ -943,67 +1067,531 @@ export function CheckoutForm({
                 </span>
               </div>
             )}
-            <div className="flex items-center justify-between text-primary-foreground/80">
+            <div className="flex items-center justify-between text-muted-foreground">
               <span>Subtotal</span>
               <span className="tabular-nums">{formatCurrency(rawSubtotal)}</span>
             </div>
             {appliedPromotions.map((promo) => (
-              <div key={promo.name} className="flex items-center justify-between font-medium text-primary-foreground">
+              <div key={promo.name} className="flex items-center justify-between font-medium">
                 <span>Promoción: {promo.name}</span>
                 <span className="tabular-nums">ya incluye −{formatCurrency(promo.saving)}</span>
               </div>
             ))}
             {discountPreview > 0 && (
-              <div className="flex items-center justify-between text-primary-foreground/80">
+              <div className="flex items-center justify-between text-muted-foreground">
                 <span>Descuento</span>
                 <span className="tabular-nums">−{formatCurrency(discountPreview)}</span>
               </div>
             )}
             {tipValue > 0 && (
-              <div className="flex items-center justify-between text-primary-foreground/80">
+              <div className="flex items-center justify-between text-muted-foreground">
                 <span>Propina</span>
                 <span className="tabular-nums">+{formatCurrency(tipValue)}</span>
               </div>
             )}
           </div>
-        ) : (
-          (appliedPromotions.length > 0 || discountPreview > 0 || tipValue > 0) && (
-            <p className="text-right text-sm text-primary-foreground/80">
-              {[
-                ...appliedPromotions.map((promo) => `Promoción: ${promo.name} −${formatCurrency(promo.saving)}`),
-                ...(discountPreview > 0 ? [`Descuento −${formatCurrency(discountPreview)}`] : []),
-                ...(tipValue > 0 ? [`Propina +${formatCurrency(tipValue)}`] : []),
-              ].join(" · ")}
-            </p>
-          )
-        )}
-        {taxIncluded > 0 && (
-          <p className="text-right text-sm text-primary-foreground/80">
-            Incluye IVA ({settings.taxRatePercent}%) <span className="tabular-nums">{formatCurrency(taxIncluded)}</span>
-          </p>
-        )}
-      </div>
+  );
+  const totalButton = (id: string, className: string) => (
+    <button
+      type="button"
+      onClick={() => setShowBreakdown((v) => !v)}
+      aria-expanded={showBreakdown}
+      aria-controls={id}
+      className={cn(
+        "flex min-h-11 items-center gap-1 rounded-xl font-bold tabular-nums tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+        className
+      )}
+    >
+      <span className="sr-only">Total a cobrar: </span>
+      {loadingTotal ? (
+        <span className="inline-block h-9 w-28 animate-pulse rounded-md bg-muted" aria-label="Calculando total" />
+      ) : (
+        formatCurrency(totalToCollect)
+      )}
+      <ChevronDown
+        className={cn("h-5 w-5 text-muted-foreground transition-transform", showBreakdown && "rotate-180")}
+        aria-hidden="true"
+      />
+      <span className="sr-only">{showBreakdown ? "Ocultar desglose" : "Ver desglose"}</span>
+    </button>
+  );
+  const methodOptions: { value: PaymentMethod | "DIVIDIR"; label: string }[] = [
+    ...paymentMethods,
+    ...(paymentMethods.length > 1 ? [{ value: "DIVIDIR" as const, label: "Dividir" }] : []),
+  ];
+  const keyClass =
+    "flex min-h-14 items-center justify-center rounded-2xl text-2xl font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40";
 
-      {/* Lo que cambia el total va ANTES del pago (cupón/descuento, luego
-          propina): así el Total de arriba ya es el definitivo cuando se
-          captura lo recibido y el cambio sale bien. Cupón o descuento va
-          plegado (es lo menos frecuente) y se queda abierto mientras haya un
-          descuento a medio capturar. Un pedido en línea con cupón ya trae el
-          suyo y no admite otro. */}
+  return (
+    <div className={open ? "contents" : "hidden"} onKeyDown={handleKeyDown}>
+      {/* Encima del catálogo en tablet (la rejilla de pos-workspace.tsx es
+          quien lo posiciona); en celular, el resto de la pantalla. */}
+      <section
+        aria-labelledby="checkout-title"
+        data-testid="panel-cobro"
+        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto bg-background p-4 md:absolute md:inset-y-0 md:left-0 md:right-[360px] md:z-10 lg:right-[400px] lg:px-6 xl:right-[440px]"
+      >
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={isPending}
+            data-shortcut="cerrar"
+            aria-label="Atrás"
+            className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full border border-border bg-card hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50"
+          >
+            <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+          </button>
+          <div className="min-w-0 flex-1">
+            <h2 id="checkout-title" ref={titleRef} tabIndex={-1} className="text-2xl font-semibold leading-7 outline-none">
+              <span className="md:hidden">Cobrar</span>
+              <span className="hidden md:inline">¿Cómo paga?</span>
+            </h2>
+            <p className="truncate text-sm text-muted-foreground">{checkoutContext}</p>
+          </div>
+          {totalButton("checkout-breakdown-celular", "text-3xl md:hidden")}
+        </div>
+        {showBreakdown && <div className="md:hidden">{breakdown("checkout-breakdown-celular")}</div>}
+
+        <div
+          role="group"
+          aria-label="Método de pago"
+          className="grid flex-shrink-0 grid-cols-2 gap-2 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none"
+        >
+          {methodOptions.map((option) => {
+            const selected = option.value === "DIVIDIR" ? isSplit : !isSplit && method === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={selected}
+                disabled={isPending}
+                onClick={() => pickMethod(option.value)}
+                className={cn(
+                  "min-h-14 min-w-0 rounded-2xl border px-2 text-base font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 lg:min-h-16",
+                  selected ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:bg-muted"
+                )}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* La propina es solo de cafetería: sin cafetería no se muestra. En
+            pago dividido cada quien deja la suya en su renglón. */}
+        {hasCafe && !isSplit && (
+          <div className="flex-shrink-0">
+            <div role="group" aria-label="Propina" className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-base font-semibold">Propina</span>
+              <SegmentedButton
+                selected={tipMode === "NINGUNA"}
+                size="lg"
+                aria-label="Sin propina"
+                className="min-w-12 rounded-xl px-1 text-base"
+                onClick={() => {
+                  setTipMode("NINGUNA");
+                  setTipCustom("");
+                }}
+              >
+                Sin
+              </SegmentedButton>
+              {settings.tipPercents.map((pct) => (
+                <SegmentedButton
+                  key={pct}
+                  selected={tipMode === "PORCENTAJE" && tipPercent === pct}
+                  size="lg"
+                  className="min-w-12 rounded-xl px-1 text-base"
+                  onClick={() => {
+                    setTipMode("PORCENTAJE");
+                    setTipPercent(pct);
+                    setTipCustom("");
+                    setConfirmHighTip(false);
+                  }}
+                >
+                  {pct}%
+                </SegmentedButton>
+              ))}
+              <Input
+                type="number"
+                min="0"
+                step="0.01"
+                inputMode="decimal"
+                placeholder="Otra $"
+                aria-label="Otra propina en pesos"
+                className="h-12 w-[4.75rem] rounded-xl bg-card px-2 text-center text-base"
+                value={tipCustom}
+                onChange={(e) => {
+                  setTipCustom(e.target.value);
+                  setTipMode(e.target.value.trim() === "" ? "NINGUNA" : "MONTO");
+                  setConfirmHighTip(false);
+                }}
+              />
+            </div>
+            {tipMode === "MONTO" && Number(tipCustom) < 0 && <FieldError>La propina no puede ser negativa.</FieldError>}
+          </div>
+        )}
+        {isHighTip && (
+          <label className="flex min-h-11 flex-shrink-0 items-center gap-2 text-base text-destructive">
+            <input
+              type="checkbox"
+              className="h-5 w-5"
+              checked={confirmHighTip}
+              onChange={(e) => setConfirmHighTip(e.target.checked)}
+            />
+            {isSplit
+              ? `Confirmo propinas de más del ${settings.highTipThresholdPercent}% de la cafetería de alguien`
+              : `Confirmo una propina de ${formatCurrency(tipValue)} (más del ${settings.highTipThresholdPercent}% de lo de cafetería)`}
+          </label>
+        )}
+
+        {isSplit ? (
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center gap-2">
+              <span className="text-base text-muted-foreground">Partes iguales entre</span>
+              <Input
+                type="number"
+                min="1"
+                step="1"
+                inputMode="numeric"
+                className="h-11 w-16"
+                aria-label="Número de personas"
+                value={equalParts}
+                onChange={(e) => setEqualParts(e.target.value)}
+              />
+              <Button type="button" variant="outline" className="h-11" onClick={splitEqually}>
+                Repartir
+              </Button>
+            </div>
+            {splitRows!.map((row, index) => {
+              const changeCents = splitRowChangeCents(row);
+              const tipCents = splitRowTipCents(row);
+              return (
+                <div key={row.id} className="flex flex-col gap-1.5 rounded-2xl border border-border bg-card p-3">
+                  <div className="flex items-center gap-2">
+                    <Select
+                      aria-label="Método de este pago"
+                      className="min-w-0 flex-1"
+                      value={row.method}
+                      onChange={(e) => updateSplitRow(row.id, { method: e.target.value as PaymentMethod })}
+                    >
+                      {paymentMethods.map((m) => (
+                        <option key={m.value} value={m.value}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </Select>
+                    <Input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      inputMode="decimal"
+                      className="w-24 flex-shrink-0"
+                      aria-label={`Monto de este pago (${PAYMENT_METHOD_LABELS[row.method]})`}
+                      placeholder="Su parte"
+                      value={row.amount}
+                      onChange={(e) => updateSplitRow(row.id, { amount: e.target.value })}
+                      aria-invalid={isNegativeAmount(row.amount) || undefined}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      className="h-11 w-11 flex-shrink-0"
+                      aria-label={`Quitar pago ${index + 1}`}
+                      title="Quitar este pago"
+                      disabled={splitRows!.length === 1}
+                      onClick={() => removeSplitRow(row.id)}
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  </div>
+                  {hasCafe && (
+                  <div className="flex gap-1" role="group" aria-label={`Propina del pago ${index + 1}`}>
+                    {(
+                      [
+                        { key: "NINGUNA", label: "Sin", active: row.tipMode === "NINGUNA", patch: { tipMode: "NINGUNA" } },
+                        ...settings.tipPercents.map((pct) => ({
+                          key: `p${pct}`,
+                          label: `${pct}%`,
+                          active: row.tipMode === "PORCENTAJE" && row.tipPercent === pct,
+                          patch: { tipMode: "PORCENTAJE", tipPercent: pct },
+                        })),
+                        { key: "MONTO", label: "Monto", active: row.tipMode === "MONTO", patch: { tipMode: "MONTO" } },
+                      ] as { key: string; label: string; active: boolean; patch: Partial<SplitRow> }[]
+                    ).map((opt) => (
+                      <SegmentedButton
+                        key={opt.key}
+                        selected={opt.active}
+                        aria-label={opt.key === "NINGUNA" ? "Sin propina" : undefined}
+                        className="px-1"
+                        onClick={() => {
+                          updateSplitRow(row.id, opt.patch);
+                          setConfirmHighTip(false);
+                        }}
+                      >
+                        {opt.label}
+                      </SegmentedButton>
+                    ))}
+                  </div>
+                  )}
+                  {hasCafe && row.tipMode === "MONTO" && (
+                    <Input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      inputMode="decimal"
+                      aria-label={`Monto de propina del pago ${index + 1}`}
+                      placeholder="Monto de la propina"
+                      value={row.tipCustom}
+                      onChange={(e) => {
+                        updateSplitRow(row.id, { tipCustom: e.target.value });
+                        setConfirmHighTip(false);
+                      }}
+                    />
+                  )}
+                  <p className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">
+                      {tipCents > 0 ? `Parte + propina ${formatCurrency(tipCents / 100)}` : "Paga"}
+                    </span>
+                    <span className="font-semibold">{formatCurrency(splitRowTotalCents(row) / 100)}</span>
+                  </p>
+                  {(isNegativeAmount(row.amount) || isNegativeAmount(row.received)) && (
+                    <FieldError className="mt-0">Los montos no pueden ser negativos.</FieldError>
+                  )}
+                  {row.method === "EFECTIVO" && (
+                    <div className="flex items-center gap-2">
+                      <Input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        inputMode="decimal"
+                        className="flex-1"
+                        aria-label="Efectivo recibido en este pago"
+                        placeholder="Recibido"
+                        value={row.received}
+                        onChange={(e) => updateSplitRow(row.id, { received: e.target.value })}
+                        aria-invalid={isNegativeAmount(row.received) || undefined}
+                      />
+                      <span
+                        className={cn(
+                          "w-32 text-right text-sm",
+                          changeCents !== null && changeCents < 0 ? "text-destructive" : "font-semibold"
+                        )}
+                      >
+                        {changeCents === null
+                          ? "Cambio: —"
+                          : changeCents < 0
+                            ? "No alcanza"
+                            : `Cambio: ${formatCurrency(changeCents / 100)}`}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            <Button type="button" variant="outline" className="h-11" onClick={addSplitRow}>
+              + Agregar persona o método
+            </Button>
+            <div
+              className={cn(
+                "flex items-center justify-between text-sm font-medium",
+                splitRemainingCents === 0 ? "text-success" : "text-destructive"
+              )}
+            >
+              <span>
+                {splitRemainingCents === 0
+                  ? "Suma exacta"
+                  : splitRemainingCents > 0
+                    ? "Falta por asignar"
+                    : "Sobra asignado"}
+              </span>
+              <span>{formatCurrency(Math.abs(splitRemainingCents) / 100)}</span>
+            </div>
+            {splitCashRows.length > 0 && (
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted-foreground">Cambio total a entregar</span>
+                <span className="text-lg font-semibold">{formatCurrency(splitChangeCents / 100)}</span>
+              </div>
+            )}
+          </div>
+        ) : (
+          // Las mismas casillas en los tres métodos: cambiar de uno a otro no
+          // mueve nada. Celular y tablet vertical: dos tarjetas, atajos y
+          // teclado; tablet horizontal: el teclado a la derecha.
+          <div
+            className="grid flex-shrink-0 grid-cols-2 gap-2.5 lg:min-h-[22rem] lg:flex-1 lg:grid-rows-[auto_auto_minmax(0,1fr)] lg:gap-4"
+            data-testid="panel-metodo"
+          >
+            <div className="flex h-24 min-w-0 flex-col justify-center rounded-2xl border-2 border-primary bg-card px-4 focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2 lg:h-28">
+              {method === "EFECTIVO" ? (
+                <>
+                  <Label htmlFor="cash-received" className="text-base font-normal text-muted-foreground">
+                    Recibido
+                  </Label>
+                  <div className="flex items-baseline text-3xl font-semibold tabular-nums lg:text-4xl">
+                    <span aria-hidden="true">$</span>
+                    {/* inputMode="none": en la tablet basta el teclado de la
+                        pantalla; el físico sigue escribiendo aquí. */}
+                    <input
+                      id="cash-received"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      inputMode="none"
+                      autoComplete="off"
+                      placeholder="0"
+                      value={cashReceived}
+                      onChange={(e) => {
+                        setCashReceived(e.target.value);
+                        setCashPreset(false);
+                      }}
+                      aria-invalid={cashReceivedNegative || undefined}
+                      aria-describedby={cashReceivedNegative ? "cash-received-error" : undefined}
+                      className="w-full min-w-0 bg-transparent outline-none [appearance:textfield] placeholder:text-muted-foreground [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <span className="text-base text-muted-foreground">Total</span>
+                  <span className="truncate text-3xl font-semibold tabular-nums lg:text-4xl">{formatCurrency(totalToCollect)}</span>
+                </>
+              )}
+            </div>
+            <div className="order-3 col-span-2 flex h-14 items-center gap-2 lg:col-span-1">
+              {method === "EFECTIVO" ? (
+                <>
+                  <button
+                    type="button"
+                    // Mientras se calcula el total "Exacto" capturaría $0.
+                    disabled={loadingTotal}
+                    onClick={() => presetCash(totalToCollect)}
+                    className={quickCashClass}
+                  >
+                    Exacto
+                  </button>
+                  {/* El siguiente billete redondo arriba del total
+                      (lib/cash-count.ts). Reemplaza lo recibido, no suma. */}
+                  {payWithSuggestions.length > 0 && (
+                    <div className="flex min-w-0 flex-[2] gap-2" data-testid="paga-con" role="group" aria-label="Paga con">
+                      {payWithSuggestions.map((amount) => (
+                        <button
+                          key={amount}
+                          type="button"
+                          disabled={loadingTotal}
+                          onClick={() => presetCash(amount)}
+                          aria-label={`Paga con $${amount}`}
+                          aria-pressed={cashReceived !== "" && cashReceivedCents === amount * 100}
+                          className={quickCashClass}
+                        >
+                          ${amount}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : method === "TRANSFERENCIA" ? (
+                <Input
+                  value={transferNote}
+                  onChange={(e) => setTransferNote(e.target.value)}
+                  placeholder="Nota (banco, referencia, etc.)"
+                  aria-label="Nota de la transferencia"
+                  className="h-14 rounded-2xl bg-card px-4 text-base"
+                />
+              ) : (
+                <p className="text-base text-muted-foreground">Confirma cuando pase.</p>
+              )}
+            </div>
+            <div
+              role="status"
+              className={cn(
+                "order-2 flex h-24 min-w-0 flex-col justify-center rounded-2xl px-4 lg:order-4 lg:h-auto lg:min-h-28",
+                cashChange ? "bg-warning-muted" : "bg-muted"
+              )}
+            >
+              <span className="text-base font-medium lg:text-lg">{cards.label}</span>
+              <span
+                data-testid="cambio"
+                className="truncate text-3xl font-bold tabular-nums tracking-tight lg:text-5xl xl:text-6xl"
+              >
+                {loadingTotal ? "—" : cards.value}
+              </span>
+              {method === "TRANSFERENCIA" && (
+                <span className="hidden text-base text-muted-foreground lg:block">Confirma cuando veas el depósito.</span>
+              )}
+            </div>
+            <div
+              role="group"
+              aria-label="Teclado numérico"
+              className="order-5 col-span-2 grid grid-cols-3 gap-2 lg:col-span-1 lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:gap-2.5"
+            >
+              {CASH_KEYS.slice(0, 9).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  disabled={!cashActive}
+                  onClick={() => typeCash(key)}
+                  className={cn(keyClass, "border border-border bg-card hover:bg-muted")}
+                >
+                  {key}
+                </button>
+              ))}
+              <button
+                type="button"
+                disabled={!cashActive}
+                onClick={() => {
+                  setCashReceived("");
+                  setCashPreset(false);
+                }}
+                className={cn(keyClass, "bg-secondary text-lg text-secondary-foreground hover:bg-secondary/80")}
+              >
+                Borrar
+              </button>
+              <button
+                type="button"
+                disabled={!cashActive}
+                onClick={() => typeCash("0")}
+                className={cn(keyClass, "border border-border bg-card hover:bg-muted")}
+              >
+                0
+              </button>
+              <button
+                type="button"
+                disabled={!cashActive}
+                onClick={() => typeCash("Backspace")}
+                aria-label="Quitar la última cifra"
+                className={cn(keyClass, "bg-secondary text-secondary-foreground hover:bg-secondary/80")}
+              >
+                <Delete className="h-7 w-7" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        )}
+        {!isSplit && method === "EFECTIVO" && cashReceivedNegative && (
+          <FieldError id="cash-received-error" className="mt-0">
+            El monto recibido no puede ser negativo.
+          </FieldError>
+        )}
+
+        {/* Cupón o descuento va plegado y se queda abierto mientras haya uno a
+            medio capturar. Un pedido en línea con cupón ya trae el suyo y no
+            admite otro. */}
+        <div className="grid flex-shrink-0 items-start gap-2.5 lg:grid-cols-2">
       {orderCoupon && (
-        <p className="rounded-md border border-border p-3 text-sm" data-testid="cupon-del-pedido">
+        <p className="rounded-2xl border border-border bg-card p-3 text-base lg:col-span-2" data-testid="cupon-del-pedido">
           <span className="font-medium">Cupón del pedido: {orderCoupon.label}</span>{" "}
           <span className="tabular-nums">−{formatCurrency(orderCoupon.amount)}</span>. Ya está aplicado; no admite otro descuento.
         </p>
       )}
-      <div className={cn("rounded-md border border-border", orderCoupon && "hidden")}>
+      <div className={cn("rounded-2xl border border-border bg-card", orderCoupon && "hidden", adjustVisible && "lg:col-span-2")}>
         <button
           type="button"
           onClick={() => setAdjustOpen((v) => !v)}
           aria-expanded={adjustVisible}
           aria-controls="checkout-adjust"
           disabled={adjustForcedOpen}
-          className="flex min-h-11 w-full items-center justify-between gap-2 rounded-md px-3 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:hover:bg-transparent"
+          className="flex min-h-[3.25rem] w-full items-center justify-between gap-2 rounded-2xl px-4 text-left text-base font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:hover:bg-transparent"
         >
           <span>Cupón o descuento</span>
           <span className="flex items-center gap-2 font-normal text-muted-foreground">
@@ -1182,63 +1770,7 @@ export function CheckoutForm({
         )}
       </div>
 
-      <div>
-        <p className="mb-2 text-sm font-medium">Propina</p>
-        {isSplit ? (
-          <p className="text-xs text-muted-foreground">En pago dividido cada persona deja su propina en su renglón (abajo).</p>
-        ) : (
-        <>
-        <div role="group" aria-label="Propina" className="flex flex-wrap gap-2">
-          <SegmentedButton selected={tipMode === "NINGUNA"} className="flex-none px-2.5" onClick={() => setTipMode("NINGUNA")}>
-            Sin propina
-          </SegmentedButton>
-          {settings.tipPercents.map((pct) => (
-            <SegmentedButton
-              key={pct}
-              selected={tipMode === "PORCENTAJE" && tipPercent === pct}
-              className="flex-none px-2.5"
-              onClick={() => {
-                setTipMode("PORCENTAJE");
-                setTipPercent(pct);
-              }}
-            >
-              {pct}%
-            </SegmentedButton>
-          ))}
-          <SegmentedButton selected={tipMode === "MONTO"} className="flex-none px-2.5" onClick={() => setTipMode("MONTO")}>
-            Monto
-          </SegmentedButton>
-        </div>
-        {tipMode === "MONTO" && (
-          <Input
-            className="mt-2"
-            type="number"
-            min="0"
-            step="0.01"
-            inputMode="decimal"
-            placeholder="Monto de la propina"
-            aria-label="Monto de la propina"
-            value={tipCustom}
-            onChange={(e) => {
-              setTipCustom(e.target.value);
-              setConfirmHighTip(false);
-            }}
-          />
-        )}
-        {tipMode === "MONTO" && Number(tipCustom) < 0 && <FieldError>La propina no puede ser negativa.</FieldError>}
-        </>
-        )}
-        {isHighTip && (
-          <label className="mt-2 flex items-center gap-2 text-sm text-destructive">
-            <input type="checkbox" checked={confirmHighTip} onChange={(e) => setConfirmHighTip(e.target.checked)} />
-            {isSplit
-              ? `Confirmo propinas de más del ${settings.highTipThresholdPercent}% de la parte de alguien`
-              : `Confirmo una propina de ${formatCurrency(tipValue)} (más del ${settings.highTipThresholdPercent}% de la cuenta)`}
-          </label>
-        )}
-      </div>
-
-      <div className="rounded-md border border-border px-3 py-2" data-testid="vale-checkout">
+      <div className="rounded-2xl border border-border bg-card px-4 py-1" data-testid="vale-checkout">
         {voucher ? (
           <div className="flex items-center justify-between gap-2 text-sm">
             <span>
@@ -1289,7 +1821,7 @@ export function CheckoutForm({
         ) : (
           <button
             type="button"
-            className="min-h-11 w-full text-left text-sm font-medium hover:underline"
+            className="min-h-11 w-full text-left text-base font-medium hover:underline"
             onClick={() => setVoucherOpen(true)}
           >
             ¿Paga con un vale de saldo a favor?
@@ -1297,310 +1829,12 @@ export function CheckoutForm({
         )}
       </div>
 
-      <div>
-        <div className="mb-2 flex items-center justify-between">
-          <p className="text-sm font-medium">Método de pago</p>
-          {paymentMethods.length > 1 &&
-            (isSplit ? (
-              <Button type="button" variant="ghost" className="h-11" onClick={cancelSplitPayment}>
-                Un solo método
-              </Button>
-            ) : (
-              <Button type="button" variant="ghost" className="h-11" onClick={startSplitPayment}>
-                <Users className="h-4 w-4" aria-hidden="true" />
-                Dividir el pago
-              </Button>
-            ))}
         </div>
+      </section>
 
-        {!isSplit ? (
-          <>
-            <SegmentedControl
-              label="Método de pago"
-              options={paymentMethods}
-              value={method}
-              onChange={setMethod}
-              className="flex-nowrap"
-            />
-          </>
-        ) : (
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground">Partes iguales entre</span>
-              <Input
-                type="number"
-                min="1"
-                step="1"
-                inputMode="numeric"
-                className="h-9 w-16"
-                aria-label="Número de personas"
-                value={equalParts}
-                onChange={(e) => setEqualParts(e.target.value)}
-              />
-              <Button type="button" variant="outline" size="sm" onClick={splitEqually}>
-                Dividir
-              </Button>
-            </div>
-            {splitRows!.map((row, index) => {
-              const changeCents = splitRowChangeCents(row);
-              const tipCents = splitRowTipCents(row);
-              return (
-                <div key={row.id} className="flex flex-col gap-1.5 rounded-md border border-border p-2">
-                  <div className="flex items-center gap-2">
-                    <Select
-                      aria-label="Método de este pago"
-                      className="min-w-0 flex-1"
-                      value={row.method}
-                      onChange={(e) => updateSplitRow(row.id, { method: e.target.value as PaymentMethod })}
-                    >
-                      {paymentMethods.map((m) => (
-                        <option key={m.value} value={m.value}>
-                          {m.label}
-                        </option>
-                      ))}
-                    </Select>
-                    <Input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      inputMode="decimal"
-                      className="w-24 flex-shrink-0"
-                      aria-label={`Monto de este pago (${PAYMENT_METHOD_LABELS[row.method]})`}
-                      placeholder="Su parte"
-                      value={row.amount}
-                      onChange={(e) => updateSplitRow(row.id, { amount: e.target.value })}
-                      aria-invalid={isNegativeAmount(row.amount) || undefined}
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      className="h-10 w-10 flex-shrink-0"
-                      aria-label={`Quitar pago ${index + 1}`}
-                      title="Quitar este pago"
-                      disabled={splitRows!.length === 1}
-                      onClick={() => removeSplitRow(row.id)}
-                    >
-                      <Trash2 className="h-4 w-4" aria-hidden="true" />
-                    </Button>
-                  </div>
-                  <div className="flex gap-1" role="group" aria-label={`Propina del pago ${index + 1}`}>
-                    {(
-                      [
-                        { key: "NINGUNA", label: "Sin propina", active: row.tipMode === "NINGUNA", patch: { tipMode: "NINGUNA" } },
-                        ...settings.tipPercents.map((pct) => ({
-                          key: `p${pct}`,
-                          label: `${pct}%`,
-                          active: row.tipMode === "PORCENTAJE" && row.tipPercent === pct,
-                          patch: { tipMode: "PORCENTAJE", tipPercent: pct },
-                        })),
-                        { key: "MONTO", label: "Monto", active: row.tipMode === "MONTO", patch: { tipMode: "MONTO" } },
-                      ] as { key: string; label: string; active: boolean; patch: Partial<SplitRow> }[]
-                    ).map((opt) => (
-                      <SegmentedButton
-                        key={opt.key}
-                        selected={opt.active}
-                        className="px-1"
-                        onClick={() => {
-                          updateSplitRow(row.id, opt.patch);
-                          setConfirmHighTip(false);
-                        }}
-                      >
-                        {opt.label}
-                      </SegmentedButton>
-                    ))}
-                  </div>
-                  {row.tipMode === "MONTO" && (
-                    <Input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      inputMode="decimal"
-                      aria-label={`Monto de propina del pago ${index + 1}`}
-                      placeholder="Monto de la propina"
-                      value={row.tipCustom}
-                      onChange={(e) => {
-                        updateSplitRow(row.id, { tipCustom: e.target.value });
-                        setConfirmHighTip(false);
-                      }}
-                    />
-                  )}
-                  <p className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">
-                      {tipCents > 0 ? `Parte + propina ${formatCurrency(tipCents / 100)}` : "Paga"}
-                    </span>
-                    <span className="font-semibold">{formatCurrency(splitRowTotalCents(row) / 100)}</span>
-                  </p>
-                  {(isNegativeAmount(row.amount) || isNegativeAmount(row.received)) && (
-                    <FieldError className="mt-0">Los montos no pueden ser negativos.</FieldError>
-                  )}
-                  {row.method === "EFECTIVO" && (
-                    <div className="flex items-center gap-2">
-                      <Input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        inputMode="decimal"
-                        className="flex-1"
-                        aria-label="Efectivo recibido en este pago"
-                        placeholder="Recibido"
-                        value={row.received}
-                        onChange={(e) => updateSplitRow(row.id, { received: e.target.value })}
-                        aria-invalid={isNegativeAmount(row.received) || undefined}
-                      />
-                      <span
-                        className={cn(
-                          "w-32 text-right text-sm",
-                          changeCents !== null && changeCents < 0 ? "text-destructive" : "font-semibold"
-                        )}
-                      >
-                        {changeCents === null
-                          ? "Cambio: —"
-                          : changeCents < 0
-                            ? "No alcanza"
-                            : `Cambio: ${formatCurrency(changeCents / 100)}`}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-            <Button type="button" variant="outline" size="sm" onClick={addSplitRow}>
-              + Agregar persona o método
-            </Button>
-            <div
-              className={cn(
-                "flex items-center justify-between text-sm font-medium",
-                splitRemainingCents === 0 ? "text-success" : "text-destructive"
-              )}
-            >
-              <span>
-                {splitRemainingCents === 0
-                  ? "Suma exacta"
-                  : splitRemainingCents > 0
-                    ? "Falta por asignar"
-                    : "Sobra asignado"}
-              </span>
-              <span>{formatCurrency(Math.abs(splitRemainingCents) / 100)}</span>
-            </div>
-            {splitCashRows.length > 0 && (
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-muted-foreground">Cambio total a entregar</span>
-                <span className="text-lg font-semibold">{formatCurrency(splitChangeCents / 100)}</span>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Las secciones de cada método ocupan la misma celda (la más alta
-          fija el alto): cambiar de Efectivo a Tarjeta no mueve el botón de
-          cobrar ni lo demás del panel. Las ocultas no reciben foco
-          (visibility: hidden). */}
-      {!isSplit && (
-        <div className="grid [&>*]:col-start-1 [&>*]:row-start-1" data-testid="panel-metodo">
-        <div {...methodPane("EFECTIVO")} className={cn("flex flex-col gap-2 rounded-md border border-border p-3", methodPaneClass("EFECTIVO"))}>
-          <div className="flex items-end gap-2">
-            <div className="flex flex-1 flex-col gap-1">
-              <Label htmlFor="cash-received">Recibido</Label>
-              <Input
-                id="cash-received"
-                type="number"
-                min="0"
-                step="0.01"
-                inputMode="decimal"
-                placeholder="0.00"
-                value={cashReceived}
-                onChange={(e) => setCashReceived(e.target.value)}
-                aria-invalid={cashReceivedNegative || undefined}
-                aria-describedby={cashReceivedNegative ? "cash-received-error" : undefined}
-                className="h-11"
-              />
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              className="h-11"
-              // Mientras se calcula el total "Exacto" capturaría $0.
-              disabled={isPreviewLoading || verifiedSubtotal === null}
-              onClick={() => setCashReceived(totalToCollect.toFixed(2))}
-            >
-              Exacto
-            </Button>
-            <Button type="button" variant="ghost" className="h-11" onClick={() => setCashReceived("")}>
-              Limpiar
-            </Button>
-          </div>
-          {cashReceivedNegative && (
-            <FieldError id="cash-received-error" className="mt-0">
-              El monto recibido no puede ser negativo.
-            </FieldError>
-          )}
-          {/* "Paga con $200": el siguiente billete redondo arriba del total
-              (lib/cash-count.ts). Reemplaza lo recibido, no suma. */}
-          {payWithSuggestions.length > 0 && (
-            <div className="flex items-center gap-1.5" data-testid="paga-con" role="group" aria-label="Paga con">
-              <span className="flex-shrink-0 text-sm text-muted-foreground">Paga con</span>
-              {payWithSuggestions.map((amount) => (
-                <button
-                  key={amount}
-                  type="button"
-                  disabled={isPreviewLoading || verifiedSubtotal === null}
-                  onClick={() => setCashReceived(amount.toFixed(2))}
-                  aria-label={`Paga con $${amount}`}
-                  aria-pressed={cashReceived !== "" && cashReceivedCents === amount * 100}
-                  className="min-h-11 min-w-0 flex-1 rounded-md border border-primary/40 bg-primary/5 px-2 py-2 text-sm font-semibold tabular-nums hover:bg-primary/10 disabled:opacity-50 aria-pressed:border-primary aria-pressed:bg-primary/15"
-                >
-                  ${amount}
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="flex flex-wrap gap-1.5">
-            {settings.cashQuickBills.map((bill) => (
-              <button
-                key={bill}
-                type="button"
-                onClick={() => setCashReceived(String((Number(cashReceived) || 0) + bill))}
-                className="min-h-11 rounded-md border border-border px-3 py-2 text-sm hover:bg-muted"
-              >
-                +${bill}
-              </button>
-            ))}
-          </div>
-          <div className="flex items-center justify-between text-sm">
-            <span className="text-muted-foreground">Cambio a entregar</span>
-            <span className="text-3xl font-bold tabular-nums">
-              {cashReceived !== "" && cashReceivedCents >= totalToCollectCents
-                ? formatCurrency((cashReceivedCents - totalToCollectCents) / 100)
-                : "—"}
-            </span>
-          </div>
-        </div>
-          {settings.paymentMethods.includes("TARJETA") && (
-            <div {...methodPane("TARJETA")} className={cn("rounded-md border border-border p-3 text-sm text-muted-foreground", methodPaneClass("TARJETA"))}>
-              Cobra {formatCurrency(totalToCollect)} en la terminal y confirma cuando salga aprobado.
-            </div>
-          )}
-          {settings.paymentMethods.includes("TRANSFERENCIA") && (
-            <div {...methodPane("TRANSFERENCIA")} className={cn("flex flex-col gap-2 rounded-md border border-border p-3", methodPaneClass("TRANSFERENCIA"))}>
-              <Input
-                value={transferNote}
-                onChange={(e) => setTransferNote(e.target.value)}
-                placeholder="Nota (banco, referencia, etc.)"
-                aria-label="Nota de la transferencia"
-              />
-              <p className="text-sm text-muted-foreground">Confirma cuando veas el depósito.</p>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Fijo al fondo del panel con scroll: en celular el formulario es
-          más alto que la pantalla y "Confirmar" quedaba fuera de vista. */}
-      <div className="sticky bottom-0 -mx-4 -mb-4 flex flex-col gap-3 border-t border-border bg-background p-4">
-        {/* Zona F junto a la acción: errores, sin conexión y faltantes de
-            insumo siempre a la vista del botón que los resuelve. */}
+      {/* Pie: en tablet, el de la columna de la cuenta. Errores, sin conexión
+          y faltantes junto al botón que los resuelve. */}
+      <div className="flex max-h-[60%] flex-shrink-0 flex-col gap-2 overflow-y-auto border-t border-border bg-card px-4 pb-4 pt-3 md:border-l">
         {previewError && !isPreviewLoading && <Alert variant="error">{previewError}</Alert>}
         {error && <Alert variant="error">{error}</Alert>}
         {offlineRetry && (
@@ -1624,10 +1858,25 @@ export function CheckoutForm({
             </p>
           </Alert>
         )}
+        {showBreakdown && <div className="hidden md:block">{breakdown("checkout-breakdown")}</div>}
+        {!showBreakdown && summaryParts.length > 0 && (
+          <p className="text-right text-sm text-muted-foreground">{summaryParts.join(" · ")}</p>
+        )}
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <p className="hidden text-lg font-medium leading-6 md:block">Total</p>
+            {taxIncluded > 0 && (
+              <p className="text-sm text-muted-foreground">
+                Incluye IVA ({settings.taxRatePercent}%) <span className="tabular-nums">{formatCurrency(taxIncluded)}</span>
+              </p>
+            )}
+          </div>
+          {totalButton("checkout-breakdown", "hidden text-4xl md:flex")}
+        </div>
         <Button
           size="lg"
           className={cn(
-            "w-full tabular-nums",
+            "min-h-16 w-full flex-shrink-0 whitespace-normal rounded-2xl px-3 text-lg font-semibold leading-6 tabular-nums",
             needsShortageConfirm ? "bg-warning text-warning-foreground hover:bg-warning/90" : posAccentClass
           )}
           onClick={() => handleConfirm(needsShortageConfirm)}
@@ -1640,3 +1889,6 @@ export function CheckoutForm({
     </div>
   );
 }
+
+const quickCashClass =
+  "min-h-14 min-w-0 flex-1 rounded-2xl border border-primary bg-card px-2 text-lg font-semibold tabular-nums hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50 aria-pressed:bg-primary/10 aria-pressed:ring-1 aria-pressed:ring-inset aria-pressed:ring-primary dark:aria-pressed:border-foreground dark:aria-pressed:ring-foreground";

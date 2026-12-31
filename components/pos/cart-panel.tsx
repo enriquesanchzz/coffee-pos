@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { ChevronLeft, Coffee, LogOut, PawPrint, TriangleAlert, XCircle } from "lucide-react";
 import { useCartStore, lineUnitPrice, lineCap, cartLineToSaleItemInput, type CartLine } from "./cart-store";
 import { piecesLabel } from "@/lib/pos-quick";
@@ -61,6 +61,8 @@ export function CartPanel({
   onTabChanged,
   onConfirmationOpenChange,
   closeConfirmationSignal = 0,
+  checkoutOpen,
+  onCheckoutOpenChange,
   canEditLine,
   onEditLine,
 }: {
@@ -90,6 +92,9 @@ export function CartPanel({
   // Lo incrementa el POS al tocar un producto con el resultado a la vista:
   // se cierra como si se presionara "Nueva venta".
   closeConfirmationSignal?: number;
+  // El cobro ocupa el lugar del catálogo: el POS también debe saberlo.
+  checkoutOpen: boolean;
+  onCheckoutOpenChange: (open: boolean) => void;
   // "Cambiar" abre la línea con sus opciones (solo si hay algo que elegir).
   canEditLine: (line: CartLine) => boolean;
   onEditLine: (line: CartLine) => void;
@@ -147,10 +152,17 @@ export function CartPanel({
   const [authError, setAuthError] = useState<string | null>(null);
   const [isAuthorizing, startAuthorizing] = useTransition();
 
-  // "Cobrar" ya no abre un <Dialog> flotante — el panel de cobro (antes
-  // CheckoutDialog) ahora es un segundo "modo" de este mismo panel, que
-  // reemplaza la lista del carrito en el mismo lugar de la pantalla.
-  const [view, setView] = useState<"cart" | "checkout">("cart");
+  // Se está registrando la venta: la cuenta no se toca hasta que responda.
+  const accountRef = useRef<HTMLDivElement>(null);
+  const handleChargingChange = useCallback((charging: boolean) => {
+    if (accountRef.current) accountRef.current.inert = charging;
+  }, []);
+  // Sin nada que cobrar (Vaciar, quitar lo último, salir de la cuenta) se
+  // regresa a armar la venta.
+  const nothingToCharge = lines.length === 0 && !activeTabId;
+  useEffect(() => {
+    if (checkoutOpen && nothingToCharge) onCheckoutOpenChange(false);
+  }, [checkoutOpen, nothingToCharge, onCheckoutOpenChange]);
 
   // Cliente/domicilio: los captura la barra de la orden (OrderBar) y los lee
   // el cobro — ver order-customer-store.ts.
@@ -283,7 +295,7 @@ export function CartPanel({
   function handleConfirmed(receipt: SaleReceipt) {
     setTabConfirmation(null);
     setLastReceipt(receipt);
-    setView("cart");
+    onCheckoutOpenChange(false);
     resetOrderState();
     // Si se cobró una cuenta de Mesa, ya no está abierta — refresca el
     // contador de "Cuentas en espera".
@@ -486,10 +498,10 @@ export function CartPanel({
   }
 
   // El cobro y la cuenta se montan juntos y solo se oculta el que no está
-  // en uso: así "← Atrás" no borra lo capturado en el cobro (recibido,
-  // propina, descuento — QA-028).
-  // Tercera vista de la columna (armar → cobrar → resultado): el resultado
-  // del cobro o de "dejar en espera" ocupa el mismo lugar, no un popup.
+  // en uso: así "Atrás" no borra lo capturado en el cobro (recibido,
+  // propina, descuento — QA-028). En tablet el cobro va en el lugar del
+  // catálogo y la cuenta sigue a la vista; en celular la reemplaza.
+  const showCheckout = checkoutOpen && !confirmationOpen;
   const settings = useBusinessSettings();
   const pieces = lines.reduce((n, l) => n + l.quantity, 0);
   const cartSubtotal = subtotal();
@@ -498,7 +510,7 @@ export function CartPanel({
   const discountsPending = promotionsActive || selectedCustomer !== null || onlineOrder !== null || activeTabId !== null;
   const taxIncluded = includedTax(cartSubtotal, settings);
   const groups = groupLinesByUnit(lines);
-  const emptyButton = view === "cart" && !confirmationOpen && lines.length > 0 && (
+  const emptyButton = !confirmationOpen && lines.length > 0 && (
     <Button type="button" variant="ghost" className="h-11 px-2 text-base font-normal text-muted-foreground" onClick={emptyCart}>
       Vaciar
     </Button>
@@ -506,14 +518,18 @@ export function CartPanel({
   return (
     <div className="flex h-full min-h-0 flex-col bg-card">
       {/* Celular: la cuenta ocupa toda la pantalla. */}
-      <div className="flex min-h-14 flex-shrink-0 items-center gap-2 border-b border-border px-2 md:hidden">
+      <div
+        className={cn(
+          "min-h-14 flex-shrink-0 items-center gap-2 border-b border-border px-2 md:hidden",
+          showCheckout || confirmationOpen ? "hidden" : "flex"
+        )}
+      >
         <Button type="button" variant="ghost" className="h-11 w-11 px-0" onClick={onBack} aria-label="Seguir agregando">
           <ChevronLeft className="h-6 w-6" aria-hidden="true" />
         </Button>
         <p className="text-xl font-semibold">Cuenta</p>
         <span className="ml-auto">{emptyButton}</span>
       </div>
-      <div className="min-h-0 flex-1">
       <ReceiptPanel
         employeeId={employeeId}
         saleReceipt={lastReceipt}
@@ -524,33 +540,15 @@ export function CartPanel({
         }}
       />
       <div
-        className={cn(
-          // Cobro: tinte del color de acento (el encabezado va sólido, ver
-          // checkout-form.tsx) para que el cambio de "armar" a "cobrar" se note.
-          "h-full flex-col overflow-y-auto border-t border-border bg-primary/[0.07] md:border-l md:border-t-0 dark:bg-primary/[0.12]",
-          view === "checkout" && !confirmationOpen ? "flex" : "hidden"
-        )}
+        ref={accountRef}
+        className={cn("min-h-0 flex-1", confirmationOpen ? "hidden" : showCheckout && "hidden md:block")}
       >
-        <CheckoutForm
-            open={view === "checkout" && !confirmationOpen}
-            branchId={branchId}
-            shiftId={shiftId}
-            employeeId={employeeId}
-            activeTabSummary={activeTabSummary}
-            selectedCustomer={selectedCustomer}
-            domicilioAddress={domicilioAddress}
-            domicilioOrigen={domicilioOrigen}
-            onConfirmed={handleConfirmed}
-            onCancel={() => setView("cart")}
-          />
-      </div>
     {/* Se recorre toda la columna (datos de la orden y productos) con Cobrar
         siempre a la vista abajo: con el domicilio abierto, dos zonas de
         scroll dejaban los productos en una rendija. */}
     <div
       className={cn(
-        "h-full min-h-0 flex-col overflow-y-auto border-border md:border-l",
-        view === "cart" && !confirmationOpen ? "flex" : "hidden"
+        "flex h-full min-h-0 flex-col overflow-y-auto border-border md:border-l"
       )}
     >
       <div className="flex flex-shrink-0 flex-col gap-2 border-b border-border px-4 py-3">
@@ -794,7 +792,12 @@ export function CartPanel({
         ))}
       </div>
 
-      <div className="sticky bottom-0 z-10 flex-shrink-0 border-t border-border bg-card px-4 pb-4 pt-3">
+      <div
+        className={cn(
+          "sticky bottom-0 z-10 flex-shrink-0 border-t border-border bg-card px-4 pb-4 pt-3",
+          showCheckout && "hidden"
+        )}
+      >
         <div className="mb-3 flex items-center justify-between gap-2">
           <div>
             <p className="text-lg font-medium leading-6">
@@ -837,7 +840,7 @@ export function CartPanel({
               }
               setLastReceipt(null);
               setTabConfirmation(null);
-              setView("checkout");
+              onCheckoutOpenChange(true);
             }}
           >
             Cobrar
@@ -964,6 +967,19 @@ export function CartPanel({
       />
     </div>
       </div>
+      <CheckoutForm
+        open={showCheckout}
+        branchId={branchId}
+        shiftId={shiftId}
+        employeeId={employeeId}
+        activeTabSummary={activeTabSummary}
+        selectedCustomer={selectedCustomer}
+        domicilioAddress={domicilioAddress}
+        domicilioOrigen={domicilioOrigen}
+        onConfirmed={handleConfirmed}
+        onCancel={() => onCheckoutOpenChange(false)}
+        onPendingChange={handleChargingChange}
+      />
     </div>
   );
 }

@@ -1,5 +1,6 @@
-import type { PaymentMethod, SaleOrderType, SaleStatus, ShiftType } from "@prisma/client";
+import type { BusinessUnit, PaymentMethod, SaleOrderType, SaleStatus, ShiftType } from "@prisma/client";
 import { variantLabel } from "./variant-label";
+import { DELIVERY_PRODUCT_ID } from "./constants";
 import { prisma } from "./prisma";
 import { getShiftReturnsSummary } from "./shift-returns";
 import { unitLabel } from "./utils";
@@ -20,6 +21,9 @@ export type SaleReceiptItem = {
   modifierNames: string[];
   extraNames: string[];
   notes: string | null;
+  // Para la propina sugerida de la pre-cuenta (lib/tips.ts).
+  businessUnit: BusinessUnit;
+  isDelivery: boolean;
 };
 
 export type SaleReceiptDetail = {
@@ -48,7 +52,7 @@ export async function getSaleReceiptDetail(saleId: string): Promise<SaleReceiptD
       payments: true,
       items: {
         include: {
-          productVariant: { include: { product: true } },
+          productVariant: { include: { product: { include: { category: { select: { businessUnit: true } } } } } },
           combo: true,
           modifiers: { include: { modifierOption: true } },
           ingredientAdjustments: { include: { ingredient: true } },
@@ -79,6 +83,8 @@ export async function getSaleReceiptDetail(saleId: string): Promise<SaleReceiptD
         (a) => `${a.ingredient.name} (${a.quantity.toNumber()} ${unitLabel(a.unit)})`
       ),
       notes: item.notes,
+      businessUnit: item.productVariant?.product.category.businessUnit ?? "CAFE",
+      isDelivery: item.productVariant?.productId === DELIVERY_PRODUCT_ID,
     })),
     subtotal: sale.subtotal.toNumber(),
     discountTotal: sale.discountTotal.toNumber(),
