@@ -200,7 +200,7 @@ export function CheckoutForm({
   const [appliedPromotions, setAppliedPromotions] = useState<AppliedPromotion[]>([]);
   // Cupón que el cliente usó al pedir en línea: ya viene aplicado y el
   // pedido no admite otro descuento.
-  const [orderCoupon, setOrderCoupon] = useState<{ label: string; amount: number; scope: TipDiscount["scope"] } | null>(null);
+  const [orderCoupon, setOrderCoupon] = useState<{ kind: "CUPON" | "PUNTOS"; label: string; amount: number; scope: TipDiscount["scope"] } | null>(null);
   // Líneas de esta ronda según el servidor (con promociones y mayoreo): base
   // de la propina. null = todavía no se calculan.
   const [roundTipLines, setRoundTipLines] = useState<TipLine[] | null>(null);
@@ -1580,7 +1580,7 @@ export function CheckoutForm({
         <div className="grid flex-shrink-0 items-start gap-2.5 lg:grid-cols-2">
       {orderCoupon && (
         <p className="rounded-2xl border border-border bg-card p-3 text-base lg:col-span-2" data-testid="cupon-del-pedido">
-          <span className="font-medium">Cupón del pedido: {orderCoupon.label}</span>{" "}
+          <span className="font-medium">{orderCoupon.kind === "PUNTOS" ? "Pagado con" : "Cupón del pedido:"} {orderCoupon.label}</span>{" "}
           <span className="tabular-nums">−{formatCurrency(orderCoupon.amount)}</span>. Ya está aplicado; no admite otro descuento.
         </p>
       )}

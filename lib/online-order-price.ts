@@ -86,11 +86,17 @@ export function acceptedOrderDiscount(
   return Math.round((cents(discountTotal) * kept) / ordered) / 100;
 }
 
-// Total de un pedido en línea: la única suma. El descuento del cupón nunca
-// toca el envío.
+// Total de un pedido en línea: la única suma. El descuento del cupón y los
+// puntos nunca tocan el envío.
 type Amount = number | { toNumber(): number };
 const num = (n: Amount) => (typeof n === "number" ? n : n.toNumber());
 
-export function onlineOrderTotal(order: { subtotal: Amount; discountTotal: Amount; deliveryFee: Amount }): number {
-  return Math.round((num(order.subtotal) - num(order.discountTotal) + num(order.deliveryFee)) * 100) / 100;
+export function onlineOrderTotal(order: {
+  subtotal: Amount;
+  discountTotal: Amount;
+  deliveryFee: Amount;
+  pointsDiscount?: Amount;
+}): number {
+  const points = order.pointsDiscount === undefined ? 0 : num(order.pointsDiscount);
+  return Math.round((num(order.subtotal) - num(order.discountTotal) - points + num(order.deliveryFee)) * 100) / 100;
 }

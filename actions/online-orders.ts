@@ -10,6 +10,7 @@ import { CUSTOMER_OPTION_INCLUDE, toCustomerOption, type CustomerOption } from "
 import { notifyOrderWhatsApp } from "@/lib/whatsapp-notify";
 import { cleanFailReason, DELIVERY_HORIZON_DAYS, isDateKey } from "@/lib/delivery-schedule-shared";
 import { releaseOrderCoupon } from "@/lib/discount-rules";
+import { releaseOrderPoints } from "@/lib/online-order-points";
 import { todayKey } from "@/lib/delivery-schedule";
 import { addDaysToKey } from "@/lib/time";
 import { refundOnlinePayment, markRefundedByHand, type RefundOutcome } from "@/lib/online-payments";
@@ -88,8 +89,11 @@ export const cancelOnlineOrder = safeAction(async function cancelOnlineOrder(inp
       where: { id: input.orderId, kind: "PEDIDO", status: { in: [...OPEN_ORDER_STATUSES] } },
       data: { status: "CANCELADO", cancelReason: reason, closedAt: new Date() },
     });
-    // Su cupón vuelve a estar disponible.
-    if (count > 0) await releaseOrderCoupon(tx, input.orderId);
+    // Su cupón o sus puntos vuelven a estar disponibles.
+    if (count > 0) {
+      await releaseOrderCoupon(tx, input.orderId);
+      await releaseOrderPoints(tx, input.orderId);
+    }
     return count > 0;
   });
   if (!cancelled) throw new Error("Ese pedido ya se cobró o se canceló; recarga la lista.");

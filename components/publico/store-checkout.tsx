@@ -4,7 +4,8 @@ import { LoyaltyStrip, type LoyaltyStripData } from "./loyalty-strip";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarDays, ChevronLeft, CircleCheck, CreditCard, HandCoins, MapPin, PawPrint, ShoppingBag, Store, Ticket, TicketPercent, Truck } from "lucide-react";
+import { CalendarDays, ChevronLeft, CircleCheck, CreditCard, Gift, HandCoins, MapPin, PawPrint, ShoppingBag, Store, Ticket, TicketPercent, Truck } from "lucide-react";
+import { STORE_POINTS_CODE } from "@/lib/loyalty-redeem-shared";
 import { formatDeliveryDate } from "@/lib/delivery-schedule-shared";
 import { formatDate } from "@/lib/time";
 import {
@@ -70,6 +71,7 @@ export function StoreCheckout({
   customer = null,
   loyalty = null,
   coupons = [],
+  points = null,
 }: {
   config: StoreCheckoutConfig;
   // Franja de lealtad (sin sesión y con texto configurado).
@@ -78,6 +80,8 @@ export function StoreCheckout({
   customer?: { name: string; phone: string | null } | null;
   // Con sesión: sus cupones vigentes (lib/online-store.ts listStoreCoupons).
   coupons?: StoreCoupon[];
+  // Con sesión: su saldo de puntos de Pet Shop (lib/online-store.ts storePointsBalance).
+  points?: StorePoints | null;
 }) {
   const router = useRouter();
   const lines = useStoreCart((s) => s.lines);
@@ -317,9 +321,13 @@ export function StoreCheckout({
             deliveryDate: chosenDate || undefined,
             notes,
             payment: payOnline ? "EN_LINEA" : "AL_RECIBIR",
-            // Con cupón: el total que está viendo; si ya no es ese, el
-            // servidor no toma el pedido.
-            ...(coupon ? { couponCode: coupon.code, expectedTotal: total } : {}),
+            // Con cupón o puntos: el total que está viendo; si ya no es
+            // ese, el servidor no toma el pedido.
+            ...(coupon?.code === STORE_POINTS_CODE
+              ? { usePoints: true, expectedTotal: total }
+              : coupon
+                ? { couponCode: coupon.code, expectedTotal: total }
+                : {}),
             privacyAccepted,
             website,
           }),
@@ -775,6 +783,7 @@ export function StoreCheckout({
         <CouponSection
           signedIn={customer !== null}
           coupons={coupons}
+          points={points}
           selected={couponCode}
           applied={coupon}
           error={couponError}
@@ -979,6 +988,7 @@ function Totals({
 }
 
 export type StoreCoupon = { code: string; label: string; expiresAt: string | null };
+export type StorePoints = { points: number; enabled: boolean; minPurchase: number };
 type AppliedCoupon = { code: string; label: string; discount: number };
 
 async function quoteCoupon(code: string, items: { variantId: string; quantity: number }[]): Promise<AppliedCoupon | { error: string }> {
@@ -986,7 +996,8 @@ async function quoteCoupon(code: string, items: { variantId: string; quantity: n
     const res = await fetch("/api/tienda/cupon", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code, items }),
+      // Los puntos se cotizan en la misma ruta que los cupones.
+      body: JSON.stringify(code === STORE_POINTS_CODE ? { points: true, items } : { code, items }),
     });
     const data = (await res.json()) as { ok: boolean; error?: string } & AppliedCoupon;
     if (data.ok) return { code: data.code, label: data.label, discount: data.discount };
@@ -1002,6 +1013,7 @@ async function quoteCoupon(code: string, items: { variantId: string; quantity: n
 function CouponSection({
   signedIn,
   coupons,
+  points,
   selected,
   applied,
   error,
@@ -1009,13 +1021,16 @@ function CouponSection({
 }: {
   signedIn: boolean;
   coupons: StoreCoupon[];
+  points: StorePoints | null;
   selected: string | null;
   applied: AppliedCoupon | null;
   error: string | null;
   onSelect: (code: string | null) => void;
 }) {
   const [typed, setTyped] = useState("");
-  const ownSelected = coupons.some((c) => c.code === selected);
+  // Sus puntos se eligen como un cupón más: uno u otro, nunca los dos.
+  const canUsePoints = points !== null && points.enabled && points.points > 0;
+  const ownSelected = coupons.some((c) => c.code === selected) || (canUsePoints && selected === STORE_POINTS_CODE);
   // Un código general aplicado (no es uno de sus cupones).
   const generalCode = selected !== null && !ownSelected ? selected : null;
   function applyTyped() {
@@ -1033,7 +1048,7 @@ function CouponSection({
         <Link href="/cuenta/entrar?volver=carrito" className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-2">
           Entra a tu cuenta para usar tus descuentos
         </Link>
-      ) : coupons.length === 0 ? (
+      ) : coupons.length === 0 && !canUsePoints ? (
         <p className="text-sm text-pdp-text-2">Por ahora no tienes cupones para usar aquí.</p>
       ) : (
         <div role="radiogroup" aria-labelledby="descuentos-titulo" className="grid gap-2 sm:grid-cols-2">
@@ -1049,13 +1064,24 @@ function CouponSection({
               Icon={TicketPercent}
             />
           ))}
+          {canUsePoints && (
+            <DeliveryOption
+              name="cupon"
+              value={STORE_POINTS_CODE}
+              checked={selected === STORE_POINTS_CODE}
+              onChange={onSelect}
+              title="Usar mis puntos"
+              detail={`Tienes ${points.points.toLocaleString("es-MX")} pts · compras desde ${formatCurrency(points.minPurchase)}`}
+              Icon={Gift}
+            />
+          )}
           <DeliveryOption
             name="cupon"
             value=""
             checked={selected === null}
             onChange={() => onSelect(null)}
             title="Sin descuento"
-            detail="Guardar mis cupones"
+            detail={coupons.length > 0 ? "Guardar mis cupones" : "Guardar mis puntos"}
             Icon={Ticket}
           />
         </div>
@@ -1106,7 +1132,13 @@ function CouponSection({
         </div>
       )}
       <p role="status" className="text-sm font-medium empty:hidden">
-        {applied ? `Te descontamos ${formatCurrency(applied.discount)}.` : selected ? "Calculando tu descuento…" : null}
+        {applied
+          ? applied.code === STORE_POINTS_CODE
+            ? `Tus puntos pagan ${formatCurrency(applied.discount)}.`
+            : `Te descontamos ${formatCurrency(applied.discount)}.`
+          : selected
+            ? "Calculando tu descuento…"
+            : null}
       </p>
       {error && <PdpAlert>{error}</PdpAlert>}
     </section>

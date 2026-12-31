@@ -37,7 +37,7 @@ export default async function CuentaPage({ searchParams }: { searchParams: Promi
       where: { customerId: me.id, kind: "PEDIDO" },
       orderBy: { createdAt: "desc" },
       take: 5,
-      select: { id: true, folio: true, publicToken: true, status: true, subtotal: true, discountTotal: true, deliveryFee: true, createdAt: true },
+      select: { id: true, folio: true, publicToken: true, status: true, subtotal: true, discountTotal: true, pointsDiscount: true, deliveryFee: true, createdAt: true },
     }),
     searchParams,
   ]);

@@ -4,6 +4,7 @@ import { prisma } from "./prisma";
 import { recordAudit } from "./audit";
 import { issueVoucher } from "./vouchers";
 import { releaseOrderCoupon } from "./discount-rules";
+import { releaseOrderPoints } from "./online-order-points";
 import { ClipError, clipReturnOrigin, createCheckout, getCheckout, getRefund, requestRefund, type ClipRefund } from "./clip";
 import { LATE_CHECK_DAYS, readCheckout, RELEASE_AFTER_MINUTES } from "./online-payments-shared";
 import { notifyOrderWhatsApp } from "./whatsapp-notify";
@@ -63,13 +64,16 @@ async function expire(paymentId: string, orderId: string, error: string | null =
   });
 }
 
-// El cupón que apartó el pedido se libera junto con sus piezas.
+// El cupón o los puntos que apartó el pedido se liberan junto con sus piezas.
 async function cancelUnpaid(tx: Prisma.TransactionClient, orderId: string) {
   const { count } = await tx.onlineOrder.updateMany({
     where: { id: orderId, status: "POR_PAGAR" },
     data: { status: "CANCELADO", cancelReason: UNPAID_REASON, closedAt: new Date() },
   });
-  if (count > 0) await releaseOrderCoupon(tx, orderId);
+  if (count > 0) {
+    await releaseOrderCoupon(tx, orderId);
+    await releaseOrderPoints(tx, orderId);
+  }
 }
 
 // Clip confirmó el pago. Se reclama con el estado: el aviso, la página del
