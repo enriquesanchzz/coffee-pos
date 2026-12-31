@@ -107,25 +107,24 @@ test("el cliente pide con envío y ve su pedido", async ({ page }) => {
   await cart.getByRole("link", { name: "Pedir" }).click();
   await expect(page.getByRole("heading", { name: "Tu pedido" })).toBeVisible();
   await page.getByRole("radio", { name: /Envío a domicilio/ }).check();
-  await expect(page.getByText("Entregamos en: Centro y colonias cercanas.")).toBeVisible();
+  await expect(page.getByText("Entregamos en Centro y colonias cercanas.")).toBeVisible();
   await page.getByLabel("Tu nombre").fill(`Cliente Tienda ${STAMP}`);
-  await page.getByLabel("Teléfono (WhatsApp)").fill(PHONE);
-  await page.getByLabel("Dirección de entrega").fill("Calle Uno 123, Centro");
-  await expect(page.getByText("$340.00")).toBeVisible();
-  await page.getByRole("button", { name: "Revisar pedido" }).click();
+  await page.getByLabel("Tu WhatsApp").fill(PHONE);
+  await page.getByLabel("Calle, número y colonia").fill("Calle Uno 123, Centro");
+  await expect(page.getByTestId("pedir-total")).toContainText("$340");
 
-  // Confirmar datos antes de enviar.
-  await expect(page.getByRole("heading", { name: "Confirma tu pedido" })).toBeFocused();
-  await expect(page.getByText("Envío a domicilio: Calle Uno 123, Centro")).toBeVisible();
-  await expect(page.getByText("$340.00")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Hacer pedido" })).toBeDisabled();
-  await page.getByLabel(/acepto el/).check();
+  // Sin aceptar el aviso no se envía, y lo escrito sigue ahí.
+  await page.getByRole("button", { name: "Hacer pedido · $340" }).click();
+  await expect(page.getByText("Acéptalos para pedir.")).toBeVisible();
+  await expect(page.getByLabel(/Acepto el/)).toBeFocused();
+  await expect(page.getByLabel("Calle, número y colonia")).toHaveValue("Calle Uno 123, Centro");
+  await page.getByLabel(/Acepto el/).check();
   await page.getByRole("button", { name: "Hacer pedido" }).click();
   await expect(page.getByText("Estamos preparando tu pedido…")).toBeVisible();
 
   await page.waitForURL(/\/tienda\/pedido\/[a-z0-9]+$/);
-  await expect(page.getByText(/^Pedido PDP-\d+$/)).toBeVisible();
-  await expect(page.getByText("Recibimos tu pedido")).toBeVisible();
+  await expect(page.getByText(/^Pedido PDP-\d+ · /)).toBeVisible();
+  await expect(page.getByText("Recibido (hecho)")).toBeAttached();
 
   const order = await db.onlineOrder.findFirstOrThrow({ where: { phone: PHONE }, include: { items: true, customer: true } });
   expect(order.status).toBe("NUEVO");
@@ -189,7 +188,7 @@ test("en caja: marcar listo, cobrar y queda entregado", async ({ page }) => {
   expect(stock.quantity.toNumber()).toBe(1);
 
   await page.goto(`${PUBLIC}/tienda/pedido/${closed.publicToken}`);
-  await expect(page.getByText("Entregado (hecho)")).toBeAttached();
+  await expect(page.getByText("En tu casa (hecho)")).toBeAttached();
 });
 
 test("cancelar un pedido libera las piezas y el cliente ve el motivo", async ({ page, request }) => {
@@ -215,6 +214,7 @@ test("cancelar un pedido libera las piezas y el cliente ve el motivo", async ({ 
 
   await page.goto(`${PUBLIC}/tienda/pedido/${publicToken}`);
   await expect(page.getByText("Pedido cancelado")).toBeVisible();
+  await expect(page.getByText("No se te cobró nada")).toBeVisible();
   await expect(page.getByText(/No pasó a recogerlo/)).toBeVisible();
   await page.goto(`${PUBLIC}/tienda/producto/${productId}`);
   await expectOnlyOne(page);
@@ -256,7 +256,7 @@ test("Administración apaga 'Recoger en tienda' y el cliente solo ve envío", as
       localStorage.setItem("pata-de-perro-carrito", JSON.stringify({ state: { lines: [{ variantId: id, quantity: 1 }] }, version: 0 }));
     }, chicoId);
     await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
-    await expect(page.getByText("Entregamos en: Centro y colonias cercanas.")).toBeVisible();
+    await expect(page.getByText("Entregamos en Centro y colonias cercanas.")).toBeVisible();
     await expect(page.getByRole("radio", { name: /Recoger en tienda/ })).toHaveCount(0);
   } finally {
     await db.branch.updateMany({ data: { storePickupEnabled: true } });

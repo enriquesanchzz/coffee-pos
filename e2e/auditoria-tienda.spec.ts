@@ -158,7 +158,12 @@ test("el carrito limpia cantidades editadas a mano", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Pedir" })).toBeDisabled();
   // Ni entrando directo a los datos.
   await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
-  await expect(page.getByRole("button", { name: "Revisar pedido" })).toBeDisabled();
+  await page.getByLabel("Tu WhatsApp").fill(`35${STAMP}`);
+  await page.getByLabel("Tu nombre").fill("De más");
+  await page.getByLabel(/Acepto el/).check();
+  await page.getByRole("button", { name: /^Hacer pedido/ }).click();
+  await expect(page.getByText("Ya no hay tantas piezas: ajusta tu carrito para pedir.")).toBeVisible();
+  expect(await db.onlineOrder.count({ where: { phone: `35${STAMP}` } })).toBe(0);
   // Recoger en tienda: domicilio completo con mapa y horario.
   await expect(page.getByRole("region", { name: "¿Cómo lo quieres recibir?" }).getByRole("link", { name: /Calle Ejemplo 10, Centro/ })).toHaveAttribute("href", /google\.com\/maps/);
   await expect(page.getByText("Horario: Lun a sáb 9:00–20:00")).toBeVisible();

@@ -54,24 +54,25 @@ async function age(phone: string, hours: number) {
   await db.$executeRaw`UPDATE saved_carts SET "updatedAt" = now() - (${hours}::int * interval '1 hour') WHERE phone = ${phone}`;
 }
 
-test("al revisar el pedido se guarda el carrito", async ({ page }) => {
+test("con nombre y teléfono se guarda el carrito", async ({ page }) => {
   await page.goto(`${PUBLIC}/tienda/producto/${productId}`);
   await orderFromProduct(page);
-  await expect(page.getByText("Al revisar tu pedido guardamos tu carrito")).toBeVisible();
+  await expect(page.getByText("Guardamos tu carrito con este número")).toBeVisible();
   await page.getByLabel("Tu nombre").fill(NAME);
-  await page.getByLabel("Teléfono (WhatsApp)").fill(PHONE);
-  await page.getByRole("button", { name: "Revisar pedido" }).click();
-  await expect(page.getByRole("heading", { name: "Confirma tu pedido" })).toBeVisible();
+  await page.getByLabel("Tu WhatsApp").fill(PHONE);
+  await page.getByLabel("Tu WhatsApp").blur();
   await expect.poll(() => db.savedCart.count({ where: { phone: PHONE } })).toBe(1);
   const cart = await db.savedCart.findFirstOrThrow({ where: { phone: PHONE } });
   expect(cart).toMatchObject({ name: NAME, lines: [{ variantId, quantity: 1 }], orderedAt: null });
   expect(cart.subtotal.toNumber()).toBe(450);
 
-  // Volver a revisar no crea otro: actualiza el mismo.
-  await page.getByRole("button", { name: "Editar pedido" }).click();
-  await page.getByRole("button", { name: "Revisar pedido" }).click();
-  await expect(page.getByRole("heading", { name: "Confirma tu pedido" })).toBeVisible();
-  await page.waitForTimeout(300);
+  // Corregir el nombre no crea otro: actualiza el mismo.
+  await page.getByLabel("Tu nombre").fill(`${NAME} B`);
+  await page.getByLabel("Tu WhatsApp").focus();
+  await expect.poll(async () => (await db.savedCart.findFirstOrThrow({ where: { phone: PHONE } })).name).toBe(`${NAME} B`);
+  await page.getByLabel("Tu nombre").fill(NAME);
+  await page.getByLabel("Tu WhatsApp").focus();
+  await expect.poll(async () => (await db.savedCart.findFirstOrThrow({ where: { phone: PHONE } })).name).toBe(NAME);
   expect(await db.savedCart.count({ where: { phone: PHONE } })).toBe(1);
 });
 
@@ -109,9 +110,8 @@ test("Clientes → Carritos lo muestra a las 3 horas y el link le devuelve su ca
   await customer.getByRole("button", { name: "Pedir" }).click();
   // Termina su pedido: cuenta en resultados.
   await customer.getByLabel("Tu nombre").fill(NAME);
-  await customer.getByLabel("Teléfono (WhatsApp)").fill(PHONE);
-  await customer.getByRole("button", { name: "Revisar pedido" }).click();
-  await customer.getByLabel(/acepto el/).check();
+  await customer.getByLabel("Tu WhatsApp").fill(PHONE);
+  await customer.getByLabel(/Acepto el/).check();
   await customer.getByRole("button", { name: "Hacer pedido" }).click();
   await customer.waitForURL(/\/tienda\/pedido\/[a-z0-9]+$/);
   await other.close();

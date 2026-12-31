@@ -117,9 +117,10 @@ test("el cliente elige su zona y paga el envío de esa zona", async ({ page }) =
   await page.getByRole("radio", { name: /Envío a domicilio/ }).check();
   await expect(page.getByText("Según tu zona")).toBeVisible();
   await page.getByLabel("Tu nombre").fill(`Cliente Zonas ${STAMP}`);
-  await page.getByLabel("Teléfono (WhatsApp)").fill(PHONE);
-  await page.getByLabel("Dirección de entrega").fill("Calle Norte 5");
-  await page.getByRole("button", { name: "Revisar pedido" }).click();
+  await page.getByLabel("Tu WhatsApp").fill(PHONE);
+  await page.getByLabel("Calle, número y colonia").fill("Calle Norte 5");
+  await page.getByLabel(/Acepto el/).check();
+  await page.getByRole("button", { name: "Hacer pedido" }).click();
   await expect(page.getByText("Elige tu zona de entrega.").first()).toBeVisible();
 
   const zones = page.getByRole("radiogroup", { name: "Tu zona" });
@@ -127,14 +128,12 @@ test("el cliente elige su zona y paga el envío de esa zona", async ({ page }) =
   await zones.getByRole("radio", { name: new RegExp(NORTE) }).check();
   // El aviso de arriba se va al corregir el único campo marcado.
   await expect(page.getByText("Revisa el campo marcado.")).toHaveCount(0);
-  await expect(page.getByText("Colonia Norte, Las Lomas · Envío $50.00")).toBeVisible();
-  await expect(page.getByText("$250.00")).toBeVisible();
-  await page.getByRole("button", { name: "Revisar pedido" }).click();
-  await expect(page.getByText(`Envío a domicilio (${NORTE}): Calle Norte 5`)).toBeVisible();
-  await page.getByLabel(/acepto el/).check();
+  await expect(page.getByText("Colonia Norte, Las Lomas · Envío $50")).toBeVisible();
+  await expect(page.getByTestId("pedir-total")).toContainText("$250");
   await page.getByRole("button", { name: "Hacer pedido" }).click();
   await page.waitForURL(/\/tienda\/pedido\/[a-z0-9]+$/);
-  await expect(page.getByText(`Te lo llevamos a: Calle Norte 5 (${NORTE}). Pagas al recibir.`)).toBeVisible();
+  await expect(page.getByText(`Te lo llevamos a: Calle Norte 5 (${NORTE})`)).toBeVisible();
+  await expect(page.getByTestId("pedido-total")).toHaveText("Al recibir pagas$250");
 
   const order = await db.onlineOrder.findFirstOrThrow({ where: { phone: PHONE } });
   expect(order.deliveryFee.toNumber()).toBe(50);
@@ -154,10 +153,10 @@ test("el envío gratis es de cada zona", async ({ page }) => {
   const zones = page.getByRole("radiogroup", { name: "Tu zona" });
   // $200 de compra: en Sur (gratis desde $150) no paga; en Norte, sí.
   await zones.getByRole("radio", { name: new RegExp(SUR) }).check();
-  await expect(page.getByText("$200.00", { exact: true }).last()).toBeVisible();
+  await expect(page.getByTestId("pedir-total")).toContainText("$200");
   await expect(page.getByRole("definition").filter({ hasText: "Gratis" })).toBeVisible();
   await zones.getByRole("radio", { name: new RegExp(NORTE) }).check();
-  await expect(page.getByText("$250.00")).toBeVisible();
+  await expect(page.getByTestId("pedir-total")).toContainText("$250");
   await expect(page.getByText("Te faltan $")).toHaveCount(0);
 });
 

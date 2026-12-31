@@ -1,6 +1,6 @@
 # Carritos sin terminar
 
-El carrito de la tienda en línea vive en el navegador del cliente. Cuando el cliente llega a **Revisar pedido** con su nombre y teléfono, el carrito se guarda en el sistema. Junto al teléfono se le avisa: "Al revisar tu pedido guardamos tu carrito con este número, por si no lo terminas."
+El carrito de la tienda en línea vive en el navegador del cliente. Al pedir, en cuanto el cliente escribe su nombre y teléfono, el carrito se guarda en el sistema. Junto al teléfono se le avisa: "Guardamos tu carrito con este número, por si no lo terminas."
 
 Si no manda el pedido, a las **3 horas** aparece en **Clientes → Carritos** y ahí se queda hasta 7 días. Si después pide con ese mismo teléfono, sale solo de la lista.
 

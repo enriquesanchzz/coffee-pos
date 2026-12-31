@@ -4,7 +4,7 @@ import { LoyaltyStrip, type LoyaltyStripData } from "./loyalty-strip";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { CalendarDays, ChevronLeft, CircleCheck, CreditCard, Gift, HandCoins, MapPin, PawPrint, ShoppingBag, Store, Ticket, TicketPercent, Truck } from "lucide-react";
+import { Banknote, CalendarDays, ChevronLeft, CreditCard, Gift, HandCoins, MapPin, PawPrint, ShoppingBag, Store, Ticket, TicketPercent, Truck } from "lucide-react";
 import { STORE_POINTS_CODE } from "@/lib/loyalty-redeem-shared";
 import { formatDeliveryDate } from "@/lib/delivery-schedule-shared";
 import { formatDate } from "@/lib/time";
@@ -18,9 +18,10 @@ import {
   withoutError,
   type FieldErrors,
 } from "@/lib/form-check";
+import { addressRoom, joinAddress, splitAddress } from "@/lib/delivery-address";
 import { cn, formatCurrency, formatStorePrice } from "@/lib/utils";
 import { displayAddress, mapsUrl, paymentMethodsPhrase } from "@/lib/store-text";
-import { piecesLabel } from "@/lib/store-look";
+import { tintClass } from "@/lib/store-look";
 import { useStoreCart } from "./store-cart";
 import { CartEmpty, CartLines, cartPrimaryButton, hasVariantName, ShippingBar, UndoRemove } from "./cart-parts";
 import { CartSuggestion } from "./complement-row";
@@ -28,11 +29,12 @@ import { CART_HREF, CartTotal, ORDER_HREF } from "./store-cart-panel";
 import { useCartItems, type CartItem } from "./use-cart-items";
 import { trackStoreEvent } from "./store-analytics";
 import { readPendingPayment, savePendingPayment } from "./pending-payment";
+import { celebrateOrder } from "./order-celebration";
 import { DeliveryOption } from "./delivery-option";
 import { PAY_WINDOW_MINUTES } from "@/lib/online-payments-shared";
 import { cartShipping, deliveryFeeFor } from "@/lib/delivery-zones-shared";
 import { StoreCrumbs } from "./store-crumbs";
-import { PdpAlert, PdpFieldError, PdpLabel, pdpInput, pdpPrimaryButton, pdpTextarea } from "./pdp-field";
+import { PdpAlert, PdpFieldError, PdpLabel, pdpInput } from "./pdp-field";
 
 export type StoreCheckoutConfig = {
   pickupEnabled: boolean;
@@ -51,7 +53,7 @@ export type StoreCheckoutConfig = {
   onlinePayment: boolean;
 };
 
-// Carrito y, al tocar "Pedir", los datos del pedido. Precios y existencias se consultan al abrir
+// Carrito y, al tocar "Pedir", una sola página con los datos y el resumen. Precios y existencias se consultan al abrir
 // (y el servidor los vuelve a validar al pedir, lib/online-store.ts).
 export function StoreCheckout({
   config,
@@ -63,8 +65,8 @@ export function StoreCheckout({
   config: StoreCheckoutConfig;
   // Franja de lealtad (sin sesión y con texto configurado).
   loyalty?: LoyaltyStripData | null;
-  // Con sesión de la cuenta: su nombre y teléfono ya vienen escritos.
-  customer?: { name: string; phone: string | null } | null;
+  // Con sesión de la cuenta: sus datos guardados ya vienen escritos.
+  customer?: { name: string; phone: string | null; address: string | null } | null;
   // Con sesión: sus cupones vigentes (lib/online-store.ts listStoreCoupons).
   coupons?: StoreCoupon[];
   // Con sesión: su saldo de puntos de Pet Shop (lib/online-store.ts storePointsBalance).
@@ -75,7 +77,7 @@ export function StoreCheckout({
   const [hydrated, setHydrated] = useState(false);
   // Sube cuando el servidor avisa que algo cambió: recarga precios y cupón.
   const [refresh, setRefresh] = useState(0);
-  const { lines, items, loaded, error: loadError, removedCount, suggestion, subtotal, pieces, overStock } = useCartItems(hydrated, refresh);
+  const { lines, items, loaded, error: loadError, removedCount, suggestion, subtotal, overStock } = useCartItems(hydrated, refresh);
   // El carrito es /tienda/carrito; los datos del pedido, la misma página con
   // ?pedir=1 (así "atrás" regresa al carrito y no se pierde lo escrito).
   const ordering = useSearchParams().has("pedir");
@@ -83,7 +85,10 @@ export function StoreCheckout({
   const [fulfillment, setFulfillment] = useState<"RECOGER" | "ENVIO">(config.pickupEnabled ? "RECOGER" : "ENVIO");
   const [name, setName] = useState(customer?.name ?? "");
   const [phone, setPhone] = useState(customer?.phone ?? "");
-  const [address, setAddress] = useState("");
+  // "Calle, número y colonia" y "¿Cómo llegamos?": se guardan juntas
+  // (lib/delivery-address.ts).
+  const [street, setStreet] = useState(() => splitAddress(customer?.address).street);
+  const [hint, setHint] = useState(() => splitAddress(customer?.address).hint);
   // Con una sola zona se elige sola.
   const [zoneId, setZoneId] = useState(config.zones.length === 1 ? config.zones[0].id : "");
   const [deliveryDate, setDeliveryDate] = useState("");
@@ -97,8 +102,6 @@ export function StoreCheckout({
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [sending, setSending] = useState(false);
-  // Al pedir: datos → confirmar datos → "preparando tu pedido".
-  const [step, setStep] = useState<"datos" | "confirmar">("datos");
   // Pedido aceptado: la animación se queda hasta abrir la página del pedido.
   const [placed, setPlaced] = useState(false);
   // Un solo cupón o código por pedido. El servidor dice cuánto descuenta
@@ -107,6 +110,10 @@ export function StoreCheckout({
   const [coupon, setCoupon] = useState<AppliedCoupon | null>(null);
   const [couponError, setCouponError] = useState<string | null>(null);
   const errorRef = useRef<HTMLDivElement>(null);
+  // Un doble toque no manda dos pedidos (el estado tarda en llegar).
+  const busy = useRef(false);
+  // Respaldo del carrito: lo último que se guardó y si sigue en camino.
+  const backup = useRef<{ key: string; request: Promise<unknown> }>({ key: "", request: Promise.resolve() });
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
 
   // Si regresa de la página de Clip con "atrás", el navegador puede devolver
@@ -117,6 +124,7 @@ export function StoreCheckout({
       if (!e.persisted) return;
       setPlaced(false);
       setSending(false);
+      busy.current = false;
       setPendingToken(readPendingPayment());
     };
     window.addEventListener("pageshow", onShow);
@@ -124,7 +132,7 @@ export function StoreCheckout({
   }, []);
 
   // Al cambiar de paso: arriba de la página y el foco en el título.
-  const view = ordering ? step : "carrito";
+  const view = ordering ? "pedir" : "carrito";
   const lastView = useRef(view);
   useEffect(() => {
     if (lastView.current === view) return;
@@ -132,18 +140,18 @@ export function StoreCheckout({
     window.scrollTo(0, 0);
     stepHeadingRef.current?.focus();
   }, [view]);
-  // De regreso en el carrito, el pedido se vuelve a revisar.
-  useEffect(() => {
-    if (!ordering) setStep("datos");
-  }, [ordering]);
 
   // El carrito se rehidrata en StoreNav; aquí se espera a que termine. Con
   // ?recuperar=<token> (recordatorio de carrito sin terminar,
-  // lib/saved-carts.ts) se agregan antes las piezas guardadas.
+  // lib/saved-carts.ts) se agregan antes las piezas guardadas; con
+  // ?cupon=<código> el cupón queda puesto.
   useEffect(() => {
     let cancelled = false;
     const done = async () => {
-      const token = new URLSearchParams(window.location.search).get("recuperar");
+      const params = new URLSearchParams(window.location.search);
+      const token = params.get("recuperar");
+      const linkCoupon = cleanCode(params.get("cupon") ?? "");
+      if (linkCoupon) setCouponCode(linkCoupon);
       if (token) {
         try {
           const res = await fetch(`/api/tienda/carrito?recuperar=${encodeURIComponent(token)}`);
@@ -155,7 +163,9 @@ export function StoreCheckout({
         } catch {
           // Sin conexión: se queda el carrito que ya tenía.
         }
-        window.history.replaceState(null, "", window.location.pathname);
+      }
+      if (token || linkCoupon) {
+        window.history.replaceState(null, "", params.has("pedir") ? ORDER_HREF : CART_HREF);
       }
       if (!cancelled) setHydrated(true);
     };
@@ -211,7 +221,8 @@ export function StoreCheckout({
 
   const zone = config.zones.find((z) => z.id === zoneId) ?? null;
   const zoneDates = fulfillment === "ENVIO" ? (zone?.dates ?? []) : [];
-  const chosenDate = zoneDates.includes(deliveryDate) ? deliveryDate : "";
+  // Con un solo día posible no hay nada que elegir.
+  const chosenDate = zoneDates.length === 1 ? zoneDates[0] : zoneDates.includes(deliveryDate) ? deliveryDate : "";
   // null: con envío y sin zona elegida todavía.
   const shipping =
     fulfillment === "ENVIO" ? (zone ? deliveryFeeFor(subtotal, zone.fee, zone.freeFrom) : null) : 0;
@@ -288,40 +299,57 @@ export function StoreCheckout({
     );
   }
 
-  // Paso 1: valida los datos y pasa a confirmarlos.
-  function handleReview(e: React.FormEvent) {
+  // Respaldo del carrito, para recordárselo si no termina: en cuanto hay
+  // nombre y teléfono, y otra vez solo si algo cambió.
+  function backupCart() {
+    if (requiredProblem(name, "x", 2) || phoneProblem(phone, { required: true }) || items.length === 0) return;
+    const body = JSON.stringify({ name, phone, website, lines: items.map((i) => ({ variantId: i.variant.id, quantity: i.line.quantity })) });
+    if (backup.current.key === body) return;
+    const request = fetch("/api/tienda/carrito", { method: "POST", headers: { "Content-Type": "application/json" }, body }).catch(() => {});
+    backup.current = { key: body, request };
+  }
+
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (busy.current) return;
     setError(null);
-    if (couponPending) return;
+    backupCart();
     // S2: todos los campos a la vez (mismas reglas que lib/online-store.ts).
     const errors = collectErrors({
-      "order-name": requiredProblem(name, "Tu nombre es obligatorio."),
-      "order-phone": phoneProblem(phone, { required: true, label: "Tu teléfono", requiredMessage: "Tu teléfono es obligatorio." }),
       "order-zone": fulfillment === "ENVIO" && !zone ? "Elige tu zona de entrega." : null,
       "order-date": zoneDates.length > 0 && !chosenDate ? "Elige qué día quieres recibir tu pedido." : null,
-      "order-address": fulfillment === "ENVIO" ? requiredProblem(address, "La dirección de entrega es obligatoria.") : null,
+      "order-phone": phoneProblem(phone, { required: true, label: "Tu teléfono", requiredMessage: "Tu teléfono es obligatorio." }),
+      "order-name": requiredProblem(name, "Tu nombre es obligatorio."),
+      "order-address": fulfillment === "ENVIO" ? requiredProblem(street, "La dirección de entrega es obligatoria.") : null,
+      "order-privacy": privacyAccepted ? null : "Acéptalos para pedir.",
     });
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
-      focusFirstError(errors, ["order-zone", "order-date", "order-name", "order-phone", "order-address"]);
+      focusFirstError(errors, ["order-zone", "order-date", "order-phone", "order-name", "order-address", "order-privacy"]);
       return;
     }
-    // Respaldo del carrito, para recordárselo si no termina (no se espera).
-    void fetch("/api/tienda/carrito", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, phone, website, lines: items.map((i) => ({ variantId: i.variant.id, quantity: i.line.quantity })) }),
-    }).catch(() => {});
-    setStep("confirmar");
+    const problem = overStock
+      ? "Ya no hay tantas piezas: ajusta tu carrito para pedir."
+      : couponPending
+        ? "Estamos calculando tu descuento. Intenta de nuevo en un momento."
+        : null;
+    if (problem) {
+      setError(problem);
+      requestAnimationFrame(() => errorRef.current?.focus());
+      return;
+    }
+    void placeOrder();
   }
 
-  // Paso 2: envía el pedido. La animación dura al menos un momento para que
+  // Envía el pedido. La animación dura al menos un momento para que
   // se alcance a leer, aunque el servidor conteste al instante.
   async function placeOrder() {
-    setError(null);
+    busy.current = true;
     setSending(true);
     const minimum = new Promise((resolve) => setTimeout(resolve, 2200));
     try {
+      // Que el respaldo no llegue después del pedido: quedaría "sin terminar".
+      await Promise.race([backup.current.request, new Promise((resolve) => setTimeout(resolve, 3000))]);
       const [res] = await Promise.all([
         fetch("/api/tienda/pedido", {
           method: "POST",
@@ -331,7 +359,7 @@ export function StoreCheckout({
             fulfillment,
             name,
             phone,
-            address: fulfillment === "ENVIO" ? address : undefined,
+            address: fulfillment === "ENVIO" ? joinAddress(street, hint) : undefined,
             deliveryZoneId: fulfillment === "ENVIO" ? zone?.id : undefined,
             deliveryDate: chosenDate || undefined,
             notes,
@@ -366,6 +394,7 @@ export function StoreCheckout({
       }
       if (data?.ok && data.publicToken) {
         trackStoreEvent("PEDIDO", { orderToken: data.publicToken });
+        celebrateOrder(data.publicToken);
         setPlaced(true);
         clear();
         router.push(`/tienda/pedido/${data.publicToken}`);
@@ -378,6 +407,7 @@ export function StoreCheckout({
       setError("No hay conexión. Revisa tu internet e intenta de nuevo.");
     }
     setSending(false);
+    busy.current = false;
     requestAnimationFrame(() => errorRef.current?.focus());
   }
 
@@ -385,443 +415,426 @@ export function StoreCheckout({
   // la zona (o el campo) desaparece, en vez de seguir diciendo "Revisa el
   // campo marcado." hasta el siguiente intento.
   const fieldCount = Object.keys(fieldErrors).length;
-  const shownError = error ?? (fieldCount > 0 ? errorSummary(fieldErrors) : null);
+  // Si el cupón dejó de valer, el motivo ya sale junto al cupón.
+  const shownError =
+    error && couponError ? "Quitamos el descuento: revisa tu total." : (error ?? (fieldCount > 0 ? errorSummary(fieldErrors) : null));
   const errorBox = shownError && (
     <div ref={errorRef} tabIndex={-1} className="outline-none">
       <PdpAlert>{shownError}</PdpAlert>
     </div>
   );
 
-  if (step === "confirmar") {
-    const deliveryText =
-      fulfillment === "RECOGER"
-        ? config.storeAddress
-          ? `Recoges en tienda: ${displayAddress(config.storeAddress)}`
-          : "Recoges en tienda"
-        : `Envío a domicilio${zone && config.zones.length > 1 ? ` (${zone.name})` : ""}: ${address.trim()}${
-            chosenDate ? `. Llega el ${formatDeliveryDate(chosenDate, config.today)}` : ""
-          }`;
-    return (
-      <div data-vista="carrito" className="mx-auto flex max-w-xl flex-col gap-5 pb-8 pt-5">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setStep("datos")}
-            aria-label="Volver a editar tu pedido"
-            className="inline-flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-pdp-surface text-pdp-ink"
-          >
-            <ChevronLeft className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
-          </button>
-          <div>
-            <h1 ref={stepHeadingRef} tabIndex={-1} className="text-[30px] font-semibold leading-tight tracking-[-0.5px] outline-none">
-              Confirma tu pedido
-            </h1>
-            <p className="text-sm text-pdp-text-2">Revisa que todo esté bien antes de enviarlo.</p>
-          </div>
-        </div>
-
-        <section aria-labelledby="confirmar-datos" className="flex flex-col gap-3 rounded-pdp-panel bg-pdp-surface p-4">
-          <h2 id="confirmar-datos" className="text-base font-semibold">
-            Tus datos
-          </h2>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-            <dt className="text-pdp-text-2">Nombre</dt>
-            <dd className="font-medium">{name.trim()}</dd>
-            <dt className="text-pdp-text-2">WhatsApp</dt>
-            <dd className="font-medium tabular-nums">{phone.trim()}</dd>
-            <dt className="text-pdp-text-2">Entrega</dt>
-            <dd className="font-medium">{deliveryText}</dd>
-            {config.onlinePayment && (
-              <>
-                <dt className="text-pdp-text-2">Pago</dt>
-                <dd className="font-medium">{payOnline ? "En línea, con tarjeta" : fulfillment === "RECOGER" ? "Al recoger" : "Al recibir"}</dd>
-              </>
-            )}
-            {notes.trim() && (
-              <>
-                <dt className="text-pdp-text-2">Notas</dt>
-                <dd className="font-medium">{notes.trim()}</dd>
-              </>
-            )}
-          </dl>
-        </section>
-
-        <section aria-labelledby="confirmar-productos" className="flex flex-col gap-3 rounded-pdp-panel bg-pdp-surface p-4">
-          <h2 id="confirmar-productos" className="text-base font-semibold">
-            Productos · {piecesLabel(pieces)}
-          </h2>
-          <ItemList items={items} />
-          <Totals
-            subtotal={subtotal}
-            discount={couponPending ? null : discount}
-            discountLabel={coupon?.label ?? null}
-            shipping={shipping}
-            fulfillment={fulfillment}
-            deliveryFee={zone?.fee ?? config.zones[0]?.fee ?? 0}
-            freeDeliveryFrom={(zone ?? (config.zones.length === 1 ? config.zones[0] : null))?.freeFrom ?? null}
-            paymentMethods={config.paymentMethods}
-            payOnline={payOnline}
-          />
-        </section>
-
-        <label className="flex min-h-11 items-start gap-3 text-sm">
-          <input
-            type="checkbox"
-            className="mt-0.5 h-5 w-5 flex-shrink-0"
-            checked={privacyAccepted}
-            onChange={(e) => setPrivacyAccepted(e.target.checked)}
-          />
-          <span>
-            Leí y acepto el{" "}
-            <Link href="/privacidad" target="_blank" className="underline underline-offset-2 hover:text-pdp-caramel-dark">
-              aviso de privacidad
-            </Link>{" "}
-            y los{" "}
-            <Link href="/terminos" target="_blank" className="underline underline-offset-2 hover:text-pdp-caramel-dark">
-              términos y cambios
-            </Link>
-            .
-          </span>
-        </label>
-
-        {couponError && <PdpAlert tone="warning">{couponError} Quitamos el descuento: revisa tu total.</PdpAlert>}
-        {errorBox}
-        <button
-          type="button"
-          onClick={placeOrder}
-          className={cn(pdpPrimaryButton, "h-[60px] w-full rounded-[20px]")}
-          disabled={!privacyAccepted || overStock || couponPending || items.length === 0}
-        >
-          {payOnline ? "Ir a pagar" : "Hacer pedido"}
-        </button>
-        <button type="button" onClick={() => setStep("datos")} className={secondaryButton}>
-          Editar pedido
-        </button>
-      </div>
-    );
-  }
+  const field = (id: string) => ({ id, ...invalidProps(id, fieldErrors) });
+  const corrected = (id: string) => setFieldErrors((f) => withoutError(f, id));
+  const showDelivery = config.pickupEnabled || config.zones.length > 1 || zoneDates.length > 0;
+  const freeFrom = zone?.freeFrom ?? null;
+  const missingForFree =
+    fulfillment === "ENVIO" && zone && zone.fee > 0 && freeFrom !== null && subtotal < freeFrom ? freeFrom - subtotal : 0;
+  // Sin zona o con el descuento a medias, el botón no dice un total que cambia.
+  const totalText = shipping === null || couponPending ? null : formatStorePrice(total);
+  const moment = fulfillment === "RECOGER" ? "al recoger" : "al recibir";
 
   return (
-    <div data-vista="carrito" className="grid gap-5 pb-8 pt-5 md:grid-cols-[1fr_minmax(0,26rem)] md:gap-8">
-      <div className="flex flex-col gap-5">
-        <div className="flex items-center gap-3">
-          <Link
-            href={CART_HREF}
-            aria-label="Volver a tu carrito"
-            className="inline-flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-pdp-surface text-pdp-ink"
-          >
-            <ChevronLeft className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
+    <form
+      data-vista="carrito"
+      onSubmit={handleSubmit}
+      onBlur={backupCart}
+      noValidate
+      className="-mx-1 flex flex-col gap-4 pb-32 pt-3 md:mx-auto md:max-w-[1040px] md:pb-10"
+    >
+      <div className="flex items-center gap-3">
+        <Link
+          href={CART_HREF}
+          aria-label="Volver a tu carrito"
+          className="inline-flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-pdp-surface text-pdp-ink"
+        >
+          <ChevronLeft className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
+        </Link>
+        <h1
+          ref={stepHeadingRef}
+          tabIndex={-1}
+          className="text-[28px] font-bold leading-8 tracking-[-0.5px] outline-none md:text-[44px] md:leading-[46px] md:tracking-[-1px]"
+        >
+          {config.pickupEnabled ? "Tu pedido" : "¿A dónde lo llevamos?"}
+        </h1>
+      </div>
+      {pendingNotice}
+      {removedNotice}
+      {overStock && (
+        <PdpAlert tone="warning">
+          Ya no hay tantas piezas.{" "}
+          <Link href={CART_HREF} className="font-semibold underline underline-offset-2">
+            Ajusta tu carrito
           </Link>
-          <h1 ref={stepHeadingRef} tabIndex={-1} className="text-[30px] font-bold leading-9 tracking-[-0.5px] outline-none">
-            Tu pedido
-          </h1>
-        </div>
-        {pendingNotice}
-        {removedNotice}
-        {overStock && (
-          <PdpAlert tone="warning">
-            Ya no hay tantas piezas.{" "}
-            <Link href={CART_HREF} className="font-semibold underline underline-offset-2">
-              Ajusta tu carrito
-            </Link>
-          </PdpAlert>
-        )}
+        </PdpAlert>
+      )}
 
-        <section aria-labelledby="entrega-titulo" className="flex flex-col gap-3 rounded-pdp-panel bg-pdp-surface p-4">
-          <h2 id="entrega-titulo" className="text-base font-semibold">
-            ¿Cómo lo quieres recibir?
-          </h2>
-          {config.pickupEnabled && config.deliveryEnabled ? (
-            <div role="radiogroup" aria-labelledby="entrega-titulo" className="grid gap-2 sm:grid-cols-2">
-              <DeliveryOption
-                name="entrega"
-                value="RECOGER"
-                checked={fulfillment === "RECOGER"}
-                onChange={() => setFulfillment("RECOGER")}
-                title="Recoger en tienda"
-                detail={config.storeAddress ? displayAddress(config.storeAddress) : "En la tienda"}
-                Icon={Store}
-              />
-              <DeliveryOption
-                name="entrega"
-                value="ENVIO"
-                checked={fulfillment === "ENVIO"}
-                onChange={() => setFulfillment("ENVIO")}
-                title="Envío a domicilio"
-                detail="Te lo llevamos"
-                Icon={Truck}
-              />
-            </div>
-          ) : null}
-          {fulfillment === "RECOGER" ? (
-            <div className="flex flex-col gap-1 text-sm text-pdp-text-2">
-              <p>
-                Recoges en tienda
-                {config.storeAddress ? (
-                  <>
-                    :{" "}
-                    <a
-                      href={mapsUrl(config.storeAddress)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-pdp-ink underline underline-offset-2 hover:text-pdp-caramel-dark"
-                    >
-                      {displayAddress(config.storeAddress)}
-                    </a>
-                  </>
-                ) : null}
-                . Te avisamos por WhatsApp cuando esté listo.
-              </p>
-              {config.storeHours && <p>Horario: {config.storeHours}</p>}
-            </div>
-          ) : config.zones.length > 1 ? (
-            <div className="flex flex-col gap-2">
-              <p id="zona-titulo" className="text-sm font-semibold">
-                Tu zona
-              </p>
-              <div
-                id="order-zone"
-                role="radiogroup"
-                aria-labelledby="zona-titulo"
-                tabIndex={-1}
-                aria-invalid={fieldErrors["order-zone"] ? true : undefined}
-                aria-describedby={fieldErrors["order-zone"] ? "order-zone-error" : undefined}
-                className="grid gap-2 outline-none sm:grid-cols-2"
-              >
-                {config.zones.map((z) => (
+      <div className="grid items-start gap-4 md:grid-cols-2 md:gap-8">
+        <div className="flex min-w-0 flex-col gap-4">
+          {showDelivery && (
+            <section aria-labelledby="entrega-titulo" className={cn(PANEL, "gap-3.5")}>
+              <h2 id="entrega-titulo" className="text-[17px] font-semibold">
+                {config.pickupEnabled ? "¿Cómo lo quieres recibir?" : "Tu entrega"}
+              </h2>
+              {config.pickupEnabled && config.deliveryEnabled && (
+                <div role="radiogroup" aria-labelledby="entrega-titulo" className="grid gap-2">
                   <DeliveryOption
-                    key={z.id}
-                    name="zona"
-                    value={z.id}
-                    checked={zoneId === z.id}
-                    onChange={(id) => {
-                      setZoneId(id);
-                      setFieldErrors((f) => withoutError(f, "order-zone"));
-                    }}
-                    title={z.name}
-                    detail={`${z.area ? `${z.area} · ` : ""}Envío ${formatCurrency(z.fee)}`}
-                    Icon={MapPin}
+                    name="entrega"
+                    value="RECOGER"
+                    checked={fulfillment === "RECOGER"}
+                    onChange={() => setFulfillment("RECOGER")}
+                    title="Recoger en tienda"
+                    detail={config.storeAddress ? displayAddress(config.storeAddress) : "En la tienda"}
+                    Icon={Store}
                   />
-                ))}
-              </div>
-              <PdpFieldError id="order-zone-error" live={false}>{fieldErrors["order-zone"]}</PdpFieldError>
-            </div>
-          ) : (
-            <p className="text-sm text-pdp-text-2">
-              {zone ? `Entregamos en: ${zone.name}${zone.area ? ` (${zone.area})` : ""}.` : "Te lo llevamos a domicilio."}
-            </p>
+                  <DeliveryOption
+                    name="entrega"
+                    value="ENVIO"
+                    checked={fulfillment === "ENVIO"}
+                    onChange={() => setFulfillment("ENVIO")}
+                    title="Envío a domicilio"
+                    detail="Te lo llevamos"
+                    Icon={Truck}
+                  />
+                </div>
+              )}
+              {fulfillment === "RECOGER" && (!config.deliveryEnabled || config.storeAddress || config.storeHours) && (
+                <div className="flex flex-col gap-1 text-base text-pdp-text-2">
+                  <p>
+                    Recoges en tienda
+                    {config.storeAddress && (
+                      <>
+                        :{" "}
+                        <a
+                          href={mapsUrl(config.storeAddress)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-pdp-ink underline underline-offset-2"
+                        >
+                          {displayAddress(config.storeAddress)}
+                        </a>
+                      </>
+                    )}
+                  </p>
+                  {config.storeHours && <p>Horario: {config.storeHours}</p>}
+                </div>
+              )}
+              {fulfillment === "ENVIO" && config.zones.length > 1 && (
+                <div className="flex flex-col gap-2">
+                  <p id="zona-titulo" className="text-[17px] font-semibold">
+                    Tu zona
+                  </p>
+                  <div {...field("order-zone")} role="radiogroup" aria-labelledby="zona-titulo" tabIndex={-1} className="grid gap-2 outline-none">
+                    {config.zones.map((z) => (
+                      <DeliveryOption
+                        key={z.id}
+                        name="zona"
+                        value={z.id}
+                        checked={zoneId === z.id}
+                        onChange={(id) => {
+                          setZoneId(id);
+                          corrected("order-zone");
+                        }}
+                        title={z.name}
+                        detail={`${z.area ? `${z.area} · ` : ""}Envío ${formatStorePrice(z.fee)}`}
+                        Icon={MapPin}
+                      />
+                    ))}
+                  </div>
+                  <PdpFieldError id="order-zone-error" live={false}>{fieldErrors["order-zone"]}</PdpFieldError>
+                </div>
+              )}
+              {zoneDates.length === 1 && <p className="text-lg font-semibold">Llega el {formatDeliveryDate(chosenDate, config.today)}</p>}
+              {zoneDates.length > 1 && (
+                <div className="flex flex-col gap-2">
+                  <p id="fecha-titulo" className="text-[17px] font-semibold">
+                    ¿Qué día te lo llevamos?
+                  </p>
+                  <div
+                    {...field("order-date")}
+                    role="radiogroup"
+                    aria-labelledby="fecha-titulo"
+                    tabIndex={-1}
+                    className="grid grid-cols-2 gap-2 outline-none"
+                    data-testid="fechas-entrega"
+                  >
+                    {zoneDates.map((d) => {
+                      // "Hoy" / "jueves 24 de diciembre", o "Lunes" / "28 de diciembre".
+                      const text = formatDeliveryDate(d, config.today);
+                      const [first, rest] = text.includes(", ")
+                        ? text.split(", ")
+                        : [text.slice(0, text.indexOf(" ")), text.slice(text.indexOf(" ") + 1)];
+                      return (
+                        <DeliveryOption
+                          key={d}
+                          name="fecha-entrega"
+                          value={d}
+                          checked={chosenDate === d}
+                          onChange={(v) => {
+                            setDeliveryDate(v);
+                            corrected("order-date");
+                          }}
+                          title={sentenceCase(first)}
+                          detail={rest}
+                          Icon={CalendarDays}
+                        />
+                      );
+                    })}
+                  </div>
+                  <PdpFieldError id="order-date-error" live={false}>{fieldErrors["order-date"]}</PdpFieldError>
+                </div>
+              )}
+            </section>
           )}
-          {zoneDates.length > 0 && (
-            <div className="flex flex-col gap-2">
-              <p id="fecha-titulo" className="text-sm font-semibold">
-                ¿Qué día te lo llevamos?
-              </p>
-              <div
-                id="order-date"
-                role="radiogroup"
-                aria-labelledby="fecha-titulo"
-                tabIndex={-1}
-                aria-invalid={fieldErrors["order-date"] ? true : undefined}
-                aria-describedby={fieldErrors["order-date"] ? "order-date-error" : undefined}
-                className="grid grid-cols-2 gap-2 outline-none sm:grid-cols-3"
-                data-testid="fechas-entrega"
-              >
-                {zoneDates.map((d) => {
-                  // "Hoy" / "jueves 24 de diciembre", o "Lunes" / "28 de diciembre".
-                  const text = formatDeliveryDate(d, config.today);
-                  const [first, rest] = text.includes(", ")
-                    ? text.split(", ")
-                    : [text.slice(0, text.indexOf(" ")), text.slice(text.indexOf(" ") + 1)];
-                  return (
-                    <DeliveryOption
-                      key={d}
-                      name="fecha-entrega"
-                      value={d}
-                      checked={chosenDate === d}
-                      onChange={(v) => {
-                        setDeliveryDate(v);
-                        setFieldErrors((f) => withoutError(f, "order-date"));
-                      }}
-                      title={first.charAt(0).toUpperCase() + first.slice(1)}
-                      detail={rest}
-                      Icon={CalendarDays}
-                    />
-                  );
-                })}
-              </div>
-              <PdpFieldError id="order-date-error" live={false}>{fieldErrors["order-date"]}</PdpFieldError>
-            </div>
-          )}
-          {!config.onlinePayment && (
-            <p className="flex items-center gap-2 text-sm font-medium text-pdp-ink">
-              <CircleCheck className="h-5 w-5 flex-shrink-0 text-pdp-caramel-dark" strokeWidth={2} aria-hidden="true" />
-              Pagas al recibir tu pedido
-            </p>
-          )}
-        </section>
 
-        {config.onlinePayment && (
-          <section aria-labelledby="pago-titulo" className="flex flex-col gap-3 rounded-pdp-panel bg-pdp-surface p-4">
-            <h2 id="pago-titulo" className="text-base font-semibold">
-              ¿Cómo lo quieres pagar?
-            </h2>
-            <div role="radiogroup" aria-labelledby="pago-titulo" className="grid gap-2 sm:grid-cols-2">
-              <DeliveryOption
-                name="pago"
-                value="AL_RECIBIR"
-                checked={payment === "AL_RECIBIR"}
-                onChange={() => setPayment("AL_RECIBIR")}
-                title={fulfillment === "RECOGER" ? "Al recoger" : "Al recibir"}
-                detail={config.paymentMethods.length > 0 ? sentenceCase(paymentMethodsPhrase(config.paymentMethods)) : "Pagas al tener tu pedido"}
-                Icon={HandCoins}
+          <section aria-label="Tus datos" className={cn(PANEL, "gap-3.5")}>
+            <div className="flex flex-col gap-1.5">
+              <PdpLabel htmlFor="order-phone" className={LABEL}>
+                Tu WhatsApp
+              </PdpLabel>
+              <input
+                {...field("order-phone")}
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel-national"
+                placeholder="10 dígitos"
+                maxLength={20}
+                value={phone}
+                onChange={(e) => {
+                  setPhone(e.target.value);
+                  corrected("order-phone");
+                }}
+                className={INPUT}
               />
-              <DeliveryOption
-                name="pago"
-                value="EN_LINEA"
-                checked={payment === "EN_LINEA"}
-                onChange={() => setPayment("EN_LINEA")}
-                title="En línea, ahora"
-                detail="Tarjeta de crédito o débito"
-                Icon={CreditCard}
+              <PdpFieldError id="order-phone-error" live={false}>{fieldErrors["order-phone"]}</PdpFieldError>
+              <p className="text-base leading-5 text-pdp-text-2">Guardamos tu carrito con este número, por si no lo terminas.</p>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <PdpLabel htmlFor="order-name" className={LABEL}>
+                Tu nombre
+              </PdpLabel>
+              <input
+                {...field("order-name")}
+                autoComplete="name"
+                maxLength={80}
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  corrected("order-name");
+                }}
+                className={INPUT}
               />
+              <PdpFieldError id="order-name-error" live={false}>{fieldErrors["order-name"]}</PdpFieldError>
+            </div>
+            {fulfillment === "ENVIO" && (
+              <>
+                <div className="flex flex-col gap-1.5">
+                  <PdpLabel htmlFor="order-address" className={LABEL}>
+                    Calle, número y colonia
+                  </PdpLabel>
+                  <input
+                    {...field("order-address")}
+                    autoComplete="street-address"
+                    maxLength={addressRoom(hint)}
+                    value={street}
+                    onChange={(e) => {
+                      setStreet(e.target.value);
+                      corrected("order-address");
+                    }}
+                    className={INPUT}
+                  />
+                  <PdpFieldError id="order-address-error" live={false}>{fieldErrors["order-address"]}</PdpFieldError>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <PdpLabel htmlFor="order-hint" className={LABEL}>
+                    ¿Cómo llegamos? (opcional)
+                  </PdpLabel>
+                  <input
+                    id="order-hint"
+                    autoComplete="off"
+                    maxLength={addressRoom(street)}
+                    placeholder="Portón verde, tocar fuerte"
+                    value={hint}
+                    onChange={(e) => setHint(e.target.value)}
+                    className={INPUT}
+                  />
+                </div>
+                {zone && config.zones.length === 1 && (
+                  <p className="text-base text-pdp-text-2">
+                    Entregamos en {zone.name}
+                    {zone.area ? ` (${zone.area})` : ""}.
+                  </p>
+                )}
+              </>
+            )}
+            <details>
+              <summary className={FOLD}>Agregar una nota</summary>
+              <div className="flex flex-col gap-1.5 pb-1">
+                <PdpLabel htmlFor="order-notes" className="sr-only">
+                  Nota para tu pedido
+                </PdpLabel>
+                <input id="order-notes" maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} className={INPUT} />
+              </div>
+            </details>
+            <div aria-hidden="true" className="absolute -left-[10000px] h-px w-px overflow-hidden">
+              <label htmlFor="order-website">No llenar</label>
+              <input id="order-website" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
             </div>
           </section>
-        )}
+        </div>
 
-        <CouponSection
-          signedIn={customer !== null}
-          coupons={coupons}
-          points={points}
-          selected={couponCode}
-          applied={coupon}
-          error={couponError}
-          onSelect={(code) => {
-            setCouponError(null);
-            setCouponCode(code);
-          }}
-        />
-      </div>
+        <div className="flex min-w-0 flex-col gap-4">
+          <section aria-label="Resumen" className={cn(PANEL, "gap-3.5")}>
+            <ItemThumbs items={items} />
+            <dl className="flex flex-col gap-1.5 text-lg tabular-nums">
+              <div className="flex justify-between gap-3.5">
+                <dt>Productos</dt>
+                <dd>{formatStorePrice(subtotal)}</dd>
+              </div>
+              {couponCode && (
+                <div className="flex justify-between gap-3.5 text-pdp-ok" data-testid="resumen-descuento">
+                  <dt className="min-w-0">Descuento{coupon && ` · ${coupon.label}`}</dt>
+                  <dd className="font-bold">{coupon ? `−${formatStorePrice(discount)}` : "Calculando…"}</dd>
+                </div>
+              )}
+              {fulfillment === "ENVIO" && (
+                <div className="flex justify-between gap-3.5">
+                  <dt>Envío</dt>
+                  <dd className="font-bold">{shipping === null ? "Según tu zona" : shipping === 0 ? "Gratis" : formatStorePrice(shipping)}</dd>
+                </div>
+              )}
+              <div className="flex items-baseline justify-between gap-3.5 border-t border-pdp-border pt-2 font-bold" data-testid="pedir-total">
+                <dt>{shipping === null ? "Total sin envío" : "Total"}</dt>
+                <dd className="text-[30px] leading-[34px]">{formatStorePrice(total)}</dd>
+              </div>
+            </dl>
+            {missingForFree > 0 && (
+              <p className="text-base text-pdp-text-2">Con {formatStorePrice(missingForFree)} más, tu envío es gratis.</p>
+            )}
+            <CouponSection
+              signedIn={customer !== null}
+              coupons={coupons}
+              points={points}
+              selected={couponCode}
+              applied={coupon}
+              error={couponError}
+              onSelect={(code) => {
+                setError(null);
+                setCouponError(null);
+                setCouponCode(code);
+              }}
+            />
+          </section>
 
-      <form onSubmit={handleReview} noValidate className="flex flex-col gap-4 self-start">
-        <div className="flex flex-col gap-4 rounded-pdp-panel bg-pdp-surface p-4">
-          <h2 className="text-base font-semibold">Tus datos</h2>
-          <div className="flex flex-col gap-1.5">
-            <PdpLabel htmlFor="order-name">Tu nombre</PdpLabel>
-            <input
-              id="order-name"
-              autoComplete="name"
-              maxLength={80}
-              value={name}
-              {...invalidProps("order-name", fieldErrors)}
-              onChange={(e) => {
-                setName(e.target.value);
-                setFieldErrors((f) => withoutError(f, "order-name"));
-              }}
-              className={pdpInput}
-            />
-            <PdpFieldError id="order-name-error" live={false}>{fieldErrors["order-name"]}</PdpFieldError>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <PdpLabel htmlFor="order-phone">Teléfono (WhatsApp)</PdpLabel>
-            <input
-              id="order-phone"
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel-national"
-              placeholder="10 dígitos"
-              maxLength={20}
-              value={phone}
-              {...invalidProps("order-phone", fieldErrors)}
-              onChange={(e) => {
-                setPhone(e.target.value);
-                setFieldErrors((f) => withoutError(f, "order-phone"));
-              }}
-              className={pdpInput}
-            />
-            <PdpFieldError id="order-phone-error" live={false}>{fieldErrors["order-phone"]}</PdpFieldError>
-            <p className="text-xs text-pdp-text-2">Al revisar tu pedido guardamos tu carrito con este número, por si no lo terminas.</p>
-          </div>
-          {fulfillment === "ENVIO" && (
-            <div className="flex flex-col gap-1.5">
-              <PdpLabel htmlFor="order-address">Dirección de entrega</PdpLabel>
-              <textarea
-                id="order-address"
-                autoComplete="street-address"
-                rows={3}
-                maxLength={300}
-                placeholder="Calle, número, colonia y referencias"
-                value={address}
-                {...invalidProps("order-address", fieldErrors)}
-                onChange={(e) => {
-                  setAddress(e.target.value);
-                  setFieldErrors((f) => withoutError(f, "order-address"));
-                }}
-                className={pdpTextarea}
-              />
-              <PdpFieldError id="order-address-error" live={false}>{fieldErrors["order-address"]}</PdpFieldError>
+          {config.onlinePayment ? (
+            <section aria-labelledby="pago-titulo" className={cn(PANEL, "gap-3.5")}>
+              <h2 id="pago-titulo" className="text-[17px] font-semibold">
+                ¿Cómo lo quieres pagar?
+              </h2>
+              <div role="radiogroup" aria-labelledby="pago-titulo" className="grid gap-2">
+                <DeliveryOption
+                  name="pago"
+                  value="AL_RECIBIR"
+                  checked={payment === "AL_RECIBIR"}
+                  onChange={() => setPayment("AL_RECIBIR")}
+                  title={sentenceCase(moment)}
+                  detail={config.paymentMethods.length > 0 ? sentenceCase(paymentMethodsPhrase(config.paymentMethods)) : "Pagas al tener tu pedido"}
+                  Icon={HandCoins}
+                />
+                <DeliveryOption
+                  name="pago"
+                  value="EN_LINEA"
+                  checked={payment === "EN_LINEA"}
+                  onChange={() => setPayment("EN_LINEA")}
+                  title="En línea, ahora"
+                  detail="Tarjeta de crédito o débito"
+                  Icon={CreditCard}
+                />
+              </div>
+              {payOnline && (
+                <p className="text-base text-pdp-text-2">
+                  Pagas en la página segura de Clip. Tienes {PAY_WINDOW_MINUTES} minutos; mientras, te apartamos tus piezas.
+                </p>
+              )}
+            </section>
+          ) : (
+            <div className="flex items-center gap-3.5 rounded-pdp-panel bg-pdp-tint-3 px-[18px] py-3.5 text-base" data-testid="pedir-pago">
+              <Banknote className="h-[30px] w-[30px] flex-shrink-0" strokeWidth={2} aria-hidden="true" />
+              <p>
+                <strong className="block text-[17px]">Pagas {moment}</strong>
+                {config.paymentMethods.length > 0 && sentenceCase(paymentMethodsPhrase(config.paymentMethods))}
+              </p>
             </div>
           )}
-          <div className="flex flex-col gap-1.5">
-            <PdpLabel htmlFor="order-notes">Notas (opcional)</PdpLabel>
-            <input id="order-notes" maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} className={pdpInput} />
+
+          <div>
+            <label className="flex min-h-12 cursor-pointer items-center gap-3 text-base leading-[21px]">
+              <input
+                {...field("order-privacy")}
+                type="checkbox"
+                className="!h-7 !w-7 flex-shrink-0 scroll-mb-36"
+                checked={privacyAccepted}
+                onChange={(e) => {
+                  setPrivacyAccepted(e.target.checked);
+                  corrected("order-privacy");
+                }}
+              />
+              <span>
+                Acepto el{" "}
+                <Link href="/privacidad" target="_blank" className="underline underline-offset-2">
+                  aviso de privacidad
+                </Link>{" "}
+                y los{" "}
+                <Link href="/terminos" target="_blank" className="underline underline-offset-2">
+                  términos
+                </Link>
+              </span>
+            </label>
+            <PdpFieldError id="order-privacy-error" live={false}>{fieldErrors["order-privacy"]}</PdpFieldError>
           </div>
 
-          <div aria-hidden="true" className="absolute -left-[10000px] h-px w-px overflow-hidden">
-            <label htmlFor="order-website">No llenar</label>
-            <input id="order-website" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
+          {errorBox}
+          {/* En el celular va fijo abajo; el espacio lo deja el pb-32 del formulario. */}
+          <div className="max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-20 max-md:border-t max-md:border-pdp-border max-md:bg-pdp-bg max-md:px-4 max-md:pb-[max(1rem,env(safe-area-inset-bottom))] max-md:pt-3">
+            <button type="submit" className={cartPrimaryButton}>
+              {payOnline ? "Ir a pagar" : "Hacer pedido"}
+              {totalText && ` · ${totalText}`}
+            </button>
           </div>
         </div>
-
-        <div className="flex flex-col gap-3 rounded-pdp-panel bg-pdp-surface p-4">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-base font-semibold">Productos · {piecesLabel(pieces)}</h2>
-            <Link href={CART_HREF} className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-2">
-              Cambiar
-            </Link>
-          </div>
-          <ItemList items={items} />
-          <Totals
-            subtotal={subtotal}
-            discount={couponPending ? null : discount}
-            discountLabel={coupon?.label ?? null}
-            shipping={shipping}
-            fulfillment={fulfillment}
-            deliveryFee={zone?.fee ?? config.zones[0]?.fee ?? 0}
-            freeDeliveryFrom={(zone ?? (config.zones.length === 1 ? config.zones[0] : null))?.freeFrom ?? null}
-            paymentMethods={config.paymentMethods}
-            payOnline={payOnline}
-          />
-        </div>
-
-        {errorBox}
-        <button
-          type="submit"
-          className={cn(pdpPrimaryButton, "h-[60px] w-full rounded-[20px]")}
-          disabled={overStock || couponPending || items.length === 0}
-        >
-          Revisar pedido
-        </button>
-        <Link href="/tienda" className={secondaryButton}>
-          Seguir comprando
-        </Link>
-      </form>
-    </div>
+      </div>
+    </form>
   );
 }
 
-const secondaryButton =
-  "inline-flex h-14 w-full items-center justify-center rounded-[20px] border-2 border-pdp-ink bg-pdp-surface px-6 text-base font-semibold text-pdp-ink hover:bg-pdp-bg";
+const PANEL = "flex flex-col rounded-pdp-panel bg-pdp-surface p-5";
+const LABEL = "text-[17px] font-semibold";
+// scroll-mb: al enfocarlo no queda debajo del botón fijo del celular.
+const INPUT = cn(pdpInput, "h-[58px] scroll-mb-36 border-2 text-[19px] font-medium");
+const FOLD =
+  "inline-flex min-h-11 cursor-pointer list-none items-center text-base font-semibold underline underline-offset-4 [&::-webkit-details-marker]:hidden";
 
-function ItemList({ items }: { items: CartItem[] }) {
+function ItemThumbs({ items }: { items: CartItem[] }) {
   return (
-    <ul className="flex flex-col gap-2 text-sm">
+    <ul aria-label="Productos de tu pedido" className="flex flex-wrap gap-2.5">
       {items.map(({ line, variant }) => (
-        <li key={variant.id} className="flex justify-between gap-3">
-          <span className="min-w-0 break-words">
-            <span className="font-semibold tabular-nums">{line.quantity} ×</span> {variant.productName}
-            {hasVariantName(variant.variantName) && <span className="text-pdp-text-2"> · {variant.variantName}</span>}
+        <li key={variant.id} className={cn("relative flex h-[66px] w-[66px] items-center justify-center rounded-2xl", tintClass(variant.tint))}>
+          <span className="sr-only">
+            {line.quantity} × {variant.productName}
+            {hasVariantName(variant.variantName) && ` · ${variant.variantName}`}
           </span>
-          <span className="font-medium tabular-nums">{formatCurrency(variant.price * line.quantity)}</span>
+          {variant.imageUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={variant.imageUrl} alt="" width={66} height={66} className="h-full w-full object-contain p-1.5 mix-blend-multiply" />
+          ) : (
+            <PawPrint className="h-7 w-7 text-pdp-text-2" strokeWidth={2} aria-hidden="true" />
+          )}
+          <span
+            aria-hidden="true"
+            className="absolute -right-1.5 -top-1.5 h-6 min-w-6 rounded-full bg-pdp-ink px-1.5 text-center text-sm font-semibold leading-6 text-pdp-surface"
+          >
+            {line.quantity}
+          </span>
         </li>
       ))}
     </ul>
@@ -829,86 +842,7 @@ function ItemList({ items }: { items: CartItem[] }) {
 }
 
 const sentenceCase = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-
-// Subtotal, entrega y total (en el carrito y al confirmar).
-function Totals({
-  subtotal,
-  discount,
-  discountLabel,
-  shipping,
-  fulfillment,
-  deliveryFee,
-  freeDeliveryFrom,
-  paymentMethods,
-  payOnline,
-}: {
-  subtotal: number;
-  // 0: sin cupón. null: calculándose.
-  discount: number | null;
-  discountLabel: string | null;
-  // null: falta elegir la zona.
-  shipping: number | null;
-  fulfillment: "RECOGER" | "ENVIO";
-  deliveryFee: number;
-  freeDeliveryFrom: number | null;
-  paymentMethods: string[];
-  payOnline: boolean;
-}) {
-  const moment = payOnline ? "en línea" : fulfillment === "RECOGER" ? "al recoger" : "al recibir";
-  // Cuánto falta para el envío gratis (solo si el envío cuesta y hay umbral).
-  const freeShippingNote =
-    fulfillment === "ENVIO" && deliveryFee > 0 && freeDeliveryFrom !== null
-      ? subtotal >= freeDeliveryFrom
-        ? { done: true, text: "¡Tu envío es gratis!" }
-        : { done: false, text: `Te faltan ${formatCurrency(freeDeliveryFrom - subtotal)} para envío gratis.` }
-      : null;
-  return (
-    <div className="flex flex-col gap-2 text-sm">
-      <dl className="flex flex-col gap-2">
-        <div className="flex justify-between">
-          <dt className="text-pdp-text-2">Subtotal</dt>
-          <dd className="font-medium tabular-nums">{formatCurrency(subtotal)}</dd>
-        </div>
-        {discount !== 0 && (
-          <div className="flex justify-between gap-3" data-testid="resumen-descuento">
-            <dt className="text-pdp-text-2">Descuento{discountLabel && ` · ${discountLabel}`}</dt>
-            <dd className="font-medium tabular-nums">{discount === null ? "Calculando…" : `−${formatCurrency(discount)}`}</dd>
-          </div>
-        )}
-        <div className="flex justify-between">
-          <dt className="text-pdp-text-2">{fulfillment === "ENVIO" ? "Envío" : "Entrega"}</dt>
-          <dd className="font-medium tabular-nums">
-            {shipping === null ? "Según tu zona" : shipping === 0 ? "Gratis" : formatCurrency(shipping)}
-          </dd>
-        </div>
-        <div className="mt-1 flex items-baseline justify-between gap-3 border-t border-pdp-border pt-3">
-          <dt className="text-base font-semibold">Total a pagar {moment}</dt>
-          <dd className="text-[22px] font-bold tabular-nums">{formatCurrency(Math.max(0, subtotal - (discount ?? 0)) + (shipping ?? 0))}</dd>
-        </div>
-      </dl>
-      {freeShippingNote && (
-        <p
-          className={cn(
-            "rounded-[12px] px-3 py-2 text-sm font-medium",
-            freeShippingNote.done ? "bg-pdp-tint-3 text-pdp-ink" : "bg-pdp-bg text-pdp-ink"
-          )}
-        >
-          {freeShippingNote.text}
-        </p>
-      )}
-      {payOnline && (
-        <p className="text-xs text-pdp-text-2">
-          Pagas con tarjeta en la página segura de Clip. Tienes {PAY_WINDOW_MINUTES} minutos para pagar; mientras, te apartamos tus piezas.
-        </p>
-      )}
-      {!payOnline && paymentMethods.length > 0 && (
-        <p className="text-xs text-pdp-text-2">
-          Pagas {moment}: {paymentMethodsPhrase(paymentMethods)}.
-        </p>
-      )}
-    </div>
-  );
-}
+const cleanCode = (text: string) => text.trim().toUpperCase().replace(/\s+/g, "").slice(0, 40);
 
 export type StoreCoupon = { code: string; label: string; expiresAt: string | null };
 export type StorePoints = { points: number; enabled: boolean; minPurchase: number };
@@ -930,7 +864,7 @@ async function quoteCoupon(code: string, items: { variantId: string; quantity: n
   }
 }
 
-// "Tus descuentos": con sesión, sus cupones (se elige uno); sin sesión, el
+// "Tengo un cupón", plegado; abierto si ya trae uno. Con sesión, sus cupones (se elige uno); sin sesión, el
 // enlace para entrar y volver aquí (el carrito vive en el navegador). Los
 // códigos generales se escriben, con o sin sesión.
 function CouponSection({
@@ -951,22 +885,27 @@ function CouponSection({
   onSelect: (code: string | null) => void;
 }) {
   const [typed, setTyped] = useState("");
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (selected !== null || error) setOpen(true);
+  }, [selected, error]);
   // Sus puntos se eligen como un cupón más: uno u otro, nunca los dos.
   const canUsePoints = points !== null && points.enabled && points.points > 0;
   const ownSelected = coupons.some((c) => c.code === selected) || (canUsePoints && selected === STORE_POINTS_CODE);
   // Un código general aplicado (no es uno de sus cupones).
   const generalCode = selected !== null && !ownSelected ? selected : null;
   function applyTyped() {
-    const code = typed.trim().toUpperCase().replace(/\s+/g, "");
+    const code = cleanCode(typed);
     if (!code) return;
     onSelect(code);
     setTyped("");
   }
   return (
-    <section aria-labelledby="descuentos-titulo" className="flex flex-col gap-3 rounded-pdp-panel bg-pdp-surface p-4" data-testid="tus-descuentos">
-      <h2 id="descuentos-titulo" className="text-base font-semibold">
-        Tus descuentos
-      </h2>
+    <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)} data-testid="tus-descuentos">
+      <summary id="descuentos-titulo" className={FOLD}>
+        {canUsePoints ? "Tengo un cupón o puntos" : "Tengo un cupón"}
+      </summary>
+      <div className="flex flex-col gap-3 pt-1">
       {!signedIn ? (
         <Link href="/cuenta/entrar?volver=carrito" className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-2">
           Entra a tu cuenta para usar tus descuentos
@@ -974,7 +913,7 @@ function CouponSection({
       ) : coupons.length === 0 && !canUsePoints ? (
         <p className="text-sm text-pdp-text-2">Por ahora no tienes cupones para usar aquí.</p>
       ) : (
-        <div role="radiogroup" aria-labelledby="descuentos-titulo" className="grid gap-2 sm:grid-cols-2">
+        <div role="radiogroup" aria-labelledby="descuentos-titulo" className="grid gap-2">
           {coupons.map((c) => (
             <DeliveryOption
               key={c.code}
@@ -1064,7 +1003,8 @@ function CouponSection({
             : null}
       </p>
       {error && <PdpAlert>{error}</PdpAlert>}
-    </section>
+      </div>
+    </details>
   );
 }
 

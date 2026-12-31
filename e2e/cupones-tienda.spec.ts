@@ -151,7 +151,8 @@ test("entra desde el carrito, elige su cupón y paga exactamente ese total al re
   await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
   await expect(page.getByTestId("resumen-descuento")).toHaveCount(0);
 
-  // Sin sesión: entrar y volver al mismo carrito.
+  // El cupón va plegado. Sin sesión: entrar y volver al mismo carrito.
+  await page.getByText("Tengo un cupón").click();
   await page.getByRole("link", { name: "Entra a tu cuenta para usar tus descuentos" }).click();
   await expect(page.getByRole("heading", { name: "Entra a tu cuenta" })).toBeVisible();
   await page.getByLabel("Teléfono (WhatsApp)").fill(ANA.phone);
@@ -162,6 +163,7 @@ test("entra desde el carrito, elige su cupón y paga exactamente ese total al re
 
   // Los de Cafetería no se ofrecen en la tienda.
   const discounts = page.getByTestId("tus-descuentos");
+  await discounts.locator("summary").click();
   await expect(discounts.getByRole("radio")).toHaveCount(2);
   await expect(discounts).not.toContainText(cafe.code);
   await discounts.getByRole("radio", { name: /^10%/ }).check();
@@ -169,19 +171,16 @@ test("entra desde el carrito, elige su cupón y paga exactamente ese total al re
 
   // El descuento no toca el envío.
   await page.getByRole("radio", { name: /Envío a domicilio/ }).check();
-  await page.getByLabel("Dirección de entrega").fill("Calle Uno 123");
-  await expect(page.getByTestId("resumen-descuento")).toContainText("−$20.00");
-  await expect(page.getByText("$240.00")).toBeVisible();
+  await page.getByLabel("Calle, número y colonia").fill("Calle Uno 123");
+  await expect(page.getByTestId("resumen-descuento")).toContainText("−$20");
+  await expect(page.getByTestId("pedir-total")).toContainText("$240");
+  await expect(page.getByRole("button", { name: "Hacer pedido · $240" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await page.getByRole("button", { name: "Revisar pedido" }).click();
-  await expect(page.getByRole("heading", { name: "Confirma tu pedido" })).toBeVisible();
-  await expect(page.getByTestId("resumen-descuento")).toContainText("−$20.00");
-  await expect(page.getByText("$240.00")).toBeVisible();
-  await page.getByLabel(/acepto el/).check();
+  await page.getByLabel(/Acepto el/).check();
   await page.getByRole("button", { name: "Hacer pedido" }).click();
   await page.waitForURL(/\/tienda\/pedido\/[a-z0-9]+$/);
-  await expect(page.getByTestId("pedido-descuento")).toContainText("−$20.00");
-  await expect(page.getByText("$240.00")).toBeVisible();
+  await expect(page.getByTestId("pedido-descuento")).toContainText("−$20");
+  await expect(page.getByTestId("pedido-total")).toContainText("$240");
 
   const placed = await db.onlineOrder.findFirstOrThrow({ where: { customerId: anaId }, orderBy: { createdAt: "desc" } });
   expect(placed.discountCodeId).toBe(mine.id);
@@ -322,17 +321,17 @@ test("si el cupón deja de valer antes de enviar, se avisa y se recalcula el tot
   await addFromProduct(page);
   await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
   await page.getByRole("radio", { name: /Recoger en tienda/ }).check();
+  await page.getByText("Tengo un cupón").click();
   await page.getByLabel("¿Tienes un código?").fill(mine.code);
   await page.getByRole("button", { name: "Aplicar" }).click();
-  await expect(page.getByTestId("resumen-descuento")).toContainText("−$20.00");
-  await page.getByRole("button", { name: "Revisar pedido" }).click();
-  await page.getByLabel(/acepto el/).check();
+  await expect(page.getByTestId("resumen-descuento")).toContainText("−$20");
+  await page.getByLabel(/Acepto el/).check();
   await db.discountCode.update({ where: { id: mine.id }, data: { isActive: false } });
   await page.getByRole("button", { name: "Hacer pedido" }).click();
   await expect(page.getByText("Este código de descuento ya no es válido.", { exact: true })).toBeVisible();
   await expect(page.getByText(/Quitamos el descuento: revisa tu total/)).toBeVisible();
   await expect(page.getByTestId("resumen-descuento")).toHaveCount(0);
-  await expect(page.getByText("Total a pagar al recoger").locator("..")).toContainText("$200.00");
+  await expect(page.getByTestId("pedir-total")).toContainText("$200");
   expect(await db.onlineOrder.count({ where: { discountCodeId: mine.id } })).toBe(0);
   // Ya vio el total nuevo: ahora sí se envía, sin descuento.
   await page.getByRole("button", { name: "Hacer pedido" }).click();

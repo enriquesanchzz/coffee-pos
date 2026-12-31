@@ -3811,3 +3811,15 @@ Fase 14 del rediseño. Sin migraciones, variables, rutas públicas ni pasos manu
 - **Carrito:** `/tienda/carrito`. "Pedir" lleva a la misma página con `?pedir=1` (entrega, pago, descuentos y datos), sin perder lo escrito al regresar. La fase 15 une esos pasos.
 - **Partes compartidas** (`cart-parts.tsx`, `use-cart-items.ts`): barra de envío, productos y "Deshacer".
 - **Envío** (`cartShipping` y `freeDeliveryProgress` en `lib/delivery-zones-shared.ts`): usan `deliveryFeeFor`, como el pedido. "Total con envío" solo si cuesta lo mismo en todas las zonas; la barra no sale sin envío gratis configurado o si alguna zona nunca es gratis.
+
+## Tienda en línea: pedir en una página y estado del pedido (31/12/2026)
+
+Fase 15 del rediseño. Sin migraciones, variables, rutas públicas ni pasos manuales.
+
+- **Pedir** (`store-checkout.tsx`, `?pedir=1`): datos, resumen, pago y "Hacer pedido · $X" en una sola página; ya no hay "Revisar pedido". Entrega, zona, fecha y forma de pago solo salen si hay más de una opción.
+- **Dirección** (`lib/delivery-address.ts`): "¿Cómo llegamos?" se guarda en el mismo campo que la calle ("Calle 1. Cómo llegar: portón verde"), 300 caracteres en total. Con sesión se llena con la dirección guardada.
+- **Carrito sin terminar:** se respalda en cuanto hay nombre y teléfono válidos. El pedido espera ese guardado para no quedar "sin terminar".
+- **Cupón:** plegado; `?cupon=CÓDIGO` en el enlace del carrito lo trae aplicado.
+- **Estado del pedido** (`app/tienda/pedido/[token]/page.tsx`): la celebración vive en memoria (`order-celebration.ts`), así que sale una vez y no al recargar. "En camino" es el estado LISTO. "Te avisamos por WhatsApp" depende de `willSendWhatsApp`.
+- **Puntos del pedido** (`orderEarnedPoints` en `lib/loyalty-points.ts`): los ya sumados si se cobró; si no, los que sumaría, con la misma cuenta que al cobrar.
+- **Cancelado:** "No se te cobró nada" solo sin pago en línea o si venció; si pagó, dice qué pasa con su reembolso. "Volver a pedir" (`reorder-button.tsx`) llena el carrito y avisa lo que ya no está.

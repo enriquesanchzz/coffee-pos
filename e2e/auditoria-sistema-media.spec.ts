@@ -107,13 +107,15 @@ test.describe("S2 formularios: todos los errores a la vez", () => {
       await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
       await expect(page.getByText(PRODUCT)).toBeVisible();
       await page.getByRole("radio", { name: /Envío a domicilio/ }).check();
-      await page.getByRole("button", { name: "Revisar pedido" }).click();
+      await page.getByRole("button", { name: /^Hacer pedido/ }).click();
 
-      await expect(page.getByRole("alert").filter({ hasText: "Revisa" })).toHaveText("Revisa los 3 campos marcados.");
+      await expect(page.getByRole("alert").filter({ hasText: "Revisa" })).toHaveText("Revisa los 4 campos marcados.");
       await expectFieldError(page, "order-name", "Tu nombre es obligatorio.");
       await expectFieldError(page, "order-phone", "Tu teléfono es obligatorio.");
       await expectFieldError(page, "order-address", "La dirección de entrega es obligatoria.");
-      await expect(page.locator("#order-name")).toBeFocused();
+      await expectFieldError(page, "order-privacy", "Acéptalos para pedir.");
+      // El foco va al primero, en el orden de la página.
+      await expect(page.locator("#order-phone")).toBeFocused();
     });
   });
 });
