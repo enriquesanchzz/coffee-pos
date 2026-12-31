@@ -61,6 +61,8 @@ export function CartPanel({
   onTabChanged,
   onConfirmationOpenChange,
   closeConfirmationSignal = 0,
+  canEditLine,
+  onEditLine,
 }: {
   branchId: string;
   shiftId: string;
@@ -88,6 +90,9 @@ export function CartPanel({
   // Lo incrementa el POS al tocar un producto con el resultado a la vista:
   // se cierra como si se presionara "Nueva venta".
   closeConfirmationSignal?: number;
+  // "Cambiar" abre la línea con sus opciones (solo si hay algo que elegir).
+  canEditLine: (line: CartLine) => boolean;
+  onEditLine: (line: CartLine) => void;
 }) {
   const {
     lines,
@@ -746,6 +751,16 @@ export function CartPanel({
                             {formatCurrency(lineUnitPrice(line))} c/u
                           </span>
                         )}
+                        {canEditLine(line) && (
+                          <button
+                            type="button"
+                            onClick={() => onEditLine(line)}
+                            aria-label={`Cambiar ${line.productName} ${line.variantName}`.trim()}
+                            className="-ml-2 inline-flex min-h-11 items-center self-start rounded-xl px-2 text-base font-semibold text-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          >
+                            Cambiar
+                          </button>
+                        )}
                       </>
                     }
                   >
@@ -1019,7 +1034,7 @@ function AccountLine({
           </p>
         )}
         <div className="flex items-center justify-between gap-2">
-          <p className="flex min-w-0 flex-col text-sm text-muted-foreground">{hint}</p>
+          <div className="flex min-w-0 flex-col text-sm text-muted-foreground">{hint}</div>
           {children}
         </div>
       </div>

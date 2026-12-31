@@ -17,7 +17,7 @@ Fase 1 (ver `docs/roadmap.md`).
    - Si hay turno abierto, carga el catálogo (`getCatalog`) y renderiza
      `PosWorkspace`.
 3. **`PosWorkspace`** (`components/pos/pos-workspace.tsx`, client): combina
-   `CatalogBrowser` (categorías → productos), `ProductDialog` (elegir
+   `CatalogBrowser` (categorías → productos), `ProductOptions` (elegir
    variante + modificadores y agregar al carrito), `CartPanel` (la cuenta
    actual, usando el store de Zustand) y `CheckoutDialog` (cobrar).
 
@@ -92,7 +92,7 @@ Documentadas también como comentarios en `actions/pos.ts`:
   más una línea por categoría sustituible.
 - **`SaleItemIngredientAdjustment`** tipo `AGREGAR_EXTRA` (agregar
   cualquier ingrediente activo, no solo los modificadores curados de la
-  variante) está expuesto en `ProductDialog` desde "Cambios Punto de
+  variante) está expuesto en `ProductOptions` desde "Cambios Punto de
   Venta" — el precio se calcula en el servidor desde el costo cotizado del
   ingrediente, nunca confiando en el cliente. Los tipos QUITAR/AUMENTAR
   siguen sin UI.

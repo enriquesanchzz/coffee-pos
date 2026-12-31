@@ -3,12 +3,17 @@ import { BUSINESS_UNITS, isProgramVisible, isUnitVisible } from "./public-busine
 import { prisma } from "./prisma";
 import { getLoyaltySummary, type LoyaltyProgramSummary } from "./loyalty-points";
 import { couponLabel, COUPON_LABEL_INCLUDE } from "./coupon-label";
+import { getWalletSummary } from "./loyalty-wallet";
+import { BUSINESS_UNIT_LABELS } from "./business-unit";
 
 export type PublicLoyaltyCard = {
   customerName: string;
   code: string;
   programs: LoyaltyProgramSummary[];
   coupons: { code: string; label: string }[];
+  // Saldo para usar como descuento (1 punto = pointValue pesos), por negocio
+  // visible. Aparte de los puntos de progreso de nivel (programs).
+  wallet: { unit: BusinessUnit; label: string; points: number; value: number }[];
   // Registro en línea sin confirmar en caja: su cupón de bienvenida espera
   // (inactivo) a que caja confirme su teléfono. Ver lib/public-signup.ts.
   pendingWelcomeLabel: string | null;
@@ -37,7 +42,7 @@ export async function getPublicLoyaltyCard(
     : null;
   const card = survivor ? { ...found, customerId: survivor.id, customer: survivor } : found;
 
-  const [programs, coupons, pendingWelcome] = await Promise.all([
+  const [programs, coupons, pendingWelcome, wallet] = await Promise.all([
     getLoyaltySummary(prisma, card.customerId),
     prisma.discountCode.findMany({
       where: {
@@ -53,6 +58,7 @@ export async function getPublicLoyaltyCard(
     prisma.discountCode.findFirst({
       where: { customerId: card.customerId, awaitsFirstSale: true, isActive: false, usedAt: null },
     }),
+    getWalletSummary(prisma, card.customerId),
   ]);
 
   return {
@@ -62,6 +68,9 @@ export async function getPublicLoyaltyCard(
     coupons: coupons
       .filter((c) => isUnitVisible(c.businessUnit, visibleUnits))
       .map((c) => ({ code: c.code, label: couponLabel(c) })),
+    wallet: wallet.units
+      .filter((u) => isUnitVisible(u.unit, visibleUnits))
+      .map((u) => ({ unit: u.unit, label: BUSINESS_UNIT_LABELS[u.unit], points: Math.max(0, u.points), value: Math.max(0, u.value) })),
     pendingWelcomeLabel: pendingWelcome ? couponLabel({ ...pendingWelcome, productVariant: null }) : null,
   };
 }

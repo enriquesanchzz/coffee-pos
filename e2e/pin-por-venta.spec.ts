@@ -70,7 +70,7 @@ test.describe.serial("PIN por venta", () => {
     await page.getByTestId("tarjeta-pos").filter({ hasText: "Latte" }).first().click();
     await expect(page.locator("[data-receipt]")).toBeHidden();
     await expect(page.getByRole("dialog", { name: "¿Quién atiende esta venta?" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Agregar al carrito" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Agregar \$/ })).toHaveCount(0);
   });
 
   test("dejar una cuenta en espera también termina la venta", async ({ page }) => {

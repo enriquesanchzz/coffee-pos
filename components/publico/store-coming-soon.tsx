@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { BusinessSettings } from "@/lib/settings-shared";
 import { getLoyaltyInfo, type LoyaltyInfo, type LoyaltyInfoTier } from "@/lib/loyalty-info";
 import { getLoyaltySummary } from "@/lib/loyalty-points";
@@ -141,6 +142,11 @@ function Rewards({ info }: { info: LoyaltyInfo }) {
       {/* Texto del dueño (30/12/2026) mientras los cupones no se puedan usar
           en el carrito de la tienda. */}
       {hasDiscounts && <p className="text-[19px]">Usa tus descuentos al pagar.</p>}
+      <p className="text-sm">
+        <Link href="/terminos#lealtad" className="underline underline-offset-[3px]">
+          Términos y condiciones del programa
+        </Link>
+      </p>
     </>
   );
 }

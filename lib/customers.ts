@@ -2,6 +2,7 @@ import type { PetSpecies, Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { getLoyaltySummary, PROGRAM_LABELS, type LoyaltyProgramSummary } from "./loyalty-points";
 import { couponLabel, COUPON_LABEL_INCLUDE } from "./coupon-label";
+import { getWalletSummary, WALLET_REASON_LABELS, type WalletSummary } from "./loyalty-wallet";
 import { matchesSearch } from "./search";
 
 export type CustomerListItem = {
@@ -128,8 +129,18 @@ export type CustomerDetail = {
   pets: CustomerPet[];
   loyalty: LoyaltyProgramSummary[];
   // Todos los cupones personales (bienvenida, recompensas, cumpleaños).
-  coupons: { code: string; label: string; status: "disponible" | "usado" | "vencido" | "se activa al confirmar su teléfono" | "inactivo" }[];
+  coupons: {
+    code: string;
+    label: string;
+    status: "disponible" | "usado" | "vencido" | "se activa al confirmar su teléfono" | "inactivo";
+    expiresAt: string | null;
+    usedAt: string | null;
+  }[];
+  // Progreso hacia el siguiente nivel (no se gasta).
   pointsHistory: { id: string; createdAt: string; label: string; points: number; reason: string }[];
+  // Saldo canjeable por negocio y sus últimos movimientos.
+  wallet: WalletSummary;
+  walletHistory: { id: string; createdAt: string; label: string; points: number; reason: string; saleId: string | null }[];
   // Para las acciones de lealtad del detalle (ver tarjeta, reenviar por
   // WhatsApp) y el estado del cupón de bienvenida (QA-020).
   loyaltyCode: string | null;
@@ -151,6 +162,7 @@ export async function getCustomerDetail(id: string): Promise<CustomerDetail> {
       pets: { orderBy: PET_ORDER },
       discountCodes: { include: COUPON_LABEL_INCLUDE, orderBy: { id: "desc" } },
       loyaltyEntries: { orderBy: { createdAt: "desc" }, take: 30 },
+      walletEntries: { orderBy: { createdAt: "desc" }, take: 30 },
       sales: { where: { status: "COMPLETADA" }, orderBy: { createdAt: "desc" }, take: 20 },
     },
   });
@@ -207,6 +219,8 @@ export async function getCustomerDetail(id: string): Promise<CustomerDetail> {
           : c.expiresAt && c.expiresAt < new Date()
             ? "vencido"
             : "disponible",
+      expiresAt: c.expiresAt?.toISOString() ?? null,
+      usedAt: c.usedAt?.toISOString() ?? null,
     })),
     pointsHistory: customer.loyaltyEntries.map((e) => ({
       id: e.id,
@@ -214,6 +228,15 @@ export async function getCustomerDetail(id: string): Promise<CustomerDetail> {
       label: PROGRAM_LABELS[e.program],
       points: e.points,
       reason: e.reason,
+    })),
+    wallet: await getWalletSummary(prisma, customer.id),
+    walletHistory: customer.walletEntries.map((e) => ({
+      id: e.id,
+      createdAt: e.createdAt.toISOString(),
+      label: PROGRAM_LABELS[e.program],
+      points: e.points,
+      reason: WALLET_REASON_LABELS[e.reason] ?? e.reason,
+      saleId: e.saleId,
     })),
     loyaltyCode: customer.loyaltyCard?.code ?? null,
     passwordSetAt: customer.passwordHash ? customer.passwordSetAt : null,

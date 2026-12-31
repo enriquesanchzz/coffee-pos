@@ -35,6 +35,14 @@ test.afterAll(async () => {
   await db.checklist.updateMany({ where: { name: { contains: STAMP } }, data: { isActive: false } });
 });
 
+async function savedChecks() {
+  const checks = await db.checklistCheck.findMany({
+    where: { item: { checklistId: { in: [dailyId, weeklyId] } } },
+    include: { item: true, employee: true },
+  });
+  return checks.map((c) => [c.item.label, c.periodKey, c.employee.name]).sort();
+}
+
 test("el cajero marca los puntos; quedan su nombre, la hora y el periodo", async ({ page }) => {
   await loginPin(page, PIN.luis);
   await page.getByRole("navigation").getByRole("link", { name: "Checklists" }).first().click();
@@ -52,6 +60,8 @@ test("el cajero marca los puntos; quedan su nombre, la hora y el periodo", async
   await expect(card.getByTestId("checklist-avance")).toHaveText("2 de 3");
   await card.getByLabel("Contar fondo").uncheck();
   await expect(card.getByTestId("checklist-avance")).toHaveText("1 de 3");
+  // La pantalla marca antes de que el servidor guarde: se espera a la base.
+  await expect.poll(savedChecks).toEqual([["Prender luces", zonedDateKey(new Date()), "Luis"]]);
   // Sigue así después de recargar (se guardó en el servidor).
   await page.reload();
   await expect(card.getByLabel("Prender luces")).toBeChecked();
@@ -63,11 +73,7 @@ test("el cajero marca los puntos; quedan su nombre, la hora y el periodo", async
   await expect(weeklyCard.getByTestId("checklist-avance")).toHaveText("1 de 1");
 
   const today = zonedDateKey(new Date());
-  const checks = await db.checklistCheck.findMany({
-    where: { item: { checklistId: { in: [dailyId, weeklyId] } } },
-    include: { item: true, employee: true },
-  });
-  expect(checks.map((c) => [c.item.label, c.periodKey, c.employee.name]).sort()).toEqual(
+  await expect.poll(savedChecks).toEqual(
     [
       ["Prender luces", today, "Luis"],
       ["Revisar caducidades", weekStartKey(today), "Luis"],
