@@ -29,6 +29,12 @@ export function useBarcodeScanner(
     let buffer = "";
     let last = 0;
     function onKeyDown(e: KeyboardEvent) {
+      // Confirmando al cliente: lo que se escanea es su tarjeta, no un
+      // producto (customer-confirm.tsx).
+      if (document.body.dataset.lectorTarjeta) {
+        buffer = "";
+        return;
+      }
       const target = e.target as HTMLElement | null;
       const isSearch = target instanceof HTMLInputElement && target.dataset.scanTarget === "catalog";
       const editable =

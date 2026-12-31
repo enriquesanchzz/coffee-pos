@@ -21,12 +21,14 @@ import { withActionErrors } from "@/lib/action-result";
 import { useToast } from "@/components/ui/toast";
 import { Combobox } from "@/components/ui/combobox";
 import { Dialog } from "@/components/ui/dialog";
-import { Check, ChevronDown, PawPrint, UserRound, X } from "lucide-react";
+import { ChevronDown, PawPrint, UserRound, X } from "lucide-react";
 import { PetsEditor } from "@/components/clientes/pets-editor";
 import { isBirthdayOn } from "@/lib/birthday-dates";
 import { zonedDateKey } from "@/lib/time";
 import { FieldError } from "@/components/ui/field-error";
 import { useOrderCustomerStore } from "./order-customer-store";
+import { checkPhone, phoneEnding } from "@/lib/customer-confirm";
+import { CustomerConfirm } from "./customer-confirm";
 import { DeliveryChargePicker } from "./delivery-charge-picker";
 
 // Ver lib/action-result.ts: convierte {__actionError} de vuelta en Error.
@@ -157,7 +159,9 @@ export function CustomerPicker({
     // Escanear el QR de la tarjeta escribe su código en el buscador.
     const byCard =
       !!customer.loyaltyCode && customerQuery.trim().toLowerCase() === customer.loyaltyCode.toLowerCase();
-    onSelectCustomer(customer, verified || byCard);
+    // O se buscó con su celular completo: es la misma prueba que pide el cobro.
+    const byPhone = checkPhone(customerQuery, customer.phone) === "coincide";
+    onSelectCustomer(customer, verified || byCard || byPhone);
     onDomicilioAddressChange(customer.address ?? "");
     setShowNewCustomerForm(false);
   }
@@ -235,8 +239,6 @@ export function CustomerPicker({
         <CustomerChip
           customer={selectedCustomer}
           todayKey={todayKey}
-          verified={customerVerified}
-          onVerify={() => setCustomerVerified(true)}
           loyalty={loyalty}
           expanded={detailsOpen}
           onToggle={() => setDetailsOpen((v) => !v)}
@@ -268,7 +270,9 @@ export function CustomerPicker({
         options={allCustomers.map((c) => ({
           value: c.id,
           label: c.name,
-          description: c.phone ? `· ${c.phone}` : undefined,
+          // Solo la terminación: el número completo se le pregunta al cliente
+          // para usar sus puntos y cupones (customer-confirm.tsx).
+          description: phoneEnding(c.phone) ?? undefined,
           // Teléfono también solo en dígitos, como lo busca el servidor.
           keywords: [c.phone, c.phone?.replace(/\D/g, ""), c.loyaltyCode].filter(Boolean).join(" "),
         }))}
@@ -321,8 +325,10 @@ export function CustomerPicker({
             <WebSignupConfirm
               employeeId={employeeId}
               customer={selectedCustomer}
+              verified={customerVerified}
+              onVerified={() => setCustomerVerified(true)}
               onConfirmed={(updated) => {
-                onSelectCustomer(updated, true);
+                onSelectCustomer(updated);
                 setResults((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
               }}
             />
@@ -450,24 +456,32 @@ export function CustomerPicker({
 function WebSignupConfirm({
   employeeId,
   customer,
+  verified,
+  onVerified,
   onConfirmed,
 }: {
   employeeId: string;
   customer: CustomerOption;
+  verified: boolean;
+  onVerified: () => void;
   onConfirmed: (customer: CustomerOption) => void;
 }) {
   const notify = useToast();
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
-  const lastDigits = customer.phone?.slice(-4) ?? "";
 
   return (
     <div className="flex basis-full flex-col gap-2 rounded-md border border-primary/40 bg-primary/10 p-3 text-sm">
       <p>
-        <span className="font-semibold">Se registró en línea.</span> Pregúntale su teléfono: debe terminar en{" "}
-        <span className="font-mono font-semibold">{lastDigits}</span>. Su cupón de bienvenida se activa con su primera compra.
+        <span className="font-semibold">Se registró en línea.</span> Su cupón de bienvenida se activa con su primera compra.
       </p>
+      {!verified && (
+        <div className="flex flex-wrap items-center gap-2" data-testid="confirmar-cliente">
+          <CustomerConfirm customer={customer} onConfirmed={onVerified} />
+        </div>
+      )}
       {error && <Alert variant="error">{error}</Alert>}
+      {verified && (
       <Button
         type="button"
         className="h-11 w-fit"
@@ -487,6 +501,7 @@ function WebSignupConfirm({
       >
         {isPending ? "Confirmando…" : "Confirmar teléfono"}
       </Button>
+      )}
     </div>
   );
 }
@@ -542,12 +557,11 @@ function SelectedCustomerPets({
 }
 
 // Cliente elegido en la barra de la orden: una fila (nombre, cumpleaños,
-// mascotas, registro web) + "Sí, es …" mientras no se confirme + quitar.
+// mascotas, registro web) + quitar. Que sí es él se confirma al cobrar
+// (customer-rewards-strip.tsx).
 function CustomerChip({
   customer,
   todayKey,
-  verified,
-  onVerify,
   loyalty,
   expanded,
   onToggle,
@@ -555,8 +569,6 @@ function CustomerChip({
 }: {
   customer: CustomerOption;
   todayKey: string | null;
-  verified: boolean;
-  onVerify: () => void;
   loyalty: CustomerLoyaltyChip | null;
   expanded: boolean;
   onToggle: () => void;
@@ -566,7 +578,6 @@ function CustomerChip({
     !!todayKey &&
     (isBirthdayOn(customer.birthDate, todayKey) || customer.pets.some((p) => isBirthdayOn(p.birthDate, todayKey)));
   const petAllergies = customer.pets.some((p) => p.allergies.length > 0);
-  const firstName = customer.name.trim().split(/\s+/)[0];
   // basis-52: con el botón "N nuevos" de pedidos en línea, la barra de la
   // orden sigue en una fila a 1440 px (el chip crece con flex-1).
   return (
@@ -630,22 +641,6 @@ function CustomerChip({
         />
         <span className="sr-only">{expanded ? "Ocultar datos del cliente" : "Ver datos del cliente"}</span>
       </button>
-      {!verified && (
-        <span data-testid="confirmar-cliente" className="flex-shrink-0">
-          <button
-            type="button"
-            onClick={onVerify}
-            // El nombre ya se ve en el chip: aquí basta "Sí, es" (el nombre
-            // accesible lo incluye completo).
-            aria-label={`Sí, es ${firstName}`}
-            title={`Pregúntale su nombre antes de usar sus cupones. ¿Es ${firstName}?`}
-            className={buttonVariants({ variant: "outline", size: "sm", className: "h-11 gap-1 whitespace-nowrap px-2.5" })}
-          >
-            <Check className="h-4 w-4" aria-hidden="true" />
-            Sí, es
-          </button>
-        </span>
-      )}
       <button
         type="button"
         onClick={onClear}

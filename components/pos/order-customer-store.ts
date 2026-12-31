@@ -9,9 +9,10 @@ import type { CustomerOption } from "@/lib/customers";
 type OrderCustomerState = {
   selectedCustomer: CustomerOption | null;
   // Auditoría de la tienda: con solo el teléfono cualquiera podría usar los
-  // cupones de otro. Elegido por el QR de su tarjeta (o recién creado) ya
-  // cuenta como identificado; buscado por nombre/teléfono, quien atiende
-  // confirma el nombre con el cliente antes de aplicar sus cupones.
+  // cupones o puntos de otro. Ya cuenta como confirmado el elegido con su
+  // tarjeta, el que se buscó con su celular completo y el recién creado; los
+  // demás se confirman al cobrar con su celular o el QR de su tarjeta
+  // (customer-confirm.tsx).
   customerVerified: boolean;
   domicilioAddress: string;
   domicilioOrigen: DomicilioOrigen;

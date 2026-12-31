@@ -2,6 +2,7 @@
 
 import { useBusinessSettings } from "@/components/layout/business-settings-context";
 import { Alert } from "@/components/ui/alert";
+import { CustomerRewardsStrip } from "./customer-rewards-strip";
 import { SegmentedControl, SegmentedButton } from "@/components/ui/segmented-control";
 import { FieldError } from "@/components/ui/field-error";
 import { includedTax, PAYMENT_METHOD_LABELS } from "@/lib/settings-shared";
@@ -106,6 +107,8 @@ export type SaleReceipt = {
   // IVA contenido (Configuración → Impuestos); 0 si no se desglosa.
   taxIncluded: number;
   // Pago dividido: el número grande es el total, no el cambio.
+  // Puntos del cliente que se usaron para pagar (0 si ninguno).
+  pointsUsed: number;
   split: boolean;
   // "Enviar por WhatsApp"; null si el cliente no tiene teléfono.
   whatsAppHref: string | null;
@@ -357,10 +360,16 @@ export function CheckoutForm({
   // Saldo de puntos del cliente y cuánto puede usar en esta cuenta (topes
   // de Administración → Lealtad). El servidor lo vuelve a calcular al cobrar.
   const [pointsInfo, setPointsInfo] = useState<{ wallet: WalletSummary; quotes: RedeemQuote[] } | null>(null);
+  const [isPointsLoading, setIsPointsLoading] = useState(false);
+  const pointsCustomerRef = useRef<string | null>(null);
   useEffect(() => {
-    setPointsInfo(null);
+    // Con el mismo cliente se conserva lo anterior mientras llega lo nuevo:
+    // si no, la franja desaparece y el teclado brinca.
+    if (pointsCustomerRef.current !== (selectedCustomer?.id ?? null)) setPointsInfo(null);
+    pointsCustomerRef.current = selectedCustomer?.id ?? null;
     if (!selectedCustomer || !open) return;
     let cancelled = false;
+    setIsPointsLoading(true);
     previewPointsRedemption({
       employeeId,
       customerId: selectedCustomer.id,
@@ -371,7 +380,12 @@ export function CheckoutForm({
       .then((info) => {
         if (!cancelled) setPointsInfo(info);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setPointsInfo(null);
+      })
+      .finally(() => {
+        if (!cancelled) setIsPointsLoading(false);
+      });
     return () => {
       cancelled = true;
     };
@@ -382,8 +396,30 @@ export function CheckoutForm({
   const walletUnits = (pointsInfo?.wallet.units ?? []).filter((u) => u.points !== 0);
   // Si la cuenta cambia y ya no alcanza, se quita el canje.
   useEffect(() => {
-    if (discountMode === "PUNTOS" && pointsInfo && pointsUsable <= 0) setDiscountMode("NINGUNO");
-  }, [discountMode, pointsInfo, pointsUsable]);
+    if (discountMode === "PUNTOS" && !isPointsLoading && pointsUsable <= 0) setDiscountMode("NINGUNO");
+  }, [discountMode, isPointsLoading, pointsUsable]);
+  // Otro cliente: sus recompensas no son las del anterior.
+  const rewardApplied =
+    discountMode === "PUNTOS"
+      ? "PUNTOS"
+      : discountMode === "CODIGO"
+        ? (customerCoupons.find((c) => c.id === resolvedCode?.id)?.id ?? null)
+        : null;
+  const rewardAppliedRef = useRef(rewardApplied);
+  const rewardCustomerRef = useRef(selectedCustomer?.id ?? null);
+  useEffect(() => {
+    const customerId = selectedCustomer?.id ?? null;
+    if (rewardCustomerRef.current !== customerId && rewardAppliedRef.current) {
+      setDiscountMode("NINGUNO");
+      setCodeInput("");
+      setResolvedCode(null);
+      setCodeError(null);
+    }
+    rewardCustomerRef.current = customerId;
+  }, [selectedCustomer?.id]);
+  useEffect(() => {
+    rewardAppliedRef.current = rewardApplied;
+  }, [rewardApplied]);
 
   function applyCustomerCoupon(coupon: FoundDiscountCode) {
     setDiscountMode("CODIGO");
@@ -491,6 +527,23 @@ export function CheckoutForm({
         : discountMode === "PUNTOS"
           ? pointsUsable
           : 0;
+  const discountName = orderCoupon
+    ? `Cupón ${orderCoupon.label}`
+    : discountMode === "PUNTOS"
+      ? "Puntos"
+      : discountMode === "CODIGO" && resolvedCode
+        ? `Cupón ${resolvedCode.label}`
+        : "Descuento";
+  // Poner o quitar un descuento cambia el total: lo recibido se captura otra
+  // vez para no dar mal el cambio.
+  const capturedForDiscountRef = useRef(discountPreview);
+  useEffect(() => {
+    if (capturedForDiscountRef.current === discountPreview) return;
+    capturedForDiscountRef.current = discountPreview;
+    setCashReceived("");
+    setCashPreset(false);
+    setSplitRows((prev) => prev && prev.map((row) => ({ ...row, received: "" })));
+  }, [discountPreview]);
   const total = Math.max(0, Math.round((rawSubtotal - discountPreview) * 100) / 100);
   const totalCents = Math.round(total * 100);
   // Vale de saldo a favor (devoluciones): paga parte o todo el total, nunca
@@ -830,6 +883,7 @@ export function CheckoutForm({
               ? (cashReceivedCents - totalToCollectCents) / 100
               : null,
           taxIncluded,
+          pointsUsed: discountMode === "PUNTOS" ? pointsUsablePoints : 0,
           split: isSplit,
           whatsAppHref: saleWhatsAppHref({
             phone: selectedCustomer?.phone,
@@ -898,6 +952,7 @@ export function CheckoutForm({
     verifiedSubtotal === null ||
     (lines.length === 0 && !activeTabId) ||
     (discountMode === "CODIGO" && (!resolvedCode || isCodeAmountLoading || codeAmount === null)) ||
+    (discountMode === "PUNTOS" && isPointsLoading) ||
     (discountMode === "MANUAL" && (!authorizingPin || manualDiscountError !== null)) ||
     cashReceivedNegative ||
     (isSplit
@@ -962,13 +1017,9 @@ export function CheckoutForm({
     (discountMode === "MANUAL" && (!authorizingPin || manualDiscountError !== null));
   const adjustVisible = adjustOpen || adjustForcedOpen;
   const adjustSummary =
-    discountPreview > 0
-      ? `−${formatCurrency(discountPreview)}${discountMode === "CODIGO" && resolvedCode ? ` · ${resolvedCode.label}` : discountMode === "PUNTOS" ? " · Puntos" : ""}`
-      : customerCoupons.length > 0
-        ? `${customerCoupons.length} ${customerCoupons.length === 1 ? "cupón disponible" : "cupones disponibles"}`
-        : pointsUsable > 0
-          ? `${formatCurrency(pointsUsable)} en puntos`
-          : "";
+    discountPreview > 0 && discountMode !== "PUNTOS"
+      ? `−${formatCurrency(discountPreview)}${discountMode === "CODIGO" && resolvedCode ? ` · ${resolvedCode.label}` : ""}`
+      : "";
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
     // Ya lo atendió el teclado físico (keysRef).
@@ -1053,7 +1104,6 @@ export function CheckoutForm({
   const cashChange = method === "EFECTIVO" && !cashShort && cashReceived !== "";
   const summaryParts = [
     ...appliedPromotions.map((promo) => `Promoción: ${promo.name} −${formatCurrency(promo.saving)}`),
-    ...(discountPreview > 0 ? [`Descuento −${formatCurrency(discountPreview)}`] : []),
     ...(tipValue > 0 ? [`Propina +${formatCurrency(tipValue)}`] : []),
   ];
   const breakdown = (id: string) => (
@@ -1079,7 +1129,7 @@ export function CheckoutForm({
             ))}
             {discountPreview > 0 && (
               <div className="flex items-center justify-between text-muted-foreground">
-                <span>Descuento</span>
+                <span>{discountName}</span>
                 <span className="tabular-nums">−{formatCurrency(discountPreview)}</span>
               </div>
             )}
@@ -1152,6 +1202,29 @@ export function CheckoutForm({
           {totalButton("checkout-breakdown-celular", "text-3xl md:hidden")}
         </div>
         {showBreakdown && <div className="md:hidden">{breakdown("checkout-breakdown-celular")}</div>}
+
+        {!orderCoupon && selectedCustomer && (walletUnits.length > 0 || customerCoupons.length > 0) && (
+          <CustomerRewardsStrip
+            customer={selectedCustomer}
+            active={open}
+            verified={customerVerified}
+            onVerified={() => setCustomerVerified(true)}
+            walletUnits={walletUnits}
+            quotes={pointsQuotes}
+            coupons={customerCoupons}
+            applied={rewardApplied}
+            onTogglePoints={() => {
+              resetDiscountState();
+              setDiscountMode(discountMode === "PUNTOS" ? "NINGUNO" : "PUNTOS");
+            }}
+            onToggleCoupon={(id) => {
+              const coupon = customerCoupons.find((c) => c.id === id);
+              resetDiscountState();
+              if (!coupon || rewardApplied === id) setDiscountMode("NINGUNO");
+              else applyCustomerCoupon(coupon);
+            }}
+          />
+        )}
 
         <div
           role="group"
@@ -1601,64 +1674,6 @@ export function CheckoutForm({
         </button>
         {adjustVisible && (
           <div id="checkout-adjust" className="flex flex-col gap-4 border-t border-border p-3">
-      {(customerCoupons.length > 0 || walletUnits.length > 0) && (
-        <div className="flex flex-col gap-2 rounded-md border border-primary/40 bg-primary/5 p-3">
-          <p className="text-sm font-medium">Recompensas de {selectedCustomer?.name}</p>
-          {walletUnits.length > 0 && (
-            <div className="flex flex-col gap-1 text-sm" data-testid="saldo-puntos">
-              <p>
-                Saldo de puntos:{" "}
-                {walletUnits
-                  .map((u) => `${u.points.toLocaleString("es-MX")} pts (${formatCurrency(u.value)})${walletUnits.length > 1 || u.unit === "PET_SHOP" ? ` en ${u.unit === "CAFE" ? "Cafetería" : "Pet Shop"}` : ""}`)
-                  .join(" · ")}
-              </p>
-              <p className="text-muted-foreground">
-                {pointsUsable > 0
-                  ? `En esta compra puede usar ${formatCurrency(pointsUsable)} (${pointsUsablePoints.toLocaleString("es-MX")} pts). El resto se queda en su saldo.`
-                  : pointsQuotes.find((q) => q.reason)?.reason ?? "Esta cuenta no tiene productos que se puedan pagar con puntos."}
-              </p>
-            </div>
-          )}
-          {!customerVerified ? (
-            <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-              Confirma que es {selectedCustomer?.name} (pregúntale su nombre o escanea su tarjeta) para usar sus cupones.
-              <Button type="button" variant="outline" size="sm" className="h-11" onClick={() => setCustomerVerified(true)}>
-                Sí, es {selectedCustomer?.name.trim().split(/\s+/)[0]}
-              </Button>
-            </p>
-          ) : (
-          <div className="flex flex-wrap gap-2">
-            {pointsUsable > 0 && (
-              <SegmentedButton
-                selected={discountMode === "PUNTOS"}
-                className="flex-none"
-                onClick={() => {
-                  resetDiscountState();
-                  setDiscountMode(discountMode === "PUNTOS" ? "NINGUNO" : "PUNTOS");
-                }}
-              >
-                Usar {formatCurrency(pointsUsable)} en puntos
-              </SegmentedButton>
-            )}
-            {customerCoupons.map((coupon) => {
-              const isApplied = discountMode === "CODIGO" && resolvedCode?.id === coupon.id;
-              return (
-                <SegmentedButton
-                  key={coupon.id}
-                  selected={isApplied}
-                  className="flex-none"
-                  onClick={() => (isApplied ? (setDiscountMode("NINGUNO"), resetDiscountState()) : applyCustomerCoupon(coupon))}
-                >
-                  {coupon.label}
-                  <span className="font-mono text-xs opacity-70">{coupon.code}</span>
-                </SegmentedButton>
-              );
-            })}
-          </div>
-          )}
-        </div>
-      )}
-
       <div>
         <p className="mb-2 text-sm font-medium">Descuento</p>
         <SegmentedControl
@@ -1859,6 +1874,18 @@ export function CheckoutForm({
           </Alert>
         )}
         {showBreakdown && <div className="hidden md:block">{breakdown("checkout-breakdown")}</div>}
+        {!showBreakdown && discountPreview > 0 && (
+          <div className="text-base" data-testid="descuento-aplicado">
+            <p className="flex justify-between gap-3">
+              <span>Subtotal</span>
+              <span className="tabular-nums">{formatCurrency(rawSubtotal)}</span>
+            </p>
+            <p className="flex justify-between gap-3 font-semibold">
+              <span className="min-w-0 truncate">{discountName}</span>
+              <span className="tabular-nums">−{formatCurrency(discountPreview)}</span>
+            </p>
+          </div>
+        )}
         {!showBreakdown && summaryParts.length > 0 && (
           <p className="text-right text-sm text-muted-foreground">{summaryParts.join(" · ")}</p>
         )}
