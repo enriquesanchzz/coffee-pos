@@ -242,7 +242,7 @@ export function PublicSiteForm({ initial, siteUrl }: { initial: BusinessSettings
         <span>
           <span className="font-medium">Registro en línea abierto</span>
           <span className="block text-muted-foreground">
-            Los clientes pueden darse de alta solos. Su cupón de bienvenida se activa con su primera compra.
+            Los clientes pueden darse de alta solos. Su cupón de bienvenida se activa cuando caja confirma su teléfono.
           </span>
         </span>
       </label>

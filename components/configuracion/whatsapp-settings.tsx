@@ -230,7 +230,7 @@ export function WhatsAppSettings({ state }: { state: WhatsAppAdminState }) {
           checked={sendWelcome}
           onChange={setSendWelcome}
           title="Tarjeta y bienvenida"
-          text="Su tarjeta de lealtad al registrarse en caja (si aceptó WhatsApp) o al confirmar su registro en línea; su cupón de bienvenida cuando se activa con su primera compra; y el botón “Enviar tarjeta” la manda directo."
+          text="Su tarjeta de lealtad al registrarse en caja (si aceptó WhatsApp) o al confirmar su registro en línea, con su cupón de bienvenida ya activo; y el botón “Enviar tarjeta” la manda directo."
         />
         <Toggle
           checked={sendReminders}

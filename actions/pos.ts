@@ -38,8 +38,6 @@ import { DEFAULT_PRICE_ROUNDING_STEP, roundPrice } from "@/lib/price-rounding";
 import { extraComputedPrice } from "@/lib/catalog";
 import { AUTHORIZATION_REQUIRED_PREFIX, TAB_FREE_CORRECTION_MINUTES } from "@/lib/tab-corrections";
 import { checkDiscountCode, computeDiscount, releaseOrderCoupon, validateAndConsumeDiscountCode, type DiscountLine } from "@/lib/discount-rules";
-import { activateWelcomeCoupon, revertWelcomeCoupon, withdrawReleasedWelcomeCoupon } from "@/lib/welcome-coupon-activation";
-import { notifyWelcomeCoupons } from "@/lib/whatsapp-notify";
 import { couponLabel, COUPON_LABEL_INCLUDE } from "@/lib/coupon-label";
 import { CUSTOMER_OPTION_INCLUDE, toCustomerOption, type CustomerOption } from "@/lib/customers";
 import { assertVoucherUsable, issueVoucher, normalizeVoucherCode, redeemVoucherPayments, restoreVoucherPayments } from "@/lib/vouchers";
@@ -48,10 +46,12 @@ import { computeReturnRefund } from "@/lib/return-math";
 import { saleFolio } from "@/lib/folio";
 import { recordAudit } from "@/lib/audit";
 import { awardSalePoints, getSaleLoyaltySummary, lockCustomer, revertSalePoints, withdrawReleasedCouponIfUnearned, type SaleLoyaltySummary } from "@/lib/loyalty-points";
+import { expireCustomerPoints } from "@/lib/loyalty-expiry";
 import { deductReturnWallet, getWalletSummary, quoteForCustomer, recordRedemption, redemptionForSale, type WalletSummary } from "@/lib/loyalty-wallet";
 import type { RedeemQuote } from "@/lib/loyalty-redeem-shared";
 import { WHOLESALE_PROMOTION_NAME, wholesaleUnitPrice } from "@/lib/wholesale-shared";
 import { currentPrice, promoFields } from "@/lib/promo-price-shared";
+import { hasCafeLines, TIP_NEEDS_CAFE, type TipDiscount, type TipLine } from "@/lib/tips";
 
 export type CreateSaleExtraIngredientInput = {
   ingredientId: string;
@@ -108,12 +108,25 @@ export type CreateSaleInput = {
 
 // Propina: valor libre capturado por el cajero (monto ya calculado en el
 // cliente a partir de $ o %). Redondeado a centavos y nunca negativo.
-function validateTipAmount(tip: number | undefined): Prisma.Decimal {
+// Solo aplica a cafetería (lib/tips.ts): `lines` son las de toda la cuenta.
+function validateTipAmount(tip: number | undefined, lines: DiscountLine[]): Prisma.Decimal {
   if (tip === undefined) return new Prisma.Decimal(0);
   if (!Number.isFinite(tip) || tip < 0) {
     throw new Error("La propina no puede ser negativa.");
   }
-  return new Prisma.Decimal(tip).toDecimalPlaces(2);
+  const amount = new Prisma.Decimal(tip).toDecimalPlaces(2);
+  if (amount.greaterThan(0) && !hasCafeLines(lines.map(toTipLine))) throw new Error(TIP_NEEDS_CAFE);
+  return amount;
+}
+
+function toTipLine(line: DiscountLine): TipLine {
+  return {
+    unit: line.businessUnit,
+    amount: line.lineTotal.toNumber(),
+    productVariantId: line.productVariantId,
+    discountable: line.discountable,
+    isDelivery: line.isDelivery,
+  };
 }
 
 export type PaymentInput = {
@@ -571,6 +584,7 @@ async function orderCouponFor(db: Prisma.TransactionClient, onlineOrderId: strin
     codeId: code?.id ?? null,
     customerId: code?.customerId ?? null,
     label: code ? couponLabel(code) : "Descuento",
+    scope: code && { businessUnit: code.businessUnit, productVariantId: code.productVariantId },
     amount: new Prisma.Decimal(amount),
   };
 }
@@ -1156,11 +1170,13 @@ export const previewSaleTotal = safeAction(async function previewSaleTotal(
   // (Configuración → Inventario).
   canOverrideShortage: boolean;
   // Cupón que ya trae el pedido en línea (no admite otro descuento).
-  orderCoupon: { label: string; amount: number } | null;
+  orderCoupon: { label: string; amount: number; scope: TipDiscount["scope"] } | null;
+  // Líneas ya con promociones, para la propina (lib/tips.ts).
+  tipLines: TipLine[];
 }> {
   await assertSessionEmployee(employeeId);
   if (items.length === 0) {
-    return { subtotal: 0, discountableSubtotal: 0, appliedPromotions: [], shortages: [], canOverrideShortage: true, orderCoupon: null };
+    return { subtotal: 0, discountableSubtotal: 0, appliedPromotions: [], shortages: [], canOverrideShortage: true, orderCoupon: null, tipLines: [] };
   }
 
   const { saleItemsData, subtotal, discountableSubtotal, appliedPromotions, consumption } = await resolveSaleItems(prisma, items, {
@@ -1171,7 +1187,8 @@ export const previewSaleTotal = safeAction(async function previewSaleTotal(
   const shortages = await findShortages(prisma, consumption, onlineOrderId);
   const orderCoupon = await orderCouponFor(prisma, onlineOrderId, saleItemsData);
   return {
-    orderCoupon: orderCoupon && { label: orderCoupon.label, amount: orderCoupon.amount.toNumber() },
+    orderCoupon: orderCoupon && { label: orderCoupon.label, amount: orderCoupon.amount.toNumber(), scope: orderCoupon.scope },
+    tipLines: resolvedToDiscountLines(saleItemsData).map(toTipLine),
     subtotal: subtotal.toNumber(),
     discountableSubtotal: discountableSubtotal.toNumber(),
     appliedPromotions,
@@ -1235,6 +1252,11 @@ export const previewPointsRedemption = safeAction(async function previewPointsRe
         )
       : [];
   const tabLines = input.tabId ? await persistedDiscountLines(prisma, input.tabId) : [];
+  // Lo vencido sale del saldo antes de mostrarlo.
+  await prisma.$transaction(async (tx) => {
+    await lockCustomer(tx, input.customerId);
+    await expireCustomerPoints(tx, input.customerId);
+  });
   const [wallet, quotes] = await Promise.all([
     getWalletSummary(prisma, input.customerId),
     quoteForCustomer(prisma, input.customerId, [...tabLines, ...roundLines]),
@@ -1267,7 +1289,7 @@ export const createSale = safeAction(async function createSale(input: CreateSale
   // venta ya registrada no vuelve a pedir PIN).
   await assertPosIdentified();
 
-  const { createdSale: sale, welcomeCoupons } = await prisma.$transaction(async (tx) => {
+  const { createdSale: sale } = await prisma.$transaction(async (tx) => {
     const shift = await tx.shift.findUnique({ where: { id: input.shiftId } });
     if (!shift || shift.status !== "ABIERTO" || shift.branchId !== input.branchId) {
       throw new Error("No hay un turno abierto válido para esta venta.");
@@ -1358,7 +1380,7 @@ export const createSale = safeAction(async function createSale(input: CreateSale
 
     const total = subtotal.sub(discountTotal);
 
-    const tipAmount = validateTipAmount(input.tipAmount);
+    const tipAmount = validateTipAmount(input.tipAmount, resolvedToDiscountLines(saleItemsData));
     await assertPaymentMethodsEnabled(input.payments);
     const taxAmount = await taxAmountFor(total);
     const paymentsTotal = input.payments.reduce((sum, p) => sum + p.amount, 0);
@@ -1421,13 +1443,8 @@ export const createSale = safeAction(async function createSale(input: CreateSale
       saleId: createdSale.id,
     });
 
-    let welcomeCoupons: string[] = [];
     if (redemption && input.customerId) await recordRedemption(tx, createdSale.id, input.customerId, redemption.quotes);
-    if (input.customerId) {
-      await awardSalePoints(tx, createdSale.id, input.customerId);
-      // Después del descuento: no sirve en esta misma compra.
-      welcomeCoupons = await activateWelcomeCoupon(tx, createdSale.id, input.customerId);
-    }
+    if (input.customerId) await awardSalePoints(tx, createdSale.id, input.customerId);
 
     // En caja se quitó todo lo que descontaba su cupón: no se gastó.
     if (orderCoupon && input.onlineOrderId && !orderCouponUsed) await releaseOrderCoupon(tx, input.onlineOrderId);
@@ -1440,9 +1457,8 @@ export const createSale = safeAction(async function createSale(input: CreateSale
       if (count === 0) throw new Error("Ese pedido en línea ya se cobró o se canceló.");
     }
 
-    return { createdSale, welcomeCoupons };
+    return { createdSale };
   });
-  notifyWelcomeCoupons(welcomeCoupons);
 
   await consumePosIdentification();
   // Cajón de dinero (lib/cash-drawer.ts): se abre al cobrar en efectivo.
@@ -1719,7 +1735,7 @@ export const closeTab = safeAction(async function closeTab(input: CloseTabInput)
   if (alreadyClosed && alreadyClosed.id === input.saleId) return serializeSale(alreadyClosed);
   await assertPosIdentified();
 
-  const { closedSale: sale, welcomeCoupons } = await prisma.$transaction(async (tx) => {
+  const { closedSale: sale } = await prisma.$transaction(async (tx) => {
     let existing = await loadOpenTab(tx, input.saleId, input.branchId, input.shiftId);
     const tabCustomerId = input.customerId || existing.customerId;
     if (tabCustomerId) await lockCustomer(tx, tabCustomerId);
@@ -1819,7 +1835,7 @@ export const closeTab = safeAction(async function closeTab(input: CloseTabInput)
 
     const total = subtotal.sub(discountTotal);
 
-    const tipAmount = validateTipAmount(input.tipAmount);
+    const tipAmount = validateTipAmount(input.tipAmount, input.tipAmount ? await persistedDiscountLines(tx, existing.id) : []);
     await assertPaymentMethodsEnabled(input.payments);
     const taxAmount = await taxAmountFor(total);
     const paymentsTotal = input.payments.reduce((sum, p) => sum + p.amount, 0);
@@ -1868,16 +1884,11 @@ export const closeTab = safeAction(async function closeTab(input: CloseTabInput)
       );
     }
 
-    let welcomeCoupons: string[] = [];
     if (redemption && customerId) await recordRedemption(tx, closedSale.id, customerId, redemption.quotes);
-    if (customerId) {
-      await awardSalePoints(tx, closedSale.id, customerId);
-      welcomeCoupons = await activateWelcomeCoupon(tx, closedSale.id, customerId);
-    }
+    if (customerId) await awardSalePoints(tx, closedSale.id, customerId);
 
-    return { closedSale, welcomeCoupons };
+    return { closedSale };
   });
-  notifyWelcomeCoupons(welcomeCoupons);
 
   await consumePosIdentification();
   if (input.payments.some((p) => p.method === "EFECTIVO" && p.amount > 0)) openCashDrawerAfterCash();
@@ -1933,6 +1944,10 @@ export type OpenTabItem = {
   lineTotal: number;
   modifierNames: string[];
   notes: string | null;
+  // Para la propina (lib/tips.ts): negocio, si admite descuento y si es envío.
+  businessUnit: BusinessUnit;
+  discountable: boolean;
+  isDelivery: boolean;
 };
 
 export type OpenTabDetail = {
@@ -1959,7 +1974,7 @@ export const getTabDetail = safeAction(async function getTabDetail(saleId: strin
       customer: { include: CUSTOMER_OPTION_INCLUDE },
       items: {
         include: {
-          productVariant: { include: { product: true } },
+          productVariant: { include: { product: { include: { category: { select: { businessUnit: true } } } } } },
           modifiers: { include: { modifierOption: true } },
         },
       },
@@ -1983,6 +1998,10 @@ export const getTabDetail = safeAction(async function getTabDetail(saleId: strin
       lineTotal: item.lineTotal.toNumber(),
       modifierNames: item.modifiers.map((m) => m.modifierOption.name),
       notes: item.notes,
+      // Mismos criterios que persistedDiscountLines.
+      businessUnit: item.productVariant?.product.category.businessUnit ?? "CAFE",
+      discountable: item.comboId === null && item.lineTotal.equals(item.unitPrice.mul(item.quantity)),
+      isDelivery: item.productVariant?.productId === DELIVERY_PRODUCT_ID,
     })),
   };
 });
@@ -2436,10 +2455,7 @@ export const cancelSale = safeAction(async function cancelSale(input: CancelSale
     }
     if (sale.discountCodeId) {
       await withdrawReleasedCouponIfUnearned(tx, sale.discountCodeId);
-      await withdrawReleasedWelcomeCoupon(tx, sale.discountCodeId);
     }
-    // Si esta venta activó el cupón de bienvenida, vuelve a esperar.
-    await revertWelcomeCoupon(tx, sale.id);
     await restoreVoucherPayments(tx, sale.id);
   });
 
@@ -2641,9 +2657,7 @@ export const createSaleReturn = safeAction(async function createSaleReturn(input
           await tx.discountCode.update({ where: { id: code.id }, data: { usedAt: null } });
         }
         await withdrawReleasedCouponIfUnearned(tx, sale.discountCodeId);
-        await withdrawReleasedWelcomeCoupon(tx, sale.discountCodeId);
       }
-      await revertWelcomeCoupon(tx, sale.id);
     }
 
     // Inventario: lo que consume hoy la receta de cada pieza (ver

@@ -1,4 +1,5 @@
 import { issueDueBirthdayCoupons } from "./birthdays";
+import { expireDuePoints } from "./loyalty-expiry";
 
 // Revisa los cumpleaños al arrancar y luego cada hora (ver
 // instrumentation.ts). Una corrida que falla (p. ej. la base todavía no
@@ -17,6 +18,13 @@ async function run() {
     if (issued > 0) console.log(`[cumpleaños] ${issued} cupón(es) entregado(s).`);
   } catch (err) {
     console.error("[cumpleaños] No se pudieron revisar los cumpleaños:", err);
+  }
+  // Puntos vencidos (lib/loyalty-expiry.ts), en la misma corrida de cada hora.
+  try {
+    const expired = await expireDuePoints();
+    if (expired > 0) console.log(`[lealtad] ${expired} punto(s) vencido(s).`);
+  } catch (err) {
+    console.error("[lealtad] No se pudieron vencer los puntos:", err);
   } finally {
     running = false;
   }

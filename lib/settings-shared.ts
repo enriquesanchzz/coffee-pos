@@ -57,7 +57,6 @@ export type BusinessSettings = {
   tipPercents: number[];
   highTipThresholdPercent: number;
   paymentMethods: PaymentMethod[];
-  cashQuickBills: number[];
   shiftChangeHour: number;
   // El POS avisa si el turno de caja lleva más de estas horas abierto.
   shiftWarnHours: number;
@@ -73,6 +72,8 @@ export type BusinessSettings = {
   loyaltyEarnMethodPetShop: LoyaltyEarnMethod;
   loyaltyEarnValuePetShop: number;
   loyaltyResetAtTopLevel: boolean;
+  // Días de vida de los puntos canjeables (0 = no vencen).
+  loyaltyPointsValidDays: number;
   // Canje de puntos (lib/loyalty-redeem-shared.ts).
   loyaltyRedeem: RedeemConfig;
   // Presupuesto de recompensas (% de ventas), indicador del reporte.
@@ -197,7 +198,6 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   tipPercents: [10, 15, 20],
   highTipThresholdPercent: 50,
   paymentMethods: ["EFECTIVO", "TARJETA", "TRANSFERENCIA"],
-  cashQuickBills: [20, 50, 100, 200, 500, 1000],
   shiftChangeHour: 14,
   shiftWarnHours: 24,
   priceRoundingStep: 1,
@@ -210,6 +210,7 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   loyaltyEarnMethodPetShop: "POR_MONTO",
   loyaltyEarnValuePetShop: 50,
   loyaltyResetAtTopLevel: false,
+  loyaltyPointsValidDays: 90,
   loyaltyRedeem: { pointValue: 1, rules: { CAFE: DEFAULT_REDEEM_RULE, PET_SHOP: DEFAULT_REDEEM_RULE } },
   loyaltyBudget: DEFAULT_LOYALTY_BUDGET,
   // Programa de lealtad 2027: bienvenida de $20 (compra mínima $400, 30

@@ -103,7 +103,7 @@ export default async function DetalleClientePage({
 
               {(() => {
                 const available = customer.coupons.filter(
-                  (c) => c.status === "disponible" || c.status === "se activa con su primera compra"
+                  (c) => c.status === "disponible" || c.status === "se activa al confirmar su teléfono"
                 );
                 const past = customer.coupons.filter((c) => !available.includes(c));
                 return (

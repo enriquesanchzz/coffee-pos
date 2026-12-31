@@ -4,6 +4,7 @@ import { getCurrentEmployee } from "@/lib/session";
 import { getSaleReceiptDetail } from "@/lib/receipt";
 import { getBusinessSettings } from "@/lib/settings";
 import { includedTax } from "@/lib/settings-shared";
+import { cafeTipBase, tipForPercent } from "@/lib/tips";
 import { formatCurrency } from "@/lib/utils";
 import { formatDateTime } from "@/lib/time";
 import { TicketPaper, TicketDivider, TicketRow } from "@/components/receipts/ticket-paper";
@@ -43,6 +44,10 @@ export default async function PreBillPage({ params }: { params: Promise<{ saleId
   }
 
   const tax = includedTax(sale.total, settings);
+  // La propina se sugiere solo sobre lo de cafetería.
+  const tipBase = cafeTipBase(
+    sale.items.map((i) => ({ unit: i.businessUnit, amount: i.lineTotal, productVariantId: null, discountable: true, isDelivery: i.isDelivery }))
+  );
 
   return (
     <div className="min-h-screen bg-muted/30 py-6">
@@ -81,12 +86,12 @@ export default async function PreBillPage({ params }: { params: Promise<{ saleId
         <TicketRow label="Total" value={formatCurrency(sale.total)} bold />
         {tax > 0 && <p className="text-[11px] text-muted-foreground">Incluye IVA {formatCurrency(tax)}</p>}
 
-        {settings.tipPercents.length > 0 && sale.total > 0 && (
+        {settings.tipPercents.length > 0 && tipBase > 0 && (
           <>
             <TicketDivider />
             <p className="text-[11px] font-bold uppercase tracking-wide">Propina sugerida (opcional)</p>
             {settings.tipPercents.map((pct) => {
-              const tip = Math.round(sale.total * pct) / 100;
+              const tip = tipForPercent(tipBase, pct);
               return (
                 <TicketRow
                   key={pct}
