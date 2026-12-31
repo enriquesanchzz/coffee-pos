@@ -231,6 +231,8 @@ test("elige usar sus puntos en el carrito, se apartan y en caja se cobran; anula
 });
 
 test("la franja: sin sesión, compra chica, sin saldo o apagado, y puntos o cupón", async ({ page }) => {
+  // Conexión propia: los códigos fallidos de otras pruebas no la bloquean.
+  await page.setExtraHTTPHeaders({ "cf-connecting-ip": `10.73.${STAMP.slice(-2)}.1` });
   await setBalance(300);
   await page.setViewportSize({ width: 390, height: 844 });
   await fillCart(page, [{ variantId: camaId, quantity: 2 }]);
@@ -350,6 +352,16 @@ test("las reglas: sesión, sin cupón, su teléfono, compra mínima y total que 
   expect(ok.ok, ok.error).toBe(true);
   expect(await balance()).toBe(280);
   await Promise.all([guest, ana].map((c) => c.dispose()));
+});
+
+test("ver la franja no gasta las consultas de cupones de la misma conexión", async ({ playwright }) => {
+  const { code } = await db.discountCode.create({ data: { code: `RED${STAMP}`, type: "MONTO_FIJO", value: 15, isReusable: true } });
+  const guest = await playwright.request.newContext({ extraHTTPHeaders: { "cf-connecting-ip": `10.73.${STAMP.slice(-2)}.2` } });
+  // Más que el límite de cupones (120 cada 10 minutos).
+  for (let i = 0; i < 13; i++) await Promise.all(Array.from({ length: 10 }, () => quotePoints(guest)));
+  const res = await guest.post(`${PUBLIC}/api/tienda/cupon`, { data: { code, items: two() } });
+  expect(await res.json()).toMatchObject({ ok: true, discount: 15 });
+  await guest.dispose();
 });
 
 test("dos pedidos a la vez no gastan el mismo saldo, y cancelar los regresa una vez", async ({ page }) => {

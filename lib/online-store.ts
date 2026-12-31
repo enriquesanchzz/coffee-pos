@@ -677,22 +677,26 @@ async function toCouponError(err: DiscountError): Promise<OrderCouponError> {
 // Consultas de descuento por conexión (el carrito pide una por cambio).
 const MAX_QUOTES = 120;
 const QUOTE_WINDOW_MS = 10 * 60 * 1000;
-const quotesPerIp = new Map<string, number[]>();
+const recentQuotes = new Map<string, number[]>();
 
-async function takeQuoteSlot() {
+async function takeCouponSlot() {
   const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  takeQuoteSlot(`cupon:${ip}`);
+}
+
+function takeQuoteSlot(key: string) {
   const now = Date.now();
-  const mine = (quotesPerIp.get(ip) ?? []).filter((t) => now - t < QUOTE_WINDOW_MS);
+  const mine = (recentQuotes.get(key) ?? []).filter((t) => now - t < QUOTE_WINDOW_MS);
   if (mine.length >= MAX_QUOTES) throw new OrderCouponError("Demasiados intentos seguidos. Espera unos minutos.");
   mine.push(now);
-  if (quotesPerIp.size > 5000) quotesPerIp.clear();
-  quotesPerIp.set(ip, mine);
+  if (recentQuotes.size > 5000) recentQuotes.clear();
+  recentQuotes.set(key, mine);
 }
 
 // Cuánto descuenta un cupón en este carrito (POST /api/tienda/cupon). Solo
 // consulta: el cupón se aparta al hacer el pedido.
 export async function quoteStoreCoupon(input: { items?: unknown; code?: unknown }, signedInId: string | null) {
-  await takeQuoteSlot();
+  await takeCouponSlot();
   await assertCouponAttempts();
   try {
     return await quoteCoupon(input, signedInId);
@@ -723,11 +727,13 @@ async function quoteCoupon(input: { items?: unknown; code?: unknown }, signedInI
 // Cuánto pagan los puntos del cliente con sesión en este carrito (POST
 // /api/tienda/cupon con points: true). Solo consulta: se apartan al pedir.
 export async function quoteStorePoints(input: { items?: unknown }, signedInId: string | null) {
-  await takeQuoteSlot();
   if (!signedInId) {
     const { rules } = await loadRedeemConfig(prisma);
     throw new PointsUnavailableError("Entra a tu cuenta para usar tus puntos.", rules.PET_SHOP.enabled ? { state: "entrar" } : null);
   }
+  // Por cuenta, no por conexión: la franja consulta sola en cada carrito y
+  // les quitaba a los cupones su límite.
+  takeQuoteSlot(`puntos:${signedInId}`);
   const quantities = cartQuantities(input.items);
   const variants = await storeCartVariants(prisma, quantities);
   if (variants.length !== quantities.size) {
