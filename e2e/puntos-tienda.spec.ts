@@ -231,6 +231,8 @@ test("elige usar sus puntos en el carrito, se apartan y en caja se cobran; anula
 });
 
 test("la franja: sin sesión, compra chica, sin saldo o apagado, y puntos o cupón", async ({ page }) => {
+  // Conexión propia: los códigos fallidos de otras pruebas no la bloquean.
+  await page.setExtraHTTPHeaders({ "cf-connecting-ip": `10.73.${STAMP.slice(-2)}.1` });
   await setBalance(300);
   await page.setViewportSize({ width: 390, height: 844 });
   await fillCart(page, [{ variantId: camaId, quantity: 2 }]);
