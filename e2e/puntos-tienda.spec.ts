@@ -354,6 +354,16 @@ test("las reglas: sesión, sin cupón, su teléfono, compra mínima y total que 
   await Promise.all([guest, ana].map((c) => c.dispose()));
 });
 
+test("ver la franja no gasta las consultas de cupones de la misma conexión", async ({ playwright }) => {
+  const { code } = await db.discountCode.create({ data: { code: `RED${STAMP}`, type: "MONTO_FIJO", value: 15, isReusable: true } });
+  const guest = await playwright.request.newContext({ extraHTTPHeaders: { "cf-connecting-ip": `10.73.${STAMP.slice(-2)}.2` } });
+  // Más que el límite de cupones (120 cada 10 minutos).
+  for (let i = 0; i < 13; i++) await Promise.all(Array.from({ length: 10 }, () => quotePoints(guest)));
+  const res = await guest.post(`${PUBLIC}/api/tienda/cupon`, { data: { code, items: two() } });
+  expect(await res.json()).toMatchObject({ ok: true, discount: 15 });
+  await guest.dispose();
+});
+
 test("dos pedidos a la vez no gastan el mismo saldo, y cancelar los regresa una vez", async ({ page }) => {
   await setBalance(20);
   await signIn(page.request, ANA);
