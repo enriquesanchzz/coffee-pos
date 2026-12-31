@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addProduct, db, expectSaleRegistered, loginAdmin, loginPin, PIN } from "./helpers";
+import { addProduct, db, expectSaleRegistered, loginAdmin, loginPin, PIN, addFromProduct } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Auditoría "Breadcrumbs y avisos de todo el sistema" (15/12/2026): avisos
@@ -172,7 +172,8 @@ test.describe("Migas de pan en la tienda", () => {
     await expect(nav.locator('[aria-current="page"]')).toHaveText(NAME);
 
     // La categoría lleva a la tienda ya filtrada.
-    await page.getByRole("button", { name: "Agregar al carrito" }).click();
+    await addFromProduct(page);
+    await page.keyboard.press("Escape");
     await nav.getByRole("link", { name: CATEGORY }).click();
     await page.waitForURL(/\/tienda\?categoria=/);
     await expect(page.getByRole("link", { name: new RegExp(NAME) }).first()).toBeVisible();

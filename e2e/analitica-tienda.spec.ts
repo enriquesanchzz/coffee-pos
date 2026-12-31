@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { db, loginAdmin } from "./helpers";
+import { db, loginAdmin, addFromProduct } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Analítica de la tienda (lib/store-analytics.ts): la visita desde internet
@@ -58,8 +58,7 @@ test("la visita desde internet se registra con su fuente, vistas, carrito y bús
   await page.getByRole("searchbox", { name: "Buscar productos" }).fill(PRODUCT);
   await page.getByRole("link", { name: PRODUCT, exact: true }).click();
   await expect(page.getByRole("heading", { name: PRODUCT })).toBeVisible();
-  await page.getByRole("button", { name: "Agregar al carrito" }).click();
-  await expect(page.getByRole("link", { name: "Ver carrito" })).toBeVisible();
+  await addFromProduct(page);
 
   sessionId = (await page.evaluate(() => sessionStorage.getItem("pdp-visita"))) ?? "";
   expect(sessionId).not.toBe("");

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { db } from "./helpers";
+import { db, addFromProduct } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Venta complementaria (lib/complements.ts): "Combínalo con" en el producto
@@ -83,27 +83,29 @@ test.afterAll(async () => {
   await db.branch.update({ where: { id: BRANCH }, data: { onlineStoreEnabled: storeBefore } });
 });
 
-test("el producto sugiere lo que se compra junto, sin agotados", async ({ page }) => {
+test("el producto sugiere lo que se compra junto y agrega los dos", async ({ page }) => {
   await page.goto(`${PUBLIC}/tienda/producto/${products.Croquetas.id}`);
-  const row = page.getByTestId("combinalo-con");
-  await expect(row.getByRole("heading", { name: "Combínalo con" })).toBeVisible();
-  const cards = row.getByTestId("tarjeta-producto");
-  await expect(cards.first()).toContainText(name("Plato"));
-  await expect(row).toContainText(name("Premio"));
-  await expect(row).not.toContainText(name("Correa"));
-  await expect(row).not.toContainText(name("Croquetas"));
+  const pair = page.getByTestId("los-dos");
+  // Lo que más se compra junto; nunca lo agotado ni el mismo producto.
+  await expect(pair).toContainText(name("Plato"));
+  await expect(pair).not.toContainText(name("Correa"));
+  await expect(pair).not.toContainText(name("Croquetas"));
+  // La suma de los dos precios, sin descuento.
+  await pair.getByRole("button", { name: "Agregar los dos · $200" }).click();
+  const cart = page.getByRole("dialog", { name: "Tu carrito" });
+  await expect(cart.getByRole("list", { name: "Productos en tu carrito" }).getByRole("listitem")).toHaveCount(2);
+  await expect(cart).toContainText(name("Plato"));
 });
 
-test("el carrito sugiere complementos y se agregan con un clic", async ({ page }) => {
+test("el carrito sugiere un complemento y se agrega con un clic", async ({ page }) => {
   await page.goto(`${PUBLIC}/tienda/producto/${products.Croquetas.id}`);
-  await page.getByRole("button", { name: "Agregar al carrito", exact: true }).click();
-  await page.getByRole("link", { name: "Ver carrito" }).click();
-  const row = page.getByTestId("agrega-a-tu-pedido");
-  await expect(row.getByRole("heading", { name: "Agrega a tu pedido" })).toBeVisible();
-  const plato = row.getByTestId("tarjeta-producto").filter({ hasText: name("Plato") });
-  await plato.getByRole("button", { name: /Agregar/ }).click();
-  // Ya en el carrito: sale de las sugerencias y aparece en el pedido.
-  await expect(row.getByTestId("tarjeta-producto").filter({ hasText: name("Plato") })).toHaveCount(0);
-  await expect(page.getByText(name("Plato")).first()).toBeVisible();
+  await addFromProduct(page);
+  await page.goto(`${PUBLIC}/tienda/carrito`);
+  const suggestion = page.getByTestId("sugerencia-carrito");
+  await expect(suggestion).toHaveCount(1);
+  await suggestion.getByRole("button", { name: `Agregar ${name("Plato")}` }).click();
+  // Ya en el carrito: pasa a la lista y no se ofrece otra cosa.
+  await expect(page.getByRole("list", { name: "Productos en tu carrito" })).toContainText(name("Plato"));
+  await expect(suggestion).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => localStorage.getItem("pata-de-perro-carrito") ?? "")).toContain(products.Plato.variantId);
 });

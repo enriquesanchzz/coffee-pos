@@ -16,11 +16,11 @@ import {
 } from "@/lib/store-look";
 import { quizOptions } from "@/lib/store-quiz";
 import { cn, formatStorePrice } from "@/lib/utils";
-import { AddedSheet, type AddedProduct } from "./added-sheet";
 import { flyToCart } from "./cart-fly";
 import type { LoyaltyStripData } from "./loyalty-strip";
 import { ProductCard } from "./product-card";
 import { StoreBanners } from "./store-banners";
+import { openCartPanel } from "./store-cart-panel";
 import { MAX_LINE_QUANTITY, useStoreCart } from "./store-cart";
 
 // Portada de la tienda (rediseño, fase 13), en el orden del diseño. Todo sale
@@ -148,7 +148,6 @@ const NEED_COLORS = [
 // (1) Producto estrella: hasta 3; cambian solo con los puntos.
 function Star({ products }: { products: StoreProduct[] }) {
   const [index, setIndex] = useState(0);
-  const [added, setAdded] = useState<AddedProduct | null>(null);
   const add = useStoreCart((s) => s.add);
   const lines = useStoreCart((s) => s.lines);
   const product = products[Math.min(index, products.length - 1)];
@@ -161,15 +160,15 @@ function Star({ products }: { products: StoreProduct[] }) {
   const buy =
     "flex min-h-[66px] w-full items-center justify-center rounded-[20px] bg-pdp-ink px-6 text-[21px] font-bold text-pdp-surface active:scale-[.97] md:w-auto md:px-10";
 
-  const want = () => {
+  const want = (e: React.MouseEvent<HTMLElement>) => {
     if (!quick) return;
     const inCart = lines.find((l) => l.variantId === quick.id)?.quantity ?? 0;
-    // Ya lleva todas las piezas: se abre la hoja sin agregar de más.
+    // Ya lleva todas las piezas: se abre igual, sin agregar de más.
     if (inCart < Math.min(quick.available, MAX_LINE_QUANTITY)) {
       add(quick.id, 1);
       flyToCart(product.imageUrl);
     }
-    setAdded({ name: product.name, imageUrl: product.imageUrl });
+    openCartPanel({ name: product.name, imageUrl: product.imageUrl }, e.currentTarget);
   };
 
   function buyButton(phone: boolean) {
@@ -263,7 +262,6 @@ function Star({ products }: { products: StoreProduct[] }) {
           {dots()}
         </div>
       </div>
-      <AddedSheet product={added} onClose={() => setAdded(null)} />
     </section>
   );
 }

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addProduct, db, loginAdmin, loginPin, payExactCash, pickOption, PIN, stockOf } from "./helpers";
+import { addProduct, db, loginAdmin, loginPin, payExactCash, pickOption, PIN, stockOf, orderFromProduct } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 import { DEFAULT_BRANCH_ID as BRANCH, DEFAULT_STOCK_LOCATION_ID as LOCATION } from "../lib/constants";
 
@@ -122,10 +122,7 @@ test("en la tienda muestra lo que trae y el pedido aparta sus piezas", async ({ 
   await expect(page.getByRole("heading", { name: KIT })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Este kit trae" })).toBeVisible();
   await expect(page.getByText(`2 × ${COLLAR}`)).toBeVisible();
-  await page.getByRole("button", { name: "Agregar al carrito" }).click();
-  await page.getByRole("link", { name: "Ver carrito" }).click();
-
-  await expect(page.getByRole("heading", { name: "Tu carrito" })).toBeVisible();
+  await orderFromProduct(page);
   const pickup = page.getByRole("radio", { name: /Recoger en tienda/ });
   if (await pickup.count()) await pickup.check();
   await page.getByLabel("Tu nombre").fill(`Cliente Kit ${STAMP}`);
@@ -141,7 +138,7 @@ test("en la tienda muestra lo que trae y el pedido aparta sus piezas", async ({ 
   const correaProduct = await db.product.findFirstOrThrow({ where: { name: CORREA } });
   await page.goto(`${PUBLIC}/tienda/producto/${correaProduct.id}`);
   await expect(page.getByRole("heading", { name: CORREA })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Agregar al carrito" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Lo quiero/ })).toHaveCount(0);
 
   await loginAdmin(page);
   await page.goto("/productos/kits");

@@ -102,7 +102,7 @@ test("el cliente elige qué día recibe su pedido", async ({ page }) => {
   await page.evaluate((id) => {
     localStorage.setItem("pata-de-perro-carrito", JSON.stringify({ state: { lines: [{ variantId: id, quantity: 1 }] }, version: 0 }));
   }, variantId);
-  await page.goto(`${PUBLIC}/tienda/carrito`);
+  await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
   await page.getByRole("radio", { name: /Envío a domicilio/ }).check();
   const dates = page.getByRole("radiogroup", { name: "¿Qué día te lo llevamos?" });
   await expect(dates.getByRole("radio")).toHaveCount(6);

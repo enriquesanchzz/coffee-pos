@@ -14,6 +14,27 @@ import {
   type SizeGuideRow,
 } from "@/lib/store-sheet";
 
+const isGarment = (product: StoreProduct) =>
+  product.variants.some((v) => v.size || measuresLabel(v) || weightLabel(v)) || product.breedExamples.length > 0;
+
+// ¿Hay con qué contestar "¿Le queda?"?
+export function hasFitData(product: StoreProduct, variant: StoreVariant) {
+  return !!(
+    variant.size ||
+    measuresLabel(variant) ||
+    weightLabel(variant) ||
+    product.breedExamples.length ||
+    product.dogSizes.length ||
+    chewLevelLabel(product.chewLevel)
+  );
+}
+
+export function hasSheetData(product: StoreProduct, variant: StoreVariant, sizeGuide: SizeGuideRow[]) {
+  return (
+    hasFitData(product, variant) || !!product.brand || !!conditionLabel(product.condition) || (isGarment(product) && sizeGuide.length > 0)
+  );
+}
+
 // Ficha del producto, arriba de la descripción: los datos que el cliente
 // busca antes de leer (lib/store-sheet.ts). Solo salen las líneas con dato;
 // sin ninguna, no se pinta nada. Las medidas y la talla son de la opción
@@ -22,10 +43,13 @@ export function ProductSheet({
   product,
   variant,
   sizeGuide,
+  morePoints,
 }: {
   product: StoreProduct;
   variant: StoreVariant;
   sizeGuide: SizeGuideRow[];
+  // Los puntos que no cupieron arriba.
+  morePoints: string[];
 }) {
   const size = variant.size;
   const measures = measuresLabel(variant);
@@ -34,7 +58,6 @@ export function ProductSheet({
   const chew = chewLevelLabel(product.chewLevel);
   const chewHint = CHEW_LEVELS.find((c) => c.value === product.chewLevel)?.hint;
   const dogSizes = DOG_SIZES.filter((d) => product.dogSizes.includes(d.value)).map((d) => d.label);
-  const isGarment = product.variants.some((v) => v.size || measuresLabel(v) || weightLabel(v)) || product.breedExamples.length > 0;
 
   const rows: { label: string; value: React.ReactNode }[] = [];
   if (product.brand) rows.push({ label: "Marca", value: product.brand });
@@ -64,13 +87,13 @@ export function ProductSheet({
       ),
     });
 
-  const showGuide = isGarment && sizeGuide.length > 0;
-  if (rows.length === 0 && product.keyPoints.length === 0 && !showGuide) return null;
+  const showGuide = isGarment(product) && sizeGuide.length > 0;
+  if (rows.length === 0 && morePoints.length === 0 && !showGuide) return null;
 
   return (
-    <section aria-label="Ficha del producto" className="flex flex-col gap-3 rounded-[18px] bg-pdp-surface p-4">
+    <section aria-label="Ficha del producto" className="flex flex-col gap-3">
       {rows.length > 0 && (
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-[15px]">
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2">
           {rows.map((r) => (
             <div key={r.label} className="contents">
               <dt className="text-pdp-text-2">{r.label}</dt>
@@ -79,10 +102,10 @@ export function ProductSheet({
           ))}
         </dl>
       )}
-      {product.keyPoints.length > 0 && (
+      {morePoints.length > 0 && (
         <ul className={rows.length > 0 ? "flex flex-col gap-1.5 border-t border-pdp-border pt-3" : "flex flex-col gap-1.5"}>
-          {product.keyPoints.map((point) => (
-            <li key={point} className="flex gap-2 text-[15px]">
+          {morePoints.map((point) => (
+            <li key={point} className="flex gap-2">
               <span aria-hidden="true" className="mt-[9px] h-1.5 w-1.5 flex-shrink-0 rounded-full bg-pdp-caramel-dark" />
               <span className="min-w-0 break-words">{point}</span>
             </li>

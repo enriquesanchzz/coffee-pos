@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { db, loginAdmin, loginPin, onlyDeliveryZone, payExactCash, PIN } from "./helpers";
+import { expect, test, type Page } from "@playwright/test";
+import { db, loginAdmin, loginPin, onlyDeliveryZone, payExactCash, PIN, addFromProduct, openFold } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Tienda en línea (Pet Shop) por la puerta pública: configuración, pedido
@@ -93,16 +93,19 @@ test("el cliente pide con envío y ve su pedido", async ({ page }) => {
   await page.getByRole("searchbox", { name: "Buscar productos" }).fill(PRODUCT);
   await page.getByRole("link", { name: PRODUCT, exact: true }).click();
   await expect(page.getByRole("heading", { name: PRODUCT })).toBeVisible();
+  await openFold(page, "Más detalles");
   await expect(page.getByText("Collar de nylon ajustable.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Grande · agotado" })).toBeVisible();
   // No se dice cuántas hay.
   await expect(page.getByText(/Quedan|Última pieza|Disponible/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Seguir viendo" })).toBeVisible();
-  await page.getByRole("button", { name: "Más" }).click();
-  await page.getByRole("button", { name: "Agregar al carrito" }).click();
-  await page.getByRole("link", { name: "Ver carrito" }).click();
-
-  await expect(page.getByRole("heading", { name: "Tu carrito" })).toBeVisible();
+  // En computadora, "Lo quiero" abre el cajón: ahí sube la cantidad y pide.
+  const cart = await addFromProduct(page);
+  await cart.getByRole("button", { name: `Agregar uno de ${PRODUCT}` }).click();
+  await expect(cart.getByTestId("carrito-total")).toContainText("Total con envío");
+  await expect(cart.getByTestId("carrito-total")).toContainText("$340");
+  await cart.getByRole("link", { name: "Pedir" }).click();
+  await expect(page.getByRole("heading", { name: "Tu pedido" })).toBeVisible();
   await page.getByRole("radio", { name: /Envío a domicilio/ }).check();
   await expect(page.getByText("Entregamos en: Centro y colonias cercanas.")).toBeVisible();
   await page.getByLabel("Tu nombre").fill(`Cliente Tienda ${STAMP}`);
@@ -134,8 +137,18 @@ test("el cliente pide con envío y ve su pedido", async ({ page }) => {
 
   // El carrito se vació y las 2 piezas quedaron apartadas: queda 1.
   await page.goto(`${PUBLIC}/tienda/producto/${productId}`);
-  await expect(page.getByRole("button", { name: "Más" })).toBeDisabled();
+  await expectOnlyOne(page);
 });
+
+// Queda una: se agrega una vez y ya no se puede otra.
+async function expectOnlyOne(page: Page) {
+  const cart = await addFromProduct(page);
+  await expect(cart.getByRole("button", { name: `Quitar ${PRODUCT}` })).toBeVisible();
+  await expect(cart.getByRole("button", { name: `Agregar uno de ${PRODUCT}` })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("link", { name: "Ya está en tu carrito" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Lo quiero/ })).toHaveCount(0);
+}
 
 test("no deja pedir más de lo disponible", async ({ request }) => {
   const res = await request.post(`${PUBLIC}/api/tienda/pedido`, {
@@ -204,7 +217,7 @@ test("cancelar un pedido libera las piezas y el cliente ve el motivo", async ({ 
   await expect(page.getByText("Pedido cancelado")).toBeVisible();
   await expect(page.getByText(/No pasó a recogerlo/)).toBeVisible();
   await page.goto(`${PUBLIC}/tienda/producto/${productId}`);
-  await expect(page.getByRole("button", { name: "Más" })).toBeDisabled();
+  await expectOnlyOne(page);
 });
 
 test("la tienda no manda ajustes privados", async ({ request }) => {
@@ -235,13 +248,14 @@ test("Administración apaga 'Recoger en tienda' y el cliente solo ve envío", as
   await expect.poll(async () => (await db.branch.findFirstOrThrow()).storePickupEnabled).toBe(false);
   try {
     await page.goto(`${PUBLIC}/tienda/producto/${productId}`);
+    await openFold(page, "Entrega y pago");
     await expect(page.getByText("A domicilio")).toBeVisible();
     await expect(page.getByText("Recoge en tienda")).toHaveCount(0);
 
     await page.evaluate((id) => {
       localStorage.setItem("pata-de-perro-carrito", JSON.stringify({ state: { lines: [{ variantId: id, quantity: 1 }] }, version: 0 }));
     }, chicoId);
-    await page.goto(`${PUBLIC}/tienda/carrito`);
+    await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
     await expect(page.getByText("Entregamos en: Centro y colonias cercanas.")).toBeVisible();
     await expect(page.getByRole("radio", { name: /Recoger en tienda/ })).toHaveCount(0);
   } finally {

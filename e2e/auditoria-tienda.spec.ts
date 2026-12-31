@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { db, loginPin, pickOption, PIN } from "./helpers";
+import { db, loginPin, pickOption, PIN, openFold } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Correcciones de la auditoría de la tienda (diciembre 2026): headers,
@@ -115,6 +115,7 @@ test("ficha: descripción propia, JSON-LD, párrafos y sin decir cuántas hay", 
   expect(jsonLd["@type"]).toBe("Product");
   expect(jsonLd.offers[0]).toMatchObject({ price: "99.00", priceCurrency: "MXN", availability: "https://schema.org/InStock" });
   // El texto pegado se separa en párrafos con encabezado.
+  await openFold(page, "Más detalles");
   await expect(page.locator("strong", { hasText: "Cuidado dental:" })).toBeVisible();
   await expect(page.getByText("Última pieza")).toHaveCount(0);
 
@@ -154,6 +155,9 @@ test("el carrito limpia cantidades editadas a mano", async ({ page }) => {
   // y como solo hay 1 pieza no deja pedir.
   await expect(page.getByRole("group", { name: `Cantidad de ${PRODUCT}` })).toContainText("50");
   await expect(page.getByText("Solo queda 1.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pedir" })).toBeDisabled();
+  // Ni entrando directo a los datos.
+  await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
   await expect(page.getByRole("button", { name: "Revisar pedido" })).toBeDisabled();
   // Recoger en tienda: domicilio completo con mapa y horario.
   await expect(page.getByRole("region", { name: "¿Cómo lo quieres recibir?" }).getByRole("link", { name: /Calle Ejemplo 10, Centro/ })).toHaveAttribute("href", /google\.com\/maps/);

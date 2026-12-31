@@ -45,10 +45,10 @@ export default async function TiendaProductoPage({ params }: { params: Promise<{
   const [settings, onlinePayment] = await Promise.all([getBusinessSettings(), isOnlinePaymentReady()]);
   if (!settings.storeOpen) redirect(settings.storeComingSoon ? "/tienda" : "/registro");
   const { productId } = await params;
-  const [product, customer, complements] = await Promise.all([
+  const [product, customer, [complement = null]] = await Promise.all([
     orNotFound(getStoreProduct(productId)),
     getSignedInCustomer(),
-    getStoreComplements([productId]),
+    getStoreComplements([productId], { limit: 1, quickAdd: true }),
   ]);
   const reviews = await getProductReviews(product.id);
 
@@ -104,6 +104,10 @@ export default async function TiendaProductoPage({ params }: { params: Promise<{
           deliveryArea: zonesPhrase(settings.deliveryZones),
           payMoment: payOptionsPhrase(settings, onlinePayment),
         }}
+        cartDelivery={{
+          enabled: settings.storeDeliveryEnabled,
+          zones: settings.deliveryZones.map(({ fee, freeFrom }) => ({ fee, freeFrom })),
+        }}
         sizeGuide={settings.storeSizeGuide}
         help={{
           returns: returnsPhrase(settings.storeReturnDays, product.secondHand, settings),
@@ -114,7 +118,7 @@ export default async function TiendaProductoPage({ params }: { params: Promise<{
           ),
         }}
         customer={customer ? { name: customer.name, phone: customer.phone } : null}
-        complements={complements}
+        complement={complement}
       />
       <ProductReviews reviews={reviews} />
     </StoreShell>

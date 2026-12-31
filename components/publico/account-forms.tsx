@@ -71,7 +71,7 @@ function FormError({ state }: { state: ReturnType<typeof useFormState> }) {
 }
 
 // next: a dónde va al entrar (rutas fijas de la página, nunca una URL libre).
-export function LoginForm({ signupEnabled, next = "/cuenta" }: { signupEnabled: boolean; next?: "/cuenta" | "/tienda/carrito" }) {
+export function LoginForm({ signupEnabled, next = "/cuenta" }: { signupEnabled: boolean; next?: "/cuenta" | "/tienda/carrito?pedir=1" }) {
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const state = useFormState();

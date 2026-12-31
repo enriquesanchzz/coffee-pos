@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { db, loginAdmin } from "./helpers";
+import { db, loginAdmin, openFold } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Mejoras tras comparar con otra tienda (29/12/2026): página por categoría,
@@ -99,11 +99,13 @@ test("filtro por marca, con link que se puede compartir, y búsqueda por marca",
 
 test("la ficha dice la marca, los cambios y deja preguntar por WhatsApp", async ({ page }) => {
   await page.goto(`${PUBLIC}/tienda/producto/${ids[A]}`);
+  await openFold(page, "Más detalles");
   await expect(page.getByRole("region", { name: "Ficha del producto" })).toContainText(BRAND);
   const trust = page.getByTestId("ficha-confianza");
   await expect(trust).toContainText("Cambios dentro de 10 días");
+  await openFold(page, "Cambios");
   await expect(trust.getByRole("link", { name: "Ver términos y cambios" })).toHaveAttribute("href", "/terminos");
-  const href = await trust.getByRole("link", { name: "Pregunta por este producto" }).getAttribute("href");
+  const href = await page.getByRole("link", { name: "Pregunta por este producto" }).getAttribute("href");
   expect(href).toContain("https://wa.me/523331112222?text=");
   expect(decodeURIComponent(href!)).toContain(A);
   expect(await page.locator('script[type="application/ld+json"]').first().textContent()).toContain(`"brand":{"@type":"Brand","name":"${BRAND}"}`);

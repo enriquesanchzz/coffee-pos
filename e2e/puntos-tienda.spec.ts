@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { db, expectSaleRegistered, hashPassword, loginAdmin, loginPin, PIN } from "./helpers";
+import { db, expectSaleRegistered, hashPassword, loginAdmin, loginPin, PIN, addFromProduct } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Puntos del saldo en la tienda en línea (lib/online-order-points.ts): los
@@ -149,9 +149,9 @@ test("elige usar sus puntos en el carrito, se apartan y en caja se cobran; anula
   for (const id of [camaId, collarId]) {
     const product = await db.productVariant.findUniqueOrThrow({ where: { id } });
     await page.goto(`${PUBLIC}/tienda/producto/${product.productId}`);
-    await page.getByRole("button", { name: /Agregar/ }).first().click();
+    await addFromProduct(page);
   }
-  await page.goto(`${PUBLIC}/tienda/carrito`);
+  await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
   await page.getByRole("radio", { name: /Recoger en tienda/ }).check();
 
   // $400: 5% = $20, dentro del tope de $100.

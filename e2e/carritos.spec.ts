@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { db, loginAdmin } from "./helpers";
+import { db, loginAdmin, orderFromProduct } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Carritos sin terminar (lib/saved-carts.ts): se guarda al revisar el
@@ -56,8 +56,7 @@ async function age(phone: string, hours: number) {
 
 test("al revisar el pedido se guarda el carrito", async ({ page }) => {
   await page.goto(`${PUBLIC}/tienda/producto/${productId}`);
-  await page.getByRole("button", { name: "Agregar al carrito" }).click();
-  await page.getByRole("link", { name: "Ver carrito" }).click();
+  await orderFromProduct(page);
   await expect(page.getByText("Al revisar tu pedido guardamos tu carrito")).toBeVisible();
   await page.getByLabel("Tu nombre").fill(NAME);
   await page.getByLabel("Teléfono (WhatsApp)").fill(PHONE);
@@ -107,6 +106,7 @@ test("Clientes → Carritos lo muestra a las 3 horas y el link le devuelve su ca
   const bogus = await customer.request.get(`${PUBLIC}/api/tienda/carrito?recuperar=noexiste123456`);
   expect((await bogus.json()).lines).toEqual([]);
 
+  await customer.getByRole("button", { name: "Pedir" }).click();
   // Termina su pedido: cuenta en resultados.
   await customer.getByLabel("Tu nombre").fill(NAME);
   await customer.getByLabel("Teléfono (WhatsApp)").fill(PHONE);

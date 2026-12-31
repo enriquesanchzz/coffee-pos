@@ -70,8 +70,8 @@ test("se captura en la variante: debe ser menor al normal y lleva fechas", async
 
 test("la tienda tacha el normal y cobra el promocional", async ({ page }) => {
   await page.goto(`${PUBLIC}/tienda/producto/${productId}`);
-  await expect(page.locator("s").filter({ hasText: "$100.00" }).first()).toBeVisible();
-  await expect(page.getByText("$79.00").first()).toBeVisible();
+  await expect(page.locator("s").filter({ hasText: "$100" }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Lo quiero · $79" })).toBeVisible();
   await page.goto(`${PUBLIC}/tienda?q=${encodeURIComponent(NAME)}`);
   const card = page.getByTestId("tarjeta-producto").filter({ hasText: NAME });
   await expect(card.locator("s")).toHaveText(/\$100$/);
@@ -98,6 +98,6 @@ test("la caja cobra el promocional", async ({ page }) => {
 test("fuera de fechas vuelve al precio normal", async ({ page }) => {
   await db.productVariant.update({ where: { id: variantId }, data: { promoEndsAt: new Date(Date.now() - 60_000) } });
   await page.goto(`${PUBLIC}/tienda/producto/${productId}`);
-  await expect(page.getByText("$100.00").first()).toBeVisible();
-  await expect(page.locator("s").filter({ hasText: "$100.00" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Lo quiero · $100" })).toBeVisible();
+  await expect(page.locator("s").filter({ hasText: "$100" })).toHaveCount(0);
 });

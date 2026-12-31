@@ -29,11 +29,18 @@ export function sanitizeCartLines(raw: unknown): StoreCartLine[] {
   return [...byId].slice(0, MAX_LINES).map(([variantId, quantity]) => ({ variantId, quantity }));
 }
 
+// Lo último que se quitó, para "Deshacer". No se guarda en el navegador.
+export type RemovedLine = { line: StoreCartLine; index: number; name: string };
+
 type StoreCartState = {
   lines: StoreCartLine[];
+  removed: RemovedLine | null;
   add: (variantId: string, quantity: number) => void;
   setQuantity: (variantId: string, quantity: number) => void;
   remove: (variantId: string) => void;
+  removeWithUndo: (variantId: string, name: string) => void;
+  undoRemove: () => void;
+  forgetRemoved: () => void;
   clear: () => void;
 };
 
@@ -41,18 +48,20 @@ export const useStoreCart = create<StoreCartState>()(
   persist(
     (set) => ({
       lines: [],
+      removed: null,
       add: (variantId, quantity) => {
         trackStoreEvent("AGREGAR_CARRITO", { variantId });
         set((state) => {
           const existing = state.lines.find((l) => l.variantId === variantId);
           if (existing) {
             return {
+              removed: null,
               lines: state.lines.map((l) =>
                 l.variantId === variantId ? { ...l, quantity: Math.min(MAX_LINE_QUANTITY, l.quantity + quantity) } : l
               ),
             };
           }
-          return { lines: sanitizeCartLines([...state.lines, { variantId, quantity }]) };
+          return { removed: null, lines: sanitizeCartLines([...state.lines, { variantId, quantity }]) };
         });
       },
       setQuantity: (variantId, quantity) =>
@@ -64,12 +73,29 @@ export const useStoreCart = create<StoreCartState>()(
             .filter((l) => l.quantity > 0),
         })),
       remove: (variantId) => set((state) => ({ lines: state.lines.filter((l) => l.variantId !== variantId) })),
-      clear: () => set({ lines: [] }),
+      removeWithUndo: (variantId, name) =>
+        set((state) => {
+          const index = state.lines.findIndex((l) => l.variantId === variantId);
+          if (index < 0) return state;
+          return {
+            removed: { line: state.lines[index], index, name },
+            lines: state.lines.filter((l) => l.variantId !== variantId),
+          };
+        }),
+      undoRemove: () =>
+        set((state) => {
+          if (!state.removed) return state;
+          const { line, index } = state.removed;
+          return { removed: null, lines: sanitizeCartLines([...state.lines.slice(0, index), line, ...state.lines.slice(index)]) };
+        }),
+      forgetRemoved: () => set({ removed: null }),
+      clear: () => set({ lines: [], removed: null }),
     }),
     {
       name: "pata-de-perro-carrito",
       storage: createJSONStorage(() => localStorage),
       skipHydration: true,
+      partialize: (state) => ({ lines: state.lines }),
       merge: (persisted, current) => ({
         ...current,
         lines: sanitizeCartLines((persisted as { lines?: unknown } | undefined)?.lines),

@@ -9,9 +9,9 @@ import { ExistingCardNotice } from "@/components/publico/install-card-hint";
 export const metadata: Metadata = { title: "Entra a tu cuenta", robots: { index: false } };
 
 // Entrar con teléfono y contraseña (lib/customer-account.ts).
-// ?volver=carrito: viene de "Usar tus descuentos" y regresa a su carrito.
+// ?volver=carrito: viene de "Usar tus descuentos" y regresa a su pedido.
 export default async function EntrarPage({ searchParams }: { searchParams: Promise<{ volver?: string }> }) {
-  const next = (await searchParams).volver === "carrito" ? "/tienda/carrito" : "/cuenta";
+  const next = (await searchParams).volver === "carrito" ? "/tienda/carrito?pedir=1" : "/cuenta";
   if (await getSignedInCustomer()) redirect(next);
   const settings = await getBusinessSettings();
   return (
