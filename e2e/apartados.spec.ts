@@ -81,6 +81,11 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await db.branch.update({ where: { id: BRANCH }, data: { layawayDays: daysBefore } });
+  // El apartado que queda abierto se contaría como pedido nuevo en otras pruebas.
+  await db.onlineOrder.updateMany({
+    where: { kind: "APARTADO", customerId: customer.id, status: "NUEVO" },
+    data: { status: "CANCELADO", cancelReason: "e2e", closedAt: new Date() },
+  });
 });
 
 test("apartar desde la caja: anticipo mínimo, piezas reservadas y efectivo a la caja", async ({ page, request }) => {
