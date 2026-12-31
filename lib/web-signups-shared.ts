@@ -1,7 +1,7 @@
 import { toWhatsAppNumber } from "./utils";
 
 // Clientes que se registraron en línea y esperan que alguien confirme su
-// teléfono (barra de sesión, components/layout/web-signups.tsx).
+// teléfono (barra de módulos, components/layout/web-signups.tsx).
 
 // Pasado este plazo dejan de avisar en la barra; se siguen confirmando al
 // elegir al cliente en el POS.

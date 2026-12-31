@@ -64,7 +64,6 @@ export function CatalogBrowser({
   query,
   onQueryChange,
   notice,
-  actions,
 }: {
   catalog: CatalogCategory[];
   // Ids de producto de más a menos vendido (lib/catalog.ts
@@ -76,8 +75,6 @@ export function CatalogBrowser({
   onQueryChange: (q: string) => void;
   // Aviso de caja abierta, junto al buscador.
   notice?: React.ReactNode;
-  // Botones de caja, junto a Cafetería / Pet Shop.
-  actions?: React.ReactNode;
 }) {
   // Negocio de la categoría. El selector solo aparece si hay de los dos.
   const units = useMemo(
@@ -156,37 +153,28 @@ export function CatalogBrowser({
         </div>
 
         <nav aria-label="Categorías" className="flex flex-col gap-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            {units.length > 1 && (
-              <div
-                role="group"
-                aria-label="Negocio"
-                className="grid min-w-0 flex-1 basis-[11.5rem] grid-cols-2 gap-1 rounded-2xl bg-secondary p-1"
-              >
-                {units.map((value) => (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-pressed={unit === value}
-                    onClick={() => {
-                      setUnit(value);
-                      show(null);
-                    }}
-                    className={cn(
-                      "h-11 rounded-xl text-base font-semibold transition-colors motion-reduce:transition-none",
-                      FOCUS,
-                      unit === value
-                        ? "bg-card text-foreground shadow-sm"
-                        : "text-secondary-foreground hover:bg-card/50"
-                    )}
-                  >
-                    {BUSINESS_UNIT_LABELS[value]}
-                  </button>
-                ))}
-              </div>
-            )}
-            {actions && <div className="ml-auto flex flex-shrink-0 items-center gap-1">{actions}</div>}
-          </div>
+          {units.length > 1 && (
+            <div role="group" aria-label="Negocio" className="grid grid-cols-2 gap-1 rounded-2xl bg-secondary p-1">
+              {units.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={unit === value}
+                  onClick={() => {
+                    setUnit(value);
+                    show(null);
+                  }}
+                  className={cn(
+                    "h-11 rounded-xl text-base font-semibold transition-colors motion-reduce:transition-none",
+                    FOCUS,
+                    unit === value ? "bg-card text-foreground shadow-sm" : "text-secondary-foreground hover:bg-card/50"
+                  )}
+                >
+                  {BUSINESS_UNIT_LABELS[value]}
+                </button>
+              ))}
+            </div>
+          )}
           {categories.length > 0 && (
             <div data-testid="categorias-nav" className={CHIP_ROW}>
               <Chip label="Todo" active={!trimmedQuery && !category} onClick={() => show(null)} />

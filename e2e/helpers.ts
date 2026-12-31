@@ -27,6 +27,14 @@ export async function loginAdmin(page: Page, email = "ana@nomada.cafe", password
   await page.waitForURL("**/administracion");
 }
 
+// Abre "Más" en la barra de módulos y devuelve su panel.
+export async function openMore(page: Page) {
+  await page.getByRole("navigation", { name: "Módulos" }).getByRole("button", { name: "Más", exact: true }).click();
+  const more = page.getByRole("dialog", { name: "Más" });
+  await expect(more).toBeVisible();
+  return more;
+}
+
 // Pasos 1 y 2 de la página de registro (portada antes de abrir y
 // /registro). Al terminar, la cuenta ya existe y sigue el paso de la mascota.
 export async function fillSignup(page: Page, { name, phone, password }: { name: string; phone: string; password: string }) {

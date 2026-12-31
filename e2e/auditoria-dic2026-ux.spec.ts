@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addProduct, db, loginAdmin, loginPin, PIN } from "./helpers";
+import { addProduct, db, loginAdmin, loginPin, openMore, PIN } from "./helpers";
 import { saleFolio } from "../lib/folio";
 import { DEFAULT_BRANCH_ID } from "../lib/constants";
 
@@ -144,33 +144,32 @@ test.describe("Auditoría dic 2026 (UX)", () => {
     });
   });
 
-  test.describe("menú lateral", () => {
+  test.describe("menú de módulos", () => {
     test("barista: sin módulos de Administración", async ({ page }) => {
       await loginPin(page, PIN.luis);
       const modules = page.getByRole("navigation", { name: "Módulos" });
-      await expect(modules.getByRole("link", { name: "Punto de Venta" })).toBeVisible();
-      await expect(modules.getByRole("button", { name: /Administración/ })).toHaveCount(0);
-      await expect(modules.getByRole("link", { name: /Ventas/ })).toHaveCount(0);
+      await expect(modules.getByRole("link", { name: "Vender" })).toBeVisible();
+      const more = await openMore(page);
+      await expect(more.getByText("Administración")).toHaveCount(0);
+      await expect(more.getByRole("link", { name: /Ventas/ })).toHaveCount(0);
     });
 
-    test("administrador con PIN: los módulos con candado van colapsados", async ({ page }) => {
+    test("administrador con PIN: los módulos con candado no están en la barra", async ({ page }) => {
       await loginPin(page, PIN.ana);
       const modules = page.getByRole("navigation", { name: "Módulos" });
-      const toggle = modules.getByRole("button", { name: /^Administración \(\d+\)$/ });
-      await expect(toggle).toHaveAttribute("aria-expanded", "false");
       await expect(modules.getByRole("link", { name: /Ventas/ })).toHaveCount(0);
-      await toggle.click();
-      await expect(toggle).toHaveAttribute("aria-expanded", "true");
-      await expect(modules.getByRole("link", { name: /Ventas/ })).toBeVisible();
-      await expect(modules.getByLabel("Pide email y password").first()).toBeVisible();
+      const more = await openMore(page);
+      await expect(more.getByRole("link", { name: /Ventas/ })).toBeVisible();
+      await expect(more.getByText("Pide email y password")).toBeVisible();
+      await more.getByRole("link", { name: /Ventas/ }).click();
+      await page.waitForURL("**/administracion/login**");
     });
 
-    test("administrador con password: todo a la vista, sin candados", async ({ page }) => {
+    test("administrador con password: sin candados", async ({ page }) => {
       await loginAdmin(page);
-      const modules = page.getByRole("navigation", { name: "Módulos" });
-      await expect(modules.getByRole("button", { name: /Administración/ })).toHaveCount(0);
-      await expect(modules.getByRole("link", { name: /Ventas/ })).toBeVisible();
-      await expect(modules.getByLabel("Pide email y password")).toHaveCount(0);
+      const more = await openMore(page);
+      await expect(more.getByRole("link", { name: /Ventas/ })).toBeVisible();
+      await expect(more.getByText("Pide email y password")).toHaveCount(0);
     });
   });
 });

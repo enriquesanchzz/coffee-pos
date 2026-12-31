@@ -52,7 +52,7 @@ export function ConnectionBadge() {
   return (
     <span
       role="status"
-      className="flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-warning/20 px-2.5 py-1 text-xs font-medium text-warning dark"
+      className="flex min-h-11 flex-shrink-0 items-center gap-1.5 rounded-2xl border border-warning/40 bg-warning-muted px-3 text-sm font-medium text-foreground md:w-full md:flex-col md:justify-center md:gap-1 md:px-1 md:py-1.5 md:text-center md:text-xs"
     >
       <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-warning" aria-hidden="true" />
       Sin conexión

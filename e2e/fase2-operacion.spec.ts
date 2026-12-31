@@ -41,7 +41,8 @@ test.describe("QA-004 carrito persistente", () => {
     await page.reload();
     await expect(page.getByText("Latte · Chico")).toBeVisible();
 
-    await page.getByRole("button", { name: /Cambiar de empleado|Salir/ }).click();
+    await page.getByRole("button", { name: /^Atiende .*Cambiar de empleado$/ }).click();
+    await page.getByRole("button", { name: "Borrar la cuenta y cambiar" }).click();
     await loginPin(page, PIN.luis);
     await expect(page.getByText("Toca un producto para empezar la venta.")).toBeVisible();
     await expect(page.getByTestId("linea-cuenta")).toHaveCount(0);

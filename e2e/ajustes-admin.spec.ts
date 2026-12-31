@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addProduct, db, loginAdmin, loginPin, payExactCash, PIN } from "./helpers";
+import { addProduct, db, loginAdmin, loginPin, openMore, payExactCash, PIN } from "./helpers";
 
 // Ajustes de Administración y POS (dic 2026): Administración + Configuración
 // en un menú, Clientes con Mascotas, Empleados por tipo, variantes en tabla y
@@ -8,13 +8,13 @@ test.describe.serial("Ajustes de administración", () => {
   test("Administración y Configuración son un solo menú con submenú", async ({ page }) => {
     await loginAdmin(page);
     await page.goto("/administracion");
-    const modules = page.getByRole("navigation", { name: "Módulos" });
-    await expect(modules.getByRole("link", { name: /Configuración/ })).toHaveCount(0);
+    await expect((await openMore(page)).getByRole("link", { name: /Configuración/ })).toHaveCount(0);
+    await page.keyboard.press("Escape");
     const nav = page.getByRole("navigation", { name: "Secciones de Administración" });
     await expect(nav.getByRole("link", { name: "Resumen" })).toHaveAttribute("aria-current", "page");
     await nav.getByRole("link", { name: "Cobro" }).click();
     await page.waitForURL("**/configuracion/cobro");
-    await expect(modules.getByRole("link", { name: /Administración/ })).toHaveAttribute("aria-current", "page");
+    await expect((await openMore(page)).getByRole("link", { name: "Administración" })).toHaveAttribute("aria-current", "page");
   });
 
   test("Clientes lista todas las mascotas y se buscan sin acentos", async ({ page }) => {

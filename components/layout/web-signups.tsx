@@ -23,7 +23,7 @@ const confirmWebCustomer = withActionErrors(confirmWebCustomerAction);
 
 type Confirmed = { cardCode: string | null; couponCode: string | null; whatsapp: CardSendResult };
 
-// Alerta de la barra de sesión: clientes que se registraron en línea y
+// Alerta de la barra de módulos: clientes que se registraron en línea y
 // esperan que alguien confirme su teléfono. Al confirmarlo se activa su cupón
 // de bienvenida y le llega su tarjeta por WhatsApp (sola si aceptó recibirlo y
 // la conexión está activa; si no, con el botón).
@@ -40,11 +40,11 @@ export function WebSignups({ employeeId }: { employeeId: string }) {
           onClick={() => setOpen(true)}
           data-testid="registros-barra"
           aria-label={webSignupsLabel(pending)}
-          className="inline-flex h-11 flex-shrink-0 items-center gap-1.5 rounded-full bg-neutral-50 px-3 text-sm font-semibold text-neutral-900 hover:bg-neutral-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300"
+          className="inline-flex h-11 flex-shrink-0 items-center justify-center gap-1.5 rounded-2xl border border-warning/40 bg-warning-muted px-3 text-sm font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary md:w-full md:px-1 md:focus-visible:ring-primary-foreground"
         >
           <UserPlus className="h-4 w-4" aria-hidden="true" />
-          <span className="lg:hidden">{pending}</span>
-          <span className="hidden lg:inline">{webSignupsLabel(pending)}</span>
+          <span className="hidden tabular-nums md:inline">{pending}</span>
+          <span className="md:hidden">{webSignupsLabel(pending)}</span>
         </button>
       )}
       {/* Fuera de la barra: así no hereda sus colores. */}

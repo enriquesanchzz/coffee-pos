@@ -45,7 +45,7 @@ test.describe.serial("PIN por venta", () => {
     await page.fill("#pin", "E-TESTCARD22");
     await page.press("#pin", "Enter");
     await page.waitForURL("**/pos");
-    await expect(page.getByText("Atendiendo:").locator("xpath=..")).toContainText("Luis");
+    await expect(page.getByRole("button", { name: /^Atiende Luis/ })).toBeVisible();
 
     // Una tarjeta desconocida no entra. (Fuera del POS antes de borrar la
     // cookie: si no, el POS detecta la sesión vencida y su propia

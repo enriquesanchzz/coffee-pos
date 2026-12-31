@@ -303,3 +303,15 @@ export function cartLineToSaleItemInput(line: CartLine): CreateSaleItemInput {
     notes: line.notes || undefined,
   };
 }
+
+// Piezas de la cuenta guardada en este navegador, desde cualquier pantalla
+// (fuera del POS el store no se ha rehidratado).
+export function savedCartPieces(): number {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CART_STORAGE_KEY) ?? "null");
+    const lines: { quantity?: unknown }[] = Array.isArray(saved?.state?.lines) ? saved.state.lines : [];
+    return lines.reduce((n, line) => n + (Number(line.quantity) || 0), 0);
+  } catch {
+    return 0;
+  }
+}

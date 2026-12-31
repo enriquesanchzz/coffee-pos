@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import { db, ensureShotExtra, loginPin, PIN } from "./helpers";
+import { db, ensureShotExtra, loginPin, openMore, PIN } from "./helpers";
 import { DEFAULT_BRANCH_ID as BRANCH } from "../lib/constants";
 
 // Rediseño UX del POS, fase 1 (auditoría 11/12/2026): espacio garantizado
@@ -51,15 +51,14 @@ async function pickCustomer(page: Page) {
   await expect(page.getByTestId("cliente-chip")).toContainText(CUSTOMER);
 }
 
-// Filas completas de tarjetas que caben entre la primera tarjeta y la barra
-// de sesión (sin recorrer nada).
+// Filas completas de tarjetas que caben de la primera al borde de abajo (sin
+// recorrer nada).
 async function productRowsThatFit(page: Page) {
   return page.evaluate(() => {
     const card = document.querySelector('[data-testid="catalogo-pos"] [data-testid="tarjeta-pos"]');
-    const footer = document.querySelector('footer[aria-label="Sesión"]');
-    if (!card || !footer) return 0;
+    if (!card) return 0;
     const r = card.getBoundingClientRect();
-    const bottom = footer.getBoundingClientRect().top;
+    const bottom = window.innerHeight;
     const gap = 12;
     return Math.floor((bottom - r.top + gap) / (r.height + gap));
   });
@@ -195,8 +194,9 @@ test("opciones: pie en una fila y ejemplo de nota según el producto", async ({ 
 
 test("atajos: / busca, Enter agrega el único resultado, F2 cobra y Esc regresa", async ({ page }) => {
   await loginPin(page, PIN.ana);
-  await expect(page.getByTestId("atajos-pos")).toContainText("F2");
-  await page.locator("body").click({ position: { x: 5, y: 300 } });
+  await expect((await openMore(page)).getByTestId("atajos-pos")).toContainText("F2");
+  await page.keyboard.press("Escape");
+  await page.locator("body").click({ position: { x: 100, y: 300 } });
   await page.keyboard.press("/");
   const search = page.getByLabel("Buscar en todo el menú");
   await expect(search).toBeFocused();

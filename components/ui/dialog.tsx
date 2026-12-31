@@ -17,6 +17,10 @@ import { cn } from "@/lib/utils";
 // columna del carrito del POS (320px en tablet, 360px en escritorio), para
 // que la cuenta siga visible mientras se personaliza un producto. En
 // celular ocupa todo el ancho.
+//
+// placement="nav": menú junto a la barra de módulos (sidebar.tsx, 92px);
+// en celular, sobre sus botones. Desde md la barra sigue a la vista y se
+// puede tocar para cambiar de menú.
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -33,7 +37,7 @@ export function Dialog({
   title?: string;
   children: React.ReactNode;
   className?: string;
-  placement?: "center" | "drawer";
+  placement?: "center" | "drawer" | "nav";
 }) {
   const panelRef = React.useRef<HTMLDivElement>(null);
   const titleId = React.useId();
@@ -110,6 +114,28 @@ export function Dialog({
           tabIndex={-1}
           className={cn(
             "fixed bottom-0 right-0 top-0 flex w-full max-w-[420px] flex-col overflow-y-auto border-l border-border bg-background p-6 shadow-lg outline-none md:right-[360px] lg:right-[400px] xl:right-[440px]",
+            className
+          )}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {header}
+          {children}
+        </div>
+      </div>
+    );
+  }
+
+  if (placement === "nav") {
+    return (
+      <div className="fixed inset-0 z-50 bg-black/20 md:left-[92px]" onClick={() => onOpenChange(false)}>
+        <div
+          ref={panelRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={title ? titleId : undefined}
+          tabIndex={-1}
+          className={cn(
+            "fixed inset-x-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] max-h-[calc(100dvh-7rem)] overflow-y-auto rounded-3xl border border-border bg-card p-5 shadow-lg outline-none md:inset-x-auto md:bottom-auto md:left-[104px] md:top-3 md:max-h-[calc(100dvh-1.5rem)] md:w-[360px]",
             className
           )}
           onClick={(e) => e.stopPropagation()}

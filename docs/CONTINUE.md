@@ -3853,3 +3853,17 @@ Fase 6 del rediseño. Trae la migración `20270125100000_plazo_apartados`, que s
 - **Cuenta mixta:** `isLayawayLine` decide qué se aparta (piezas de Pet Shop con existencias). Al terminar se quitan solo esas líneas y la cafetería sigue en la cuenta con su cliente.
 - **Enter no aparta:** un lector de códigos termina en Enter y podía registrar un anticipo equivocado.
 - **Ticket** en `/apartados/ticket/[orderId]`, solo con sesión de empleado.
+
+## Barra de módulos y menú "Más" (31/12/2026)
+
+Fase 7 del rediseño. Sin migraciones, variables, rutas públicas ni pasos manuales. Sustituye al menú ancho y a la barra de sesión oscura (`session-bar.tsx` ya no existe).
+
+- **Barra** (`components/layout/sidebar.tsx`): un solo `<nav aria-label="Módulos">`; columna de 92 px desde `md` y cinco botones abajo en celular. Los módulos de la barra son `BAR_MODULES` (`lib/navigation.ts`), los que no piden ser administrador.
+- **"Más"** (`nav-menus.tsx`): los demás módulos con candado y subsecciones, los atajos del POS (desde `lg`) y, en celular, Checklists y el empleado.
+- **Caja:** punto si el turno pasó de `shiftWarnHours`, con el reloj del servidor. En el POS con la caja abierta, abre su menú; en otras pantallas lleva a `/caja`.
+- **Pedidos:** contador en toda la app. En el POS con la caja abierta, abre el panel rápido; en otras pantallas lleva a `/pedidos`.
+- **Cambiar de empleado:** avisa cuántas piezas se borran (`savedCartPieces`), también fuera del POS.
+- **Cuentas en espera:** botón en el encabezado de la cuenta.
+- **Módulo activo** (`--nav-active` en `lib/theme.ts`): miel, o la barra invertida si el acento se le parece.
+- **Diálogos** `placement="nav"` (`components/ui/dialog.tsx`): menús pegados a la barra.
+- `e2e/navegacion.spec.ts` recorre todas las rutas del menú a 390, 768 y 1180 px y falla si algo queda cortado.

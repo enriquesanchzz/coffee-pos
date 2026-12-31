@@ -20,7 +20,12 @@ const config: Config = {
         },
         primary: {
           DEFAULT: "hsl(var(--primary))",
-          foreground: "hsl(var(--primary-foreground))",
+          foreground: "hsl(var(--primary-foreground) / <alpha-value>)",
+        },
+        // Módulo activo en la barra (lib/theme.ts).
+        nav: {
+          active: "hsl(var(--nav-active))",
+          "active-foreground": "hsl(var(--nav-active-foreground))",
         },
         secondary: {
           DEFAULT: "hsl(var(--secondary))",

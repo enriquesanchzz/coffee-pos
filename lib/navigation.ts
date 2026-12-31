@@ -1,8 +1,6 @@
-// Única fuente de la navegación: la usan el menú lateral (Sidebar), el
-// selector "Cambiar de zona" de la barra de sesión (celular/tablet) y las
-// pestañas internas de Compras. Antes cada uno tenía su propia lista y
-// las sub-secciones (Proveedores, Transferencias, Conteos físicos, vistas
-// de Reportes) solo se alcanzaban desde dentro de su página.
+// Única fuente de la navegación: la usan la barra de módulos y su menú "Más"
+// (components/layout/sidebar.tsx, nav-menus.tsx) y las pestañas internas de
+// cada módulo.
 
 export type NavChild = {
   href: string;
@@ -12,6 +10,8 @@ export type NavChild = {
 export type NavModule = {
   href: string;
   label: string;
+  // Nombre corto para la barra de módulos.
+  shortLabel?: string;
   icon: NavIconName;
   // Solo visibles para el rol ADMINISTRADOR (ver lib/session.ts
   // resolveRoleName()).
@@ -115,9 +115,9 @@ export const ADMINISTRACION_SECTIONS: NavChild[] = [
 ];
 
 export const NAV_MODULES: NavModule[] = [
-  { href: "/pos", label: "Punto de Venta", icon: "pos", adminOnly: false },
+  { href: "/pos", label: "Punto de Venta", shortLabel: "Vender", icon: "pos", adminOnly: false },
   { href: "/caja", label: "Caja", icon: "caja", adminOnly: false },
-  { href: "/pedidos", label: "Pedidos en línea", icon: "pedidos", adminOnly: false },
+  { href: "/pedidos", label: "Pedidos en línea", shortLabel: "Pedidos", icon: "pedidos", adminOnly: false },
   { href: "/apartados", label: "Apartados", icon: "apartados", adminOnly: false },
   { href: "/checklists", label: "Checklists", icon: "checklists", adminOnly: false },
   {
@@ -139,6 +139,9 @@ export const NAV_MODULES: NavModule[] = [
   { href: "/inventario", label: "Inventario", icon: "inventario", adminOnly: true, needsPassword: true },
   { href: "/empleados", label: "Empleados", icon: "empleados", adminOnly: true, needsPassword: true },
 ];
+
+// Los que van en la barra; el resto está en "Más".
+export const BAR_MODULES = NAV_MODULES.filter((mod) => !mod.adminOnly);
 
 export function visibleModules(isAdmin: boolean) {
   return NAV_MODULES.filter((mod) => !mod.adminOnly || isAdmin);

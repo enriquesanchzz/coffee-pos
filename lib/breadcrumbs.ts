@@ -52,7 +52,7 @@ const ADMIN_ROOT: Crumb = { label: "Administración", href: "/administracion" };
 // Rutas intermedias que no son una página (no se enlazan).
 const NOT_PAGES = [/^\/caja\/turno$/, /^\/caja\/turno\/[^/]+$/];
 
-// null = sin migas: pantallas de primer nivel (el menú lateral ya las
+// null = sin migas: pantallas de primer nivel (la barra de módulos ya las
 // muestra) y el POS.
 export function buildCrumbs(pathname: string, current?: string | null): Crumb[] | null {
   const parts = pathname.split("/").filter(Boolean);
