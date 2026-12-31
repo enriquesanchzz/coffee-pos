@@ -323,7 +323,7 @@ export function CustomerPicker({
             <WebSignupConfirm
               employeeId={employeeId}
               customer={selectedCustomer}
-              onConfirmed={({ activatedWelcomeCode, ...updated }) => {
+              onConfirmed={({ activatedWelcomeCode, whatsapp, ...updated }) => {
                 onSelectCustomer(updated, true);
                 setResults((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
                 // Su cupón de bienvenida se activó: el botón de WhatsApp lo incluye.
@@ -331,7 +331,7 @@ export function CustomerPicker({
                   setJustCreatedCustomer({
                     id: updated.id,
                     loyaltyCardCode: updated.loyaltyCode,
-                    whatsapp: null,
+                    whatsapp,
                     welcomeCouponCode: activatedWelcomeCode,
                   });
                 }
@@ -464,7 +464,7 @@ function WebSignupConfirm({
 }: {
   employeeId: string;
   customer: CustomerOption;
-  onConfirmed: (customer: CustomerOption & { activatedWelcomeCode: string | null }) => void;
+  onConfirmed: (customer: CustomerOption & { activatedWelcomeCode: string | null; whatsapp: CardSendResult }) => void;
 }) {
   const notify = useToast();
   const [error, setError] = useState<string | null>(null);

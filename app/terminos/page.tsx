@@ -4,11 +4,15 @@ import { isOnlinePaymentReady } from "@/lib/clip";
 import { getBusinessSettings } from "@/lib/settings";
 import { formatCurrency, toWhatsAppNumber } from "@/lib/utils";
 import { TERMS_UPDATED } from "@/lib/legal";
+import { ChevronDown } from "lucide-react";
 import { StoreShell } from "@/components/publico/store-shell";
+import { PageTitle, storeHomeHref } from "@/components/publico/page-title";
+import { OpenHashSection } from "@/components/publico/open-hash-section";
 import { getLoyaltyInfo } from "@/lib/loyalty-info";
 import { normalizePublicUnits } from "@/lib/public-business";
 import { PROGRAM_LABELS } from "@/lib/loyalty-points";
-import { displayPhone, payOptionsPhrase, paymentMethodsPhrase, publicAddress } from "@/lib/store-text";
+import { displayPhone, payOptionsPhrase, paymentMethodsPhrase, publicAddress, termsFacts } from "@/lib/store-text";
+import { cn } from "@/lib/utils";
 
 // Términos de compra, cambios y devoluciones de la tienda (decisión del
 // negocio: cambios dentro de los días de la configuración; ropa de segunda mano sin cambios;
@@ -21,6 +25,8 @@ export async function generateMetadata(): Promise<Metadata> {
     description: `Cómo comprar en ${publicSiteName}: precios, entregas, pagos, cambios y devoluciones.`,
   };
 }
+
+const FACT_COLORS = ["bg-pdp-tint-2", "bg-pdp-tint-3", "bg-pdp-tint-1", "bg-pdp-tint-5"];
 
 export default async function TerminosPage() {
   const [settings, onlinePayment] = await Promise.all([getBusinessSettings(), isOnlinePaymentReady()]);
@@ -56,10 +62,22 @@ export default async function TerminosPage() {
   ].filter(Boolean);
 
   return (
-    <StoreShell settings={settings} wide={false}>
-      <article className="flex flex-col gap-4 mt-5 rounded-pdp-panel bg-pdp-surface p-6 text-sm leading-relaxed">
-        <h1 className="text-xl font-semibold">Términos, cambios y devoluciones</h1>
-        <p>
+    <StoreShell settings={settings} wide={false} mainClassName="max-w-[760px] px-4">
+      <OpenHashSection />
+      <article className="flex flex-col gap-4">
+        <PageTitle fallbackHref={storeHomeHref(settings)}>Términos, cambios y devoluciones</PageTitle>
+
+        {/* Lo que más se pregunta, de la configuración. */}
+        <ul aria-label="Lo principal" className="grid grid-cols-2 gap-2.5">
+          {termsFacts(settings, onlinePayment).map((f, i) => (
+            <li key={f.big} className={cn("flex flex-col gap-1 rounded-[24px] p-[18px] text-[17px] leading-[21px]", FACT_COLORS[i % FACT_COLORS.length])}>
+              <strong className="text-[clamp(25px,8vw,32px)] font-bold leading-[34px] tracking-[-0.6px]">{f.big}</strong>
+              {f.small}
+            </li>
+          ))}
+        </ul>
+
+        <p className="px-0.5">
           Estas condiciones aplican a las compras en la tienda en línea de <strong>{settings.publicSiteName}</strong>
           {responsable !== settings.publicSiteName ? ` (${responsable})` : ""}
           {domicilio ? `, con domicilio en ${domicilio}` : ""}.
@@ -77,90 +95,92 @@ export default async function TerminosPage() {
           )}
         </p>
 
-        <h2 className="font-semibold">Precios y existencias</h2>
-        <p>
-          Los precios están en pesos mexicanos e incluyen IVA. Las existencias se confirman al recibir tu pedido; si
-          algo se agotó, te avisamos antes de prepararlo y no se te cobra{onlinePayment ? " (o te reembolsamos si ya pagaste)" : ""}.
-        </p>
-
-        <h2 className="font-semibold">Pedidos, entrega y pago</h2>
-        <ul className="list-disc pl-5">
-          {settings.storePickupEnabled && <li>Recoger en tienda: te avisamos por WhatsApp cuando esté listo.</li>}
-          {settings.storeDeliveryEnabled && (
-            <li>
-              Envío a domicilio
-              {settings.deliveryZones.length === 1
-                ? ` en ${settings.deliveryZones[0].name}: ${formatCurrency(settings.deliveryZones[0].fee)}${
-                    settings.deliveryZones[0].freeFrom !== null
-                      ? `; gratis en compras desde ${formatCurrency(settings.deliveryZones[0].freeFrom)}`
-                      : ""
-                  }`
-                : `, según tu zona: ${settings.deliveryZones
-                    .map(
-                      (z) =>
-                        `${z.name} ${formatCurrency(z.fee)}${z.freeFrom !== null ? ` (gratis desde ${formatCurrency(z.freeFrom)})` : ""}`
-                    )
-                    .join(", ")}`}
-              .
-            </li>
-          )}
-          <li>
-            Pagas {payOptionsPhrase(settings, onlinePayment)}
-            {settings.storePaymentMethods.length > 0
-              ? `${onlinePayment ? "; en persona aceptamos" : ":"} ${paymentMethodsPhrase(settings.storePaymentMethods)}`
-              : ""}
-            .{!onlinePayment && " No cobramos nada en línea."}
-          </li>
-          {onlinePayment && (
-            <li>
-              El pago en línea es con tarjeta, en la página de Clip: nosotros no recibimos los datos de tu tarjeta. Tienes{" "}
-              {PAY_WINDOW_MINUTES} minutos para pagar; si no se completa, el pedido se cancela y no se te cobra. Si se cancela un pedido ya
-              pagado, te reembolsamos a la misma tarjeta.
-            </li>
-          )}
-          <li>Puedes cancelar tu pedido sin costo antes de recibirlo; escríbenos por WhatsApp.</li>
-        </ul>
-
-        <h2 className="font-semibold">Cambios ({days} {days === 1 ? "día" : "días"})</h2>
-        <p>
-          Puedes cambiar un producto por otro dentro de los <strong>{daysText}</strong> siguientes a tu compra,
-          presentando tu ticket o el folio de tu pedido, siempre que esté sin uso, completo y en su empaque original.
-          Si el producto nuevo cuesta más, pagas la diferencia; si cuesta menos, te damos la diferencia en un cupón.
-        </p>
-
-        <h2 className="font-semibold">Ropa de segunda mano</h2>
-        <p>
-          Es pieza única y se vende en el estado que se describe y se ve en sus fotos:{" "}
-          <strong>no tiene cambios ni devoluciones</strong>. Revísala{" "}
-          {settings.storePickupEnabled && settings.storeDeliveryEnabled
-            ? "al recogerla o al recibirla"
-            : settings.storePickupEnabled
-              ? "al recogerla"
-              : "al recibirla"}
-          ; si no corresponde a
-          lo publicado, no la aceptes y no pagas.
-        </p>
-
-        <h2 className="font-semibold">Defectos de fábrica</h2>
-        <p>
-          Si un producto llega dañado o con defecto de fábrica, avísanos dentro de los {days} días siguientes con fotos y
-          tu ticket o folio: te lo cambiamos o te devolvemos tu dinero, como prefieras.
-        </p>
-
-        <h2 className="font-semibold">Juguetes y seguridad</h2>
-        <p>
-          Elige el tamaño adecuado para tu mascota y supervísala mientras juega. Retira el juguete si se rompe o se
-          desgasta.
-        </p>
-
-        <LoyaltyTerms settings={settings} info={loyalty} />
-
-        <h2 className="font-semibold">Tus derechos</h2>
-        <p>
-          Nada de lo anterior limita tus derechos conforme a la Ley Federal de Protección al Consumidor. Si tienes una
-          queja, escríbenos primero; también puedes acudir a la Procuraduría Federal del Consumidor (Profeco).
-        </p>
-        <p className="text-xs text-pdp-text-2">Última actualización: {TERMS_UPDATED}.</p>
+        <div className="border-t border-pdp-border">
+          <Section title="Precios y existencias">
+            <p>
+              Los precios están en pesos mexicanos e incluyen IVA. Las existencias se confirman al recibir tu pedido; si
+              algo se agotó, te avisamos antes de prepararlo y no se te cobra{onlinePayment ? " (o te reembolsamos si ya pagaste)" : ""}.
+            </p>
+          </Section>
+          <Section title="Pedidos, entrega y pago">
+            <ul className="list-disc pl-5">
+              {settings.storePickupEnabled && <li>Recoger en tienda: te avisamos por WhatsApp cuando esté listo.</li>}
+              {settings.storeDeliveryEnabled && (
+                <li>
+                  Envío a domicilio
+                  {settings.deliveryZones.length === 1
+                    ? ` en ${settings.deliveryZones[0].name}: ${formatCurrency(settings.deliveryZones[0].fee)}${
+                        settings.deliveryZones[0].freeFrom !== null
+                          ? `; gratis en compras desde ${formatCurrency(settings.deliveryZones[0].freeFrom)}`
+                          : ""
+                      }`
+                    : `, según tu zona: ${settings.deliveryZones
+                        .map(
+                          (z) =>
+                            `${z.name} ${formatCurrency(z.fee)}${z.freeFrom !== null ? ` (gratis desde ${formatCurrency(z.freeFrom)})` : ""}`
+                        )
+                        .join(", ")}`}
+                  .
+                </li>
+              )}
+              <li>
+                Pagas {payOptionsPhrase(settings, onlinePayment)}
+                {settings.storePaymentMethods.length > 0
+                  ? `${onlinePayment ? "; en persona aceptamos" : ":"} ${paymentMethodsPhrase(settings.storePaymentMethods)}`
+                  : ""}
+                .{!onlinePayment && " No cobramos nada en línea."}
+              </li>
+              {onlinePayment && (
+                <li>
+                  El pago en línea es con tarjeta, en la página de Clip: nosotros no recibimos los datos de tu tarjeta. Tienes{" "}
+                  {PAY_WINDOW_MINUTES} minutos para pagar; si no se completa, el pedido se cancela y no se te cobra. Si se cancela un pedido ya
+                  pagado, te reembolsamos a la misma tarjeta.
+                </li>
+              )}
+              <li>Puedes cancelar tu pedido sin costo antes de recibirlo; escríbenos por WhatsApp.</li>
+            </ul>
+          </Section>
+          <Section title={`Cambios (${days} ${days === 1 ? "día" : "días"})`}>
+            <p>
+              Puedes cambiar un producto por otro dentro de los <strong>{daysText}</strong> siguientes a tu compra,
+              presentando tu ticket o el folio de tu pedido, siempre que esté sin uso, completo y en su empaque original.
+              Si el producto nuevo cuesta más, pagas la diferencia; si cuesta menos, te damos la diferencia en un cupón.
+            </p>
+          </Section>
+          <Section title="Ropa de segunda mano">
+            <p>
+              Es pieza única y se vende en el estado que se describe y se ve en sus fotos:{" "}
+              <strong>no tiene cambios ni devoluciones</strong>. Revísala{" "}
+              {settings.storePickupEnabled && settings.storeDeliveryEnabled
+                ? "al recogerla o al recibirla"
+                : settings.storePickupEnabled
+                  ? "al recogerla"
+                  : "al recibirla"}
+              ; si no corresponde a
+              lo publicado, no la aceptes y no pagas.
+            </p>
+          </Section>
+          <Section title="Defectos de fábrica">
+            <p>
+              Si un producto llega dañado o con defecto de fábrica, avísanos dentro de los {days} días siguientes con fotos y
+              tu ticket o folio: te lo cambiamos o te devolvemos tu dinero, como prefieras.
+            </p>
+          </Section>
+          <Section title="Juguetes y seguridad">
+            <p>
+              Elige el tamaño adecuado para tu mascota y supervísala mientras juega. Retira el juguete si se rompe o se
+              desgasta.
+            </p>
+          </Section>
+          <LoyaltyTerms settings={settings} info={loyalty} />
+          <Section title="Tus derechos">
+            <p>
+              Nada de lo anterior limita tus derechos conforme a la Ley Federal de Protección al Consumidor. Si tienes una
+              queja, escríbenos primero; también puedes acudir a la Procuraduría Federal del Consumidor (Profeco).
+            </p>
+          </Section>
+        </div>
+        <p className="px-0.5 text-base text-pdp-text-2">Última actualización: {TERMS_UPDATED}.</p>
       </article>
     </StoreShell>
   );
@@ -186,10 +206,7 @@ function LoyaltyTerms({
   const hasTiers = info.ladders.some((l) => l.tiers.some((t) => t.reward));
 
   return (
-    <>
-      <h2 id="lealtad" className="scroll-mt-24 font-semibold">
-        Programa de lealtad
-      </h2>
+    <Section title="Programa de lealtad" id="lealtad">
       <p>Registrarte en el programa es gratis. Te identificamos con tu teléfono o tu tarjeta digital.</p>
 
       {earning.length > 0 && (
@@ -283,6 +300,24 @@ function LoyaltyTerms({
         Podemos cambiar las reglas, los niveles y los premios del programa; los cambios valen desde que se publican aquí y no quitan los
         puntos ni los cupones que ya tienes.
       </p>
-    </>
+    </Section>
+  );
+}
+
+// Sección plegada. El texto siempre va en el HTML: se puede buscar y leer sin
+// JavaScript.
+function Section({ title, id, children }: { title: string; id?: string; children: React.ReactNode }) {
+  return (
+    <details id={id} className="group scroll-mt-24 border-b border-pdp-border">
+      <summary className="flex min-h-[58px] cursor-pointer list-none items-center justify-between gap-3 px-0.5 py-2 [&::-webkit-details-marker]:hidden">
+        <h2 className="text-lg font-semibold leading-6">{title}</h2>
+        <ChevronDown
+          className="h-5 w-5 flex-shrink-0 transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+          strokeWidth={2}
+          aria-hidden="true"
+        />
+      </summary>
+      <div className="flex flex-col gap-3 px-0.5 pb-4">{children}</div>
+    </details>
   );
 }

@@ -12,6 +12,7 @@ import {
   titleWithCount,
   type OnlineOrderCounts,
 } from "@/lib/online-orders-alert";
+import { webSignupsToast } from "@/lib/web-signups-shared";
 import { useToast } from "@/components/ui/toast";
 
 const getOnlineOrderCounts = withActionErrors(getOnlineOrderCountsAction);
@@ -62,7 +63,7 @@ function playOrderChime() {
   }
 }
 
-// Contador de pedidos en línea para toda la app (sidebar, barra de sesión,
+// Contador de pedidos en línea (y de registros por confirmar) para toda la app (sidebar, barra de sesión,
 // botón del POS): un pedido nuevo se nota aunque el cajero esté en Caja o
 // en otra pantalla. Ver lib/online-orders-alert.ts.
 export function OnlineOrdersProvider({
@@ -82,6 +83,7 @@ export function OnlineOrdersProvider({
   const [soundOn, setSoundOnState] = useState(false);
   const lastNuevos = useRef<number | null>(null);
   const lastAbiertos = useRef<number | null>(null);
+  const lastRegistros = useRef<number | null>(null);
   const soundRef = useRef(false);
   const pathnameRef = useRef(pathname);
   pathnameRef.current = pathname;
@@ -118,11 +120,14 @@ export function OnlineOrdersProvider({
         lastNuevos.current !== null && (lastNuevos.current !== next.nuevos || lastAbiertos.current !== next.abiertos);
       lastNuevos.current = next.nuevos;
       lastAbiertos.current = next.abiertos;
-      setCounts((prev) => (prev && prev.nuevos === next.nuevos && prev.abiertos === next.abiertos ? prev : next));
+      const signups = newOrdersSince(lastRegistros.current, next.registros);
+      lastRegistros.current = next.registros;
+      setCounts((prev) => (prev && prev.nuevos === next.nuevos && prev.abiertos === next.abiertos && prev.registros === next.registros ? prev : next));
       if (arrived > 0) {
         notify(newOrdersToast(arrived));
-        if (soundRef.current) playOrderChime();
       }
+      if (signups > 0) notify(webSignupsToast(signups));
+      if (arrived + signups > 0 && soundRef.current) playOrderChime();
       // En Pedidos en línea, la lista se actualiza sola.
       if (changed && pathnameRef.current.startsWith("/pedidos")) router.refresh();
     } catch {

@@ -95,6 +95,8 @@ test("los dos visibles: vuelve a salir la Cafetería con sus puntos y cupón", a
   await expect(points).toContainText("Cafetería");
   await expect(points).toContainText("120");
   await expect(page.getByText(`CAFE-${RUN}`)).toBeVisible();
+  // La tienda solo vende Pet Shop: ese cupón no lleva "Usar".
+  await expect(page.getByTestId("cupon-tarjeta").filter({ hasText: `CAFE-${RUN}` }).getByRole("link")).toHaveCount(0);
   await expect(page.getByText("Cada negocio lleva sus propios puntos")).toBeVisible();
   await db.branch.update({ where: { id: BRANCH }, data: { publicBusinessUnits: ["PET_SHOP"] } });
 });

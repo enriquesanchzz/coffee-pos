@@ -90,7 +90,7 @@ export function InstallCardHint({ code, highlight = false }: { code: string; hig
   return (
     <div
       data-testid="instalar-tarjeta"
-      className="rounded-pdp-panel bg-pdp-surface p-4 text-sm"
+      className="rounded-[26px] bg-pdp-surface p-5 text-base"
     >
       {installed ? (
         <p className="font-semibold">¡Listo! Ya tienes tu tarjeta en la pantalla de inicio.</p>
@@ -158,7 +158,7 @@ export function ExistingCardNotice({ className }: { className?: string }) {
 
   if (!code) return null;
   return (
-    <p className={cn("rounded-[18px] bg-pdp-surface p-3 text-sm text-pdp-ink", className)} data-testid="tarjeta-existente">
+    <p className={cn("rounded-[18px] bg-pdp-surface px-4 py-3 text-pdp-ink", className)} data-testid="tarjeta-existente">
       Ya tienes una tarjeta en este celular.{" "}
       <a href={`/lealtad/${code}`} className="font-medium underline underline-offset-2 hover:text-pdp-caramel-dark">
         Ver mi tarjeta

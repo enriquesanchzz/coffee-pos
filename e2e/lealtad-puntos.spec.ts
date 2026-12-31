@@ -119,7 +119,7 @@ test.describe.serial("Lealtad por puntos", () => {
     // Tarjeta pública del cliente.
     const card = await db.loyaltyCard.findUniqueOrThrow({ where: { customerId } });
     await page.goto(`/lealtad/${card.code}`);
-    await expect(page.getByText("10% en Cafetería")).toBeVisible();
+    await expect(page.getByTestId("cupon-tarjeta")).toContainText("10%De descuento en Cafetería");
     // Tarjetas separadas: un solo QR (el mismo código) con los dos saldos.
     await expect(page.locator('svg[shape-rendering="crispEdges"]')).toHaveCount(1);
     await expect(page.getByRole("region", { name: "Tus puntos" }).getByText("Cafetería", { exact: true })).toBeVisible();

@@ -53,7 +53,7 @@ export const WHATSAPP_TEMPLATES: Record<Exclude<WhatsAppMessageKind, "PRUEBA">, 
     name: "tarjeta_lealtad",
     category: "UTILIDAD",
     label: "Tarjeta de lealtad (reenvío)",
-    body: "Hola {{1}}, esta es tu tarjeta de lealtad de {{2}}: {{3}} Muéstrala en caja para acumular tus compras.",
+    body: "Hola {{1}}, esta es tu tarjeta de lealtad de {{2}}: {{3}} Ahí ves tus puntos y tus cupones. Pide en línea con este número y tus puntos se suman solos.",
     example: ["Ana", "Pata de Perro", "https://patadeperro.club/lealtad/c123"],
   },
   BIENVENIDA: {

@@ -8,6 +8,13 @@ import { cn } from "@/lib/utils";
 export const pdpInput =
   "h-[52px] w-full rounded-pdp-input border border-pdp-border-input bg-pdp-surface px-4 text-base text-pdp-ink placeholder:text-pdp-text-2 focus:border-pdp-ink focus:outline-none aria-[invalid=true]:border-2 aria-[invalid=true]:border-pdp-caramel-dark";
 
+// Campo grande de la cuenta (entrar y contraseñas).
+export const pdpBigInput =
+  "h-[60px] w-full rounded-[18px] border-2 border-pdp-ink bg-pdp-surface px-[18px] text-xl font-medium text-pdp-ink placeholder:font-normal placeholder:text-pdp-text-2 aria-[invalid=true]:border-pdp-caramel-dark";
+
+export const pdpBigButton =
+  "inline-flex min-h-[66px] w-full items-center justify-center rounded-[20px] bg-pdp-ink px-5 text-[21px] font-bold text-pdp-surface disabled:cursor-not-allowed disabled:opacity-40";
+
 export const pdpTextarea =
   "min-h-[104px] w-full rounded-pdp-input border border-pdp-border-input bg-pdp-surface px-4 py-3 text-base text-pdp-ink placeholder:text-pdp-text-2 focus:border-pdp-ink focus:outline-none aria-[invalid=true]:border-2 aria-[invalid=true]:border-pdp-caramel-dark";
 
