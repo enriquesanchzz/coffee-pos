@@ -8,6 +8,7 @@ import { orNotFound } from "@/lib/not-found";
 import { getBusinessSettings } from "@/lib/settings";
 import { getThemeSettings } from "@/lib/theme";
 import { prisma } from "@/lib/prisma";
+import { formatCurrency } from "@/lib/utils";
 import { StoreShell } from "@/components/publico/store-shell";
 import { BackButton } from "@/components/publico/back-button";
 import { InstallCardHint } from "@/components/publico/install-card-hint";
@@ -96,6 +97,28 @@ export default async function TarjetaLealtadPage({
           </div>
           <p className="mt-3 text-center text-sm">Juntas puntos en cada compra.</p>
         </section>
+
+        {/* Saldo para usar como descuento (aparte del progreso de nivel). */}
+        {card.wallet.length > 0 && (
+          <section aria-label="Saldo para usar" data-testid="saldo-tarjeta" className="flex flex-col gap-2 rounded-pdp-panel bg-pdp-surface p-4">
+            <p className="text-sm font-semibold">Saldo para usar en tus compras</p>
+            {card.wallet.map((w) => (
+              <div key={w.unit} className="flex items-baseline justify-between gap-3">
+                <p className="text-sm">{card.wallet.length > 1 ? w.label : `${w.points} pts`}</p>
+                <p className="text-2xl font-bold tabular-nums">
+                  {formatCurrency(w.value)}
+                  {card.wallet.length > 1 && <span className="ml-1 text-sm font-medium text-pdp-text-2">{w.points} pts</span>}
+                </p>
+              </div>
+            ))}
+            <p className="text-xs text-pdp-text-2">
+              Úsalo al pagar en caja, hasta el tope de cada compra.{" "}
+              <Link href="/terminos#lealtad" className="underline underline-offset-2">
+                Ver condiciones
+              </Link>
+            </p>
+          </section>
+        )}
 
         {/* Puntos y nivel por programa. */}
         <section aria-label="Tus puntos" className="flex flex-col gap-4 rounded-pdp-panel bg-pdp-surface p-4">
