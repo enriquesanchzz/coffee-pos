@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { CatalogCategory, CatalogProduct, ExtraIngredientOption } from "@/lib/catalog";
 import { useBarcodeScanner } from "./use-barcode-scanner";
@@ -10,11 +10,11 @@ import { ArrowLeftRight, ClipboardList, FileText, ShoppingBag, X } from "lucide-
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CatalogBrowser } from "./catalog-browser";
 import { CartPanel } from "./cart-panel";
-import { ProductDialog } from "./product-dialog";
+import { ProductOptions } from "./product-options";
 import { OpenTabsDialog } from "./open-tabs-dialog";
 import { SaleIdentifyDialog } from "./sale-identify-dialog";
 import { useBusinessSettings } from "@/components/layout/business-settings-context";
-import { lineSignature, useCartStore } from "./cart-store";
+import { lineSignature, useCartStore, type AddLineInput, type CartLine } from "./cart-store";
 import { variantLabel } from "@/lib/variant-label";
 import { isQuickAddProduct, isTypingTarget } from "@/lib/pos-quick";
 import { getTabDetail as getTabDetailAction, listOpenTabs as listOpenTabsAction, type OpenTabDetail, type OpenTabSummary } from "@/actions/pos";
@@ -88,8 +88,19 @@ export function PosWorkspace({
     }
     return map;
   }, [catalog]);
-  const [selectedProduct, setSelectedProduct] = useState<CatalogProduct | null>(null);
-  const [productDialogOpen, setProductDialogOpen] = useState(false);
+  // Opciones abiertas en el lugar del catálogo: un producto por agregar o,
+  // con lineId, una línea de la cuenta que se está cambiando.
+  const [options, setOptions] = useState<{ product: CatalogProduct; lineId: string | null; key: number } | null>(null);
+  function openOptions(product: CatalogProduct, lineId: string | null = null) {
+    setOptions((prev) => ({ product, lineId, key: (prev?.key ?? 0) + 1 }));
+  }
+  const productByVariant = useMemo(() => {
+    const map = new Map<string, CatalogProduct>();
+    for (const category of catalog) {
+      for (const product of category.products) for (const variant of product.variants) map.set(variant.id, product);
+    }
+    return map;
+  }, [catalog]);
   const [movementOpen, setMovementOpen] = useState(false);
   const [openTabsDialogOpen, setOpenTabsDialogOpen] = useState(false);
   const [activeTabSummary, setActiveTabSummary] = useState<OpenTabDetail | null>(null);
@@ -113,6 +124,14 @@ export function PosWorkspace({
     if (!hasLines) refreshOpenTabs();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [branchId, hasLines]);
+  const editingLine = useCartStore((s) =>
+    options?.lineId ? (s.lines.find((l) => l.lineId === options.lineId) ?? null) : null
+  );
+  // La línea que se cambiaba ya no está (quitada, vaciada, cobrada).
+  const editingGone = Boolean(options?.lineId) && !editingLine;
+  useEffect(() => {
+    if (editingGone) setOptions(null);
+  }, [editingGone]);
   const itemCount = useCartStore((s) => s.lines.reduce((sum, l) => sum + l.quantity, 0));
   const cartSubtotal = useCartStore((s) => s.subtotal());
   // Celular (< md): la cuenta ocupa la pantalla y se abre desde la barra fija
@@ -126,6 +145,12 @@ export function PosWorkspace({
   // El aviso de la venta recién cobrada (cambio a entregar, ticket) se ve
   // primero; al cerrarlo aparece "¿Quién atiende?".
   const [confirmationOpen, setConfirmationOpen] = useState(false);
+  // Estable: CartPanel lo llama en un efecto.
+  const handleConfirmationOpenChange = useCallback((open: boolean) => {
+    setConfirmationOpen(open);
+    // Venta terminada: lo que quedó a medio elegir era de esa cuenta.
+    if (open) setOptions(null);
+  }, []);
   // Cada incremento le pide a la cuenta cerrar el resultado de la venta.
   const [closeConfirmationSignal, setCloseConfirmationSignal] = useState(0);
 
@@ -158,8 +183,7 @@ export function PosWorkspace({
     }
     const { product, variant } = match;
     if (variant.modifierGroups.some((g) => g.isRequired)) {
-      setSelectedProduct(product);
-      setProductDialogOpen(true);
+      openOptions(product);
       return true;
     }
     addDirect(product, variant);
@@ -224,10 +248,12 @@ export function PosWorkspace({
   // Desde el diálogo (bebidas con tamaño, extras…): mismo aviso con
   // "Deshacer" que el agregado directo; en el celular la cuenta está oculta
   // y sin aviso no se sabía si entró (auditoría 15/12/2026, A5).
-  function addFromDialog(input: Parameters<typeof addLine>[0]) {
-    const before = useCartStore.getState().lines.reduce((n, l) => n + l.quantity, 0);
+  function addFromDialog(input: AddLineInput) {
+    const count = () => useCartStore.getState().lines.reduce((n, l) => n + l.quantity, 0);
+    const before = count();
     addLine(input);
-    if (useCartStore.getState().lines.reduce((n, l) => n + l.quantity, 0) === before) return;
+    const added = count() - before;
+    if (added <= 0) return;
     const signature = lineSignature(input);
     const genericVariant = /^[uú]nica$/i.test(input.variantName.trim());
     const label = genericVariant || !input.variantName ? input.productName : `${input.productName} · ${input.variantName}`;
@@ -238,7 +264,7 @@ export function PosWorkspace({
         label: "Deshacer",
         onClick: () => {
           const line = useCartStore.getState().lines.find((l) => lineSignature(l) === signature);
-          if (line) useCartStore.getState().decrementLine(line.lineId);
+          if (line) for (let i = 0; i < added; i++) useCartStore.getState().decrementLine(line.lineId);
         },
       },
       { placement: "catalogo" }
@@ -259,8 +285,14 @@ export function PosWorkspace({
       addDirect(product, product.variants[0]);
       return;
     }
-    setSelectedProduct(product);
-    setProductDialogOpen(true);
+    openOptions(product);
+  }
+
+  // "Cambiar" en la cuenta. Sin él: productos de un toque (no hay nada que
+  // elegir) y lo que trae un pedido en línea (es lo que pidió el cliente).
+  function canEditLine(line: CartLine) {
+    const product = productByVariant.get(line.productVariantId);
+    return !onlineOrder && product !== undefined && !isQuickAddProduct(product);
   }
 
   // Atajos de teclado (leyenda en la barra de sesión): "/" busca, F2 cobra,
@@ -526,24 +558,42 @@ export function PosWorkspace({
   return (
     // Celular: catálogo a pantalla completa + barra "Ver cuenta" que abre la
     // cuenta. Tablet: cuenta a 360px; pantallas más anchas 400/440px — el
-    // cobro (pago dividido, propinas) necesita espacio. El drawer de
-    // ProductDialog y los avisos del catálogo se alinean a ese ancho
+    // cobro (pago dividido, propinas) necesita espacio. El panel de pedidos
+    // en línea y los avisos del catálogo se alinean a ese ancho
     // (components/ui/dialog.tsx y toast.tsx).
     <div className="grid h-full grid-rows-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_360px] md:grid-rows-1 lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_440px]">
-      <div className="h-full min-w-0 overflow-y-auto">
-        {/* Alto mínimo: en una pantalla muy baja (celular acostado) se recorre
-            la columna en vez de dejar la rejilla en 0 px. */}
-        <div className="h-full min-h-[26rem]" data-testid="catalogo-pos">
-          <CatalogBrowser
-            catalog={catalog}
-            topSellerIds={topSellerIds}
-            query={catalogQuery}
-            onQueryChange={setCatalogQuery}
-            onSelectProduct={selectProduct}
-            notice={shiftNotice}
-            actions={posActions}
-          />
+      <div className="relative h-full min-w-0">
+        {/* Con las opciones abiertas el catálogo solo se oculta: al volver
+            sigue en la misma categoría y altura. */}
+        <div className={cn("h-full overflow-y-auto", options && "invisible")}>
+          {/* Alto mínimo: en una pantalla muy baja (celular acostado) se recorre
+              la columna en vez de dejar la rejilla en 0 px. */}
+          <div className="h-full min-h-[26rem]" data-testid="catalogo-pos">
+            <CatalogBrowser
+              catalog={catalog}
+              topSellerIds={topSellerIds}
+              query={catalogQuery}
+              onQueryChange={setCatalogQuery}
+              onSelectProduct={selectProduct}
+              notice={shiftNotice}
+              actions={posActions}
+            />
+          </div>
         </div>
+        {options && !editingGone && (
+          <ProductOptions
+            key={options.key}
+            product={options.product}
+            line={editingLine}
+            extraIngredientOptions={extraIngredientOptions}
+            onClose={() => setOptions(null)}
+            onSubmit={(input) => {
+              if (options.lineId) useCartStore.getState().updateLine(options.lineId, input);
+              else addFromDialog(input);
+              setOptions(null);
+            }}
+          />
+        )}
       </div>
 
       <div className="border-t border-border bg-background p-2 md:hidden">
@@ -589,7 +639,12 @@ export function PosWorkspace({
             promotionsActive={promotionsActive}
             onShowOpenTabs={() => setOpenTabsDialogOpen(true)}
             onBack={() => setMobileCartOpen(false)}
-            onConfirmationOpenChange={setConfirmationOpen}
+            onConfirmationOpenChange={handleConfirmationOpenChange}
+            canEditLine={canEditLine}
+            onEditLine={(line) => {
+              const product = productByVariant.get(line.productVariantId);
+              if (product) openOptions(product, line.lineId);
+            }}
             closeConfirmationSignal={closeConfirmationSignal}
             onTabChanged={() => {
               // Se lee el id activo del store al momento (no del render):
@@ -609,14 +664,6 @@ export function PosWorkspace({
             }}
           />
       </section>
-
-      <ProductDialog
-        product={selectedProduct}
-        open={productDialogOpen}
-        onOpenChange={setProductDialogOpen}
-        extraIngredientOptions={extraIngredientOptions}
-        onAdd={addFromDialog}
-      />
 
       <OnlineOrdersPanel
         open={ordersPanelOpen}

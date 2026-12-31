@@ -158,7 +158,7 @@ test("Latte Mediano + Soya + shot + juguete en 9 toques o menos", async ({ page 
   await tap(dialog.getByRole("button", { name: /^Soya/ }));
   // Extra curado: un toque (fase 2).
   await tap(dialog.getByRole("button", { name: /^Agregar Shot/ }));
-  await tap(dialog.getByRole("button", { name: "Agregar al carrito" }));
+  await tap(dialog.getByRole("button", { name: /^Agregar \$/ }));
   await expect(dialog).toBeHidden();
   await search.fill(TOY);
   await tap(page.getByTestId("tarjeta-pos").filter({ hasText: TOY }));
@@ -169,18 +169,20 @@ test("Latte Mediano + Soya + shot + juguete en 9 toques o menos", async ({ page 
   expect(taps).toBeLessThanOrEqual(9);
 });
 
-test("diálogo: pie en una fila y ejemplo de nota según el producto", async ({ page }) => {
+test("opciones: pie en una fila y ejemplo de nota según el producto", async ({ page }) => {
   await loginPin(page, PIN.ana);
   await page.getByLabel("Buscar en todo el menú").fill("Latte");
   await page.getByTestId("tarjeta-pos").filter({ hasText: /Latte/ }).first().click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByLabel("Notas (opcional)")).toHaveAttribute("placeholder", /sin azúcar/);
-  const total = (await dialog.getByTestId("total-producto").boundingBox())!;
-  const add = (await dialog.getByRole("button", { name: "Agregar al carrito" }).boundingBox())!;
-  // Misma fila: el botón está a la derecha del total y se cruzan en vertical.
-  expect(add.x).toBeGreaterThan(total.x + total.width - 1);
-  expect(add.y).toBeLessThan(total.y + total.height);
-  expect(total.y).toBeLessThan(add.y + add.height);
+  await expect(dialog.getByLabel("Nota para barra")).toHaveAttribute("placeholder", /sin azúcar/);
+  const amount = (await dialog.getByLabel(/^Cantidad: /).boundingBox())!;
+  const add = (await dialog.getByRole("button", { name: /^Agregar \$/ }).boundingBox())!;
+  // Misma fila: el botón (con el total) está a la derecha de la cantidad y se
+  // cruzan en vertical.
+  await expect(dialog.getByRole("button", { name: /^Agregar \$/ }).getByTestId("total-producto")).toBeVisible();
+  expect(add.x).toBeGreaterThan(amount.x + amount.width - 1);
+  expect(add.y).toBeLessThan(amount.y + amount.height);
+  expect(amount.y).toBeLessThan(add.y + add.height);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 
@@ -188,7 +190,7 @@ test("diálogo: pie en una fila y ejemplo de nota según el producto", async ({ 
   // nota ("de pavo"), y el ejemplo ya no es de bebida.
   await page.getByLabel("Buscar en todo el menú").fill("Bagel Chipotle");
   await page.getByTestId("tarjeta-pos").filter({ hasText: "Bagel Chipotle" }).first().click();
-  await expect(page.getByRole("dialog").getByLabel("Notas (opcional)")).toHaveAttribute("placeholder", /de pavo/);
+  await expect(page.getByRole("dialog").getByLabel("Nota", { exact: true })).toHaveAttribute("placeholder", /de pavo/);
 });
 
 test("atajos: / busca, Enter agrega el único resultado, F2 cobra y Esc regresa", async ({ page }) => {
