@@ -171,7 +171,10 @@ test("recomendados: destacada, luego la más reciente y la agotada al final", as
 test("términos con días y formas de pago de la configuración", async ({ page }) => {
   await page.goto(`${PUBLIC}/terminos`);
   await expect(page.getByRole("heading", { name: "Cambios (10 días)" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Lo principal" })).toContainText("10 díaspara cambiarlo");
+  await page.getByRole("heading", { name: "Cambios (10 días)" }).click();
   await expect(page.getByText("10 días naturales")).toBeVisible();
+  await page.getByRole("heading", { name: "Pedidos, entrega y pago" }).click();
   await expect(page.getByText(/Pagas al recibir: efectivo o transferencia\./)).toBeVisible();
 });
 

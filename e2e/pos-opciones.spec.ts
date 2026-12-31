@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addProduct, db, expectSaleRegistered, loginPin, payExactCash, PIN } from "./helpers";
+import { addProduct, db, ensureShotExtra, expectSaleRegistered, loginPin, payExactCash, PIN } from "./helpers";
 import { DEFAULT_BRANCH_ID as BRANCH } from "../lib/constants";
 
 // Rediseño del POS, fase 4: opciones en el lugar del catálogo y "Cambiar".
@@ -10,6 +10,7 @@ const TOY = `Pelota R4 ${RUN}`;
 let productIds: string[] = [];
 
 test.beforeAll(async () => {
+  await ensureShotExtra();
   const cafe = await db.productCategory.create({ data: { name: `Bebidas R4 ${RUN}`, businessUnit: "CAFE" } });
   const pet = await db.productCategory.create({ data: { name: `Juguetes R4 ${RUN}`, businessUnit: "PET_SHOP" } });
   const variant = (name: string, price: number) => ({

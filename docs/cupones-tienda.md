@@ -34,11 +34,11 @@ El cliente usa **un** cupón o código al pedir en `/tienda/carrito`, y paga exa
 
 ## Cupón de bienvenida
 
-- Todo cupón de bienvenida nuevo nace **inactivo** y se activa con la **primera venta completada** del cliente. Un pedido en línea cuenta al cobrarse en caja.
+- Quien se da de alta en caja lo recibe **activo**. Quien se registra en línea (o hace su primer pedido) lo recibe **inactivo**: se activa cuando alguien **confirma su teléfono**.
+- Al registrarse alguien en línea, el POS avisa en menos de 30 segundos y la barra de abajo muestra "N clientes por confirmar". Ahí está "Escribirle por WhatsApp" y "Confirmar teléfono". También se puede confirmar al elegir al cliente en la cuenta.
+- La barra avisa de los registros de los últimos 30 días; los más viejos se confirman al elegir al cliente.
 - Los días de vigencia corren desde que se activa.
-- Confirmar el teléfono en caja ya no lo activa.
-- Si se anula esa venta (o se devuelve completa) y el cupón no se ha usado, vuelve a esperar, salvo que el cliente tenga otra compra.
-- Al activarse se avisa una vez por WhatsApp, solo a quien aceptó recibirlos. Usa la plantilla `tarjeta_bienvenida`, que ya existe.
+- Al confirmar le llega su tarjeta por WhatsApp, sola si aceptó recibirlos y WhatsApp está conectado. Si no, queda el botón "Enviar tarjeta por WhatsApp". Un cupón en pesos usa la plantilla `tarjeta_lealtad`; uno en porcentaje, `tarjeta_bienvenida`.
 - Los cupones que ya estaban activos no cambian.
 
 ## Técnico

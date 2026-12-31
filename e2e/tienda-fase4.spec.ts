@@ -166,7 +166,7 @@ test("franja de lealtad: bajo el buscador y en el carrito; oculta con sesión o 
 
   // Con sesión: no hay franja.
   await page.goto(`${PUBLIC}/cuenta/entrar`);
-  await page.getByLabel("Teléfono (WhatsApp)").fill(CUSTOMER.phone);
+  await page.getByLabel("Tu WhatsApp").fill(CUSTOMER.phone);
   await page.getByLabel("Contraseña", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Entrar" }).click();
   await page.waitForURL(/\/cuenta$/);

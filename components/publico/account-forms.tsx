@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { collectErrors, errorSummary, focusFirstError, invalidProps, phoneProblem, type FieldErrors, withoutError } from "@/lib/form-check";
 import { passwordProblem } from "@/lib/customer-account-rules";
 import { PasswordField } from "./password-field";
-import { PdpAlert, PdpFieldError, PdpLabel, pdpInput, pdpPrimaryButton, pdpSecondaryButton } from "./pdp-field";
+import { PdpAlert, PdpFieldError, PdpLabel, pdpBigButton, pdpBigInput, pdpSecondaryButton } from "./pdp-field";
 import { CARD_CODE_KEY } from "./install-card-hint";
 import { useStoreFavorites } from "./store-favorites";
 
@@ -71,7 +71,17 @@ function FormError({ state }: { state: ReturnType<typeof useFormState> }) {
 }
 
 // next: a dónde va al entrar (rutas fijas de la página, nunca una URL libre).
-export function LoginForm({ signupEnabled, next = "/cuenta" }: { signupEnabled: boolean; next?: "/cuenta" | "/tienda/carrito?pedir=1" }) {
+// forgotHref: WhatsApp de la tienda para pedir el link de contraseña nueva
+// (lo manda caja, un solo uso; null = sin número en Configuración).
+export function LoginForm({
+  signupEnabled,
+  forgotHref,
+  next = "/cuenta",
+}: {
+  signupEnabled: boolean;
+  forgotHref: string | null;
+  next?: "/cuenta" | "/tienda/carrito?pedir=1";
+}) {
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const state = useFormState();
@@ -96,7 +106,9 @@ export function LoginForm({ signupEnabled, next = "/cuenta" }: { signupEnabled: 
       }}
     >
       <div className="flex flex-col gap-1.5">
-        <PdpLabel htmlFor="login-phone">Teléfono (WhatsApp)</PdpLabel>
+        <PdpLabel htmlFor="login-phone" className="text-lg font-semibold">
+          Tu WhatsApp
+        </PdpLabel>
         <input
           id="login-phone"
           type="tel"
@@ -111,7 +123,7 @@ export function LoginForm({ signupEnabled, next = "/cuenta" }: { signupEnabled: 
             setPhone(e.target.value);
             state.clear("login-phone");
           }}
-          className={pdpInput}
+          className={pdpBigInput}
         />
         <PdpFieldError id="login-phone-error" live={false}>
           {state.fieldErrors["login-phone"]}
@@ -129,23 +141,33 @@ export function LoginForm({ signupEnabled, next = "/cuenta" }: { signupEnabled: 
         errors={state.fieldErrors}
       />
       <FormError state={state} />
-      <button type="submit" className={cn(pdpPrimaryButton, "h-14 w-full")} disabled={state.sending}>
+      <button type="submit" className={pdpBigButton} disabled={state.sending}>
         {state.sending ? "Entrando…" : "Entrar"}
       </button>
-      <div className="flex flex-col gap-2 rounded-[18px] bg-pdp-surface p-4 text-sm">
-        <p>
-          <strong className="font-semibold">¿Olvidaste tu contraseña o aún no tienes una?</strong> Pídenos por WhatsApp un link para crearla.
+      <div className="flex flex-col items-center gap-1 text-center">
+        {forgotHref && (
+          <a
+            href={forgotHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-12 items-center font-semibold underline underline-offset-[3px]"
+          >
+            Olvidé mi contraseña
+          </a>
+        )}
+        <p className="text-base">
+          {forgotHref ? "Pídenos por WhatsApp un link para crear otra." : "¿Olvidaste tu contraseña? Pídenos un link para crear otra."} Si ya abriste tu tarjeta en
+          este celular, tu primera contraseña la creas desde ahí.
         </p>
-        <p>Si ya abriste tu tarjeta en este celular, también puedes crearla desde ahí.</p>
       </div>
       {signupEnabled && (
-        <div className="flex flex-col items-center gap-2 text-center text-sm">
-          <p>¿Aún no tienes tarjeta?</p>
+        <div className="mt-2 flex flex-col gap-3.5 rounded-pdp-card bg-pdp-honey p-[22px]">
+          <p className="text-[26px] font-bold leading-[29px]">¿Aún sin tarjeta? Es gratis.</p>
           <Link
             href="/registro"
-            className="inline-flex h-14 w-full items-center justify-center rounded-pdp-btn border-2 border-pdp-ink bg-pdp-surface px-5 text-base font-semibold text-pdp-ink hover:bg-pdp-bg"
+            className="inline-flex min-h-[58px] items-center justify-center rounded-[20px] border-2 border-pdp-ink px-4 text-[19px] font-bold"
           >
-            Crear mi tarjeta
+            Quiero mi tarjeta
           </Link>
         </div>
       )}
@@ -202,7 +224,7 @@ export function SetPasswordForm({ phone, source }: { phone: string | null; sourc
         errors={state.fieldErrors}
       />
       <FormError state={state} />
-      <button type="submit" className={cn(pdpPrimaryButton, "h-14 w-full")} disabled={state.sending}>
+      <button type="submit" className={pdpBigButton} disabled={state.sending}>
         {state.sending ? "Guardando…" : "Guardar contraseña"}
       </button>
     </form>
@@ -263,7 +285,7 @@ export function ChangePasswordForm({ phone }: { phone: string | null }) {
       />
       <FormError state={state} />
       {done && (
-        <p role="status" className="text-sm font-medium">
+        <p role="status" className="font-medium">
           Listo, cambiamos tu contraseña.
         </p>
       )}

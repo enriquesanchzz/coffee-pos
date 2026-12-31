@@ -1,5 +1,6 @@
 import type { BusinessUnit, DiscountType, VariantTemperature } from "@prisma/client";
 import { BUSINESS_UNIT_LABELS } from "./business-unit";
+import { WELCOME_COUPON_PREFIX } from "./welcome-coupon";
 
 const TEMPERATURE_LABELS: Record<VariantTemperature, string> = {
   CALIENTE: "Caliente",
@@ -53,4 +54,36 @@ export function couponLabel(code: CouponForLabel): string {
   const min = code.minPurchase != null && num(code.minPurchase) > 0 ? ` · compra mínima ${money(num(code.minPurchase))}` : "";
   const birthday = code.birthdayGrant ? ` · cumpleaños${code.birthdayGrant.pet ? ` de ${code.birthdayGrant.pet.name}` : ""}` : "";
   return `${amount}${scope}${cap}${code.isReusable ? " (permanente)" : ""}${min}${birthday}`;
+}
+
+// El mismo cupón para la tarjeta del cliente: la cantidad en grande y el
+// resto en una frase, ej. "$20" / "Regalo de bienvenida, en compras desde $400".
+export type CouponCard = { amount: string; detail: string };
+
+export function couponCard(code: CouponForLabel & { code: string }): CouponCard {
+  const value = num(code.value);
+  const gift = code.birthdayGrant
+    ? code.birthdayGrant.pet
+      ? `Regalo de cumpleaños de ${code.birthdayGrant.pet.name}`
+      : "Regalo de cumpleaños"
+    : code.code.startsWith(WELCOME_COUPON_PREFIX)
+      ? "Regalo de bienvenida"
+      : null;
+  const min = code.minPurchase != null && num(code.minPurchase) > 0 ? `en compras desde ${money(num(code.minPurchase))}` : null;
+  if (code.productVariant) {
+    const product = `${code.productVariant.product.name} (${variantLabel(code.productVariant)})`;
+    return { amount: "Gratis", detail: [product, gift, min].filter(Boolean).join(", ") };
+  }
+  const kind = gift ?? (code.type === "PRECIO_FINAL" ? "Precio final" : "De descuento");
+  return {
+    amount: code.type === "PORCENTAJE" ? `${value}%` : money(value),
+    detail: [
+      code.businessUnit ? `${kind} en ${BUSINESS_UNIT_LABELS[code.businessUnit]}` : kind,
+      code.maxDiscount != null && code.type === "PORCENTAJE" ? `hasta ${money(num(code.maxDiscount))}` : null,
+      min,
+      code.isReusable ? "en cada compra" : null,
+    ]
+      .filter(Boolean)
+      .join(", "),
+  };
 }

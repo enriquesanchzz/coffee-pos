@@ -53,7 +53,7 @@ test.afterAll(async () => {
 
 async function signIn(page: Page, phone: string, password: string) {
   await page.goto(`${PUBLIC}/cuenta/entrar`);
-  await page.getByLabel("Teléfono (WhatsApp)").fill(phone);
+  await page.getByLabel("Tu WhatsApp").fill(phone);
   await page.getByLabel("Contraseña", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Entrar" }).click();
 }
@@ -114,7 +114,7 @@ test("primera contraseña desde la tarjeta, solo si aún no tiene", async ({ bro
   await page.waitForURL(/\/cuenta\?lista=1$/);
   await page.getByRole("link", { name: /Mi tarjeta de lealtad/ }).click();
   await page.waitForURL(/\/lealtad\//);
-  await expect(page.getByRole("heading", { name: `Hola, ${TARJETA.name.split(" ")[0]}` })).toBeVisible();
+  await expect(page.getByRole("heading", { name: TARJETA.name.split(" ")[0], exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Crear mi contraseña" })).toHaveCount(0);
 
   // Con contraseña ya no se puede cambiar desde la tarjeta.

@@ -63,6 +63,8 @@ test("una mascota borrada vuelve a la ficha del cliente", async ({ page }) => {
   const row = page.getByTestId("trash-item").filter({ hasText: `Toby${STAMP}` });
   await expect(row).toContainText(`de Dueño Papelera${STAMP}`);
   await row.getByRole("button", { name: "Restaurar" }).click();
+  // El aviso sigue después de actualizarse la lista, aunque quede vacía.
+  await expect(row).toHaveCount(0);
   await page.getByRole("link", { name: "Ver" }).click();
   await expect(page).toHaveURL(new RegExp(`/clientes/${customer.id}$`));
   await expect(page.getByText(`Toby${STAMP}`).first()).toBeVisible();

@@ -151,6 +151,7 @@ test("apagado, la tienda sigue cobrando al recibir y rechaza pagos en línea", a
   expect(res.status()).toBe(400);
   expect((await res.json()).error).toMatch(/pago en línea no está disponible/);
   await page.goto(`${PUBLIC}/terminos`);
+  await page.getByText("Pedidos, entrega y pago").click();
   await expect(page.getByText(/No cobramos nada en línea/)).toBeVisible();
 });
 

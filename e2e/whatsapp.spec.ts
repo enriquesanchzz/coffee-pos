@@ -386,6 +386,49 @@ test("carrito sin terminar: sale solo a quien aceptó WhatsApp, con el link a su
   await db.savedCart.update({ where: { id: no.id }, data: { dismissedAt: new Date() } });
 });
 
+test("registro en línea: avisa en el POS, se confirma ahí y al cliente le llega su tarjeta", async ({ page }) => {
+  const signup = (last: string, name: string, optIn: boolean) =>
+    db.customer.create({
+      data: {
+        name: `${name} ${STAMP}`,
+        phone: phone(last),
+        source: "WEB",
+        whatsappOptInAt: optIn ? new Date() : null,
+        loyaltyCard: { create: {} },
+        discountCodes: { create: { code: `BIENVENIDA-${last}${STAMP}`, type: "MONTO_FIJO", value: 20, isActive: false, awaitsFirstSale: true } },
+      },
+    });
+  // Sin permiso de WhatsApp ya estaba antes de abrir el POS: cuenta en la
+  // barra, pero no salta aviso.
+  const quiet = await signup("6262", "Sin Permiso", false);
+  await loginPin(page, PIN.luis);
+  const chip = page.getByTestId("registros-barra");
+  await expect(chip).toBeVisible();
+  const before = Number((await chip.getAttribute("aria-label"))!.split(" ")[0]);
+
+  const fresh = await signup("6161", "Recién Registrada", true);
+  await expect(page.getByText("Se registró un cliente en línea. Confirma su teléfono.")).toBeVisible({ timeout: 25_000 });
+  await expect(chip).toHaveAttribute("aria-label", `${before + 1} clientes por confirmar`);
+
+  await chip.click();
+  const dialog = page.getByRole("dialog", { name: "Clientes por confirmar" });
+  const row = dialog.getByTestId("registro-por-confirmar").filter({ hasText: fresh.name });
+  await expect(row.getByRole("link", { name: "Escribirle por WhatsApp" })).toHaveAttribute("href", new RegExp(`^https://wa\\.me/52${phone("6161")}\\?text=`));
+  expect(sentTo(phone("6161"), "tarjeta_lealtad")).toHaveLength(0);
+  await row.getByRole("button", { name: "Confirmar teléfono" }).click();
+  await expect(row.getByText("Teléfono confirmado.")).toBeVisible();
+  await expect(row.getByText("Tarjeta enviada por WhatsApp")).toBeVisible();
+  expect(sentTo(phone("6161"), "tarjeta_lealtad")).toHaveLength(1);
+  expect((await db.customer.findUniqueOrThrow({ where: { id: fresh.id } })).webConfirmedAt).not.toBeNull();
+  expect(await db.discountCode.findFirstOrThrow({ where: { customerId: fresh.id } })).toMatchObject({ isActive: true, awaitsFirstSale: false });
+
+  // Quien no aceptó avisos no recibe nada solo: se le manda con el botón.
+  const other = dialog.getByTestId("registro-por-confirmar").filter({ hasText: quiet.name });
+  await other.getByRole("button", { name: "Confirmar teléfono" }).click();
+  await expect(other.getByRole("button", { name: "Enviar tarjeta por WhatsApp" })).toBeVisible();
+  expect(sentTo(phone("6262"), "tarjeta_lealtad")).toHaveLength(0);
+});
+
 test("desconectado, todo vuelve a los links manuales", async ({ page }) => {
   await db.whatsAppConfig.update({ where: { branchId: BRANCH }, data: { enabled: false } });
   await loginAdmin(page);

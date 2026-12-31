@@ -8,6 +8,7 @@ import { ConnectionBadge } from "./connection-status";
 import { LogOut, ShoppingBag } from "lucide-react";
 import Link from "next/link";
 import { useOnlineOrders } from "./online-orders-context";
+import { WebSignups } from "./web-signups";
 import { newOrdersLabel } from "@/lib/online-orders-alert";
 
 // Mismos módulos y sub-secciones que el menú lateral (lib/navigation.ts):
@@ -16,9 +17,11 @@ import { newOrdersLabel } from "@/lib/online-orders-alert";
 // sub-secciones (Compras, Reportes) se listan como grupo para que en
 // celular también se llegue directo a Proveedores, Conteos, etc.
 export function SessionBar({
+  employeeId,
   employeeName,
   isAdmin,
 }: {
+  employeeId: string;
   employeeName: string;
   isAdmin: boolean;
 }) {
@@ -60,6 +63,7 @@ export function SessionBar({
             <span className="hidden sm:inline">{newOrdersLabel(newOrders)}</span>
           </Link>
         )}
+        <WebSignups employeeId={employeeId} />
         {pathname === "/pos" && <PosShortcutLegend />}
       </div>
       <div className="flex flex-shrink-0 items-center gap-2 sm:gap-4">

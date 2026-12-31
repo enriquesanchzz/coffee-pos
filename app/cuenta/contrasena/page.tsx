@@ -3,6 +3,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { getBusinessSettings } from "@/lib/settings";
 import { hashLinkToken } from "@/lib/customer-account";
+import { PageTitle } from "@/components/publico/page-title";
 import { StoreShell } from "@/components/publico/store-shell";
 import { SetPasswordForm } from "@/components/publico/account-forms";
 import { pdpPrimaryButton } from "@/components/publico/pdp-field";
@@ -48,11 +49,11 @@ export default async function ContrasenaPage({ searchParams }: { searchParams: S
   }
 
   return (
-    <StoreShell settings={settings} wide={false}>
-      <div className="mb-6 mt-6">
-        <h1 className="text-[30px] font-semibold leading-tight tracking-[-0.5px]">Crea tu contraseña</h1>
+    <StoreShell settings={settings} wide={false} mainClassName="max-w-[460px] px-4">
+      <div className="mb-5">
+        <PageTitle fallbackHref="/cuenta/entrar">Crea tu contraseña</PageTitle>
         {state.ok && (
-          <p className="mt-1 text-sm text-pdp-text-2">
+          <p className="mt-2">
             Hola, {state.name.split(" ")[0]}. Con tu teléfono y esta contraseña entras a tu cuenta desde cualquier celular.
           </p>
         )}
@@ -61,7 +62,7 @@ export default async function ContrasenaPage({ searchParams }: { searchParams: S
         <SetPasswordForm phone={state.phone} source={state.source} />
       ) : (
         <div className="flex flex-col gap-4">
-          <p className="rounded-[18px] bg-pdp-surface p-4 text-sm">{state.message}</p>
+          <p className="rounded-[18px] bg-pdp-surface p-4">{state.message}</p>
           <Link href="/cuenta/entrar" className={cn(pdpPrimaryButton, "h-12")}>
             Ir a entrar
           </Link>

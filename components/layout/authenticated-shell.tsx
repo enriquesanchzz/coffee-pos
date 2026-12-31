@@ -57,7 +57,7 @@ export async function AuthenticatedShell({
         </ShellMain>
       </div>
       <Suspense>
-        <SessionBar employeeName={employeeName} isAdmin={isAdmin} />
+        <SessionBar employeeId={employeeId} employeeName={employeeName} isAdmin={isAdmin} />
       </Suspense>
     </div>
     </OnlineOrdersProvider>

@@ -5,7 +5,7 @@ import { safeAction } from "@/lib/safe-action";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { assertSessionEmployee } from "@/lib/session";
-import { requirePermission } from "@/lib/permissions";
+import { hasPermission, requirePermission } from "@/lib/permissions";
 import { CUSTOMER_OPTION_INCLUDE, toCustomerOption, type CustomerOption } from "@/lib/customers";
 import { notifyOrderWhatsApp } from "@/lib/whatsapp-notify";
 import { cleanFailReason, DELIVERY_HORIZON_DAYS, isDateKey } from "@/lib/delivery-schedule-shared";
@@ -14,6 +14,7 @@ import { releaseOrderPoints } from "@/lib/online-order-points";
 import { todayKey } from "@/lib/delivery-schedule";
 import { addDaysToKey } from "@/lib/time";
 import { refundOnlinePayment, markRefundedByHand, type RefundOutcome } from "@/lib/online-payments";
+import { countWebSignups } from "@/lib/web-signups";
 import { countOrders, deliveryVariantIdFor, listOnlineOrders, ORDER_INCLUDE, OPEN_ORDER_STATUSES, toOrderView, type OnlineOrderView } from "@/lib/online-store";
 
 // Pedidos de la tienda en línea, del lado de caja (cualquiera que venda:
@@ -41,10 +42,13 @@ async function notifyQuietly(orderId: string, stage: "LISTO" | "CANCELADO") {
 }
 
 // Aviso en toda la app (components/layout/online-orders-context.tsx, cada
-// 15 s y al volver a la pestaña).
+// 15 s y al volver a la pestaña). registros: clientes que se registraron en
+// línea y esperan que alguien confirme su teléfono.
 export const getOnlineOrderCounts = safeAction(async function getOnlineOrderCounts(input: { employeeId: string }) {
   await requireSeller(input.employeeId);
-  return countOrders();
+  const canConfirm = await hasPermission(input.employeeId, DEFAULT_BRANCH_ID, "CLIENTE_CONFIGURAR");
+  const [orders, registros] = await Promise.all([countOrders(), canConfirm ? countWebSignups() : 0]);
+  return { ...orders, registros };
 });
 
 // Panel rápido del POS: los pedidos por atender (nuevos y listos), del más
