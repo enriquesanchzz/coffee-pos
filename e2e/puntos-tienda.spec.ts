@@ -86,7 +86,15 @@ test.afterAll(async () => {
   await db.branch.update({ where: { id: BRANCH }, data: branchBefore });
 });
 
+// Con su movimiento, como un saldo real (así también cuenta su vigencia).
 async function setBalance(points: number) {
+  const now = await db.loyaltyBalance.findUnique({ where: { customerId_program: { customerId: anaId, program: "PET_SHOP" } } });
+  const delta = points - (now?.available ?? 0);
+  if (delta !== 0) {
+    await db.loyaltyWalletEntry.create({
+      data: { customerId: anaId, program: "PET_SHOP", points: delta, reason: delta > 0 ? "RECALCULO" : "AJUSTE", note: "e2e" },
+    });
+  }
   await db.loyaltyBalance.upsert({
     where: { customerId_program: { customerId: anaId, program: "PET_SHOP" } },
     create: { customerId: anaId, program: "PET_SHOP", available: points },
