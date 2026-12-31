@@ -912,8 +912,8 @@ export async function placeOnlineOrder(
               select: { id: true },
             });
             await tx.loyaltyCard.create({ data: { customerId: customer.id } });
-            // Se activa con su primera compra (lib/welcome-coupon-activation.ts).
-            await createWelcomeCoupon(tx, customer.id);
+            // Se activa cuando caja confirma su teléfono (confirmWebCustomer).
+            await createWelcomeCoupon(tx, customer.id, { validated: false });
           }
 
           const order = await tx.onlineOrder.create({

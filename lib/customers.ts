@@ -132,7 +132,7 @@ export type CustomerDetail = {
   coupons: {
     code: string;
     label: string;
-    status: "disponible" | "usado" | "vencido" | "se activa con su primera compra" | "inactivo";
+    status: "disponible" | "usado" | "vencido" | "se activa al confirmar su teléfono" | "inactivo";
     expiresAt: string | null;
     usedAt: string | null;
   }[];
@@ -146,7 +146,7 @@ export type CustomerDetail = {
   loyaltyCode: string | null;
   // Cuenta de la tienda: cuándo creó su contraseña (null = sin cuenta).
   passwordSetAt: Date | null;
-  // Solo si ya está activo (se activa con su primera compra).
+  // Solo si ya está activo.
   welcomeCoupon: { code: string; used: boolean } | null;
   // Aceptó recibir WhatsApp (Customer.whatsappOptInAt).
   whatsappOptIn: boolean;
@@ -212,7 +212,7 @@ export async function getCustomerDetail(id: string): Promise<CustomerDetail> {
       label: couponLabel(c),
       status: !c.isActive
         ? c.awaitsFirstSale
-          ? "se activa con su primera compra"
+          ? "se activa al confirmar su teléfono"
           : "inactivo"
         : c.usedAt && !c.isReusable
           ? "usado"

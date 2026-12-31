@@ -243,8 +243,8 @@ function LoyaltyTerms({
           <li>
             Bienvenida: un cupón de {info.welcome}
             {info.welcomeMinPurchase > 0 ? ` en compras desde ${formatCurrency(info.welcomeMinPurchase)}` : ""}, una sola vez por
-            cliente. Se activa con tu primera compra
-            {welcomeDays ? ` y desde ese día tienes ${welcomeDays} ${welcomeDays === 1 ? "día" : "días"} para usarlo` : ""}.
+            cliente. Se activa al darte de alta en la tienda o, si te registraste en línea, cuando confirmamos tu teléfono en la tienda
+            {welcomeDays ? `; desde ese día tienes ${welcomeDays} ${welcomeDays === 1 ? "día" : "días"} para usarlo` : ""}.
           </li>
         )}
         {hasTiers && (
@@ -258,7 +258,7 @@ function LoyaltyTerms({
                   .map((t) => `${t.name} (${t.points} pts): ${t.reward}${l.label && !t.reward?.includes(l.label) ? ` en ${l.label}` : ""}`)
               )
               .join("; ")}
-            .
+            . Los premios en pesos piden la misma compra mínima que pagar con puntos en su negocio.
           </li>
         )}
         {(info.birthdayCustomer || info.birthdayPet) && (

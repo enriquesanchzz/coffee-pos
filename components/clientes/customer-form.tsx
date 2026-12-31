@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDate } from "@/lib/time";
 import { SendCardWhatsApp, type CardSendResult } from "./send-card-whatsapp";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -66,7 +67,9 @@ export function CustomerForm({
     id: string;
     loyaltyCardCode: string;
     // "10%" o "$20 en compras desde $400"; null = no se regaló.
-    pendingWelcomeLabel: string | null;
+    welcomeLabel: string | null;
+    welcomeCouponCode: string | null;
+    welcomeExpiresAt: string | null;
     whatsapp: CardSendResult;
   } | null>(null);
 
@@ -133,8 +136,10 @@ export function CustomerForm({
         <CardContent className="flex flex-col gap-4">
           <p className="text-sm text-muted-foreground">
             {name} ya tiene su tarjeta de lealtad
-            {created.pendingWelcomeLabel
-              ? `. Su cupón de bienvenida de ${created.pendingWelcomeLabel} se activa con su primera compra y lo usa en la siguiente.`
+            {created.welcomeLabel
+              ? `. Su cupón de bienvenida de ${created.welcomeLabel} ya está activo${
+                  created.welcomeExpiresAt ? ` hasta el ${formatDate(created.welcomeExpiresAt)}` : ""
+                }.`
               : "."}
           </p>
           {hasWhatsApp ? (
@@ -142,7 +147,7 @@ export function CustomerForm({
               customerId={created.id}
               phone={phone}
               loyaltyCardCode={created.loyaltyCardCode}
-              welcomeCouponCode={null}
+              welcomeCouponCode={created.welcomeCouponCode}
               initialResult={created.whatsapp}
               size="default"
             />

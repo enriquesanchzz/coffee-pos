@@ -11,7 +11,7 @@ import { getLoyaltySummary } from "@/lib/loyalty-points";
 import type { CustomerLoyaltyChip } from "@/lib/pos-quick";
 import { normalizeEmail, normalizePhoneMx } from "@/lib/validation";
 import { searchCustomerOptions, CUSTOMER_OPTION_INCLUDE, toCustomerOption, type CustomerOption } from "@/lib/customers";
-import { createWelcomeCoupon } from "@/lib/welcome-coupon";
+import { activateWelcomeCoupons, createWelcomeCoupon } from "@/lib/welcome-coupon";
 import { pesos } from "@/lib/loyalty-tier-reward";
 import { sendLoyaltyCardWhatsApp } from "@/lib/whatsapp-notify";
 import type { QueuedWhatsApp } from "@/lib/whatsapp";
@@ -111,9 +111,9 @@ export const createCustomer = safeAction(async function createCustomer(input: Cr
     });
 
     // Cupón de bienvenida (Configuración → Lealtad): personal, de un solo uso
-    // y uno por cliente. Nace inactivo: se activa con su primera compra y ahí
-    // empieza su vigencia (lib/welcome-coupon-activation.ts).
-    const welcomeCoupon = await createWelcomeCoupon(tx, customer.id);
+    // y uno por cliente. El alta en caja ya valida al cliente: nace activo y
+    // su vigencia empieza hoy (lib/welcome-coupon.ts).
+    const welcomeCoupon = await createWelcomeCoupon(tx, customer.id, { validated: true });
 
     return { customer, loyaltyCard, welcomeCoupon };
   });
@@ -125,8 +125,10 @@ export const createCustomer = safeAction(async function createCustomer(input: Cr
   return {
     id: customer.id,
     loyaltyCardCode: loyaltyCard.code!,
-    // % del cupón que recibe con su primera compra (null = sin cupón).
-    pendingWelcomeLabel: welcomeCoupon ? welcomeValueText(welcomeCoupon) : null,
+    // Cupón de bienvenida ya activo (null = sin cupón).
+    welcomeLabel: welcomeCoupon ? welcomeValueText(welcomeCoupon) : null,
+    welcomeCouponCode: welcomeCoupon?.code ?? null,
+    welcomeExpiresAt: welcomeCoupon?.expiresAt?.toISOString() ?? null,
     whatsapp: whatsapp ? { status: whatsapp.status, error: whatsapp.error } : null,
   };
 });
@@ -238,29 +240,35 @@ export const getCustomerLoyaltyChip = safeAction(async function getCustomerLoyal
 });
 
 // Registro en línea: quien atiende confirma en caja que el teléfono es del
-// cliente (se lo pregunta o ve su tarjeta en el celular). Su cupón de
-// bienvenida se activa aparte, con su primera compra. Ver lib/public-signup.ts.
+// cliente (se lo pregunta o ve su tarjeta en el celular). Eso lo valida: su
+// cupón de bienvenida se activa y se le avisa por WhatsApp (automático con la
+// API; si no, caja lo manda con el botón). Ver lib/public-signup.ts.
 export const confirmWebCustomer = safeAction(async function confirmWebCustomer(input: {
   employeeId: string;
   customerId: string;
-}): Promise<CustomerOption> {
+}): Promise<CustomerOption & { activatedWelcomeCode: string | null }> {
   await assertSessionEmployee(input.employeeId);
   await requirePermission(input.employeeId, DEFAULT_BRANCH_ID, "CLIENTE_CONFIGURAR");
 
+  let activated: string[] = [];
   const customer = await prisma.$transaction(async (tx) => {
     const current = await tx.customer.findUnique({ where: { id: input.customerId } });
     if (!current) throw new Error("No se encontró al cliente.");
     if (current.source === "WEB" && !current.webConfirmedAt) {
       await tx.customer.update({ where: { id: current.id }, data: { webConfirmedAt: new Date() } });
     }
+    activated = await activateWelcomeCoupons(tx, current.id);
     return tx.customer.findUniqueOrThrow({ where: { id: current.id }, include: CUSTOMER_OPTION_INCLUDE });
   });
 
   revalidatePath("/clientes");
   revalidatePath(`/clientes/${customer.id}`);
-  // Registro web con permiso de WhatsApp: su tarjeta.
+  // Registro web con permiso de WhatsApp: su tarjeta con el cupón activado.
   if (customer.whatsappOptInAt && customer.phone) await sendWelcomeQuietly(customer.id);
-  return toCustomerOption(customer);
+  const code = activated.length
+    ? await prisma.discountCode.findUnique({ where: { id: activated[0] }, select: { code: true } })
+    : null;
+  return { ...toCustomerOption(customer), activatedWelcomeCode: code?.code ?? null };
 });
 
 // Link de un solo uso para que el cliente cree o cambie la contraseña de su

@@ -3,8 +3,8 @@ import { db, expectSaleRegistered, hashPassword, loginAdmin, loginPin, onlyDeliv
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Cupones en la tienda en línea (lib/discount-rules.ts, lib/online-store.ts)
-// y cupón de bienvenida que se activa con la primera compra
-// (lib/welcome-coupon-activation.ts).
+// y cupón de bienvenida, activo desde que se valida al cliente
+// (lib/welcome-coupon.ts).
 const PUBLIC = `http://127.0.0.1:${PUBLIC_PORT}`;
 const BRANCH = "branch-principal";
 const STAMP = String(Date.now() % 100000000).padStart(8, "0");
@@ -340,7 +340,7 @@ test("si el cupón deja de valer antes de enviar, se avisa y se recalcula el tot
   await expect(page.getByTestId("pedido-descuento")).toHaveCount(0);
 });
 
-test("bienvenida: no sirve en la primera compra, se activa al cobrarla y sirve en la segunda", async ({ page }) => {
+test("bienvenida del primer pedido en línea: cobrarlo no la activa; confirmar el teléfono en caja sí", async ({ page }) => {
   const phone = `32${STAMP}`;
   const first = await order(page.request, { name: "Nueva Clienta", phone });
   expect(first.ok, first.error).toBe(true);
@@ -351,54 +351,42 @@ test("bienvenida: no sirve en la primera compra, se activa al cobrarla y sirve e
   await payExactCash(page);
   const { sale } = await orderOf(first.folio);
   expect(sale!.discountTotal.toNumber()).toBe(0);
+  // Un teléfono sin confirmar no gana el cupón aunque compre.
+  expect(await welcome()).toMatchObject({ isActive: false, awaitsFirstSale: true });
+
+  const second = await order(page.request, { name: "Nueva Clienta", phone });
+  await openInPos(page, second.folio);
+  await page.getByRole("button", { name: "Confirmar teléfono" }).click();
+  await expect(page.getByText("Teléfono confirmado: su cupón de bienvenida ya está activo.")).toBeVisible();
   const active = await welcome();
-  expect(active).toMatchObject({ isActive: true, awaitsFirstSale: false, activatedBySaleId: sale!.id, usedAt: null });
-  // La vigencia (30 días) corre desde esta compra.
+  expect(active).toMatchObject({ isActive: true, awaitsFirstSale: false, usedAt: null });
+  // La vigencia (30 días) corre desde la confirmación.
   const days = (active.expiresAt!.getTime() - Date.now()) / 86_400_000;
   expect(days).toBeGreaterThan(29.9);
   expect(days).toBeLessThanOrEqual(30);
-
-  // Anular esa compra lo regresa a "por activar"; la siguiente lo activa otra vez.
-  await annul(page, sale!.id);
-  expect(await welcome()).toMatchObject({ isActive: false, awaitsFirstSale: true, activatedBySaleId: null, expiresAt: null });
-  const second = await order(page.request, { name: "Nueva Clienta", phone });
-  await openInPos(page, second.folio);
   await payExactCash(page);
-  expect((await welcome()).isActive).toBe(true);
 
-  // Segunda compra en línea, con su cuenta.
+  // Siguiente compra en línea, con su cuenta.
   await db.customer.update({ where: { phone }, data: { passwordHash: hashPassword(PASSWORD), passwordSetAt: new Date() } });
   await signIn(page.request, { name: "", phone });
-  const code = (await welcome()).code;
-  const third = await order(page.request, { name: "Nueva Clienta", phone, couponCode: code, expectedTotal: 180 });
+  const third = await order(page.request, { name: "Nueva Clienta", phone, couponCode: active.code, expectedTotal: 180 });
   expect(third.ok, third.error).toBe(true);
   expect((await orderOf(third.folio)).discountTotal.toNumber()).toBe(20);
 });
 
-test("bienvenida en caja: el alta no ofrece el código y sirve desde la segunda venta", async ({ page }) => {
+test("bienvenida en caja: activa desde el alta y sirve en su primera venta", async ({ page }) => {
   const phone = `30${STAMP}`;
   await loginAdmin(page);
   await page.goto("/clientes/nuevo");
   await page.getByLabel("Nombre").fill(`Caja Bienvenida ${STAMP}`);
   await page.getByLabel("Teléfono").fill(phone);
   await page.getByRole("button", { name: "Crear cliente" }).click();
-  await expect(page.getByText(/Su cupón de bienvenida de 10% se activa con su primera compra/)).toBeVisible();
+  await expect(page.getByText(/Su cupón de bienvenida de 10% ya está activo hasta el/)).toBeVisible();
   const customer = await db.customer.findUniqueOrThrow({ where: { phone }, include: { discountCodes: true } });
-  await expect(page.locator("body")).not.toContainText(customer.discountCodes[0].code);
-  expect(customer.discountCodes[0]).toMatchObject({ isActive: false, awaitsFirstSale: true });
+  expect(customer.discountCodes[0]).toMatchObject({ isActive: true, awaitsFirstSale: false });
 
-  // Primera venta (el pedido en línea cuenta al cobrarse): el cupón no aparece.
   const first = await order(page.request, { name: customer.name, phone });
   await openInPos(page, first.folio);
-  await page.getByRole("button", { name: "Cobrar" }).click();
-  await expect(page.getByRole("button", { name: "Cupón o descuento", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Exacto" }).click();
-  await page.getByRole("button", { name: "Cobrar $200.00 en efectivo" }).click();
-  await expectSaleRegistered(page);
-
-  // Segunda, en caja: ya se ofrece y descuenta.
-  const second = await order(page.request, { name: customer.name, phone });
-  await openInPos(page, second.folio);
   await page.getByRole("button", { name: "Cobrar" }).click();
   await page.getByRole("button", { name: /^Cupón o descuento.*1 cupón disponible/ }).click();
   const adjust = page.locator("#checkout-adjust");

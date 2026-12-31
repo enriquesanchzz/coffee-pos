@@ -10,7 +10,7 @@ export function LoyaltyHowItWorks({ info, className }: { info: LoyaltyInfo; clas
     info.welcome &&
       `${info.welcome} de descuento de bienvenida${
         info.welcomeMinPurchase > 0 ? ` en compras desde $${info.welcomeMinPurchase.toLocaleString("es-MX")}` : ""
-      }. Se activa tras tu primera compra.`,
+      }. Se activa cuando confirmamos tu teléfono en la tienda.`,
     info.birthdayCustomer && `${info.birthdayCustomer} de descuento en tu cumpleaños.`,
     info.birthdayPet && `${info.birthdayPet} de descuento en el cumpleaños de cada una de tus mascotas.`,
   ].filter((g): g is string => !!g);
