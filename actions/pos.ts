@@ -46,6 +46,7 @@ import { computeReturnRefund } from "@/lib/return-math";
 import { saleFolio } from "@/lib/folio";
 import { recordAudit } from "@/lib/audit";
 import { awardSalePoints, getSaleLoyaltySummary, lockCustomer, revertSalePoints, withdrawReleasedCouponIfUnearned, type SaleLoyaltySummary } from "@/lib/loyalty-points";
+import { expireCustomerPoints } from "@/lib/loyalty-expiry";
 import { deductReturnWallet, getWalletSummary, quoteForCustomer, recordRedemption, redemptionForSale, type WalletSummary } from "@/lib/loyalty-wallet";
 import type { RedeemQuote } from "@/lib/loyalty-redeem-shared";
 import { WHOLESALE_PROMOTION_NAME, wholesaleUnitPrice } from "@/lib/wholesale-shared";
@@ -1233,6 +1234,11 @@ export const previewPointsRedemption = safeAction(async function previewPointsRe
         )
       : [];
   const tabLines = input.tabId ? await persistedDiscountLines(prisma, input.tabId) : [];
+  // Lo vencido sale del saldo antes de mostrarlo.
+  await prisma.$transaction(async (tx) => {
+    await lockCustomer(tx, input.customerId);
+    await expireCustomerPoints(tx, input.customerId);
+  });
   const [wallet, quotes] = await Promise.all([
     getWalletSummary(prisma, input.customerId),
     quoteForCustomer(prisma, input.customerId, [...tabLines, ...roundLines]),
