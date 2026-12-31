@@ -6,8 +6,7 @@ import type { CatalogCategory, CatalogProduct, ExtraIngredientOption } from "@/l
 import { useBarcodeScanner } from "./use-barcode-scanner";
 import { useToast } from "@/components/ui/toast";
 import Link from "next/link";
-import { ArrowLeftRight, ClipboardList, FileText, ShoppingBag, X } from "lucide-react";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { X } from "lucide-react";
 import { CatalogBrowser } from "./catalog-browser";
 import { CartPanel } from "./cart-panel";
 import { ProductOptions } from "./product-options";
@@ -18,25 +17,15 @@ import { lineSignature, useCartStore, type AddLineInput, type CartLine } from ".
 import { variantLabel } from "@/lib/variant-label";
 import { isQuickAddProduct, isTypingTarget } from "@/lib/pos-quick";
 import { getTabDetail as getTabDetailAction, listOpenTabs as listOpenTabsAction, type OpenTabDetail, type OpenTabSummary } from "@/actions/pos";
-import { CashMovementDialog } from "@/components/caja/cash-movement-dialog";
 import { withActionErrors } from "@/lib/action-result";
 import { useOrderCustomerStore } from "./order-customer-store";
 import { loadOnlineOrderForPos as loadOnlineOrderForPosAction } from "@/actions/online-orders";
-import { useOnlineOrders } from "@/components/layout/online-orders-context";
-import { newOrdersLabel } from "@/lib/online-orders-alert";
-import { OnlineOrdersPanel } from "./online-orders-panel";
 import { cn, formatCurrency, pluralize, posAccentClass } from "@/lib/utils";
 
 // Ver lib/action-result.ts: convierte {__actionError} de vuelta en Error.
 const getTabDetail = withActionErrors(getTabDetailAction);
 const listOpenTabs = withActionErrors(listOpenTabsAction);
 const loadOnlineOrderForPos = withActionErrors(loadOnlineOrderForPosAction);
-
-// Contador de los botones de caja: burbuja sobre el ícono (los botones van
-// solo con ícono hasta 2xl para que la barra quepa en una fila); con texto,
-// junto a él.
-const COUNT_BADGE =
-  "absolute -right-1.5 -top-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs font-semibold text-primary-foreground 2xl:static";
 
 // Botón visible y habilitado marcado con data-shortcut (F2 = "cobrar": el
 // Cobrar del carrito o el del cobro; Esc = "cerrar": Atrás del cobro).
@@ -108,7 +97,6 @@ export function PosWorkspace({
     }
     return map;
   }, [catalog]);
-  const [movementOpen, setMovementOpen] = useState(false);
   const [openTabsDialogOpen, setOpenTabsDialogOpen] = useState(false);
   const [activeTabSummary, setActiveTabSummary] = useState<OpenTabDetail | null>(null);
   // Cuentas en espera ahora mismo — para que no se le olvide al cajero que
@@ -116,7 +104,6 @@ export function PosWorkspace({
   // con la cuenta vacía, la lista en la columna. Se refresca al montar, al
   // vaciarse la cuenta, al dejar/agregar a una y al cerrar el diálogo.
   const [openTabs, setOpenTabs] = useState<OpenTabSummary[]>([]);
-  const openTabsCount = openTabs.length;
 
   function refreshOpenTabs() {
     listOpenTabs(branchId)
@@ -302,7 +289,7 @@ export function PosWorkspace({
     return !onlineOrder && product !== undefined && !isQuickAddProduct(product);
   }
 
-  // Atajos de teclado (leyenda en la barra de sesión): "/" busca, F2 cobra,
+  // Atajos de teclado (leyenda en "Más"): "/" busca, F2 cobra,
   // Esc sale del cobro. Enter en el buscador lo maneja el catálogo. Con un
   // diálogo abierto, el diálogo manda.
   useEffect(() => {
@@ -373,15 +360,13 @@ export function PosWorkspace({
   }, [employee.id, shiftId]);
 
   // Pedidos en línea (lib/online-store.ts): el contador vive en el shell
-  // (OnlineOrdersProvider, en toda la app); aquí, el botón abre el panel
-  // rápido con "Listo" y "Cobrar". "Cobrar en caja" desde /pedidos o desde
+  // (OnlineOrdersProvider, en toda la app) y "Pedidos", en la barra de
+  // módulos, abre el panel rápido con "Listo" y "Cobrar". "Cobrar en caja" desde /pedidos o desde
   // el panel abre /pos?pedido=<id>, que carga el pedido en la comanda con
   // su cliente.
   const router = useRouter();
   const searchParams = useSearchParams();
   const onlineOrder = useCartStore((s) => s.onlineOrder);
-  const { counts: onlineCounts } = useOnlineOrders();
-  const [ordersPanelOpen, setOrdersPanelOpen] = useState(false);
 
   const orderToLoad = searchParams.get("pedido");
   useEffect(() => {
@@ -458,80 +443,6 @@ export function PosWorkspace({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTabId]);
 
-  // Botones de caja de la barra superior. Retiro/ingreso y Apertura, poco
-  // frecuentes, quedan solo con ícono salvo en pantallas muy anchas (2xl,
-  // auditoría UX-08); "Cuentas en espera" se acorta a "En espera".
-  const posActions = (
-    <>
-          {onlineOrder && (
-            <span className="inline-flex h-11 items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-3 text-sm font-medium">
-              <ShoppingBag className="h-4 w-4" aria-hidden="true" />
-              Pedido {onlineOrder.folio}
-            </span>
-          )}
-          {/* Con pedidos nuevos lleva texto a cualquier ancho ("2 nuevos");
-              sin ellos, solo ícono hasta 2xl. */}
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setOrdersPanelOpen(true)}
-            aria-label={`Pedidos en línea${onlineCounts?.nuevos ? ` (${newOrdersLabel(onlineCounts.nuevos)})` : ""}`}
-            title="Pedidos en línea"
-            data-testid="boton-pedidos"
-            className={cn(
-              "relative h-11",
-              onlineCounts?.nuevos
-                ? "gap-1 border-destructive px-2.5 text-destructive"
-                : "w-11 px-0 2xl:w-auto 2xl:px-3"
-            )}
-          >
-            <ShoppingBag className="h-4 w-4" aria-hidden="true" />
-            {onlineCounts?.nuevos ? (
-              <span className="whitespace-nowrap font-semibold">{newOrdersLabel(onlineCounts.nuevos)}</span>
-            ) : (
-              <span className="hidden 2xl:inline">Pedidos</span>
-            )}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className="relative h-11 w-11 px-0 2xl:w-auto 2xl:px-3"
-            title="Cuentas en espera"
-            onClick={() => setOpenTabsDialogOpen(true)}
-            aria-label={`Cuentas en espera${openTabsCount > 0 ? ` (${openTabsCount})` : ""}`}
-          >
-            <ClipboardList className="h-4 w-4" aria-hidden="true" />
-            <span className="hidden 2xl:inline">En espera</span>
-            {openTabsCount > 0 && (
-              <span className={COUNT_BADGE}>
-                {openTabsCount}
-              </span>
-            )}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className="h-11 w-11 px-0 2xl:w-auto 2xl:px-3"
-            onClick={() => setMovementOpen(true)}
-            aria-label="Retiro/ingreso"
-            title="Movimiento de caja (retiro o ingreso de efectivo)"
-          >
-            <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
-            <span className="hidden 2xl:inline">Retiro/ingreso</span>
-          </Button>
-          <Link
-            href={`/caja/turno/${shiftId}/apertura`}
-            target="_blank"
-            aria-label="Apertura (abre en otra pestaña)"
-            title="Comprobante de apertura del turno (abre en otra pestaña)"
-            className={buttonVariants({ variant: "outline", className: "h-11 w-11 px-0 2xl:w-auto 2xl:px-3" })}
-          >
-            <FileText className="h-4 w-4" aria-hidden="true" />
-            <span className="hidden 2xl:inline">Apertura</span>
-          </Link>
-    </>
-  );
-
   const shiftNotice = shiftInfo.overdue && !shiftNoticeHidden && (
     <div
       role="status"
@@ -585,7 +496,6 @@ export function PosWorkspace({
               onQueryChange={setCatalogQuery}
               onSelectProduct={selectProduct}
               notice={shiftNotice}
-              actions={posActions}
             />
           </div>
         </div>
@@ -676,13 +586,6 @@ export function PosWorkspace({
           />
       </section>
 
-      <OnlineOrdersPanel
-        open={ordersPanelOpen}
-        onOpenChange={setOrdersPanelOpen}
-        employeeId={employee.id}
-        onCharge={(orderId) => router.push(`/pos?pedido=${orderId}`)}
-      />
-
       <OpenTabsDialog
         open={openTabsDialogOpen}
         onOpenChange={(next) => {
@@ -690,13 +593,6 @@ export function PosWorkspace({
           if (!next) refreshOpenTabs();
         }}
         branchId={branchId}
-      />
-
-      <CashMovementDialog
-        open={movementOpen}
-        onOpenChange={setMovementOpen}
-        shiftId={shiftId}
-        employeeId={employee.id}
       />
 
       {locked && !confirmationOpen && (

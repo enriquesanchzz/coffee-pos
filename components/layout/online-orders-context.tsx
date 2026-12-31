@@ -63,8 +63,8 @@ function playOrderChime() {
   }
 }
 
-// Contador de pedidos en línea (y de registros por confirmar) para toda la app (sidebar, barra de sesión,
-// botón del POS): un pedido nuevo se nota aunque el cajero esté en Caja o
+// Contador de pedidos en línea (y de registros por confirmar) para toda la app (barra de
+// módulos): un pedido nuevo se nota aunque el cajero esté en Caja o
 // en otra pantalla. Ver lib/online-orders-alert.ts.
 export function OnlineOrdersProvider({
   employeeId,

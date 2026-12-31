@@ -112,7 +112,7 @@ export function InventoryWorkspace({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between border-b border-border px-5 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3">
         <div>
           <h1 className="text-lg font-semibold">Inventario</h1>
           <p className="text-sm text-muted-foreground">Insumos, categorías y stock.</p>
@@ -123,7 +123,7 @@ export function InventoryWorkspace({
             <Settings className="h-4 w-4" aria-hidden="true" />
             Ajustes
           </Link>
-          <Button variant="outline" size="sm" onClick={() => setCreatingCategory(true)}>
+          <Button variant="outline" size="sm" className="whitespace-nowrap" onClick={() => setCreatingCategory(true)}>
             + Nueva categoría
           </Button>
         </div>

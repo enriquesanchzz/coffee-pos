@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { ChevronLeft, Coffee, LogOut, PawPrint, TriangleAlert, XCircle } from "lucide-react";
+import { ChevronLeft, ClipboardList, Coffee, LogOut, PawPrint, TriangleAlert, XCircle } from "lucide-react";
 import { useCartStore, lineUnitPrice, lineCap, cartLineToSaleItemInput, type CartLine } from "./cart-store";
 import { piecesLabel } from "@/lib/pos-quick";
 import { groupLinesByUnit } from "@/lib/pos-catalog";
@@ -539,6 +539,23 @@ export function CartPanel({
       Vaciar
     </Button>
   );
+  // Cuentas en espera: con la cuenta vacía también se listan abajo.
+  const headerActions = !confirmationOpen && (
+    <span className="ml-auto flex flex-shrink-0 items-center">
+      <Button
+        type="button"
+        variant="ghost"
+        className="h-11 gap-1.5 px-2 text-base font-normal text-muted-foreground"
+        title="Cuentas en espera"
+        aria-label={`Cuentas en espera${openTabs.length > 0 ? ` (${openTabs.length})` : ""}`}
+        onClick={onShowOpenTabs}
+      >
+        <ClipboardList className="h-5 w-5" aria-hidden="true" />
+        {openTabs.length > 0 && <span className="font-semibold tabular-nums text-foreground">{openTabs.length}</span>}
+      </Button>
+      {emptyButton}
+    </span>
+  );
   return (
     <div className="flex h-full min-h-0 flex-col bg-card">
       {/* Celular: la cuenta ocupa toda la pantalla. */}
@@ -552,7 +569,7 @@ export function CartPanel({
           <ChevronLeft className="h-6 w-6" aria-hidden="true" />
         </Button>
         <p className="text-xl font-semibold">Cuenta</p>
-        <span className="ml-auto">{emptyButton}</span>
+        {headerActions}
       </div>
       <ReceiptPanel
         employeeId={employeeId}
@@ -586,8 +603,11 @@ export function CartPanel({
               <span className="text-base font-normal text-muted-foreground">{pluralize(pieces, "pieza")}</span>
             )}
           </h2>
-          {emptyButton}
+          {headerActions}
         </div>
+        {onlineOrder && (
+          <p className="self-start rounded-full bg-primary/10 px-3 py-1.5 text-sm font-medium">Pedido {onlineOrder.folio}</p>
+        )}
         <OrderBar employeeId={employeeId} allergenSuggestions={allergenSuggestions} />
         <p className="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
           <span role="group" aria-label={`Atiende: ${employeeName}`}>

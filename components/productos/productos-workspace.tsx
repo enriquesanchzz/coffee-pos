@@ -226,7 +226,7 @@ export function ProductosWorkspace({
             </p>
           </div>
         </div>
-        <div className="flex flex-shrink-0 items-center gap-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 md:flex-shrink-0">
           {unit === "PET_SHOP" && (
             <Link href={KITS_HREF} className={buttonVariants({ variant: "outline", size: "sm", className: "whitespace-nowrap" })}>
               Kits

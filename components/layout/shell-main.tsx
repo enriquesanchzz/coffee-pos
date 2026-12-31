@@ -25,7 +25,7 @@ export function ShellMain({
 
   if (!crumbs) {
     return (
-      <main id="contenido" tabIndex={-1} className={cn("min-w-0 flex-1 focus:outline-none", contentClassName ?? "overflow-y-auto")}>
+      <main id="contenido" tabIndex={-1} className={cn("min-h-0 min-w-0 flex-1 focus:outline-none", contentClassName ?? "overflow-y-auto")}>
         {title}
         {children}
       </main>
@@ -33,7 +33,7 @@ export function ShellMain({
   }
 
   return (
-    <main id="contenido" tabIndex={-1} className="flex min-w-0 flex-1 flex-col focus:outline-none">
+    <main id="contenido" tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 flex-col focus:outline-none">
       <nav aria-label="Migas de pan" className="flex-shrink-0 border-b border-border bg-background px-4 py-2 sm:px-6">
         <ol className="flex flex-wrap items-center gap-x-1 gap-y-0.5 text-sm">
           {crumbs.map((c, i) => (

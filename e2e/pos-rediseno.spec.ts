@@ -139,9 +139,9 @@ test.describe("tablet 1180×820", () => {
   test("se ven 12 tarjetas: 4 columnas por 3 filas", async ({ page }) => {
     await loginPin(page, PIN.ana);
     await expect(page.getByTestId("tarjeta-pos").first()).toBeVisible();
-    // A la vista = la foto completa arriba de la barra de sesión.
+    // A la vista = la foto completa.
     const seen = await page.evaluate(() => {
-      const bottom = document.querySelector('footer[aria-label="Sesión"]')!.getBoundingClientRect().top;
+      const bottom = window.innerHeight;
       return [...document.querySelectorAll('[data-testid="tarjeta-pos"]')].filter(
         (el) => el.firstElementChild!.getBoundingClientRect().bottom <= bottom
       ).length;

@@ -65,24 +65,23 @@ test("un pedido nuevo se nota en menos de 30 s aunque el cajero esté en Caja", 
   const before = await db.onlineOrder.count({ where: { status: "NUEVO" } });
   await createOrder();
 
-  // Barra de sesión: visible a cualquier ancho (el menú lateral se oculta
-  // bajo xl).
-  const bar = page.getByTestId("pedidos-nuevos-barra");
+  // Barra de módulos: visible a cualquier ancho.
+  const bar = page.getByTestId("pedidos-nuevos");
   await expect(bar).toBeVisible({ timeout: 30_000 });
   // El objetivo: menos de 30 s desde que llega.
-  await expect(bar).toContainText(before + 1 === 1 ? "1 nuevo" : `${before + 1} nuevos`, { timeout: 30_000 });
+  await expect(bar).toHaveText(String(before + 1), { timeout: 30_000 });
+  await expect(page.getByRole("link", { name: `Pedidos en línea (${before + 1 === 1 ? "1 nuevo" : `${before + 1} nuevos`})` })).toBeVisible();
   await expect(page.getByText("Llegó un pedido en línea.")).toBeVisible();
   await expect(page).toHaveTitle(new RegExp(`^\\(${before + 1}\\) `));
 });
 
-test("menú lateral, botón con texto y panel rápido con Listo y Cobrar", async ({ page }) => {
+test("barra de módulos con el número y panel rápido con Listo y Cobrar", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   if (!orderId) await createOrder();
   await loginPin(page, PIN.ana);
-  await expect(page.getByRole("link", { name: /^Pedidos en línea \(\d+ nuevos?\)$/ })).toBeVisible();
-  await expect(page.getByTestId("pedidos-nuevos-menu")).toHaveText(/^\d+$/);
+  await expect(page.getByRole("button", { name: /^Pedidos en línea \(\d+ nuevos?\)$/ })).toBeVisible();
   const button = page.getByTestId("boton-pedidos");
-  await expect(button).toContainText(/\d+ nuevos?/);
+  await expect(button.getByTestId("pedidos-nuevos")).toHaveText(/^\d+$/);
 
   await button.click();
   const panel = page.getByTestId("panel-pedidos");

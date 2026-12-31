@@ -160,8 +160,17 @@ function relativeLuminance(hex: string): number {
   return 0.2126 * rs + 0.7152 * gs + 0.0722 * bs;
 }
 
+function contrastRatio(a: string, b: string): number {
+  const [light, dark] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+// Miel: el módulo donde estás, sobre la barra del color de acento.
+const NAV_ACTIVE_HEX = "#e2ad5e";
+const DARK_TEXT_HSL = "24 10% 12%";
+
 function contrastForegroundHsl(hex: string): string {
-  return relativeLuminance(hex) > 0.5 ? "24 10% 12%" : "30 15% 96%";
+  return relativeLuminance(hex) > 0.5 ? DARK_TEXT_HSL : "30 15% 96%";
 }
 
 // Variables CSS inline para <html style={...}> — se resuelven en el server
@@ -173,6 +182,10 @@ export function themeCssVars(settings: ThemeSettings): CSSProperties {
     "--primary": hexToHslString(settings.color),
     "--primary-foreground": contrastForegroundHsl(settings.color),
   };
+  // Con un acento parecido a la miel no se distinguiría: se invierte la barra.
+  const honey = contrastRatio(NAV_ACTIVE_HEX, settings.color) >= 3;
+  vars["--nav-active"] = honey ? hexToHslString(NAV_ACTIVE_HEX) : vars["--primary-foreground"];
+  vars["--nav-active-foreground"] = honey ? DARK_TEXT_HSL : vars["--primary"];
 
   // El fondo custom solo sobreescribe --background/--foreground/--card — el
   // resto de los tokens neutros (--muted/--border/--secondary) se quedan

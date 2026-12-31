@@ -26,8 +26,8 @@ function durationOf(t: Toast) {
 }
 
 // Fondo sólido (a diferencia de <Alert>, pensado para vivir dentro de una
-// tarjeta clara) — este flota sobre cualquier contenido, incluida la barra
-// de sesión oscura (SessionBar), donde un fondo translúcido se ve ilegible.
+// tarjeta clara) — este flota sobre cualquier contenido, donde un fondo
+// translúcido se ve ilegible.
 const TOAST_VARIANTS: Record<ToastVariant, string> = {
   success: "border-success bg-success text-success-foreground",
   error: "border-destructive bg-destructive text-destructive-foreground",
@@ -64,19 +64,17 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={notify}>
       {children}
-      {/* bottom-16 (no bottom-4): toda página autenticada tiene la barra de
-          sesión fija de 48px (h-12, AuthenticatedShell/SessionBar) debajo
-          del contenido — con bottom-4 el toast quedaba tapado por ella. */}
+      {/* En celular, arriba de los botones de módulos (sidebar.tsx). */}
       <ToastStack
         toasts={toasts.filter((t) => t.placement === "default")}
-        className="bottom-16 inset-x-0 items-center sm:items-end"
+        className="bottom-24 inset-x-0 items-center sm:items-end md:bottom-4"
         onDismiss={dismiss}
       />
       {/* Catálogo del POS: en celular arriba de "Ver cuenta"; desde tablet a
           la izquierda de la columna de la cuenta (360/400/440px). */}
       <ToastStack
         toasts={toasts.filter((t) => t.placement === "catalogo")}
-        className="bottom-32 inset-x-0 items-center md:bottom-16 md:right-[360px] md:items-end lg:right-[400px] xl:right-[440px]"
+        className="bottom-40 inset-x-0 items-center md:bottom-4 md:right-[360px] md:items-end lg:right-[400px] xl:right-[440px]"
         onDismiss={dismiss}
       />
     </ToastContext.Provider>

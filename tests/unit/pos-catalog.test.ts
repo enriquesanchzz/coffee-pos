@@ -78,3 +78,12 @@ test("tema: tarjetas blancas sobre fondo claro; sobre fondo oscuro no quedan bla
 test("tema: Jost se puede elegir en Apariencia", () => {
   assert.match(String(themeCssVars({ ...THEME_DEFAULTS, fontFamily: "jost" }).fontFamily), /--font-jost/);
 });
+
+test("módulo activo de la barra: miel, o invertido si el acento se le parece", () => {
+  const vars = (color: string) => themeCssVars({ ...THEME_DEFAULTS, color }) as unknown as Record<string, string>;
+  assert.equal(vars("#1a2b1e")["--nav-active"], "36 69% 63%");
+  assert.equal(vars("#1a2b1e")["--nav-active-foreground"], "24 10% 12%");
+  const alike = vars("#e0b060");
+  assert.equal(alike["--nav-active"], alike["--primary-foreground"]);
+  assert.equal(alike["--nav-active-foreground"], alike["--primary"]);
+});

@@ -12,6 +12,8 @@
     --muted-foreground: 24 8% 40%;
     --primary: 24 45% 30%;
     --primary-foreground: 30 20% 98%;
+    --nav-active: 36 69% 63%;
+    --nav-active-foreground: 24 10% 12%;
     --secondary: 30 15% 90%;
     --secondary-foreground: 24 10% 12%;
     --destructive: 0 72% 45%;
