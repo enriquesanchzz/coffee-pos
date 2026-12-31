@@ -99,7 +99,7 @@ const chipRow = (page: Page) => page.getByRole("group", { name: "Colecciones y c
 const noOverflow = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
-test("categoría con nombre completo en chips y menú; el corto solo en la tarjeta", async ({ page }) => {
+test("categoría con nombre completo en chips y en Buscar; el corto solo en la tarjeta", async ({ page }) => {
   await page.goto(`${PUBLIC}/tienda`);
   await expect(chipRow(page).getByRole("button", { name: JUGUETES })).toBeVisible();
   const card = page.getByTestId("tarjeta-producto").filter({ hasText: NAMES.cuerda });
@@ -107,8 +107,8 @@ test("categoría con nombre completo en chips y menú; el corto solo en la tarje
   await expect(card).not.toContainText(JUGUETES);
   // Con talla, la tarjeta dice la talla.
   await expect(page.getByTestId("tarjeta-producto").filter({ hasText: NAMES.vestido })).toContainText("Talla 3");
-  await page.getByRole("button", { name: "Menú" }).click();
-  await expect(page.getByRole("list", { name: "Categorías" }).getByRole("link", { name: ROPA })).toBeVisible();
+  await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Buscar" }).click();
+  await expect(page.getByRole("region", { name: "Categorías" }).getByRole("link", { name: ROPA })).toBeVisible();
   await noOverflow(page);
 });
 

@@ -3,9 +3,9 @@ import { randomBytes, scryptSync } from "node:crypto";
 import { db, loginAdmin } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
-// Tienda, Fase 4 (auditoría 15/12/2026), en celular: banner compacto que
-// promociona la colección destacada (textos configurables), gato solo si
-// hay algo para gato, "Mi tarjeta" con texto y franja de lealtad desde la
+// Tienda, Fase 4 (auditoría 15/12/2026), en celular: banda que
+// promociona la colección destacada (textos configurables), "Tengo gato" solo
+// si hay algo para gato, "Mi tarjeta" con texto e invitación de lealtad desde la
 // configuración (oculta con sesión).
 const PUBLIC = `http://127.0.0.1:${PUBLIC_PORT}`;
 const BRANCH = "branch-principal";
@@ -94,18 +94,16 @@ test.afterAll(async () => {
 const noOverflow = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
-test("banner compacto con la colección destacada; la primera fila asoma sin scroll", async ({ page }) => {
+test("la colección destacada se promociona en la portada; se compra sin bajar", async ({ page }) => {
   await page.goto(`${PUBLIC}/tienda`);
   const hero = page.getByRole("region", { name: `Todo para las fiestas ${STAMP}` });
   await expect(hero).toBeVisible();
   await expect(hero.getByText("Suéteres y disfraces")).toBeVisible();
-  // Antes 257 px; ahora ~125 px con título de una línea y ≤ 180 con título largo y texto.
-  expect((await hero.boundingBox())!.height).toBeLessThanOrEqual(180);
-  // Sin categoría para gato visible, sin gato.
-  await expect(page.locator("svg.lucide-cat")).toHaveCount(0);
-  // La primera fila de tarjetas empieza dentro de la primera pantalla.
-  const first = page.getByTestId("tarjeta-producto").first();
-  expect((await first.boundingBox())!.y).toBeLessThan(844 - 200);
+  expect((await hero.boundingBox())!.height).toBeLessThanOrEqual(220);
+  // El botón del producto estrella cabe en la primera pantalla.
+  const star = page.getByTestId("producto-estrella");
+  const buy = (await star.getByRole("button", { name: /^Lo quiero/ }).boundingBox())!;
+  expect(buy.y + buy.height).toBeLessThan(844 - 80);
   await noOverflow(page);
 
   await hero.getByRole("button", { name: "Ver regalos →" }).click();
@@ -113,19 +111,31 @@ test("banner compacto con la colección destacada; la primera fila asoma sin scr
   await expect(page.getByTestId("tarjeta-producto")).toHaveText([new RegExp(NAMES.pelota)]);
 });
 
-test("el gato solo aparece si hay una categoría para gato (en pantallas anchas)", async ({ page }) => {
-  await db.product.update({ where: { id: ids.raton }, data: { showOnline: true } });
-  await page.setViewportSize({ width: 1024, height: 800 });
-  await page.goto(`${PUBLIC}/tienda`);
-  await expect(page.locator("svg.lucide-cat")).toHaveCount(1);
-  await db.product.update({ where: { id: ids.raton }, data: { showOnline: false } });
+test("Tengo gato solo aparece si hay algo para gato", async ({ page }) => {
+  const others = await db.product.findMany({
+    where: { showOnline: true, id: { not: ids.pelota }, category: { businessUnit: "PET_SHOP" } },
+    select: { id: true },
+  });
+  const otherIds = others.map((p) => p.id);
+  await db.product.updateMany({ where: { id: { in: otherIds } }, data: { showOnline: false } });
+  try {
+    await page.goto(`${PUBLIC}/tienda`);
+    await expect(page.getByRole("link", { name: "Tengo perro" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Tengo gato" })).toHaveCount(0);
+    await db.product.update({ where: { id: ids.raton }, data: { showOnline: true } });
+    await page.reload();
+    await expect(page.getByRole("link", { name: "Tengo gato" })).toBeVisible();
+  } finally {
+    await db.product.update({ where: { id: ids.raton }, data: { showOnline: false } });
+    await db.product.updateMany({ where: { id: { in: otherIds } }, data: { showOnline: true } });
+  }
 });
 
 test("Mi tarjeta: texto visible en el celular y nombre accesible", async ({ page }) => {
   await page.goto(`${PUBLIC}/tienda`);
-  const link = page.getByRole("navigation", { name: "Tienda" }).getByRole("link", { name: "Mi tarjeta de puntos" });
+  const link = page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Mi tarjeta de puntos" });
   await expect(link).toBeVisible();
-  await expect(link.getByText("Mi tarjeta", { exact: true }).first()).toBeVisible();
+  await expect(link.getByText("Tarjeta", { exact: true })).toBeVisible();
 });
 
 test("franja de lealtad: bajo el buscador y en el carrito; oculta con sesión o sin texto", async ({ page }) => {
@@ -134,7 +144,7 @@ test("franja de lealtad: bajo el buscador y en el carrito; oculta con sesión o 
   await expect(strip).toContainText("Gana puntos F4 en cada compra");
   await expect(strip).toHaveAttribute("href", "/registro");
   await expect(page.getByRole("link", { name: /Gana puntos F4 en cada compra\s+Crea tu tarjeta →/ })).toBeVisible();
-  const searchY = (await page.getByLabel("Buscar productos").boundingBox())!.y;
+  const searchY = (await page.getByRole("searchbox", { name: "Buscar productos" }).boundingBox())!.y;
   expect((await strip.boundingBox())!.y).toBeGreaterThan(searchY);
   await noOverflow(page);
 
@@ -151,8 +161,7 @@ test("franja de lealtad: bajo el buscador y en el carrito; oculta con sesión o 
   await db.branch.update({ where: { id: BRANCH }, data: { webSignupEnabled: false } });
   await page.goto(`${PUBLIC}/tienda`);
   await expect(page.getByTestId("franja-lealtad")).toBeVisible();
-  await expect(page.getByTestId("franja-lealtad")).not.toHaveAttribute("href", /.*/);
-  await expect(page.getByTestId("franja-lealtad")).not.toContainText("Crea tu tarjeta");
+  await expect(page.getByTestId("franja-lealtad").getByRole("link")).toHaveCount(0);
   await db.branch.update({ where: { id: BRANCH }, data: { webSignupEnabled: true } });
 
   // Con sesión: no hay franja.
@@ -162,7 +171,8 @@ test("franja de lealtad: bajo el buscador y en el carrito; oculta con sesión o 
   await page.getByRole("button", { name: "Entrar" }).click();
   await page.waitForURL(/\/cuenta$/);
   await page.goto(`${PUBLIC}/tienda`);
-  await expect(page.getByRole("searchbox")).toBeVisible();
+  // En su lugar, sus puntos.
+  await expect(page.getByTestId("tus-puntos")).toContainText("Tienes 0 puntos");
   await expect(page.getByTestId("franja-lealtad")).toHaveCount(0);
   await page.goto(`${PUBLIC}/tienda/carrito`);
   await expect(page.getByRole("heading", { name: "Tu carrito" })).toBeVisible();
@@ -172,7 +182,7 @@ test("franja de lealtad: bajo el buscador y en el carrito; oculta con sesión o 
 test("sin texto configurado no hay franja", async ({ page }) => {
   await db.branch.update({ where: { id: BRANCH }, data: { storeLoyaltyText: null } });
   await page.goto(`${PUBLIC}/tienda`);
-  await expect(page.getByRole("searchbox")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.getByTestId("franja-lealtad")).toHaveCount(0);
 });
 

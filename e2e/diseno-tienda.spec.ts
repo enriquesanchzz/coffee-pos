@@ -71,7 +71,7 @@ test("se agregan banners, se ordenan y se ven en carrusel en la tienda", async (
   const carousel = page.getByRole("region", { name: "Promociones" });
   await expect(carousel).toBeVisible();
   await expect(carousel.getByRole("img", { name: DOS })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Tienda en línea/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   // Pasa solo al siguiente (3 s).
   await expect(page.getByRole("button", { name: "Ir al banner 2" })).toHaveAttribute("aria-current", "true", { timeout: 8000 });
   // El de la colección es link a la tienda.
@@ -81,7 +81,7 @@ test("se agregan banners, se ordenan y se ven en carrusel en la tienda", async (
   await expect(page.getByRole("button", { name: "Reanudar banners" })).toBeVisible();
 });
 
-test("apagar el carrusel o un banner vencido regresa el encabezado de siempre", async ({ page }) => {
+test("apagar el carrusel o un banner vencido lo quita de la portada", async ({ page }) => {
   await db.storeBanner.updateMany({ where: { title: DOS }, data: { endsAt: new Date(Date.now() - 86_400_000) } });
   await page.goto(`${PUBLIC}/tienda`);
   // Solo queda uno: sin puntos ni pausa.
@@ -95,5 +95,5 @@ test("apagar el carrusel o un banner vencido regresa el encabezado de siempre", 
   await expect.poll(async () => (await db.branch.findUniqueOrThrow({ where: { id: BRANCH } })).storeBannersEnabled).toBe(false);
   await page.goto(`${PUBLIC}/tienda`);
   await expect(page.getByRole("region", { name: "Promociones" })).toHaveCount(0);
-  await expect(page.locator("#tienda-titulo")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });

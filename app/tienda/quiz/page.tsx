@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getBusinessSettings } from "@/lib/settings";
 import { getStoreCatalog } from "@/lib/online-store";
+import { parseQuizPet } from "@/lib/store-quiz";
 import { StoreShell } from "@/components/publico/store-shell";
 import { StoreQuiz } from "@/components/publico/store-quiz";
 
@@ -15,7 +16,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 // Quiz "¿Qué le compro?" (lib/store-quiz.ts). Con la tienda cerrada, al
 // registro, como la portada.
-export default async function QuizPage() {
+export default async function QuizPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const { mascota } = await searchParams;
   const settings = await getBusinessSettings();
   if (!settings.storeOpen) redirect(settings.storeComingSoon ? "/tienda" : "/registro");
   const products = await getStoreCatalog();
@@ -26,7 +28,7 @@ export default async function QuizPage() {
           <p className="text-xs font-semibold uppercase tracking-[0.12em] text-pdp-text-2">¿Qué le compro?</p>
           <p className="text-sm">Contesta unas preguntas y te decimos qué le puede gustar a tu mascota.</p>
         </div>
-        {products.length ? <StoreQuiz products={products} /> : <p className="text-sm">Pronto tendremos productos aquí.</p>}
+        {products.length ? <StoreQuiz products={products} pet={parseQuizPet(mascota)} /> : <p className="text-sm">Pronto tendremos productos aquí.</p>}
       </div>
     </StoreShell>
   );

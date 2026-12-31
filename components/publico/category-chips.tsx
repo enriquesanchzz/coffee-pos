@@ -71,7 +71,7 @@ export function CategoryChips<T extends string>({
       onScroll={scroll ? measure : undefined}
       className={cn(
         "flex gap-2",
-        scroll ? "pdp-scroll-x -mx-5 overflow-x-auto scroll-px-5 px-5 pb-1 md:mx-0 md:flex-wrap md:px-0" : "flex-wrap"
+        scroll ? "pdp-scroll-x -mx-4 overflow-x-auto scroll-px-4 px-4 pb-1 md:mx-0 md:flex-wrap md:px-0" : "flex-wrap"
       )}
     >
       {options.map((o) => {
@@ -84,7 +84,7 @@ export function CategoryChips<T extends string>({
             disabled={o.disabled && !active}
             onClick={() => onChange(o.value)}
             className={cn(
-              "inline-flex min-h-11 flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border text-sm font-medium",
+              "inline-flex min-h-12 flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border text-base font-medium",
               "disabled:cursor-not-allowed disabled:border-dashed disabled:opacity-40",
               size === "sm" ? "px-3.5" : "px-4",
               active
@@ -115,14 +115,14 @@ export function CategoryChips<T extends string>({
       {chips}
       {/* Flechas solo para el dedo/ratón: con teclado se recorre con Tab. */}
       {more.left && (
-        <div className={cn(edge, "-left-5 justify-start bg-gradient-to-r from-pdp-bg via-pdp-bg to-transparent pl-1")}>
+        <div className={cn(edge, "-left-4 justify-start bg-gradient-to-r from-pdp-bg via-pdp-bg to-transparent pl-1")}>
           <button type="button" tabIndex={-1} aria-hidden="true" onClick={() => nudge(-1)} className={arrow}>
             <ChevronLeft className="h-4 w-4" strokeWidth={2} />
           </button>
         </div>
       )}
       {more.right && (
-        <div className={cn(edge, "-right-5 justify-end bg-gradient-to-l from-pdp-bg via-pdp-bg to-transparent pr-1")}>
+        <div className={cn(edge, "-right-4 justify-end bg-gradient-to-l from-pdp-bg via-pdp-bg to-transparent pr-1")}>
           <button type="button" tabIndex={-1} aria-hidden="true" onClick={() => nudge(1)} className={arrow}>
             <ChevronRight className="h-4 w-4" strokeWidth={2} />
           </button>

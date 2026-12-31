@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getBusinessSettings } from "@/lib/settings";
 import { getStoreCatalog, getStoreCollections } from "@/lib/online-store";
-import { fulfillmentPhrase } from "@/lib/store-text";
+import { contactWhatsApp, fulfillmentPhrase, storeFacts } from "@/lib/store-text";
+import { isOnlinePaymentReady } from "@/lib/clip";
+import { getWalletSummary } from "@/lib/loyalty-wallet";
+import { prisma } from "@/lib/prisma";
 import { absoluteUrl, publicSiteOrigin } from "@/lib/public-site";
 import { categoryHref } from "@/lib/store-look";
 import { breadcrumbJsonLd, categoryPageFor } from "@/lib/store-seo";
@@ -90,13 +93,15 @@ export default async function TiendaPage({ searchParams }: Props) {
   }
   if (!settings.storeOpen) redirect("/registro");
   const origin = publicSiteOrigin();
-  const [products, collections, me, banners, params] = await Promise.all([
+  const [products, collections, me, banners, params, onlinePayment] = await Promise.all([
     getStoreCatalog(),
     getStoreCollections(settings.storeGiftMaxPrice),
     getSignedInCustomer(),
     getLiveStoreBanners(),
     searchParams,
+    isOnlinePaymentReady(),
   ]);
+  const wallet = me ? await getWalletSummary(prisma, me.id) : null;
 
   const page = categoryPageFor(products, params);
   const social = socialLinks(settings).map((s) => s.href);
@@ -120,20 +125,14 @@ export default async function TiendaPage({ searchParams }: Props) {
       : null;
 
   return (
-    <StoreShell settings={settings}>
+    <StoreShell settings={settings} mainClassName="max-w-none px-0">
       <JsonLd data={jsonLd} />
       {products.length === 0 ? (
-        <>
-          {banners.banners.length > 0 ? (
-            <>
-              <h1 className="sr-only">Tienda en línea · Todo para consentir a tu peludo</h1>
-              <StoreBanners banners={banners.banners} seconds={banners.seconds} />
-            </>
-          ) : (
-            <StoreHero />
-          )}
-          <p className="py-10 text-center text-sm text-pdp-text-2">Pronto tendremos productos aquí.</p>
-        </>
+        <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-4 px-4 pt-4 md:px-6">
+          <StoreHero />
+          <StoreBanners banners={banners.banners} seconds={banners.seconds} />
+          <p className="py-10 text-center text-lg">Pronto tendremos productos aquí.</p>
+        </div>
       ) : (
         <StoreCatalog
           products={products}
@@ -141,6 +140,9 @@ export default async function TiendaPage({ searchParams }: Props) {
           loyalty={loyaltyStripData(settings, me !== null)}
           banners={banners.banners}
           bannerSeconds={banners.seconds}
+          facts={storeFacts(settings, onlinePayment)}
+          points={wallet ? wallet.units.reduce((sum, u) => sum + u.points, 0) : null}
+          whatsapp={contactWhatsApp(settings)?.digits ?? null}
         />
       )}
     </StoreShell>

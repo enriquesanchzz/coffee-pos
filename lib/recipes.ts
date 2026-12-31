@@ -223,6 +223,7 @@ export type RecipeOverviewProduct = {
   chewLevel: ChewLevel | null;
   keyPoints: string[];
   onlineDescription: string | null;
+  tagline: string | null;
   brand: string | null;
   // Fotos adicionales (la principal es imageUrl).
   imageUrls: string[];
@@ -286,6 +287,7 @@ export async function getRecipeOverview(): Promise<RecipeOverviewProduct[]> {
     chewLevel: product.chewLevel,
     keyPoints: product.keyPoints,
     onlineDescription: product.onlineDescription,
+    tagline: product.tagline,
     brand: product.brand,
     imageUrls: product.imageUrls,
     variantProperties: product.variantProperties,

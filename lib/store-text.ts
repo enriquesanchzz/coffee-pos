@@ -1,6 +1,7 @@
 // Textos de las páginas públicas (tienda, tarjeta, aviso, términos) que
 // usan tanto el servidor como el navegador. Sin "server-only".
-import { toWhatsAppNumber } from "./utils";
+import { deliveryFeeSummary } from "./delivery-zones-shared";
+import { formatStorePrice, toWhatsAppNumber } from "./utils";
 
 export function onlyLeftLabel(available: number): string {
   return available === 1 ? "Solo queda 1." : `Solo quedan ${available}.`;
@@ -126,6 +127,31 @@ export function payMomentPhrase(s: FulfillmentSettings): string {
 export function payOptionsPhrase(s: FulfillmentSettings, onlinePayment: boolean): string {
   if (!onlinePayment) return payMomentPhrase(s);
   return `en línea${s.storePickupEnabled && s.storeDeliveryEnabled ? "," : " o"} ${payMomentPhrase(s)}`;
+}
+
+// Los tres datos con ícono de la portada. Sin envío a domicilio, dice que se
+// recoge en tienda (solo si está encendido).
+export type StoreFact = { kind: "pago" | "entrega" | "cambios"; text: string };
+
+export function storeFacts(
+  s: FulfillmentSettings & { deliveryZones: { fee: number }[]; storeReturnDays: number },
+  onlinePayment: boolean
+): StoreFact[] {
+  const facts: StoreFact[] = [{ kind: "pago", text: `Pagas ${payOptionsPhrase(s, onlinePayment)}` }];
+  if (s.storeDeliveryEnabled && s.deliveryZones.length > 0) {
+    const { fee, varies } = deliveryFeeSummary(s.deliveryZones);
+    const price = formatStorePrice(fee);
+    facts.push({
+      kind: "entrega",
+      text: varies ? `Envío desde ${price}` : fee === 0 ? "Envío gratis" : `A tu casa por ${price}`,
+    });
+  } else if (s.storePickupEnabled) facts.push({ kind: "entrega", text: "Recoge en tienda" });
+  const days = s.storeReturnDays;
+  facts.push({
+    kind: "cambios",
+    text: days <= 0 ? "Cambios el mismo día" : days === 1 ? "1 día para cambiarlo" : `${days} días para cambiarlo`,
+  });
+  return facts;
 }
 
 // Cambios en la ficha del producto: lo mismo que dicen los Términos

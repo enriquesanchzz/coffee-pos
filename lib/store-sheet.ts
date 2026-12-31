@@ -19,6 +19,8 @@ export const CHEW_LEVELS = [
 ] as const;
 export type ChewLevelValue = (typeof CHEW_LEVELS)[number]["value"];
 
+// Frase de la portada (Product.tagline).
+export const TAGLINE_LENGTH = 40;
 export const KEY_POINTS_MAX = 4;
 export const KEY_POINT_LENGTH = 120;
 export const BREEDS_MAX = 6;

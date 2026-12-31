@@ -29,6 +29,11 @@ export const EMPTY_ANSWERS: QuizAnswers = { pet: null, size: null, chew: null, c
 export const QUIZ_BUDGETS = [200, 500, 1000] as const;
 export const QUIZ_RESULTS = 6;
 
+// ?mascota=perro|gato (botones de la portada).
+export function parseQuizPet(raw: string | string[] | undefined): QuizPet | null {
+  return raw === "perro" ? "PERRO" : raw === "gato" ? "GATO" : null;
+}
+
 const CAT_RE = /\b(gat[oa]s?|gatit[oa]s?|felin[oa]s?|michis?)\b/;
 const DOG_RE = /\b(perr[oa]s?|perrit[oa]s?|cachorr[oa]s?|canin[oa]s?)\b/;
 

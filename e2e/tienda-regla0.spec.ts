@@ -121,17 +121,14 @@ test("pie: domicilio con ciudad, horario armado y cada número con su etiqueta",
   await expect(footer.getByRole("link", { name: "Calle Ejemplo 10, Villa Ejemplo" })).toHaveAttribute("href", /google\.com\/maps/);
   await expect(footer).toContainText("Lunes a sábado · 9:00 a 21:00");
   await expect(footer).not.toContainText("texto viejo");
-  await expect(footer).toContainText("WhatsApp: 333 111 2222");
+  await expect(footer).toContainText("WhatsApp 333 111 2222");
   await expect(footer.getByRole("link", { name: "333 111 2222" })).toHaveAttribute("href", "https://wa.me/523331112222");
-  await expect(footer).toContainText("Teléfono: 333 444 5555");
+  await expect(footer).toContainText("Teléfono 333 444 5555");
   await expect(footer.getByRole("link", { name: "333 444 5555" })).toHaveAttribute("href", "tel:3334445555");
 
-  // El menú abre el mismo WhatsApp.
-  await page.getByRole("button", { name: "Menú" }).click();
-  await expect(page.getByRole("dialog", { name: "Menú" }).getByRole("link", { name: "Escríbenos por WhatsApp" })).toHaveAttribute(
-    "href",
-    "https://wa.me/523331112222"
-  );
+  // Sin resultados, "Escríbenos" abre el mismo WhatsApp.
+  await page.goto(`${PUBLIC}/tienda?q=xilofono`);
+  await expect(page.getByRole("link", { name: "Escríbenos" })).toHaveAttribute("href", /^https:\/\/wa\.me\/523331112222\?/);
 });
 
 test("la ficha dice zona, costo y desde cuánto es gratis el envío", async ({ page }) => {

@@ -3772,3 +3772,14 @@ Fase 3 del rediseño. Solo presentación: precios, inventario, promociones, perm
 - **Celular:** "Ver cuenta" abre la cuenta a pantalla completa.
 - **Apariencia:** letra Jost disponible y token `--card` (tarjetas blancas sobre fondo claro; ver `themeCssVars`). Colores de la marca: acento `#1A2B1E`, fondo `#F7F3ED`.
 - El ancho de la cuenta (360/400/440 px) no cambió: de él dependen `dialog.tsx` y `toast.tsx`.
+
+## Tienda en línea: portada, búsqueda y navegación (31/12/2026)
+
+Fase 13 del rediseño (se adelantó a las fases del POS). La guía está en `docs/portada-tienda.md`.
+
+- **Portada** (`components/publico/store-home.tsx`): producto estrella con "Lo quiero", tres datos, ¿Qué necesita hoy?, Para consentirlo hoy, Solo hay una, quiz y tarjeta. Abajo siguen ofertas, colección destacada y todo el catálogo.
+- **Una sola página:** la URL decide si se ve portada, búsqueda o lista (`store-catalog.tsx`). Los enlaces y "atrás" cambian la URL sin recargar y el catálogo la vuelve a leer.
+- **Navegación** (`store-nav.tsx`): barra de abajo en el celular; ya no hay menú ☰.
+- **Agregado** (`added-sheet.tsx`): versión mínima; la fase 14 le pone la barra de envío gratis y una sugerencia.
+- **Base de datos:** migración `20270122100000_tienda_portada` (`Product.tagline`, `Collection.showAsNeed`). Solo agrega columnas.
+- **Al actualizar:** marcar destacados, escribir su frase y marcar las colecciones de "¿Qué necesita hoy?".

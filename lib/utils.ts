@@ -13,6 +13,12 @@ export function formatCurrency(amount: number | string) {
   }).format(value);
 }
 
+// Precio de la tienda: "$349"; con centavos solo si los tiene ("$228.81").
+export function formatStorePrice(amount: number) {
+  const text = formatCurrency(amount);
+  return text.endsWith(".00") ? text.slice(0, -3) : text;
+}
+
 // Acento visual usado en components/pos/* — antes un naranja fijo
 // (bg-orange-500), independiente de --primary a propósito porque no
 // existía todavía un sistema de tema real. Ahora que Administración →

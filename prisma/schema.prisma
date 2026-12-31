@@ -1035,6 +1035,9 @@ model Product {
   chewLevel          ChewLevel?
   keyPoints          String[]        @default([])
   onlineDescription  String?
+  // Portada de la tienda: la frase que vende ("Que duerma como rey."), hasta
+  // 40 caracteres. Vacía = el título grande es el nombre.
+  tagline            String?
   // Marca (lib/product-brand.ts): filtro y ficha de la tienda, y Google.
   brand              String?
   // Fotos adicionales (galería de la tienda en línea); la principal sigue
@@ -1086,6 +1089,8 @@ model Collection {
   isActive    Boolean             @default(true)
   // Destacada: chip al inicio de las categorías y el banner de la tienda.
   featured    Boolean             @default(false)
+  // Sale como cuadro en "¿Qué necesita hoy?" de la portada.
+  showAsNeed  Boolean             @default(false)
   // Banner de la tienda (cuando es la destacada): título, texto y botón.
   // Vacíos = "Colección <nombre>" y "Ver colección".
   bannerTitle String?

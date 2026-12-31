@@ -117,7 +117,7 @@ test("en caja el kit descuenta cada pieza", async ({ page }) => {
 
 test("en la tienda muestra lo que trae y el pedido aparta sus piezas", async ({ page }) => {
   await page.goto(`${PUBLIC}/tienda`);
-  await page.getByLabel("Buscar productos").fill(KIT);
+  await page.getByRole("searchbox", { name: "Buscar productos" }).fill(KIT);
   await page.getByRole("link", { name: KIT, exact: true }).click();
   await expect(page.getByRole("heading", { name: KIT })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Este kit trae" })).toBeVisible();

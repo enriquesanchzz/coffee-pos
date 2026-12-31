@@ -16,6 +16,7 @@ export type CollectionAdmin = {
   sortOrder: number;
   isActive: boolean;
   featured: boolean;
+  showAsNeed: boolean;
   bannerTitle: string | null;
   bannerText: string | null;
   bannerCta: string | null;
@@ -38,6 +39,7 @@ export async function getCollectionsAdmin(): Promise<CollectionAdmin[]> {
     sortOrder: c.sortOrder,
     isActive: c.isActive,
     featured: c.featured,
+    showAsNeed: c.showAsNeed,
     bannerTitle: c.bannerTitle,
     bannerText: c.bannerText,
     bannerCta: c.bannerCta,

@@ -18,6 +18,7 @@ import {
   ITEM_CONDITIONS,
   KEY_POINT_LENGTH,
   KEY_POINTS_MAX,
+  TAGLINE_LENGTH,
   parseMeasure,
   validateWeights,
 } from "@/lib/store-sheet";
@@ -211,6 +212,8 @@ export const setProductOnlineInfo = safeAction(async function setProductOnlineIn
   // Tamaño de perro (filtro de la tienda).
   dogSizes: DogSize[];
   onlineDescription: string;
+  // Frase de la portada (vacía = se usa el nombre).
+  tagline: string;
   // Marca (filtro y ficha de la tienda).
   brand: string;
   // Galería: la primera es la principal (también la del POS).
@@ -234,6 +237,8 @@ export const setProductOnlineInfo = safeAction(async function setProductOnlineIn
   await requireProductAdmin(input.employeeId);
   const description = input.onlineDescription.trim();
   if (description.length > 1000) throw new Error("La descripción puede tener hasta 1000 caracteres.");
+  const tagline = input.tagline.replace(/\s+/g, " ").trim();
+  if (tagline.length > TAGLINE_LENGTH) throw new Error(`La frase puede tener hasta ${TAGLINE_LENGTH} caracteres.`);
   const photos = normalizeProductPhotos(input.photos);
   const condition = ITEM_CONDITIONS.find((c) => c.value === input.condition)?.value ?? null;
   const chewLevel = CHEW_LEVELS.find((c) => c.value === input.chewLevel)?.value ?? null;
@@ -261,6 +266,7 @@ export const setProductOnlineInfo = safeAction(async function setProductOnlineIn
         featured: input.featured,
         dogSizes: DOG_SIZES.map((d) => d.value).filter((d) => input.dogSizes.includes(d)),
         onlineDescription: description || null,
+        tagline: tagline || null,
         brand: await canonicalBrand(tx, input.brand, input.productId),
         ...photos,
         condition,

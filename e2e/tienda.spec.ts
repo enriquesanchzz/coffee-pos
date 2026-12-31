@@ -90,7 +90,7 @@ test("Administración abre la tienda con envío local", async ({ page }) => {
 test("el cliente pide con envío y ve su pedido", async ({ page }) => {
   await page.goto(`${PUBLIC}/`);
   await expect(page).toHaveURL(/\/tienda$/);
-  await page.getByLabel("Buscar productos").fill(PRODUCT);
+  await page.getByRole("searchbox", { name: "Buscar productos" }).fill(PRODUCT);
   await page.getByRole("link", { name: PRODUCT, exact: true }).click();
   await expect(page.getByRole("heading", { name: PRODUCT })).toBeVisible();
   await expect(page.getByText("Collar de nylon ajustable.")).toBeVisible();

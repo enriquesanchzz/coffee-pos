@@ -153,6 +153,6 @@ test("la opinión publicada sale en la ficha, en el catálogo y en los datos par
   expect(ld.aggregateRating).toMatchObject({ "@type": "AggregateRating", ratingValue: 5, reviewCount: 1 });
 
   await page.goto(`${PUBLIC}/tienda`);
-  await page.getByLabel("Buscar productos").fill(PRODUCT);
+  await page.getByRole("searchbox", { name: "Buscar productos" }).fill(PRODUCT);
   await expect(page.getByTestId("tarjeta-estrellas").first()).toContainText("(1 opinión)");
 });

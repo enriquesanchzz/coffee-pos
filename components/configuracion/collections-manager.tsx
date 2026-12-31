@@ -134,6 +134,7 @@ function CollectionDialog({
   const [sortOrder, setSortOrder] = useState(String(collection?.sortOrder ?? 0));
   const [isActive, setIsActive] = useState(collection?.isActive ?? true);
   const [featured, setFeatured] = useState(collection?.featured ?? false);
+  const [showAsNeed, setShowAsNeed] = useState(collection?.showAsNeed ?? false);
   const [bannerTitle, setBannerTitle] = useState(collection?.bannerTitle ?? "");
   const [bannerText, setBannerText] = useState(collection?.bannerText ?? "");
   const [bannerCta, setBannerCta] = useState(collection?.bannerCta ?? "");
@@ -177,6 +178,7 @@ function CollectionDialog({
           sortOrder: Number(sortOrder || 0),
           isActive,
           featured,
+          showAsNeed,
           bannerTitle,
           bannerText,
           bannerCta,
@@ -248,6 +250,15 @@ function CollectionDialog({
             <span className="font-medium">Destacada</span>
             <span className="block text-muted-foreground">
               Además del chip, la promociona el banner de la tienda (la primera destacada vigente).
+            </span>
+          </span>
+        </label>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-0.5" checked={showAsNeed} onChange={(e) => setShowAsNeed(e.target.checked)} />
+          <span>
+            <span className="font-medium">Mostrar en “¿Qué necesita hoy?”</span>
+            <span className="block text-muted-foreground">
+              Sale como cuadro en la portada, con su nombre y la foto de su primer producto con piezas. Marca al menos dos.
             </span>
           </span>
         </label>

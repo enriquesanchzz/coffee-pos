@@ -35,15 +35,16 @@
        los usan components/publico/store-*; el POS no cambia. Ver las reglas
        de contraste en docs/CONTINUE.md "Rediseño de la tienda". */
     --pdp-ink: #1A2B1E;
-    /* Arena: más oscuro que las cajas blancas para que resalten. */
-    --pdp-bg: #EEE6D8;
-    /* Crema de la página de registro (más claro que el arena). */
+    /* Crema: fondo de todas las páginas para clientes. */
+    --pdp-bg: #F7F3ED;
     --pdp-cream: #F7F3ED;
     --pdp-honey: #E2AD5E;
     /* Huellas de fondo sobre miel. */
     --pdp-honey-dark: #D79F4C;
     --pdp-caramel: #CA7B3C;
     --pdp-caramel-dark: #B16930;
+    /* Íconos y puntos sobre crema o miel (3:1). */
+    --pdp-caramel-deep: #8A4B1C;
     --pdp-surface: #FFFFFF;
     --pdp-text-2: #4F5A51;
     /* Error sobre blanco (sobre miel se usa ink: no llega a 4.5:1). */
@@ -53,8 +54,7 @@
     --pdp-tint-1: #F1D7C1;
     --pdp-tint-2: #F6E6C6;
     --pdp-tint-3: #DDE7D6;
-    /* Gris azulado: el arena anterior se confundía con el fondo. */
-    --pdp-tint-4: #D8E2E7;
+    --pdp-tint-4: #EDE3D3;
     --pdp-tint-5: #D3DFD5;
     --pdp-r-card: 24px;
     --pdp-r-panel: 22px;
@@ -155,6 +155,118 @@
   @media (prefers-reduced-motion: reduce) {
     .pdp-tarjeta {
       animation: none;
+    }
+  }
+  /* Animaciones de la tienda (rediseño, fases 13 a 17): solo transform y
+     opacity, una vez, y con "reducir movimiento" no se mueve nada. */
+  .pdp-sube {
+    animation: pdp-sube 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  .pdp-estrella {
+    animation:
+      pdp-entra 0.7s cubic-bezier(0.2, 0.9, 0.25, 1.15),
+      pdp-flota 4s ease-in-out 0.7s 3;
+  }
+  .pdp-palomita {
+    animation: pdp-entra 0.4s cubic-bezier(0.2, 0.9, 0.25, 1.4) 0.3s backwards;
+  }
+  .pdp-late {
+    animation: pdp-late 0.4s ease-out;
+  }
+  .pdp-brinca {
+    animation: pdp-brinca 0.45s ease-out 0.55s;
+  }
+  .pdp-vuela {
+    --pdp-desde: translate(-150px, -420px) scale(1.5);
+    animation: pdp-vuela 0.75s cubic-bezier(0.4, 0, 0.3, 1);
+  }
+  .pdp-hoja::backdrop {
+    background: rgb(26 43 30 / 0.55);
+  }
+  .pdp-hoja[open] {
+    animation: pdp-hoja 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .pdp-toca img {
+    transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @media (hover: hover) {
+    .pdp-toca:hover img {
+      transform: scale(1.07) rotate(-2deg);
+    }
+  }
+  @media (min-width: 768px) {
+    .pdp-vuela {
+      --pdp-desde: translate(-420px, 360px) scale(1.8);
+    }
+    .pdp-hoja[open] {
+      animation-name: pdp-cajon;
+    }
+  }
+  @keyframes pdp-sube {
+    from {
+      opacity: 0;
+      transform: translateY(22px);
+    }
+  }
+  @keyframes pdp-entra {
+    from {
+      opacity: 0;
+      transform: scale(0.6) rotate(-10deg);
+    }
+  }
+  @keyframes pdp-flota {
+    50% {
+      transform: translateY(-10px) rotate(2deg);
+    }
+  }
+  @keyframes pdp-late {
+    40% {
+      transform: scale(1.35);
+    }
+  }
+  @keyframes pdp-brinca {
+    35% {
+      transform: translateY(-7px) scale(1.08);
+    }
+  }
+  @keyframes pdp-vuela {
+    from {
+      opacity: 1;
+      transform: var(--pdp-desde);
+    }
+    80% {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+      transform: scale(0.2);
+    }
+  }
+  @keyframes pdp-hoja {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  @keyframes pdp-cajon {
+    from {
+      transform: translateX(100%);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pdp-sube,
+    .pdp-estrella,
+    .pdp-palomita,
+    .pdp-late,
+    .pdp-brinca,
+    .pdp-vuela,
+    .pdp-hoja[open] {
+      animation: none;
+    }
+    .pdp-toca img {
+      transition: none;
+    }
+    .pdp-toca:hover img {
+      transform: none;
     }
   }
   .pdp-scroll-x {

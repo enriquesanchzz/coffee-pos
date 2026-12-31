@@ -2,7 +2,7 @@ import { devices, expect, test } from "@playwright/test";
 import { db } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
-// Tienda en el celular (15/12/2026): menú ☰ en el encabezado, fotos que no
+// Tienda en el celular (15/12/2026): barra de abajo, fotos que no
 // ensanchan la página con nombres largos y "Volver" en la tarjeta.
 const PUBLIC = `http://127.0.0.1:${PUBLIC_PORT}`;
 const STAMP = String(Date.now() % 100000000).padStart(8, "0");
@@ -50,28 +50,34 @@ test("detalle con nombre largo: la página no se ensancha y el encabezado se ve"
     client: document.documentElement.clientWidth,
   }));
   expect(scroll).toBeLessThanOrEqual(client);
-  await expect(page.getByRole("button", { name: "Menú" })).toBeVisible();
+  // En producto no hay barra de abajo: el carrito sigue arriba.
+  await expect(page.getByRole("navigation", { name: "Principal" })).toHaveCount(0);
+  await expect(page.getByTestId("pildora-carrito")).toBeVisible();
   await expect(page.getByRole("button", { name: "Seguir viendo" })).toBeVisible();
 });
 
-test("el menú lleva a una categoría, al carrito y a la tarjeta, y se cierra", async ({ page }) => {
+test("la barra de abajo lleva a Buscar, a una categoría, al carrito y a la tarjeta", async ({ page }) => {
   await page.goto(`${PUBLIC}/tienda`);
-  await page.getByRole("button", { name: "Menú" }).click();
-  const menu = page.getByRole("dialog", { name: "Menú" });
-  await expect(menu).toBeVisible();
-  await expect(menu.getByRole("link", { name: "Mi carrito" })).toHaveAttribute("href", "/tienda/carrito");
-  await expect(menu.getByRole("link", { name: "Mi tarjeta", exact: true })).toBeVisible();
-  await expect(menu.getByRole("link", { name: "Aviso de privacidad" })).toBeVisible();
+  const bar = page.getByRole("navigation", { name: "Principal" });
+  await expect(bar.getByRole("link")).toHaveCount(5);
+  await expect(bar.getByRole("link", { name: "Tienda" })).toHaveAttribute("aria-current", "page");
+  await expect(bar.getByRole("link", { name: "Carrito" })).toHaveAttribute("href", "/tienda/carrito");
+  await expect(bar.getByRole("link", { name: "Mi tarjeta" })).toBeVisible();
+  await expect(page.locator("footer").getByRole("link", { name: "Privacidad" })).toBeVisible();
+  // Queda pegada abajo de la pantalla.
+  const box = (await bar.boundingBox())!;
+  expect(Math.round(box.y + box.height)).toBe(page.viewportSize()!.height);
 
-  // Escape cierra.
-  await page.keyboard.press("Escape");
-  await expect(menu).toBeHidden();
+  await bar.getByRole("link", { name: "Favoritos" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Tus favoritos" })).toBeVisible();
+  await expect(bar.getByRole("link", { name: "Favoritos" })).toHaveAttribute("aria-current", "page");
+  await bar.getByRole("link", { name: "Buscar" }).click();
+  await expect(page.getByRole("searchbox", { name: "Buscar productos" })).toBeVisible();
 
-  // Categoría estando ya en la tienda: filtra sin recargar y cierra el menú.
-  await page.getByRole("button", { name: "Menú" }).click();
-  await menu.getByRole("link", { name: CATEGORY }).click();
-  await expect(menu).toBeHidden();
+  // Categoría estando ya en la tienda: filtra sin recargar.
+  await page.getByRole("region", { name: "Categorías" }).getByRole("link", { name: CATEGORY }).click();
   await expect(page).toHaveURL(/categoria=/);
+  await expect(page.getByRole("heading", { level: 1, name: CATEGORY })).toBeVisible();
   await expect(page.getByRole("group", { name: "Colecciones y categorías" }).getByRole("button", { name: CATEGORY })).toHaveAttribute(
     "aria-pressed",
     "true"
@@ -88,9 +94,9 @@ test("la tarjeta de lealtad tiene Volver", async ({ page }) => {
   await page.getByRole("button", { name: "Volver" }).click();
   await page.waitForURL(/\/tienda$/);
 
-  // Desde la tienda (con "Mi tarjeta" del encabezado): regresa a donde estaba.
+  // Desde la tienda (con "Tarjeta" de la barra de abajo): regresa a donde estaba.
   await page.goto(`${PUBLIC}/tienda?categoria=${encodeURIComponent(CATEGORY)}`);
-  await page.getByRole("navigation", { name: "Tienda" }).getByRole("link", { name: "Mi tarjeta" }).click();
+  await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Mi tarjeta" }).click();
   await page.waitForURL(/\/lealtad\//);
   await page.getByRole("button", { name: "Volver" }).click();
   await page.waitForURL(/\/tienda\?categoria=/);

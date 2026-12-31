@@ -111,12 +111,12 @@ test("la tienda muestra precio tachado, cuenta regresiva y piezas en oferta", as
   await expect(row.getByRole("heading", { name: "Ofertas relámpago" })).toBeVisible();
   const card = row.getByTestId("tarjeta-producto").filter({ hasText: PRODUCT_A });
   await expect(card).toContainText("−25%");
-  await expect(card.locator("s")).toHaveText(/Antes\s*\$200\.00/);
-  await expect(card).toContainText("$150.00");
+  await expect(card.locator("s")).toHaveText(/Antes\s*\$200$/);
+  await expect(card).toContainText("$150");
   await expect(card.getByTestId("tarjeta-oferta")).toContainText("Quedan 2 en oferta");
   await expect(card.getByTestId("cuenta-regresiva")).toContainText(/Termina en (\d+ d )?\d\d:\d\d:\d\d/);
   // Lo de la fila no se repite al buscar: con búsqueda, la fila se va.
-  await page.getByLabel("Buscar productos").fill(PRODUCT_B);
+  await page.getByRole("searchbox", { name: "Buscar productos" }).fill(PRODUCT_B);
   await expect(page.getByTestId("ofertas-relampago")).toHaveCount(0);
 
   await page.goto(`${PUBLIC}/tienda/producto/${ids.a.productId}`);
