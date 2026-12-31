@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { addProduct, db, fillSignup, loginAdmin, loginPin, payExactCash, PIN } from "./helpers";
+import { db, fillSignup, loginAdmin, loginPin, PIN } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Registro en línea (patadeperro.club/registro) por la puerta pública:
-// alta por pasos, mascota después del alta, cupón inactivo hasta su primera compra, teléfono
+// alta por pasos, mascota después del alta, cupón inactivo hasta que caja confirma su teléfono, teléfono
 // repetido sin revelar datos y registro cerrado desde Administración.
 const PUBLIC = `http://127.0.0.1:${PUBLIC_PORT}`;
 const RUN = String(Date.now() % 100000000).padStart(8, "0");
@@ -26,7 +26,7 @@ test.describe("registro en línea", () => {
     await expect(page).toHaveURL(/\/registro$/);
     // Sin fecha de apertura no hay fecha ni cuenta regresiva.
     await expect(page.getByText(/Abrimos en línea/)).toHaveCount(0);
-    await expect(page.getByTestId("regalo-bienvenida")).toContainText("Se activa tras tu primera compra");
+    await expect(page.getByTestId("regalo-bienvenida")).toContainText("Se activa al confirmar tu teléfono en la tienda");
 
     await fillSignup(page, {
       name: NAME,
@@ -74,7 +74,7 @@ test.describe("registro en línea", () => {
     await page.getByRole("link", { name: "Ver mi tarjeta" }).click();
     await page.waitForURL(/\/lealtad\/[a-z0-9]+\?nuevo=1$/);
     await expect(page.getByText(/Cupón de bienvenida: \d+%/)).toBeVisible();
-    await expect(page.getByText("Se activa tras tu primera compra.", { exact: true })).toBeVisible();
+    await expect(page.getByText("Se activa cuando confirmemos tu teléfono en la tienda.", { exact: true })).toBeVisible();
 
     // Al regresar, con su saldo real y su mascota.
     await db.loyaltyBalance.createMany({
@@ -191,7 +191,7 @@ test.describe("registro en línea", () => {
     }
   });
 
-  test("en caja se confirma el teléfono, y el cupón se activa con la primera compra", async ({ page }) => {
+  test("en caja se confirma el teléfono y eso activa su cupón de bienvenida", async ({ page }) => {
     await loginPin(page, PIN.luis);
     const combobox = page.locator("#customer");
     await combobox.fill(PHONE.slice(2));
@@ -199,23 +199,16 @@ test.describe("registro en línea", () => {
     await expect(page.getByText("Se registró en línea.")).toBeVisible();
     await expect(page.getByText(PHONE.slice(-4), { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Confirmar teléfono" }).click();
-    await expect(page.getByText("Teléfono confirmado.")).toBeVisible();
+    await expect(page.getByText("Teléfono confirmado: su cupón de bienvenida ya está activo.")).toBeVisible();
     await expect(page.getByText("Se registró en línea.")).toHaveCount(0);
 
     const customer = await db.customer.findUniqueOrThrow({ where: { phone: PHONE }, include: { discountCodes: true, loyaltyCard: true } });
     expect(customer.webConfirmedAt).not.toBeNull();
-    // Confirmar el teléfono ya no activa el cupón: espera su primera compra.
-    expect(customer.discountCodes[0]).toMatchObject({ isActive: false, awaitsFirstSale: true });
-    const cardPage = await page.context().newPage();
-    await cardPage.goto(`${PUBLIC}/lealtad/${customer.loyaltyCard!.code}`);
-    await expect(cardPage.getByText(/Cupón de bienvenida: \d+%/)).toBeVisible();
-    await expect(cardPage.locator("body")).not.toContainText(customer.discountCodes[0].code);
-    await cardPage.close();
-
-    // Al cobrar su primera compra la tarjeta ya lo muestra, con su código.
-    await addProduct(page, "Latte", ["Chico", "Caliente"]);
-    await payExactCash(page);
-    await expect.poll(async () => (await db.discountCode.findUniqueOrThrow({ where: { id: customer.discountCodes[0].id } })).isActive).toBe(true);
+    // Confirmar el teléfono lo valida: el cupón se activa y su vigencia empieza hoy.
+    expect(customer.discountCodes[0]).toMatchObject({ isActive: true, awaitsFirstSale: false });
+    // El botón de WhatsApp ya lleva el código del cupón.
+    const wa = page.getByRole("link", { name: "Enviar tarjeta por WhatsApp" });
+    await expect(wa).toHaveAttribute("href", new RegExp(customer.discountCodes[0].code));
     await page.goto(`${PUBLIC}/lealtad/${customer.loyaltyCard!.code}`);
     await expect(page.getByText(customer.discountCodes[0].code)).toBeVisible();
     await expect(page.getByText(/Cupón de bienvenida: \d+%/)).toHaveCount(0);

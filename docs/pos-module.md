@@ -17,9 +17,10 @@ Fase 1 (ver `docs/roadmap.md`).
    - Si hay turno abierto, carga el catálogo (`getCatalog`) y renderiza
      `PosWorkspace`.
 3. **`PosWorkspace`** (`components/pos/pos-workspace.tsx`, client): combina
-   `CatalogBrowser` (categorías → productos), `ProductDialog` (elegir
+   `CatalogBrowser` (categorías → productos), `ProductOptions` (elegir
    variante + modificadores y agregar al carrito), `CartPanel` (la cuenta
-   actual, usando el store de Zustand) y `CheckoutDialog` (cobrar).
+   actual, usando el store de Zustand), `CheckoutForm` (cobrar, en el lugar
+   del catálogo y con la cuenta a la vista) y `ReceiptPanel` (confirmación).
 
 ## Sesión (`lib/session.ts`)
 
@@ -92,12 +93,14 @@ Documentadas también como comentarios en `actions/pos.ts`:
   más una línea por categoría sustituible.
 - **`SaleItemIngredientAdjustment`** tipo `AGREGAR_EXTRA` (agregar
   cualquier ingrediente activo, no solo los modificadores curados de la
-  variante) está expuesto en `ProductDialog` desde "Cambios Punto de
+  variante) está expuesto en `ProductOptions` desde "Cambios Punto de
   Venta" — el precio se calcula en el servidor desde el costo cotizado del
   ingrediente, nunca confiando en el cliente. Los tipos QUITAR/AUMENTAR
   siguen sin UI.
-- **Pagos:** el modelo soporta pagos divididos (`SalePayment[]`), pero el
-  checkout de la UI hoy solo permite un método por venta.
+- **Propina:** solo aplica a cafetería. El porcentaje se calcula sobre lo
+  que queda de cafetería después de descuentos, en pesos enteros
+  (`lib/tips.ts`), y el servidor rechaza una propina en una cuenta sin
+  cafetería, al cobrar y al cerrar una cuenta en espera.
 - El `InventoryMovement` de una venta se registra **una vez por
   ingrediente para toda la venta**, no una vez por línea — por eso no se
   liga a `relatedSaleItemId`. Si se necesita trazabilidad por línea más

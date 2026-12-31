@@ -20,10 +20,8 @@ export function PaymentSettingsForm({ initial }: { initial: BusinessSettings }) 
   const [tips, setTips] = useSyncedState(initial.tipPercents.join(", "));
   const [threshold, setThreshold] = useSyncedState(String(initial.highTipThresholdPercent));
   const [methods, setMethods] = useSyncedState<PaymentMethod[]>(initial.paymentMethods);
-  const [bills, setBills] = useSyncedState(initial.cashQuickBills.join(", "));
 
   const tipList = tips.trim() === "" ? [] : parseIntList(tips);
-  const billList = bills.trim() === "" ? [] : parseIntList(bills);
 
   function toggleMethod(method: PaymentMethod) {
     setMethods((prev) => (prev.includes(method) ? prev.filter((m) => m !== method) : [...prev, method]));
@@ -34,12 +32,10 @@ export function PaymentSettingsForm({ initial }: { initial: BusinessSettings }) 
       title="Propinas y pagos"
       onSave={async () => {
         if (!tipList) throw new Error("Las propinas deben ser números enteros separados por comas (ej. 10, 15, 20).");
-        if (!billList) throw new Error("Los billetes deben ser números enteros separados por comas (ej. 50, 100, 200).");
         await updatePaymentSettings({
           tipPercents: tipList,
           highTipThresholdPercent: Number(threshold),
           paymentMethods: methods,
-          cashQuickBills: billList,
         });
       }}
       onReset={() => resetSettingsSection("cobro")}
@@ -55,11 +51,11 @@ export function PaymentSettingsForm({ initial }: { initial: BusinessSettings }) 
           onChange={(e) => setTips(e.target.value)}
         />
         <p className="text-xs text-muted-foreground">
-          Botones de propina en el cobro, separados por comas. Vacío = solo &quot;Sin propina&quot; y &quot;Monto&quot;.
+          Botones de propina en el cobro, separados por comas. Se calculan solo sobre lo de cafetería. Vacío = solo &quot;Sin&quot; y &quot;Otra $&quot;.
         </p>
       </div>
       <div className="flex w-full flex-col gap-1 sm:w-72">
-        <Label htmlFor="tip-threshold">Pedir confirmación si la propina pasa del (% del total)</Label>
+        <Label htmlFor="tip-threshold">Pedir confirmación si la propina pasa del (% de lo de cafetería)</Label>
         <Input
           id="tip-threshold"
           type="number"
@@ -79,17 +75,6 @@ export function PaymentSettingsForm({ initial }: { initial: BusinessSettings }) 
         ))}
         {methods.length === 0 && <p className="text-xs text-destructive">Activa al menos un método.</p>}
       </fieldset>
-      <div className="flex flex-col gap-1">
-        <Label htmlFor="cash-bills">Botones de billetes en efectivo ($)</Label>
-        <Input
-          id="cash-bills"
-          value={bills}
-          placeholder="ej. 50, 100, 200"
-          aria-invalid={!billList || undefined}
-          onChange={(e) => setBills(e.target.value)}
-        />
-        <p className="text-xs text-muted-foreground">Atajos para capturar lo que entrega el cliente (+$50, +$100…).</p>
-      </div>
     </SettingsCard>
   );
 }

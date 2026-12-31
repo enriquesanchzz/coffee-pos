@@ -17,8 +17,7 @@ import { passwordProblem } from "./customer-account-rules";
 // - Teléfono repetido: un aviso genérico, sin decir de quién es.
 // - El cupón de bienvenida se crea INACTIVO: se activa cuando quien atiende
 //   confirma el teléfono en caja (confirmWebCustomer, actions/customers.ts).
-//   Inventar teléfonos no da cupones. Al cliente ya se le dice "tras tu
-//   primera compra": esa regla llega con los cupones en línea.
+//   Inventar teléfonos no da cupones.
 // - Las mascotas se agregan después del alta, ya con sesión
 //   (addCustomerPet, POST /api/cuenta/mascotas).
 
@@ -194,8 +193,8 @@ export async function registerWebCustomer(
       });
       const card = await tx.loyaltyCard.create({ data: { customerId: customer.id, stamps: 0 } });
 
-      // Se activa con su primera compra (lib/welcome-coupon-activation.ts).
-      await createWelcomeCoupon(tx, customer.id);
+      // Se activa cuando caja confirma su teléfono (confirmWebCustomer).
+      await createWelcomeCoupon(tx, customer.id, { validated: false });
 
       for (const pet of data.pets) {
         await tx.pet.create({ data: petData(customer.id, pet, now) });

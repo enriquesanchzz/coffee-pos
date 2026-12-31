@@ -1,5 +1,4 @@
 import type { OnlinePayment, ReminderKind } from "@prisma/client";
-import { after } from "next/server";
 import { onlineOrderTotal } from "./online-order-price";
 import { prisma } from "./prisma";
 import { DEFAULT_BRANCH_ID } from "./constants";
@@ -101,7 +100,7 @@ export async function sendLoyaltyCardWhatsApp(
     include: {
       loyaltyCard: true,
       discountCodes: {
-        // El que se activó con una compra ya se avisó (sendWelcomeCouponWhatsApp).
+        // Los que activó una compra (regla anterior) ya se avisaron.
         where: { code: { startsWith: WELCOME_COUPON_PREFIX }, isActive: true, usedAt: null, activatedBySaleId: null },
         orderBy: { id: "desc" },
         take: 1,
@@ -129,37 +128,6 @@ export async function sendLoyaltyCardWhatsApp(
     dedupeKey: options.welcome ? `bienvenida:${customer.id}` : `tarjeta:${customer.id}:${options.nonce ?? Date.now()}`,
     params: [firstName(customer.name), info.siteName, cardUrl],
   });
-}
-
-// Su primera compra activó el cupón de bienvenida: se le avisa una sola vez
-// (dedupeKey por cupón) y solo si aceptó WhatsApp.
-export async function sendWelcomeCouponWhatsApp(discountCodeId: string): Promise<QueuedWhatsApp | null> {
-  const coupon = await prisma.discountCode.findUnique({
-    where: { id: discountCodeId },
-    include: { customer: { include: { loyaltyCard: true } } },
-  });
-  const customer = coupon?.customer;
-  if (!coupon || !coupon.isActive || coupon.usedAt || !customer?.phone || !customer.whatsappOptInAt || !customer.loyaltyCard?.code) return null;
-  const info = await branchInfo();
-  const cardUrl = `${siteOrigin()}/lealtad/${customer.loyaltyCard.code}`;
-  const base = { phone: customer.phone, customerId: customer.id, dedupeKey: `cupon-bienvenida:${coupon.id}` };
-  // La plantilla aprobada dice "cupón de {{4}}%": uno en pesos va con la de
-  // tarjeta (el cupón se ve en la tarjeta y en caja).
-  if (coupon.type !== "PORCENTAJE") {
-    return queueWhatsApp({ ...base, kind: "TARJETA", params: [firstName(customer.name), info.siteName, cardUrl] });
-  }
-  return queueWhatsApp({
-    ...base,
-    kind: "BIENVENIDA",
-    params: [firstName(customer.name), info.siteName, cardUrl, String(coupon.value.toNumber()), coupon.code],
-  });
-}
-
-// Después de responder, para no hacer esperar a la caja.
-export function notifyWelcomeCoupons(discountCodeIds: string[]) {
-  for (const id of discountCodeIds) {
-    after(() => sendWelcomeCouponWhatsApp(id).catch((err) => console.error("[whatsapp] cupón de bienvenida", err)));
-  }
 }
 
 // ── Envío diario: recordatorios y cumpleaños ───────────────────────────

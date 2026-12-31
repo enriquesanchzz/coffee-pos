@@ -120,7 +120,7 @@ test("Total sin nada por calcular; Subtotal con una promoción encendida", async
   try {
     await loginPin(page, PIN.ana);
     await addProduct(page, TOY);
-    await expect(account(page).getByText("Total", { exact: true })).toBeVisible();
+    await expect(account(page).getByText("Total", { exact: true }).filter({ visible: true })).toHaveCount(1);
     await expect(account(page).getByText("Descuentos y propina, al cobrar")).toHaveCount(0);
     await db.promotion.update({ where: { id: promo.id }, data: { isActive: true } });
     await page.reload();

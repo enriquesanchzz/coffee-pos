@@ -120,7 +120,12 @@ test.describe("Quick wins UI/UX", () => {
     }
   });
 
-  test("tocar un producto con el resultado de la venta a la vista lo cierra y empieza la siguiente", async ({ page }) => {
+  test("escanear con el resultado de la venta a la vista lo cierra y empieza la siguiente", async ({ page }) => {
+    const barcode = `77${Date.now()}`;
+    const latte = await db.productVariant.findFirstOrThrow({
+      where: { isActive: true, product: { name: "Latte", isActive: true } },
+    });
+    await db.productVariant.update({ where: { id: latte.id }, data: { barcode } });
     await loginPin(page, PIN.ana);
     await addProduct(page, "Latte", ["Chico", "Caliente"]);
     await page.getByRole("button", { name: "Cobrar", exact: true }).click();
@@ -129,10 +134,13 @@ test.describe("Quick wins UI/UX", () => {
     const receipt = page.locator("[data-receipt]");
     await expect(receipt).toContainText("Venta registrada");
 
-    await page.getByLabel("Buscar en todo el menú").fill("Latte");
-    await page.getByTestId("tarjeta-pos").filter({ hasText: "Latte" }).first().click();
+    // El resultado ocupa todo el POS: el catálogo ya no se puede tocar.
+    await expect(page.getByTestId("catalogo-pos")).toBeHidden();
+    await page.keyboard.type(barcode);
+    await page.keyboard.press("Enter");
     await expect(receipt).toBeHidden();
-    await expect(page.getByRole("dialog").getByRole("button", { name: "Agregar al carrito" })).toBeVisible();
+    await expect(page.getByTestId("linea-cuenta").filter({ hasText: "Latte" })).toHaveCount(1);
+    await db.productVariant.update({ where: { id: latte.id }, data: { barcode: latte.barcode } });
   });
 });
 

@@ -71,7 +71,7 @@ export function SegmentedButton({
         "disabled:cursor-not-allowed disabled:opacity-50",
         size === "lg" ? "min-h-12" : "min-h-11",
         selected
-          ? "border-primary bg-primary/10 font-semibold text-foreground ring-1 ring-inset ring-primary dark:bg-primary/20"
+          ? "border-primary bg-primary/10 font-semibold text-foreground ring-1 ring-inset ring-primary dark:border-foreground dark:bg-primary/20 dark:ring-foreground"
           : "border-border bg-background hover:bg-muted",
         className
       )}

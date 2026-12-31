@@ -76,7 +76,7 @@ test.describe("QA-002 paquetes", () => {
       await addProduct(page, "Americano", ["Chico", "Caliente"]);
       await page.getByRole("button", { name: "Cobrar" }).click();
       await expect(page.getByText(`Promoción: ${name}`)).toBeVisible();
-      await expect(page.getByText("$60.00").first()).toBeVisible();
+      await expect(page.getByRole("button", { name: /^Total a cobrar/ })).toContainText("$60.00");
       await expect(page.getByText(`Promoción: ${name} caro`)).toHaveCount(0);
     } finally {
       await db.combo.updateMany({ where: { id: { in: [combo.id, legacy.id] } }, data: { isActive: false } });

@@ -42,7 +42,6 @@ export async function getBusinessSettings(): Promise<BusinessSettings> {
     tipPercents: branch.tipPercents ?? d.tipPercents,
     highTipThresholdPercent: branch.highTipThresholdPercent,
     paymentMethods: branch.paymentMethods?.length ? branch.paymentMethods : d.paymentMethods,
-    cashQuickBills: branch.cashQuickBills ?? d.cashQuickBills,
     shiftChangeHour: branch.shiftChangeHour,
     shiftWarnHours: branch.shiftWarnHours,
     priceRoundingStep: branch.priceRoundingStep.toNumber(),
@@ -55,6 +54,7 @@ export async function getBusinessSettings(): Promise<BusinessSettings> {
     loyaltyEarnMethodPetShop: branch.loyaltyEarnMethodPetShop,
     loyaltyEarnValuePetShop: branch.loyaltyEarnValuePetShop.toNumber(),
     loyaltyResetAtTopLevel: branch.loyaltyResetAtTopLevel,
+    loyaltyPointsValidDays: branch.loyaltyPointsValidDays,
     loyaltyBudget: {
       pointsPercent: branch.loyaltyBudgetPointsPercent.toNumber(),
       welcomePercent: branch.loyaltyBudgetWelcomePercent.toNumber(),

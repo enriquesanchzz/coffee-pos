@@ -281,3 +281,18 @@ test("si en caja se quita una pieza, se usan menos puntos y el resto regresa", a
   // 280 + 10 que sobraron + lo ganado.
   expect(await balance()).toBeGreaterThanOrEqual(290);
 });
+
+test("los puntos vencidos no se pueden usar en la tienda", async ({ playwright }) => {
+  await setBalance(300);
+  // Todo su saldo venció ayer (lib/loyalty-expiry.ts).
+  await db.loyaltyWalletEntry.updateMany({
+    where: { customerId: anaId, points: { gt: 0 } },
+    data: { expiresAt: new Date(Date.now() - 86_400_000) },
+  });
+  const ana = await playwright.request.newContext();
+  await signIn(ana, ANA);
+  expect((await quotePoints(ana)).error).toMatch(/No tiene puntos/);
+  expect(await balance()).toBe(0);
+  expect((await order(ana, { usePoints: true, expectedTotal: 380 })).error).toMatch(/No tiene puntos/);
+  await ana.dispose();
+});

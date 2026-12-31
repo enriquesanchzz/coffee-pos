@@ -1,6 +1,7 @@
 import type { BusinessUnit, LoyaltyProgram, Prisma, PrismaClient } from "@prisma/client";
 import { Prisma as PrismaNS } from "@prisma/client";
 import { DEFAULT_BRANCH_ID } from "./constants";
+import { creditExpiry, expireCustomerPoints, EXPIRY_NOTE } from "./loyalty-expiry";
 import {
   effectiveEarnPercent,
   quoteRedemption,
@@ -131,6 +132,8 @@ export async function redemptionForSale(
     throw new Error("Los puntos no se combinan con cupones ni descuentos: elige uno.");
   }
   if (!customerId) throw new Error("Elige al cliente para usar sus puntos.");
+  // Con el cliente ya bloqueado: lo vencido no se puede usar.
+  await expireCustomerPoints(tx, customerId);
   return computeRedemption(tx, customerId, lines);
 }
 
@@ -170,10 +173,11 @@ export async function creditSaleWallet(tx: Tx, saleId: string, customerId: strin
   const done = await tx.loyaltyWalletEntry.findMany({ where: { saleId, customerId, reason: { in: ["GANADO", "CANCELACION"] } } });
   const net = done.filter((e) => e.reason === "GANADO").length > 0 && done.filter((e) => e.reason === "CANCELACION").length === 0;
   if (net) return;
+  const expiresAt = await creditExpiry(tx);
   for (const unit of UNITS) {
     if (earned[unit] <= 0) continue;
     await move(tx, customerId, unit, earned[unit]);
-    await tx.loyaltyWalletEntry.create({ data: { customerId, program: unit, points: earned[unit], reason: "GANADO", saleId } });
+    await tx.loyaltyWalletEntry.create({ data: { customerId, program: unit, points: earned[unit], reason: "GANADO", saleId, expiresAt } });
   }
 }
 
@@ -190,7 +194,9 @@ export async function revertSaleWallet(tx: Tx, saleId: string, customerId: strin
     const net = sumBy(entries, unit);
     if (net === 0) continue;
     await move(tx, customerId, unit, -net);
-    await tx.loyaltyWalletEntry.create({ data: { customerId, program: unit, points: -net, reason: "CANCELACION", saleId } });
+    // Los puntos usados que regresan cuentan sus días otra vez.
+    const expiresAt = -net > 0 ? await creditExpiry(tx) : null;
+    await tx.loyaltyWalletEntry.create({ data: { customerId, program: unit, points: -net, reason: "CANCELACION", saleId, expiresAt } });
   }
 }
 
@@ -238,5 +244,12 @@ export const WALLET_REASON_LABELS: Record<string, string> = {
   CANCELACION: "Compra anulada",
   DEVOLUCION: "Devolución",
   RECALCULO: "Saldo inicial",
+  // AJUSTE con nota VENCIMIENTO (lib/loyalty-expiry.ts): ver walletEntryLabel.
   AJUSTE: "Ajuste",
 };
+
+// Etiqueta de un movimiento del saldo (los vencidos se guardan como AJUSTE).
+export function walletEntryLabel(entry: { reason: string; note: string | null }): string {
+  if (entry.reason === "AJUSTE" && entry.note === EXPIRY_NOTE) return "Vencidos";
+  return WALLET_REASON_LABELS[entry.reason] ?? entry.reason;
+}

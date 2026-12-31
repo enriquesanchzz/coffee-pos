@@ -122,7 +122,7 @@ test("venta completa solo con teclado", async ({ page }) => {
     await page.keyboard.press("Enter");
     await expect(dialog.getByRole("button", { name, exact: true })).toHaveAttribute("aria-pressed", "true");
   }
-  await dialog.getByRole("button", { name: "Agregar al carrito" }).focus();
+  await dialog.getByRole("button", { name: /^Agregar \$/ }).focus();
   await page.keyboard.press("Enter");
   await expect(dialog).toBeHidden();
 

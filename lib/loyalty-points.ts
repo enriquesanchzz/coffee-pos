@@ -151,14 +151,37 @@ export function rewardCode(prefix: string) {
   return `${prefix}-${suffix}`;
 }
 
+// Compra mínima de un cupón de nivel en pesos: la de canjear puntos en su
+// negocio (Configuración → Lealtad). Puntos globales: la menor de las dos.
+export async function tierCouponMinPurchase(tx: Tx, unit: BusinessUnit | null): Promise<number> {
+  const branch = await tx.branch.findUnique({
+    where: { id: DEFAULT_BRANCH_ID },
+    select: { loyaltyRedeemMinCafe: true, loyaltyRedeemMinPetShop: true },
+  });
+  if (!branch) return 0;
+  const cafe = branch.loyaltyRedeemMinCafe.toNumber();
+  const pet = branch.loyaltyRedeemMinPetShop.toNumber();
+  return unit === "CAFE" ? cafe : unit === "PET_SHOP" ? pet : Math.min(cafe, pet);
+}
+
 async function createOneTimeReward(tx: Tx, customerId: string, program: LoyaltyProgram, tier: LoyaltyTier): Promise<string | null> {
   const expiresAt = tier.rewardValidDays ? new Date(Date.now() + tier.rewardValidDays * 86_400_000) : null;
   const base = { customerId, expiresAt, category: "CLIENTE_ESPECIFICO" as const, type: "PORCENTAJE" as const };
   const amount = tierRewardAmount(tier);
   if (amount) {
-    // Cupón de importe fijo, solo en el negocio del programa.
+    // Cupón de importe fijo, solo en el negocio del programa. Pide la misma
+    // compra mínima que los términos fijan para pagar con puntos en ese
+    // negocio (decisión del dueño, 30/12/2026).
+    const minPurchase = await tierCouponMinPurchase(tx, PROGRAM_UNIT[program]);
     const code = await tx.discountCode.create({
-      data: { ...base, code: rewardCode("NIVEL"), type: "MONTO_FIJO", value: amount, businessUnit: PROGRAM_UNIT[program] },
+      data: {
+        ...base,
+        code: rewardCode("NIVEL"),
+        type: "MONTO_FIJO",
+        value: amount,
+        businessUnit: PROGRAM_UNIT[program],
+        minPurchase: minPurchase > 0 ? minPurchase : null,
+      },
     });
     return code.id;
   }

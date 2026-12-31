@@ -58,7 +58,10 @@ test.describe.serial("PIN por venta", () => {
     await expect(page.getByText("PIN o tarjeta no reconocidos")).toBeVisible();
   });
 
-  test("tocar un producto con el resultado a la vista pide quién atiende antes de abrirlo", async ({ page }) => {
+  test("escanear con el resultado a la vista pide quién atiende antes de agregar", async ({ page }) => {
+    const barcode = `78${Date.now()}`;
+    const latte = await db.productVariant.findFirstOrThrow({ where: { isActive: true, product: { name: "Latte", isActive: true } } });
+    await db.productVariant.update({ where: { id: latte.id }, data: { barcode } });
     await loginPin(page, PIN.ana);
     await addProduct(page, "Latte", ["Chico", "Caliente"]);
     await page.getByRole("button", { name: "Cobrar", exact: true }).click();
@@ -66,11 +69,13 @@ test.describe.serial("PIN por venta", () => {
     await page.getByRole("button", { name: /^Cobrar \$/ }).click();
     await expect(page.locator("[data-receipt]")).toContainText("Venta registrada");
 
-    await page.getByLabel("Buscar en todo el menú").fill("Latte");
-    await page.getByTestId("tarjeta-pos").filter({ hasText: "Latte" }).first().click();
+    await page.keyboard.type(barcode);
+    await page.keyboard.press("Enter");
     await expect(page.locator("[data-receipt]")).toBeHidden();
     await expect(page.getByRole("dialog", { name: "¿Quién atiende esta venta?" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Agregar al carrito" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Agregar \$/ })).toHaveCount(0);
+    await expect(page.getByTestId("linea-cuenta")).toHaveCount(0);
+    await db.productVariant.update({ where: { id: latte.id }, data: { barcode: latte.barcode } });
   });
 
   test("dejar una cuenta en espera también termina la venta", async ({ page }) => {

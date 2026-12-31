@@ -13,7 +13,7 @@ test.describe("Auditoría dic 2026", () => {
     // Cambiar de variante: antes la selección se perdía.
     await dialog.getByRole("button", { name: "Grande", exact: true }).click();
     await expect(dialog.getByRole("button", { name: /^Soya/ })).toHaveAttribute("aria-pressed", "true");
-    await dialog.getByRole("button", { name: "Agregar al carrito" }).click();
+    await dialog.getByRole("button", { name: /^Agregar \$/ }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByText(/Latte · Grande/).first()).toBeVisible();
     await expect(page.getByText("Soya", { exact: true }).first()).toBeVisible();

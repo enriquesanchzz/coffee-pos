@@ -22,6 +22,7 @@ import { checkDiscountCode, DiscountError, validateAndConsumeDiscountCode, type 
 import { COUPON_LABEL_INCLUDE, couponLabel } from "./coupon-label";
 import { onlineOrderTotal } from "./online-order-price";
 import { lockCustomer } from "./loyalty-points";
+import { expireCustomerPoints } from "./loyalty-expiry";
 import { availablePoints, loadRedeemConfig, quoteForCustomer } from "./loyalty-wallet";
 import { redemptionTotal, STORE_POINTS_CODE } from "./loyalty-redeem-shared";
 import { holdOrderPoints } from "./online-order-points";
@@ -704,6 +705,7 @@ export async function quoteStorePoints(input: { items?: unknown }, signedInId: s
     throw new OrderError("Algún producto de tu carrito ya no está disponible. Revisa tu carrito.");
   }
   const { prices, subtotal } = await priceStoreCart(prisma, variants, quantities);
+  await expireStorePoints(signedInId);
   const quotes = await quoteForCustomer(prisma, signedInId, storeDiscountLines(variants, prices, quantities));
   const { points, amount } = redemptionTotal(quotes.filter((q) => q.points > 0));
   if (points <= 0) {
@@ -713,7 +715,16 @@ export async function quoteStorePoints(input: { items?: unknown }, signedInId: s
 }
 
 // Puntos de Pet Shop del cliente con sesión, para ofrecerlos en el carrito.
+// Lo vencido sale del saldo antes de mostrarlo (lib/loyalty-expiry.ts).
+async function expireStorePoints(customerId: string) {
+  await prisma.$transaction(async (tx) => {
+    await lockCustomer(tx, customerId);
+    await expireCustomerPoints(tx, customerId);
+  });
+}
+
 export async function storePointsBalance(customerId: string) {
+  await expireStorePoints(customerId);
   const [available, config] = await Promise.all([availablePoints(prisma, customerId), loadRedeemConfig(prisma)]);
   const rule = config.rules.PET_SHOP;
   return { points: Math.floor(available.PET_SHOP), enabled: rule.enabled, minPurchase: rule.minPurchase };
@@ -968,8 +979,8 @@ export async function placeOnlineOrder(
               select: { id: true },
             });
             await tx.loyaltyCard.create({ data: { customerId: customer.id } });
-            // Se activa con su primera compra (lib/welcome-coupon-activation.ts).
-            await createWelcomeCoupon(tx, customer.id);
+            // Se activa cuando caja confirma su teléfono (confirmWebCustomer).
+            await createWelcomeCoupon(tx, customer.id, { validated: false });
           }
 
           const order = await tx.onlineOrder.create({

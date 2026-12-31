@@ -5,7 +5,7 @@ import { audited } from "@/lib/audit";
 // Un código "expira el 31" debe valer todo el 31 en la hora de la sucursal.
 import { zonedDateKey, zonedEndOfDay } from "@/lib/time";
 import { revalidatePath } from "next/cache";
-import type { DiscountType, DiscountCodeCategory, Prisma } from "@prisma/client";
+import type { BusinessUnit, DiscountType, DiscountCodeCategory, Prisma } from "@prisma/client";
 import { couponLabel, COUPON_LABEL_INCLUDE, type CouponForLabel } from "@/lib/coupon-label";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
@@ -143,7 +143,7 @@ export const updateDiscountCode = safeAction(audited("descuentos.codigo", descri
       expiresAt: input.expiresAt ? zonedEndOfDay(input.expiresAt.slice(0, 10)) : null,
       category: input.category ?? null,
       isActive: input.isActive,
-      // Activado a mano: ya no espera la primera compra del cliente.
+      // Activado a mano: ya no espera la confirmación del cliente.
       ...(input.isActive ? { awaitsFirstSale: false } : {}),
     },
   });
@@ -168,6 +168,8 @@ export type FoundDiscountCode = {
   // Cupones con alcance: el monto real lo calcula el servidor
   // (previewDiscountCode en actions/pos.ts), no el navegador.
   scoped: boolean;
+  // A qué se le descuenta (base de la propina, lib/tips.ts).
+  scope: { businessUnit: BusinessUnit | null; productVariantId: string | null };
   // Texto para el cajero, ej. "10% en Cafetería", "Latte (Chico) gratis".
   label: string;
 };
@@ -186,6 +188,7 @@ function toFoundCode(code: CodeForLabel): FoundDiscountCode {
     type: code.type,
     value: code.value.toNumber(),
     scoped: code.businessUnit !== null || code.productVariantId !== null || code.minPurchase != null || code.maxDiscount != null,
+    scope: { businessUnit: code.businessUnit, productVariantId: code.productVariantId },
     label: couponLabel(code),
   };
 }

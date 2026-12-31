@@ -1,6 +1,7 @@
 import type { BusinessUnit, Prisma } from "@prisma/client";
 import { quoteRedemption, redemptionTotal, type RedeemQuote } from "./loyalty-redeem-shared";
 import { computeRedemption, loadRedeemConfig, toRedeemLines, type RedeemableLineInput } from "./loyalty-wallet";
+import { expireCustomerPoints } from "./loyalty-expiry";
 
 // Puntos en pedidos de la tienda en línea (mismos topes que en caja:
 // lib/loyalty-redeem-shared.ts). Funciona como el cupón del pedido:
@@ -22,6 +23,8 @@ export const orderPointsNote = (folio: string) => `Pedido ${folio}`;
 // Aparta los puntos del cliente para un pedido nuevo, con el cliente ya
 // bloqueado. Regresa lo apartado; lanza el motivo si no se puede.
 export async function holdOrderPoints(tx: Tx, customerId: string, folio: string, lines: RedeemableLineInput[]) {
+  // Lo vencido no se puede usar.
+  await expireCustomerPoints(tx, customerId);
   const { quotes, points, amount } = await computeRedemption(tx, customerId, lines);
   for (const q of quotes) {
     const { count } = await tx.loyaltyBalance.updateMany({

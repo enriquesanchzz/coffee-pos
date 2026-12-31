@@ -1,4 +1,5 @@
-import { Gift, QrCode, Sparkles, Trophy } from "lucide-react";
+import Link from "next/link";
+import { FileText, Gift, QrCode, Sparkles, Trophy } from "lucide-react";
 import type { LoyaltyInfo } from "@/lib/loyalty-info";
 import { cn } from "@/lib/utils";
 
@@ -9,7 +10,7 @@ export function LoyaltyHowItWorks({ info, className }: { info: LoyaltyInfo; clas
     info.welcome &&
       `${info.welcome} de descuento de bienvenida${
         info.welcomeMinPurchase > 0 ? ` en compras desde $${info.welcomeMinPurchase.toLocaleString("es-MX")}` : ""
-      }. Se activa tras tu primera compra.`,
+      }. Se activa cuando confirmamos tu teléfono en la tienda.`,
     info.birthdayCustomer && `${info.birthdayCustomer} de descuento en tu cumpleaños.`,
     info.birthdayPet && `${info.birthdayPet} de descuento en el cumpleaños de cada una de tus mascotas.`,
   ].filter((g): g is string => !!g);
@@ -75,6 +76,14 @@ export function LoyaltyHowItWorks({ info, className }: { info: LoyaltyInfo; clas
       <Step icon={QrCode} title="Úsala al pagar">
         <p>Pide en línea con el teléfono de tu tarjeta: tus puntos se suman solos y usas tus descuentos al pagar.</p>
       </Step>
+
+      <Link
+        href="/terminos#lealtad"
+        className="inline-flex h-12 items-center justify-center gap-2 rounded-full border-2 border-pdp-ink bg-pdp-surface px-4 text-sm font-semibold text-pdp-ink hover:bg-pdp-bg"
+      >
+        <FileText className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+        Términos y condiciones del programa
+      </Link>
     </section>
   );
 }

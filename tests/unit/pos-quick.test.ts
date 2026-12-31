@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isQuickAddProduct, isTypingTarget, notesPlaceholder } from "@/lib/pos-quick";
+import { chooseGroupLabel, isQuickAddProduct, isTypingTarget, notesPlaceholder } from "@/lib/pos-quick";
 import type { CatalogModifierGroup, CatalogProduct, CatalogVariant } from "@/lib/catalog";
 
 // Rediseño UX del POS, fase 1: un toque para productos de tienda, ejemplo
@@ -67,4 +67,15 @@ test("atajos: no se disparan mientras se escribe en un campo", () => {
   assert.equal(isTypingTarget(el("BUTTON")), false);
   assert.equal(isTypingTarget(el("DIV", { isContentEditable: true })), true);
   assert.equal(isTypingTarget(null), false);
+});
+
+test("botón de opciones: artículo según el grupo que falta", () => {
+  assert.equal(chooseGroupLabel("Sabor"), "Elige el sabor");
+  assert.equal(chooseGroupLabel("Tipo de leche"), "Elige el tipo de leche");
+  assert.equal(chooseGroupLabel("Leche"), "Elige la leche");
+  assert.equal(chooseGroupLabel("Temperatura"), "Elige la temperatura");
+  assert.equal(chooseGroupLabel("Porción"), "Elige la porción");
+  assert.equal(chooseGroupLabel("Sabores"), "Elige los sabores");
+  assert.equal(chooseGroupLabel("Salsas"), "Elige las salsas");
+  assert.equal(chooseGroupLabel("Pan"), "Elige el pan");
 });
