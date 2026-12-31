@@ -1189,7 +1189,7 @@ export const previewSaleTotal = safeAction(async function previewSaleTotal(
   });
   const shortages = await findShortages(prisma, consumption, onlineOrderId);
   const orderCoupon = await orderCouponFor(prisma, onlineOrderId, saleItemsData);
-  const orderPoints = orderCoupon ? null : await prisma.$transaction((tx) => orderPointsFor(tx, onlineOrderId, resolvedToDiscountLines(saleItemsData)));
+  const orderPoints = orderCoupon ? null : await prisma.$transaction((tx) => orderPointsFor(tx, onlineOrderId, saleItemsData));
   return {
     orderCoupon: orderCoupon
       ? { kind: "CUPON", label: orderCoupon.label, amount: orderCoupon.amount.toNumber(), scope: orderCoupon.scope }
@@ -1345,7 +1345,7 @@ export const createSale = safeAction(async function createSale(input: CreateSale
       throw new Error(`El cupón del pedido ${orderCoupon.folio} es de su cliente: cobra el pedido a su nombre.`);
     }
     // Puntos que el cliente apartó al pedir (lib/online-order-points.ts).
-    const orderPoints = orderCoupon ? null : await orderPointsFor(tx, input.onlineOrderId, resolvedToDiscountLines(saleItemsData));
+    const orderPoints = orderCoupon ? null : await orderPointsFor(tx, input.onlineOrderId, saleItemsData);
     if (orderPoints && (input.discountCodeId || input.manualDiscount || input.redeemPoints)) {
       throw new Error(`El pedido ${orderPoints.folio} ya se paga en parte con puntos: no admite otro descuento.`);
     }

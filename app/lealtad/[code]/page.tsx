@@ -72,7 +72,7 @@ export default async function TarjetaLealtadPage({
   const canCreateAccount = !!account?.customer.phone && !account.customer.passwordHash;
   const [balance] = card.wallet;
   // Los puntos se usan en el carrito con la regla de Pet Shop, lo que vende la
-  // tienda (lib/online-store.ts, storePointsBalance).
+  // tienda (lib/online-store.ts, quoteStorePoints).
   const { pointValue, rules } = settings.loyaltyRedeem;
   const redeem =
     settings.storeOpen && settings.publicBusinessUnits.includes("PET_SHOP") && rules.PET_SHOP.enabled ? rules.PET_SHOP : null;

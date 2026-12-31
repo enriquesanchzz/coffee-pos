@@ -2,7 +2,7 @@ import type { PetSpecies, Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { getLoyaltySummary, PROGRAM_LABELS, type LoyaltyProgramSummary } from "./loyalty-points";
 import { couponLabel, COUPON_LABEL_INCLUDE } from "./coupon-label";
-import { getWalletSummary, WALLET_REASON_LABELS, type WalletSummary } from "./loyalty-wallet";
+import { getWalletSummary, walletEntryLabel, type WalletSummary } from "./loyalty-wallet";
 import { matchesSearch } from "./search";
 
 export type CustomerListItem = {
@@ -235,7 +235,7 @@ export async function getCustomerDetail(id: string): Promise<CustomerDetail> {
       createdAt: e.createdAt.toISOString(),
       label: PROGRAM_LABELS[e.program],
       points: e.points,
-      reason: WALLET_REASON_LABELS[e.reason] ?? e.reason,
+      reason: walletEntryLabel(e),
       saleId: e.saleId,
     })),
     loyaltyCode: customer.loyaltyCard?.code ?? null,

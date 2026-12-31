@@ -11,9 +11,12 @@ import { ExistingCardNotice } from "@/components/publico/install-card-hint";
 export const metadata: Metadata = { title: "Entra a tu cuenta", robots: { index: false } };
 
 // Entrar con teléfono y contraseña (lib/customer-account.ts).
-// ?volver=carrito: viene de "Usar tus descuentos" y regresa a su pedido.
+// ?volver=: viene del carrito ("Entra y usa tus puntos") o de los datos del
+// pedido y regresa ahí. El carrito vive en el navegador: no se pierde.
+const BACK: Record<string, "/tienda/carrito" | "/tienda/carrito?pedir=1" | undefined> = { carrito: "/tienda/carrito", pedir: "/tienda/carrito?pedir=1" };
+
 export default async function EntrarPage({ searchParams }: { searchParams: Promise<{ volver?: string }> }) {
-  const next = (await searchParams).volver === "carrito" ? "/tienda/carrito?pedir=1" : "/cuenta";
+  const next = BACK[(await searchParams).volver ?? ""] ?? "/cuenta";
   if (await getSignedInCustomer()) redirect(next);
   const settings = await getBusinessSettings();
   const whatsapp = contactWhatsApp(settings);
@@ -23,7 +26,7 @@ export default async function EntrarPage({ searchParams }: { searchParams: Promi
   return (
     <StoreShell settings={settings} wide={false} mainClassName="max-w-[460px] px-4">
       <div className="flex flex-col gap-4">
-        <PageTitle fallbackHref={next === "/cuenta" ? storeHomeHref(settings) : "/tienda/carrito"}>Entra a tu cuenta</PageTitle>
+        <PageTitle fallbackHref={next === "/cuenta" ? storeHomeHref(settings) : next}>Entra a tu cuenta</PageTitle>
         <ExistingCardNotice />
         <LoginForm signupEnabled={settings.webSignupEnabled} forgotHref={forgotHref} next={next} />
       </div>

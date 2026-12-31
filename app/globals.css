@@ -182,6 +182,9 @@
   .pdp-brinca {
     animation: pdp-brinca 0.45s ease-out 0.55s;
   }
+  .pdp-salta {
+    animation: pdp-brinca 0.4s ease-out;
+  }
   .pdp-vuela {
     --pdp-desde: translate(-150px, -420px) scale(1.5);
     animation: pdp-vuela 0.75s cubic-bezier(0.4, 0, 0.3, 1);
@@ -280,6 +283,7 @@
     .pdp-cae,
     .pdp-late,
     .pdp-brinca,
+    .pdp-salta,
     .pdp-vuela,
     .pdp-llena,
     .pdp-hoja[open] {

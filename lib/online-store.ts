@@ -23,8 +23,8 @@ import { COUPON_LABEL_INCLUDE, couponLabel } from "./coupon-label";
 import { onlineOrderTotal } from "./online-order-price";
 import { lockCustomer } from "./loyalty-points";
 import { expireCustomerPoints } from "./loyalty-expiry";
-import { availablePoints, loadRedeemConfig, quoteForCustomer } from "./loyalty-wallet";
-import { redemptionTotal, STORE_POINTS_CODE } from "./loyalty-redeem-shared";
+import { loadRedeemConfig, quoteForCustomer } from "./loyalty-wallet";
+import { redemptionTotal } from "./loyalty-redeem-shared";
 import { holdOrderPoints } from "./online-order-points";
 import { isLockedOut, recordFailure, tooManyAttemptsError } from "./rate-limit";
 import { amountDue, PAY_WINDOW_MINUTES, type OnlinePaymentState } from "./online-payments-shared";
@@ -565,6 +565,14 @@ export class OrderError extends Error {}
 // El cupón no se puede usar, o el total ya no es el que vio el cliente: el
 // carrito se vuelve a calcular antes de reintentar.
 export class OrderCouponError extends OrderError {}
+// Los puntos no se pueden usar en este carrito. `offer` es lo que muestra la
+// franja (components/publico/points-strip.tsx); null = no hay franja.
+export type PointsOffer = { state: "entrar" } | { state: "minimo"; minPurchase: number };
+export class PointsUnavailableError extends OrderCouponError {
+  constructor(message: string, readonly offer: PointsOffer | null = null) {
+    super(message);
+  }
+}
 
 // Cupón de un carrito. Uno personal exige la sesión de su dueño: nunca basta
 // su teléfono. invalidCode en el error: cuenta como intento de adivinar.
@@ -716,7 +724,10 @@ async function quoteCoupon(input: { items?: unknown; code?: unknown }, signedInI
 // /api/tienda/cupon con points: true). Solo consulta: se apartan al pedir.
 export async function quoteStorePoints(input: { items?: unknown }, signedInId: string | null) {
   await takeQuoteSlot();
-  if (!signedInId) throw new OrderCouponError("Entra a tu cuenta para usar tus puntos.");
+  if (!signedInId) {
+    const { rules } = await loadRedeemConfig(prisma);
+    throw new PointsUnavailableError("Entra a tu cuenta para usar tus puntos.", rules.PET_SHOP.enabled ? { state: "entrar" } : null);
+  }
   const quantities = cartQuantities(input.items);
   const variants = await storeCartVariants(prisma, quantities);
   if (variants.length !== quantities.size) {
@@ -727,25 +738,23 @@ export async function quoteStorePoints(input: { items?: unknown }, signedInId: s
   const quotes = await quoteForCustomer(prisma, signedInId, storeDiscountLines(variants, prices, quantities));
   const { points, amount } = redemptionTotal(quotes.filter((q) => q.points > 0));
   if (points <= 0) {
-    throw new OrderCouponError(quotes.find((q) => q.reason)?.reason ?? "Tu carrito no tiene productos que se puedan pagar con puntos.");
+    const minPurchase = quotes.find((q) => q.belowMinimum !== null)?.belowMinimum ?? null;
+    throw new PointsUnavailableError(
+      quotes.find((q) => q.reason)?.reason ?? "Tu carrito no tiene productos que se puedan pagar con puntos.",
+      minPurchase !== null ? { state: "minimo", minPurchase } : null
+    );
   }
-  return { code: STORE_POINTS_CODE, label: `Puntos (${points.toLocaleString("es-MX")} pts)`, discount: amount, points, subtotal: subtotal.toNumber() };
+  // Su saldo en los negocios que pagan este carrito.
+  const available = quotes.reduce((sum, q) => sum + q.available, 0);
+  return { points, discount: amount, available, subtotal: subtotal.toNumber() };
 }
 
-// Puntos de Pet Shop del cliente con sesión, para ofrecerlos en el carrito.
 // Lo vencido sale del saldo antes de mostrarlo (lib/loyalty-expiry.ts).
 async function expireStorePoints(customerId: string) {
   await prisma.$transaction(async (tx) => {
     await lockCustomer(tx, customerId);
     await expireCustomerPoints(tx, customerId);
   });
-}
-
-export async function storePointsBalance(customerId: string) {
-  await expireStorePoints(customerId);
-  const [available, config] = await Promise.all([availablePoints(prisma, customerId), loadRedeemConfig(prisma)]);
-  const rule = config.rules.PET_SHOP;
-  return { points: Math.floor(available.PET_SHOP), enabled: rule.enabled, minPurchase: rule.minPurchase };
 }
 
 // Cupones que el cliente con sesión puede elegir en su carrito.

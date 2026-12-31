@@ -249,7 +249,12 @@ export const WALLET_REASON_LABELS: Record<string, string> = {
 };
 
 // Etiqueta de un movimiento del saldo (los vencidos se guardan como AJUSTE).
-export function walletEntryLabel(entry: { reason: string; note: string | null }): string {
+// Los de un pedido en línea llevan "Pedido <folio>" en la nota
+// (lib/online-order-points.ts).
+export function walletEntryLabel(entry: { reason: string; note: string | null; saleId?: string | null }): string {
   if (entry.reason === "AJUSTE" && entry.note === EXPIRY_NOTE) return "Vencidos";
+  const folio = entry.note?.match(/^Pedido (\S+)$/)?.[1];
+  if (folio && entry.reason === "CANJE") return `Usados en el pedido ${folio}`;
+  if (folio && entry.reason === "CANCELACION" && !entry.saleId) return `Regresaron del pedido ${folio}`;
   return WALLET_REASON_LABELS[entry.reason] ?? entry.reason;
 }

@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { db, expectSaleRegistered, hashPassword, loginAdmin, loginPin, PIN, addFromProduct } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
@@ -129,6 +130,18 @@ const quotePoints = async (request: APIRequestContext, items = two()) =>
     error?: string;
   };
 
+const strip = (page: Page) => page.getByTestId("franja-puntos");
+const pesos = (text: string) => Number(text.replace(/[^\d.]/g, ""));
+
+async function fillCart(page: Page, lines: { variantId: string; quantity: number }[]) {
+  await page.goto(`${PUBLIC}/tienda`);
+  await page.evaluate(
+    (l) => localStorage.setItem("pata-de-perro-carrito", JSON.stringify({ state: { lines: l }, version: 0 })),
+    lines
+  );
+  await page.goto(`${PUBLIC}/tienda/carrito`);
+}
+
 const orderOf = (folio: string) =>
   db.onlineOrder.findUniqueOrThrow({ where: { folio }, include: { sale: true } });
 const heldFor = (folio: string) => db.loyaltyWalletEntry.findMany({ where: { note: `Pedido ${folio}` }, orderBy: { createdAt: "asc" } });
@@ -151,16 +164,23 @@ test("elige usar sus puntos en el carrito, se apartan y en caja se cobran; anula
     await page.goto(`${PUBLIC}/tienda/producto/${product.productId}`);
     await addFromProduct(page);
   }
-  await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
-  await page.getByText("Tengo un cupón o puntos").click();
+  // $400: 5% = $20, dentro del tope de $100. Empieza apagada.
+  await page.goto(`${PUBLIC}/tienda/carrito`);
+  await expect(strip(page)).toHaveAttribute("aria-checked", "false");
+  await expect(strip(page)).toHaveText("Usa tus puntos Tienes 300 $20");
+  await expect(page.getByTestId("carrito-descuento")).toHaveCount(0);
+  const before = pesos(await page.getByTestId("carrito-total").locator("b").innerText());
+  await strip(page).click();
+  await expect(strip(page)).toHaveAttribute("aria-checked", "true");
+  await expect(strip(page)).toHaveText("Usas 20 puntos Te quedan 280 −$20");
+  await expect(page.getByTestId("carrito-descuento")).toHaveText("Tus puntos−$20");
+  expect(pesos(await page.getByTestId("carrito-total").locator("b").innerText())).toBe(before - 20);
+  // Lo elegido sigue en "Pedir".
+  await page.getByRole("button", { name: "Pedir", exact: true }).click();
   await page.getByRole("radio", { name: /Recoger en tienda/ }).check();
-
-  // $400: 5% = $20, dentro del tope de $100.
-  const discounts = page.getByTestId("tus-descuentos");
-  await expect(discounts).toContainText("Tienes 300 pts · compras desde $200.00");
-  await discounts.getByRole("radio", { name: /Usar mis puntos/ }).check();
-  await expect(discounts.getByText("Tus puntos pagan $20.00.")).toBeVisible();
-  await expect(page.getByTestId("resumen-descuento")).toContainText("−$20");
+  await expect(strip(page)).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByTestId("resumen-descuento")).toHaveText("Tus puntos−$20");
+  await expect(page.getByTestId("pedir-total")).toContainText("$380");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.getByLabel(/Acepto el/).check();
   await page.getByRole("button", { name: "Hacer pedido" }).click();
@@ -208,6 +228,100 @@ test("elige usar sus puntos en el carrito, se apartan y en caja se cobran; anula
   await dialog.getByRole("button", { name: "Anular venta" }).click();
   await expect(dialog).toBeHidden();
   await expect.poll(balance).toBe(300);
+});
+
+test("la franja: sin sesión, compra chica, sin saldo o apagado, y puntos o cupón", async ({ page }) => {
+  await setBalance(300);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fillCart(page, [{ variantId: camaId, quantity: 2 }]);
+  // Sin sesión no se ve ningún saldo; al entrar regresa al mismo carrito.
+  await expect(strip(page)).toHaveText("Entra y usa tus puntos");
+  await strip(page).click();
+  await page.getByLabel("Tu WhatsApp").fill(ANA.phone);
+  await page.getByLabel("Contraseña", { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await page.waitForURL(/\/tienda\/carrito$/);
+  await expect(page.getByText(CAMA)).toBeVisible();
+  await expect(strip(page)).toContainText("Tienes 300");
+  const axe = await new AxeBuilder({ page }).include('[data-testid="franja-puntos"]').analyze();
+  expect(axe.violations).toEqual([]);
+
+  // Menos piezas que la compra mínima, con los puntos encendidos: se apagan.
+  await strip(page).click();
+  await db.branch.update({ where: { id: BRANCH }, data: { loyaltyRedeemMinPetShop: 300 } });
+  await page.getByRole("button", { name: /^Quitar uno/ }).click();
+  await expect(strip(page)).toHaveText("Usa tus puntos desde $300");
+  await expect(page.getByTestId("carrito-descuento")).toHaveCount(0);
+  await page.getByRole("button", { name: /^Agregar uno/ }).click();
+  await expect(strip(page)).toHaveAttribute("aria-checked", "false");
+  await db.branch.update({ where: { id: BRANCH }, data: { loyaltyRedeemMinPetShop: 200 } });
+
+  // Un cupón que no sirve no apaga los puntos; uno que sí, los reemplaza.
+  await db.discountCode.create({ data: { code: `VALE${STAMP}`, type: "MONTO_FIJO", value: 30, isReusable: true } });
+  await strip(page).click();
+  await page.getByRole("button", { name: "Pedir", exact: true }).click();
+  await page.getByText("Tengo un cupón").click();
+  await page.getByLabel("¿Tienes un código?").fill("NOEXISTE99");
+  await page.getByRole("button", { name: "Aplicar" }).click();
+  await expect(page.getByText(/Ese código no existe/)).toBeVisible();
+  await expect(strip(page)).toHaveAttribute("aria-checked", "true");
+  await page.getByLabel("¿Tienes un código?").fill(`VALE${STAMP}`);
+  await page.getByRole("button", { name: "Aplicar" }).click();
+  await expect(page.getByText("El cupón reemplaza a tus puntos")).toBeVisible();
+  await expect(strip(page)).toHaveAttribute("aria-checked", "false");
+  await expect(page.getByTestId("resumen-descuento")).toContainText("−$30");
+  await strip(page).click();
+  await expect(page.getByText("El cupón reemplaza a tus puntos")).toHaveCount(0);
+  await expect(page.getByTestId("resumen-descuento")).toHaveText("Tus puntos−$20");
+
+  // Canje apagado o sin saldo: no hay franja.
+  await db.branch.update({ where: { id: BRANCH }, data: { loyaltyRedeemEnabledPetShop: false } });
+  await page.goto(`${PUBLIC}/tienda/carrito`);
+  await expect(page.getByText(CAMA)).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await expect(strip(page)).toHaveCount(0);
+  await db.branch.update({ where: { id: BRANCH }, data: { loyaltyRedeemEnabledPetShop: true } });
+  await setBalance(0);
+  await page.reload();
+  await expect(page.getByText(CAMA)).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await expect(strip(page)).toHaveCount(0);
+});
+
+test("computadora: se encienden en el cajón y siguen en Pedir", async ({ page }) => {
+  await setBalance(300);
+  await signIn(page.request, ANA);
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await fillCart(page, two());
+  await page.goto(`${PUBLIC}/tienda`);
+  await page.getByRole("navigation", { name: "Tienda" }).getByRole("link", { name: /carrito/i }).click();
+  const drawer = page.getByRole("dialog", { name: "Tu carrito" });
+  await drawer.getByRole("switch").click();
+  await expect(drawer.getByTestId("carrito-descuento")).toHaveText("Tus puntos−$20");
+  await drawer.getByRole("link", { name: "Pedir" }).click();
+  await expect(page.getByTestId("resumen-descuento")).toHaveText("Tus puntos−$20");
+});
+
+test("lo que aceptó no cambia: con los puntos ya apagados en Configuración, en caja se cobra igual", async ({ page }) => {
+  await setBalance(300);
+  await signIn(page.request, ANA);
+  // El navegador no decide cuánto ni de quién: solo cuenta la sesión.
+  const { folio, error } = await order(page.request, { usePoints: true, expectedTotal: 380, pointsUsed: 300, pointsDiscount: 300, customerId: "otro" });
+  expect(folio, error).toBeTruthy();
+  expect(await orderOf(folio)).toMatchObject({ customerId: anaId, pointsUsed: 20 });
+  await db.branch.update({ where: { id: BRANCH }, data: { loyaltyRedeemEnabledPetShop: false, loyaltyRedeemPercentPetShop: 1 } });
+  await openInPos(page, folio);
+  await page.getByRole("button", { name: "Cobrar" }).click();
+  await expect(page.getByTestId("cupon-del-pedido")).toContainText("Pagado con 20 puntos");
+  await page.getByRole("button", { name: "Exacto" }).click();
+  await page.getByRole("button", { name: "Cobrar $380.00 en efectivo" }).click();
+  await expectSaleRegistered(page);
+  await db.branch.update({ where: { id: BRANCH }, data: { loyaltyRedeemEnabledPetShop: true, loyaltyRedeemPercentPetShop: 5 } });
+  expect((await orderOf(folio)).sale!.pointsRedeemed).toBe(20);
+  await loginAdmin(page);
+  await page.goto(`/clientes/${anaId}`);
+  // Su historial de puntos va plegado.
+  await expect(page.getByText(`Usados en el pedido ${folio}`)).toHaveCount(1);
 });
 
 test("las reglas: sesión, sin cupón, su teléfono, compra mínima y total que vio", async ({ playwright }) => {

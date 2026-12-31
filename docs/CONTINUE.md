@@ -3833,3 +3833,13 @@ Fase 16 del rediseño. Sin migraciones, variables ni rutas públicas nuevas. Pas
 - **Entrar** (`account-forms.tsx`): "Olvidé mi contraseña" abre WhatsApp para pedir el link de siempre. "Ver" en todas las contraseñas de la cuenta.
 - **Términos:** cuatro datos de la configuración (`termsFacts`) y secciones en `<details>`, con el texto legal sin cambios. `#lealtad` abre su sección (`open-hash-section.tsx`).
 - **Registros por confirmar** (`components/layout/web-signups.tsx`, `lib/web-signups.ts`): alerta en la barra de sesión con la misma consulta de los pedidos en línea. Confirmar activa el cupón y manda la tarjeta por WhatsApp. Ver `docs/cupones-tienda.md`.
+
+## Tienda en línea: usar puntos en el carrito (31/12/2026)
+
+Fase 17 del rediseño. Sin migraciones, variables, rutas públicas ni pasos manuales: usa lo que ya había en `lib/online-order-points.ts` (`OnlineOrder.pointsUsed`, movimientos con la nota "Pedido <folio>") y `POST /api/tienda/cupon` con `points: true`.
+
+- **Franja** (`components/publico/points-strip.tsx`): interruptor en el carrito, el cajón y "Pedir". Cuántos puntos y por cuánto lo dice siempre el servidor. Lo elegido vive en memoria y empieza apagado.
+- **Puntos o cupón:** un cupón que sí vale apaga los puntos y lo dice; uno que no sirve los deja. Encender los puntos quita el cupón.
+- **Entrar:** `?volver=carrito` regresa al carrito y `?volver=pedir` a los datos del pedido.
+- **En caja vale lo aceptado** (`acceptedOrderPoints` en `lib/online-order-price.ts`): los topes ya no se recalculan al cobrar. Si se quitan piezas, baja en proporción, a puntos enteros, y lo que sobra regresa.
+- **Unir clientes** (`lib/customer-merge.ts`): el saldo para usar y sus movimientos pasan al que se queda. Antes se perdían.

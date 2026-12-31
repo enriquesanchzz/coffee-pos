@@ -29,7 +29,8 @@ test.beforeAll(async () => {
       tags: ["vecina"],
       createdAt: new Date(Date.now() + 1000),
       loyaltyCard: { create: { stamps: 3 } },
-      loyaltyBalances: { create: { program: "CAFE", points: 5, lifetimePoints: 5 } },
+      loyaltyBalances: { create: { program: "CAFE", points: 5, lifetimePoints: 5, available: 7 } },
+      walletEntries: { create: { program: "CAFE", points: 7, reason: "RECALCULO" } },
       pets: { create: { name: `Firulais${STAMP}` } },
       discountCodes: { create: { code: `BIENV${STAMP}`, type: "PORCENTAJE", value: 10 } },
     },
@@ -58,6 +59,9 @@ test("fusionar dos registros de la misma persona", async ({ page }) => {
   expect(keep.tags).toEqual(["vecina"]);
   expect(keep.loyaltyCard?.stamps).toBe(5);
   expect(keep.loyaltyBalances.find((b) => b.program === "CAFE")?.points).toBe(15);
+  // El saldo para usar pasa con sus movimientos.
+  expect(keep.loyaltyBalances.find((b) => b.program === "CAFE")?.available).toBe(7);
+  expect((await db.loyaltyWalletEntry.findMany({ where: { customerId: keepId } })).map((e) => e.points)).toEqual([7]);
   expect(keep.pets.map((p) => p.name)).toEqual([`Firulais${STAMP}`]);
   expect(keep.discountCodes.map((c) => c.code)).toContain(`BIENV${STAMP}`);
   const drop = await db.customer.findUniqueOrThrow({ where: { id: dropId } });

@@ -1,6 +1,7 @@
 import type { BusinessUnit, Prisma } from "@prisma/client";
-import { quoteRedemption, redemptionTotal, type RedeemQuote } from "./loyalty-redeem-shared";
-import { computeRedemption, loadRedeemConfig, toRedeemLines, type RedeemableLineInput } from "./loyalty-wallet";
+import { redemptionTotal, type RedeemQuote } from "./loyalty-redeem-shared";
+import { computeRedemption, earnPercentByVariant, type RedeemableLineInput } from "./loyalty-wallet";
+import { acceptedOrderPoints } from "./online-order-price";
 import { expireCustomerPoints } from "./loyalty-expiry";
 
 // Puntos en pedidos de la tienda en línea (mismos topes que en caja:
@@ -8,9 +9,9 @@ import { expireCustomerPoints } from "./loyalty-expiry";
 // - Al pedir se apartan: baja el saldo y queda un movimiento CANJE sin venta
 //   con la nota "Pedido <folio>". El pedido guarda cuántos y por cuánto.
 // - Si el pedido se cancela o no se paga, regresan (CANCELACION, misma nota).
-// - Al cobrarlo en caja se recalculan los topes con lo que de verdad se
-//   cobra (nunca más de lo apartado); el CANJE pasa a la venta y lo que
-//   sobre regresa al saldo. Desde ahí la venta se anula o devuelve como
+// - Al cobrarlo en caja vale lo que aceptó; si se quitan piezas, la parte de
+//   las que se quedan. El CANJE pasa a la venta y lo que sobre regresa al
+//   saldo. Desde ahí la venta se anula o devuelve como
 //   cualquier otra (lib/loyalty-wallet.ts revertSaleWallet).
 // Los puntos no se combinan con cupones: el carrito ofrece uno u otro.
 
@@ -75,23 +76,57 @@ export type OrderPoints = {
   amount: number;
 };
 
-// Lo que pagan los puntos del pedido al cobrarlo en caja: los topes con las
-// piezas que se cobran (sin el envío), con lo apartado como saldo.
-export async function orderPointsFor(tx: Tx, onlineOrderId: string | undefined, lines: (RedeemableLineInput & { isDelivery?: boolean })[]) {
+// Lo que pagan los puntos del pedido al cobrarlo en caja: lo que el cliente
+// aceptó, aunque los topes hayan cambiado desde entonces (pudo pagarse ya en
+// línea). Si se quitan piezas, la parte de las que se quedan.
+export async function orderPointsFor(tx: Tx, onlineOrderId: string | undefined, sold: { productVariantId: string; quantity: number }[]) {
   if (!onlineOrderId) return null;
   const order = await tx.onlineOrder.findUnique({
     where: { id: onlineOrderId },
-    select: { folio: true, status: true, customerId: true, pointsUsed: true },
+    select: {
+      folio: true,
+      status: true,
+      customerId: true,
+      pointsUsed: true,
+      items: {
+        select: {
+          productVariantId: true,
+          unitPrice: true,
+          listPrice: true,
+          quantity: true,
+          productVariant: { select: { product: { select: { category: { select: { businessUnit: true } } } } } },
+        },
+      },
+    },
   });
   if (!order?.customerId || order.pointsUsed <= 0 || (order.status !== "NUEVO" && order.status !== "LISTO")) return null;
-  const entries = await tx.loyaltyWalletEntry.findMany({
-    where: { customerId: order.customerId, note: orderPointsNote(order.folio), saleId: null },
-    select: { program: true, points: true },
+  const [entries, percents] = await Promise.all([
+    tx.loyaltyWalletEntry.findMany({
+      where: { customerId: order.customerId, note: orderPointsNote(order.folio), saleId: null },
+      select: { program: true, points: true, amount: true },
+    }),
+    earnPercentByVariant(tx, order.items.map((i) => i.productVariantId)),
+  ]);
+  const quotes = UNITS.flatMap<RedeemQuote>((unit) => {
+    const own = entries.filter((e) => e.program === unit);
+    const held = {
+      points: -own.reduce((s, e) => s + e.points, 0),
+      amount: own.reduce((s, e) => s + e.amount.toNumber(), 0),
+    };
+    if (held.points <= 0) return [];
+    const items = order.items
+      .filter((i) => i.productVariant.product.category.businessUnit === unit)
+      .map((i) => ({
+        productVariantId: i.productVariantId,
+        unitPrice: i.unitPrice.toNumber(),
+        quantity: i.quantity,
+        // Las ofertas y lo excluido del programa no se pagan con puntos.
+        eligible: i.listPrice === null && (percents.get(i.productVariantId) ?? 100) > 0,
+      }));
+    const used = acceptedOrderPoints(held, items, sold);
+    if (used.points <= 0) return [];
+    return [{ unit, base: 0, available: held.points, maxAmount: held.amount, reason: null, belowMinimum: null, ...used }];
   });
-  const held: Record<BusinessUnit, number> = { CAFE: 0, PET_SHOP: 0 };
-  for (const e of entries) if (e.program === "CAFE" || e.program === "PET_SHOP") held[e.program] -= e.points;
-  const [config, redeemLines] = await Promise.all([loadRedeemConfig(tx), toRedeemLines(tx, lines.filter((l) => !l.isDelivery))]);
-  const quotes = quoteRedemption(redeemLines, held, config).filter((q) => q.points > 0);
   return { folio: order.folio, customerId: order.customerId, quotes, ...redemptionTotal(quotes) } satisfies OrderPoints;
 }
 

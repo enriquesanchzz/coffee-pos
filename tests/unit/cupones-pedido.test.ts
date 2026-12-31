@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Prisma, type BusinessUnit } from "@prisma/client";
 import { DiscountError, discountAmountFor, type DiscountLine, type DiscountScope } from "../../lib/discount-rules";
-import { acceptedOrderDiscount, buildOrderPriceCaps, onlineOrderTotal, takeOrderPrice } from "../../lib/online-order-price";
+import { acceptedOrderDiscount, acceptedOrderPoints, buildOrderPriceCaps, onlineOrderTotal, takeOrderPrice } from "../../lib/online-order-price";
 import { computeReturnRefund } from "../../lib/return-math";
 import { buildOrderSlackMessage } from "../../lib/slack-message";
 
@@ -117,4 +117,23 @@ test("Slack dice el descuento y el mismo total", () => {
   const all = msg.blocks.map((b) => b.text?.text ?? "").join("\n");
   assert.match(all, /^Subtotal \$200\.00 · Descuento −\$20\.00 · Envío \$60\.00 · \*Total \$240\.00\*$/m);
   assert.match(msg.text, /\$240\.00/);
+});
+
+test("puntos del pedido: completo no cambia; al quitar piezas, la parte en puntos enteros hacia abajo", () => {
+  const items = [
+    { productVariantId: "a", unitPrice: 200, quantity: 2, eligible: true },
+    { productVariantId: "oferta", unitPrice: 500, quantity: 1, eligible: false },
+  ];
+  const sold = (a: number, oferta = 1) => [
+    { productVariantId: "a", quantity: a },
+    { productVariantId: "oferta", quantity: oferta },
+  ];
+  const held = { points: 15, amount: 15 };
+  assert.deepEqual(acceptedOrderPoints(held, items, sold(2)), held);
+  // Lo que se agrega en caja o la oferta que se quita no cambian los puntos.
+  assert.deepEqual(acceptedOrderPoints(held, items, sold(5, 0)), held);
+  assert.deepEqual(acceptedOrderPoints(held, items, sold(1)), { points: 7, amount: 7 });
+  assert.deepEqual(acceptedOrderPoints(held, items, sold(0)), { points: 0, amount: 0 });
+  // Con otro valor por punto, los pesos salen de los puntos enteros.
+  assert.deepEqual(acceptedOrderPoints({ points: 15, amount: 7.5 }, items, sold(1)), { points: 7, amount: 3.5 });
 });
