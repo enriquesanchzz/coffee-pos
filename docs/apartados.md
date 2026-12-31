@@ -1,13 +1,19 @@
 # Apartados
 
-Un cliente deja productos de Pet Shop apartados con un primer abono, los va pagando en abonos y se los lleva cuando termina de pagar.
+Un cliente deja productos de Pet Shop apartados con un anticipo, los va pagando en abonos y se los lleva cuando termina de pagar.
 
 ## Hacer un apartado (Punto de Venta)
 
-1. Arma la cuenta como siempre, solo con productos de Pet Shop, y elige al cliente.
-2. Toca **Apartar**.
-3. Elige el plazo para liquidar: 15, 30, 45 o 60 días.
-4. Captura el primer abono y su forma de pago: efectivo, tarjeta o transferencia. El primer abono es de al menos el 10% del total.
+1. Arma la cuenta como siempre y elige al cliente.
+2. Toca **Apartar**. Solo aparece si hay productos de Pet Shop, y no en cuentas retomadas ni en pedidos en línea.
+3. Elige la forma de pago y captura el **anticipo**, con el teclado o con 10%, 20% o 50%. El mínimo es el 10% del total, y el botón de 10% pone esa cantidad exacta.
+4. Toca **Apartar con $…**. En la confirmación puedes imprimir el ticket o enviarlo por WhatsApp.
+
+**Con cafetería en la misma cuenta** se aparta solo lo de Pet Shop. El café se queda en la cuenta: toca **Seguir con cafetería** para cobrarlo.
+
+Si el anticipo cubre el total no se aparta: se cobra como venta normal.
+
+**La fecha límite** sale del plazo de **Administración → Caja y turnos** (30 días por omisión, de 1 a 365). Cambiarlo no mueve los apartados que ya existen.
 
 Las piezas quedan **apartadas**: ni la caja ni la tienda en línea las venden mientras el apartado siga activo. El precio queda fijo; si baja antes de entregarlo, se cobra el precio más bajo.
 
@@ -40,6 +46,6 @@ Cada apartado, abono y cancelación queda en la **Bitácora**.
 - `lib/layaways.ts`: crear, abonar, cancelar y listar.
   - Un apartado es un `OnlineOrder` con `kind = APARTADO`.
   - Así reutiliza el apartado de piezas y el cobro de los pedidos en línea.
-- `lib/layaways-shared.ts`: el mínimo del primer abono, el saldo y el vencimiento. Sus pruebas unitarias están en `tests/unit/apartados.test.ts`.
-- `actions/layaways.ts`, `components/pos/layaway-dialog.tsx`, `app/apartados`, `components/apartados/layaway-board.tsx`.
+- `lib/layaways-shared.ts`: el anticipo mínimo, qué se puede apartar, el saldo y el vencimiento. Sus pruebas unitarias están en `tests/unit/apartados.test.ts`.
+- `actions/layaways.ts`, `components/pos/layaway-panel.tsx`, `app/apartados/ticket`, `app/apartados`, `components/apartados/layaway-board.tsx`.
 - Pruebas de navegador: `e2e/apartados.spec.ts`.

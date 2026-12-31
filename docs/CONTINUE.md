@@ -3843,3 +3843,13 @@ Fase 17 del rediseño. Sin migraciones, variables, rutas públicas ni pasos manu
 - **Entrar:** `?volver=carrito` regresa al carrito y `?volver=pedir` a los datos del pedido.
 - **En caja vale lo aceptado** (`acceptedOrderPoints` en `lib/online-order-price.ts`): los topes ya no se recalculan al cobrar. Si se quitan piezas, baja en proporción, a puntos enteros, y lo que sobra regresa.
 - **Unir clientes** (`lib/customer-merge.ts`): el saldo para usar y sus movimientos pasan al que se queda. Antes se perdían.
+
+## POS: apartados (31/12/2026)
+
+Fase 6 del rediseño. Trae la migración `20270125100000_plazo_apartados`, que solo agrega `branches.layawayDays`. Sin variables ni pasos manuales.
+
+- **Pantalla** (`components/pos/layaway-panel.tsx`): ocupa el lugar del cobro. El teclado es el mismo (`components/pos/cash-keypad.tsx`).
+- **Plazo configurable:** el servidor pone la fecha con `layawayDays`. El navegador ya no manda plazo.
+- **Cuenta mixta:** `isLayawayLine` decide qué se aparta (piezas de Pet Shop con existencias). Al terminar se quitan solo esas líneas y la cafetería sigue en la cuenta con su cliente.
+- **Enter no aparta:** un lector de códigos termina en Enter y podía registrar un anticipo equivocado.
+- **Ticket** en `/apartados/ticket/[orderId]`, solo con sesión de empleado.

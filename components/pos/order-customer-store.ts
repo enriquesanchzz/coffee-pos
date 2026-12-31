@@ -17,6 +17,7 @@ type OrderCustomerState = {
   domicilioOrigen: DomicilioOrigen;
   // Falta cliente o domicilio en "A domicilio": lo marca "Cobrar" antes de
   // abrir el cobro y se muestra junto al campo Cliente (auditoría dic 2026).
+  // "Apartar" también lo usa: sin cliente no se aparta.
   domicilioError: string | null;
   setDomicilioError: (error: string | null) => void;
   setSelectedCustomer: (customer: CustomerOption | null, verified?: boolean) => void;

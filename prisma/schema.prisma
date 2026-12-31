@@ -601,6 +601,7 @@ model Branch {
   shiftWarnHours              Int               @default(24) // el POS avisa si la caja lleva más horas abierta (H4)
   defaultOpeningCash          Decimal           @default(0) @db.Decimal(10, 2)
   cashDifferenceTolerance     Decimal           @default(0) @db.Decimal(10, 2) // diferencia de corte permitida sin motivo
+  layawayDays                 Int               @default(30) // plazo para liquidar un apartado
   // Lealtad
   loyaltyStampsPerReward      Int               @default(5) // legado: sellos, reemplazado por puntos (ver LoyaltyBalance)
   // Lealtad por puntos (Configuración → Lealtad). Cada negocio gana puntos

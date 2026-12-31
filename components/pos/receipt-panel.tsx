@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Check } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatCurrency } from "@/lib/utils";
+import { formatLongDate } from "@/lib/time";
 import { PAYMENT_METHOD_LABELS } from "@/lib/settings-shared";
 import type { PaymentMethod, SaleOrderType } from "@prisma/client";
 import type { SaleReceipt } from "./checkout-form";
@@ -29,6 +30,18 @@ export type TabConfirmation = {
   isNewTab: boolean;
 };
 
+// Confirmación de "Apartar" (layaway-panel.tsx).
+export type LayawayReceipt = {
+  id: string;
+  folio: string;
+  customer: { name: string };
+  total: number;
+  paid: number;
+  remaining: number;
+  dueAt: string;
+  whatsAppHref: string | null;
+};
+
 function tabConfirmationLabel(tc: TabConfirmation): string {
   if (tc.orderType === "CONSUMO_LOCAL") return `Mesa ${tc.tableNumber}`;
   const kind = tc.orderType === "DOMICILIO" ? "A domicilio" : "Para llevar";
@@ -42,14 +55,19 @@ export function ReceiptPanel({
   employeeId,
   saleReceipt,
   tabConfirmation,
+  layawayReceipt,
+  stillInCart,
   onClose,
 }: {
   employeeId: string;
   saleReceipt: SaleReceipt | null;
   tabConfirmation: TabConfirmation | null;
+  layawayReceipt: LayawayReceipt | null;
+  // Lo que quedó en la cuenta después de apartar ("cafetería · $27").
+  stillInCart: string | null;
   onClose: () => void;
 }) {
-  const open = saleReceipt !== null || tabConfirmation !== null;
+  const open = saleReceipt !== null || tabConfirmation !== null || layawayReceipt !== null;
 
   // Puntos que ganó el cliente con esta venta (si la venta tiene cliente),
   // para decírselo en el momento, además de en el ticket impreso.
@@ -70,7 +88,19 @@ export function ReceiptPanel({
   }, [saleId, employeeId]);
 
   if (!open) return null;
-  const title = saleReceipt ? "Venta registrada" : tabConfirmation?.isNewTab ? "Pedido dejado en espera" : "Cuenta actualizada";
+  const title = saleReceipt
+    ? "Venta registrada"
+    : layawayReceipt
+      ? "Apartado registrado"
+      : tabConfirmation?.isNewTab
+        ? "Pedido dejado en espera"
+        : "Cuenta actualizada";
+  const ticketHref = saleReceipt
+    ? `/pos/ticket/${saleReceipt.saleId}`
+    : layawayReceipt
+      ? `/apartados/ticket/${layawayReceipt.id}`
+      : null;
+  const whatsAppHref = (saleReceipt ?? layawayReceipt)?.whatsAppHref;
 
   // Efectivo: lo que hay que hacer ahora es entregar el cambio. En lo demás
   // el dato grande es el total.
@@ -151,6 +181,26 @@ export function ReceiptPanel({
               </div>
             )}
           </>
+        ) : layawayReceipt ? (
+          <div className="flex flex-col items-center gap-1 rounded-3xl bg-warning-muted p-6 text-center md:p-8">
+            <p className="flex w-full items-center justify-between gap-3 border-b border-border pb-4 text-left">
+              <span className="text-xl font-medium">Anticipo cobrado</span>
+              <span className="text-4xl font-bold tabular-nums" data-testid="anticipo-cobrado">
+                {formatCurrency(layawayReceipt.paid)}
+              </span>
+            </p>
+            <p className="mt-4 text-xl font-medium">Saldo pendiente</p>
+            <p className="max-w-full break-words text-6xl font-bold tabular-nums tracking-tight sm:text-7xl" data-testid="numero-grande">
+              {formatCurrency(layawayReceipt.remaining)}
+            </p>
+            <p className="mt-2 max-w-full break-words text-base">
+              {layawayReceipt.customer.name} · Total del apartado {formatCurrency(layawayReceipt.total)}
+            </p>
+            <p className="text-base">Recoger a más tardar el {formatLongDate(layawayReceipt.dueAt)}</p>
+            <p className="text-base text-muted-foreground" data-testid="folio-apartado">
+              Folio <span className="font-mono font-semibold">{layawayReceipt.folio}</span>
+            </p>
+          </div>
         ) : tabConfirmation ? (
           <div className="flex flex-col items-center gap-1 rounded-3xl bg-warning-muted p-6 text-center text-lg md:p-8">
             <p className="max-w-full break-words text-3xl font-bold">{tabConfirmationLabel(tabConfirmation)}</p>
@@ -167,19 +217,23 @@ export function ReceiptPanel({
         ) : null}
 
         <div className="grid gap-3 sm:auto-cols-fr sm:grid-flow-col">
-          {saleReceipt && (
-            <Link href={`/pos/ticket/${saleReceipt.saleId}`} target="_blank" className={secondary}>
+          {ticketHref && (
+            <Link href={ticketHref} target="_blank" className={secondary}>
               Imprimir ticket
             </Link>
           )}
-          {saleReceipt?.whatsAppHref && (
-            <a href={saleReceipt.whatsAppHref} target="_blank" rel="noopener noreferrer" className={secondary}>
+          {whatsAppHref && (
+            <a href={whatsAppHref} target="_blank" rel="noopener noreferrer" className={secondary}>
               Enviar por WhatsApp
             </a>
           )}
         </div>
         <Button className="min-h-16 w-full rounded-2xl text-xl font-semibold" onClick={onClose} autoFocus>
-          {saleReceipt ? "Nueva venta" : "Listo"}
+          {layawayReceipt && stillInCart
+            ? `Seguir con ${stillInCart}`
+            : saleReceipt || layawayReceipt
+              ? "Nueva venta"
+              : "Listo"}
         </Button>
       </div>
     </section>

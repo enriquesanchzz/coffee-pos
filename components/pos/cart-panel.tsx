@@ -18,8 +18,8 @@ import { OrderBar } from "./order-bar";
 import { useOrderCustomerStore } from "./order-customer-store";
 import { HeldTabsList } from "./open-tabs-dialog";
 import { CheckoutForm, type SaleReceipt } from "./checkout-form";
-import { LayawayDialog } from "./layaway-dialog";
-import { ReceiptPanel, type TabConfirmation } from "./receipt-panel";
+import { LayawayPanel } from "./layaway-panel";
+import { ReceiptPanel, type LayawayReceipt, type TabConfirmation } from "./receipt-panel";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CancelSaleDialog } from "@/components/caja/cancel-sale-dialog";
 import type { ShiftSaleRow } from "@/lib/shift";
@@ -29,6 +29,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { QuantityStepper } from "@/components/ui/quantity-stepper";
 import { MAX_LINE_QUANTITY } from "@/lib/constants";
 import { findAllergyConflicts } from "@/lib/allergens";
+import { isLayawayLine } from "@/lib/layaways-shared";
 import { Alert } from "@/components/ui/alert";
 import { withActionErrors, NetworkError } from "@/lib/action-result";
 import { randomId } from "@/lib/id";
@@ -116,9 +117,15 @@ export function CartPanel({
     clear,
   } = useCartStore();
   const notify = useToast();
-  // "Apartar" (lib/layaways.ts): solo con una cuenta nueva de Pet Shop.
-  const [layawayOpen, setLayawayOpen] = useState(false);
-  const canLayaway = lines.length > 0 && !activeTabId && !onlineOrder;
+  // "Apartar" (lib/layaways.ts): ocupa el lugar del cobro y toma solo las
+  // piezas de Pet Shop; la cafetería se queda en la cuenta. No en cuentas
+  // retomadas ni en pedidos en línea.
+  const [layawayMode, setLayawayMode] = useState(false);
+  const layawayLines = activeTabId || onlineOrder ? [] : lines.filter(isLayawayLine);
+  const canLayaway = layawayLines.length > 0;
+  useEffect(() => {
+    if (!checkoutOpen) setLayawayMode(false);
+  }, [checkoutOpen]);
   const [tabError, setTabError] = useState<string | null>(null);
   const [isSavingTab, startSavingTab] = useTransition();
   // Id de este intento de "dejar cuenta abierta"/"agregar ronda" (ver
@@ -161,8 +168,8 @@ export function CartPanel({
   // regresa a armar la venta.
   const nothingToCharge = lines.length === 0 && !activeTabId;
   useEffect(() => {
-    if (checkoutOpen && nothingToCharge) onCheckoutOpenChange(false);
-  }, [checkoutOpen, nothingToCharge, onCheckoutOpenChange]);
+    if (checkoutOpen && (nothingToCharge || (layawayMode && !canLayaway))) onCheckoutOpenChange(false);
+  }, [checkoutOpen, nothingToCharge, layawayMode, canLayaway, onCheckoutOpenChange]);
 
   // Cliente/domicilio: los captura la barra de la orden (OrderBar) y los lee
   // el cobro — ver order-customer-store.ts.
@@ -225,15 +232,19 @@ export function CartPanel({
   // abierta no avisaba nada, QA de octubre 2026).
   const [lastReceipt, setLastReceipt] = useState<SaleReceipt | null>(null);
   const [tabConfirmation, setTabConfirmation] = useState<TabConfirmation | null>(null);
-  const confirmationOpen = lastReceipt !== null || tabConfirmation !== null;
+  const [layawayReceipt, setLayawayReceipt] = useState<LayawayReceipt | null>(null);
+  const confirmationOpen = lastReceipt !== null || tabConfirmation !== null || layawayReceipt !== null;
+  const closeConfirmation = useCallback(() => {
+    setLastReceipt(null);
+    setTabConfirmation(null);
+    setLayawayReceipt(null);
+  }, []);
   useEffect(() => {
     onConfirmationOpenChange?.(confirmationOpen);
   }, [confirmationOpen, onConfirmationOpenChange]);
   useEffect(() => {
-    if (closeConfirmationSignal === 0) return;
-    setLastReceipt(null);
-    setTabConfirmation(null);
-  }, [closeConfirmationSignal]);
+    if (closeConfirmationSignal !== 0) closeConfirmation();
+  }, [closeConfirmationSignal, closeConfirmation]);
 
   function resetOrderState() {
     resetOrderCustomer();
@@ -290,6 +301,15 @@ export function CartPanel({
       },
       { placement: "catalogo" }
     );
+  }
+
+  // Se quita solo lo apartado: la cafetería sigue en la cuenta, con su cliente.
+  function handleLayawayCreated(receipt: LayawayReceipt, lineIds: string[]) {
+    for (const id of lineIds) removeLine(id);
+    setTabError(null);
+    setLayawayReceipt(receipt);
+    onCheckoutOpenChange(false);
+    if (useCartStore.getState().lines.length === 0) resetOrderState();
   }
 
   function handleConfirmed(receipt: SaleReceipt) {
@@ -501,15 +521,19 @@ export function CartPanel({
   // en uso: así "Atrás" no borra lo capturado en el cobro (recibido,
   // propina, descuento — QA-028). En tablet el cobro va en el lugar del
   // catálogo y la cuenta sigue a la vista; en celular la reemplaza.
-  const showCheckout = checkoutOpen && !confirmationOpen;
+  const payOpen = checkoutOpen && !confirmationOpen;
+  const showLayaway = payOpen && layawayMode && canLayaway;
+  const showCheckout = payOpen && !layawayMode;
   const settings = useBusinessSettings();
-  const pieces = lines.reduce((n, l) => n + l.quantity, 0);
+  const shownLines = showLayaway ? layawayLines : lines;
+  const stayTotal = showLayaway ? linesTotal(lines.filter((l) => !layawayLines.includes(l))) : 0;
+  const pieces = shownLines.reduce((n, l) => n + l.quantity, 0);
   const cartSubtotal = subtotal();
   // Con promociones, cliente (cupones, puntos, mayoreo) o pedido en línea el
   // monto final sale al cobrar: se rotula "Subtotal" (auditoría UX-07).
   const discountsPending = promotionsActive || selectedCustomer !== null || onlineOrder !== null || activeTabId !== null;
   const taxIncluded = includedTax(cartSubtotal, settings);
-  const groups = groupLinesByUnit(lines);
+  const groups = groupLinesByUnit(shownLines);
   const emptyButton = !confirmationOpen && lines.length > 0 && (
     <Button type="button" variant="ghost" className="h-11 px-2 text-base font-normal text-muted-foreground" onClick={emptyCart}>
       Vaciar
@@ -521,7 +545,7 @@ export function CartPanel({
       <div
         className={cn(
           "min-h-14 flex-shrink-0 items-center gap-2 border-b border-border px-2 md:hidden",
-          showCheckout || confirmationOpen ? "hidden" : "flex"
+          payOpen || confirmationOpen ? "hidden" : "flex"
         )}
       >
         <Button type="button" variant="ghost" className="h-11 w-11 px-0" onClick={onBack} aria-label="Seguir agregando">
@@ -534,14 +558,17 @@ export function CartPanel({
         employeeId={employeeId}
         saleReceipt={lastReceipt}
         tabConfirmation={tabConfirmation}
-        onClose={() => {
-          setLastReceipt(null);
-          setTabConfirmation(null);
-        }}
+        layawayReceipt={layawayReceipt}
+        stillInCart={
+          lines.length === 0
+            ? null
+            : `${lines.every((l) => l.businessUnit === "CAFE") ? "cafetería" : "la cuenta"} · ${formatCurrency(cartSubtotal)}`
+        }
+        onClose={closeConfirmation}
       />
       <div
         ref={accountRef}
-        className={cn("min-h-0 flex-1", confirmationOpen ? "hidden" : showCheckout && "hidden md:block")}
+        className={cn("min-h-0 flex-1", confirmationOpen ? "hidden" : payOpen && "hidden md:block")}
       >
     {/* Se recorre toda la columna (datos de la orden y productos) con Cobrar
         siempre a la vista abajo: con el domicilio abierto, dos zonas de
@@ -790,12 +817,18 @@ export function CartPanel({
             </ul>
           </section>
         ))}
+        {stayTotal > 0 && (
+          <p className="flex justify-between gap-2 rounded-xl bg-muted px-3 py-2.5 text-base text-muted-foreground" data-testid="se-queda">
+            Se queda en la cuenta
+            <span className="tabular-nums">{formatCurrency(stayTotal)}</span>
+          </p>
+        )}
       </div>
 
       <div
         className={cn(
           "sticky bottom-0 z-10 flex-shrink-0 border-t border-border bg-card px-4 pb-4 pt-3",
-          showCheckout && "hidden"
+          payOpen && "hidden"
         )}
       >
         <div className="mb-3 flex items-center justify-between gap-2">
@@ -838,8 +871,7 @@ export function CartPanel({
                 document.getElementById(!selectedCustomer ? "customer" : "domicilio-address")?.focus();
                 return;
               }
-              setLastReceipt(null);
-              setTabConfirmation(null);
+              closeConfirmation();
               onCheckoutOpenChange(true);
             }}
           >
@@ -857,7 +889,16 @@ export function CartPanel({
             <Button
               variant="outline"
               className="h-12 rounded-xl px-2 text-base font-semibold"
-              onClick={() => setLayawayOpen(true)}
+              onClick={() => {
+                if (!selectedCustomer) {
+                  setDomicilioError("Para apartar, busca o crea al cliente.");
+                  document.getElementById("customer")?.focus();
+                  return;
+                }
+                closeConfirmation();
+                setLayawayMode(true);
+                onCheckoutOpenChange(true);
+              }}
             >
               Apartar
             </Button>
@@ -899,20 +940,6 @@ export function CartPanel({
           exitTab();
         }}
         onCancel={() => setConfirmExitTab(false)}
-      />
-      <LayawayDialog
-        open={layawayOpen}
-        onOpenChange={setLayawayOpen}
-        lines={lines}
-        customer={selectedCustomer}
-        employeeId={employeeId}
-        shiftId={shiftId}
-        onCreated={({ folio, remaining }) => {
-          setLayawayOpen(false);
-          clear();
-          useOrderCustomerStore.getState().resetOrderCustomer();
-          notify(`Apartado ${folio} listo. Resta ${formatCurrency(remaining)}.`);
-        }}
       />
       <Dialog
         open={authRequest !== null}
@@ -980,6 +1007,17 @@ export function CartPanel({
         onCancel={() => onCheckoutOpenChange(false)}
         onPendingChange={handleChargingChange}
       />
+      {showLayaway && (
+        <LayawayPanel
+          lines={layawayLines}
+          customer={selectedCustomer}
+          employeeId={employeeId}
+          shiftId={shiftId}
+          onCreated={handleLayawayCreated}
+          onCancel={() => onCheckoutOpenChange(false)}
+          onPendingChange={handleChargingChange}
+        />
+      )}
     </div>
   );
 }

@@ -37,6 +37,7 @@ export function OrderBar({
     setDomicilioAddress,
     domicilioOrigen,
     setDomicilioOrigen,
+    setDomicilioError,
   } = useOrderCustomerStore();
   const isTable = orderType === "CONSUMO_LOCAL";
   // Fuera de Mesa, el nombre solo hace falta si no hay cliente elegido: con
@@ -53,7 +54,10 @@ export function OrderBar({
             type="button"
             aria-pressed={orderType === value}
             aria-label={ariaLabel}
-            onClick={() => setOrderType(value)}
+            onClick={() => {
+              setOrderType(value);
+              setDomicilioError(null);
+            }}
             className={cn(
               "h-11 rounded-xl text-base font-semibold transition-colors motion-reduce:transition-none",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",

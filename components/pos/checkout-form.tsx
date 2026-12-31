@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { PaymentMethod, DiscountType, ManualDiscountReason } from "@prisma/client";
 import type { DomicilioOrigen } from "@prisma/client";
 import { Button } from "@/components/ui/button";
-import { ChevronDown, ChevronLeft, Delete, Trash2, TriangleAlert } from "lucide-react";
+import { ChevronDown, ChevronLeft, Trash2, TriangleAlert } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
@@ -35,7 +35,8 @@ import type { CustomerOption } from "@/lib/customers";
 import { useCartStore, cartLineToSaleItemInput, lineUnitPrice } from "./cart-store";
 import { useOrderCustomerStore } from "./order-customer-store";
 import { suggestedCashAmounts } from "@/lib/cash-count";
-import { CASH_KEYS, isCashKey, pressCashKey } from "@/lib/cash-keypad";
+import { isCashKey, pressCashKey } from "@/lib/cash-keypad";
+import { CashKeypad } from "./cash-keypad";
 import { cafeShare, cafeTipBase, hasCafeLines, isHighTip as isHighTipFor, tipForPercent, type TipDiscount, type TipLine } from "@/lib/tips";
 import { saleFolio } from "@/lib/folio";
 import { saleWhatsAppHref } from "@/lib/sale-whatsapp";
@@ -1119,8 +1120,6 @@ export function CheckoutForm({
     ...paymentMethods,
     ...(paymentMethods.length > 1 ? [{ value: "DIVIDIR" as const, label: "Dividir" }] : []),
   ];
-  const keyClass =
-    "flex min-h-14 items-center justify-center rounded-2xl text-2xl font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40";
 
   return (
     <div className={open ? "contents" : "hidden"} onKeyDown={handleKeyDown}>
@@ -1521,51 +1520,15 @@ export function CheckoutForm({
                 <span className="hidden text-base text-muted-foreground lg:block">Confirma cuando veas el depósito.</span>
               )}
             </div>
-            <div
-              role="group"
-              aria-label="Teclado numérico"
-              className="order-5 col-span-2 grid grid-cols-3 gap-2 lg:col-span-1 lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:gap-2.5"
-            >
-              {CASH_KEYS.slice(0, 9).map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  disabled={!cashActive}
-                  onClick={() => typeCash(key)}
-                  className={cn(keyClass, "border border-border bg-card hover:bg-muted")}
-                >
-                  {key}
-                </button>
-              ))}
-              <button
-                type="button"
-                disabled={!cashActive}
-                onClick={() => {
-                  setCashReceived("");
-                  setCashPreset(false);
-                }}
-                className={cn(keyClass, "bg-secondary text-lg text-secondary-foreground hover:bg-secondary/80")}
-              >
-                Borrar
-              </button>
-              <button
-                type="button"
-                disabled={!cashActive}
-                onClick={() => typeCash("0")}
-                className={cn(keyClass, "border border-border bg-card hover:bg-muted")}
-              >
-                0
-              </button>
-              <button
-                type="button"
-                disabled={!cashActive}
-                onClick={() => typeCash("Backspace")}
-                aria-label="Quitar la última cifra"
-                className={cn(keyClass, "bg-secondary text-secondary-foreground hover:bg-secondary/80")}
-              >
-                <Delete className="h-7 w-7" aria-hidden="true" />
-              </button>
-            </div>
+            <CashKeypad
+              disabled={!cashActive}
+              onKey={typeCash}
+              onClear={() => {
+                setCashReceived("");
+                setCashPreset(false);
+              }}
+              className="order-5 col-span-2 lg:col-span-1 lg:col-start-2 lg:row-span-3 lg:row-start-1"
+            />
           </div>
         )}
         {!isSplit && method === "EFECTIVO" && cashReceivedNegative && (

@@ -4,7 +4,7 @@ import { prisma } from "./prisma";
 import { recordAudit } from "./audit";
 import { issueVoucher } from "./vouchers";
 import { availableByVariant, randomFolio, variantLabel } from "./online-store";
-import { abonoError, dueDateFrom, daysLeft, LAYAWAY_DUE_DAYS, LAYAWAY_METHODS, remainingBalance } from "./layaways-shared";
+import { abonoError, dueDateFrom, daysLeft, LAYAWAY_METHODS, remainingBalance } from "./layaways-shared";
 
 // Apartados: la caja aparta piezas de Pet Shop para un cliente, que las
 // paga en abonos y se las lleva al liquidar.
@@ -93,10 +93,8 @@ export async function createLayaway(input: {
   shiftId: string;
   customerId: string;
   items: { productVariantId: string; quantity: number }[];
-  dueDays: number;
   payment: LayawayPaymentInput;
 }) {
-  if (!(LAYAWAY_DUE_DAYS as readonly number[]).includes(input.dueDays)) throw new LayawayError("Elige el plazo del apartado.");
   assertMethod(input.payment.method);
   const quantities = new Map<string, number>();
   for (const item of input.items ?? []) {
@@ -135,7 +133,9 @@ export async function createLayaway(input: {
     if (error) throw new LayawayError(error);
 
     const voucher = await issueVoucher(tx, { amount: new Prisma.Decimal(0), customerId: customer.id });
-    const now = new Date();
+    // El plazo es el de Configuración → Caja, nunca el del navegador.
+    const { layawayDays } = await tx.branch.findUniqueOrThrow({ where: { id: shift.branchId }, select: { layawayDays: true } });
+    const dueAt = dueDateFrom(new Date(), layawayDays);
     const order = await tx.onlineOrder.create({
       data: {
         folio: randomFolio("APT"),
@@ -145,7 +145,7 @@ export async function createLayaway(input: {
         name: customer.name,
         phone: customer.phone ?? "",
         subtotal,
-        dueAt: dueDateFrom(now, input.dueDays),
+        dueAt,
         createdById: input.employeeId,
         voucherId: voucher.id,
         items: {
@@ -171,15 +171,23 @@ export async function createLayaway(input: {
       {
         action: "apartados.crear",
         actorId: input.employeeId,
-        summary: `Apartado ${order.folio} de ${customer.name} por $${subtotal.toFixed(2)}, primer abono $${input.payment.amount.toFixed(2)}`,
+        summary: `Apartado ${order.folio} de ${customer.name} por $${subtotal.toFixed(2)}, anticipo $${input.payment.amount.toFixed(2)}`,
         entityType: "OnlineOrder",
         entityId: order.id,
         branchId: shift.branchId,
-        details: { total: subtotal.toNumber(), abono: input.payment.amount, forma: input.payment.method, plazo: input.dueDays },
+        details: { total: subtotal.toNumber(), abono: input.payment.amount, forma: input.payment.method, plazo: layawayDays },
       },
       tx
     );
-    return { id: order.id, folio: order.folio, total: subtotal.toNumber(), remaining: remainingBalance(subtotal.toNumber(), input.payment.amount) };
+    return {
+      id: order.id,
+      folio: order.folio,
+      customer: { name: customer.name, phone: customer.phone },
+      total: subtotal.toNumber(),
+      paid: input.payment.amount,
+      remaining: remainingBalance(subtotal.toNumber(), input.payment.amount),
+      dueAt: dueAt.toISOString(),
+    };
   });
   return result;
 }
@@ -308,6 +316,11 @@ function toView(o: LayawayRow, now: Date): LayawayView {
       employee: p.employee.name,
     })),
   };
+}
+
+export async function getLayaway(id: string) {
+  const row = await prisma.onlineOrder.findUnique({ where: { id }, include: LAYAWAY_INCLUDE });
+  return row?.kind === "APARTADO" ? toView(row, new Date()) : null;
 }
 
 // Activos primero los que vencen antes; cerrados, los 50 más recientes.

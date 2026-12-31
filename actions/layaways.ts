@@ -40,7 +40,6 @@ export const createLayawayAction = safeAction(async function createLayawayAction
   shiftId: string;
   customerId: string;
   items: { productVariantId: string; quantity: number }[];
-  dueDays: number;
   payment: LayawayPaymentInput;
 }) {
   await requireSeller(input.employeeId);
