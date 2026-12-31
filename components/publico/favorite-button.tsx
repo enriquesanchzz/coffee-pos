@@ -11,14 +11,14 @@ export function FavoriteButton({
   productName,
   onToggled,
   className,
-  bordered = false,
+  onPhoto = false,
 }: {
   productId: string;
   productName: string;
   onToggled?: (message: string) => void;
   className?: string;
-  // Con borde, para fondos claros (detalle del producto).
-  bordered?: boolean;
+  // Círculo blanco de 48 px, sobre la foto del producto.
+  onPhoto?: boolean;
 }) {
   const saved = useStoreFavorites((s) => s.ids.includes(productId));
   const toggle = useStoreFavorites((s) => s.toggle);
@@ -34,14 +34,13 @@ export function FavoriteButton({
         setTouched(true);
         onToggled?.(now ? `${productName}: guardado en favoritos.` : `${productName}: quitado de favoritos.`);
       }}
-      className={cn("inline-flex h-11 w-11 items-center justify-center rounded-full", className)}
+      className={cn(
+        "inline-flex items-center justify-center rounded-full",
+        onPhoto ? "h-12 w-12 bg-pdp-surface" : "h-11 w-11",
+        className
+      )}
     >
-      <span
-        className={cn(
-          "inline-flex h-9 w-9 items-center justify-center rounded-full text-pdp-error",
-          bordered && "border border-pdp-border bg-pdp-surface"
-        )}
-      >
+      <span className="inline-flex h-9 w-9 items-center justify-center rounded-full text-pdp-error">
         <Heart
           key={String(saved)}
           className={cn("h-[22px] w-[22px]", saved && "fill-current", touched && "pdp-late")}

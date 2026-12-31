@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { db, expectSaleRegistered, hashPassword, loginAdmin, loginPin, PIN, stockOf } from "./helpers";
+import { db, expectSaleRegistered, hashPassword, loginAdmin, loginPin, PIN, stockOf, addFromProduct, openFold } from "./helpers";
 import { CLIP_MOCK_PORT, PUBLIC_PORT } from "../playwright.config";
 
 // Pago en línea con Clip (lib/online-payments.ts) contra un simulador local
@@ -192,17 +192,16 @@ test("Configuración: claves cifradas, sin mandarlas al navegador, y probar cone
 test("comprar pagando en línea: va a Clip, regresa pagado y en caja no se cobra otra vez", async ({ page }) => {
   const product = await db.productVariant.findUniqueOrThrow({ where: { id: variantId } });
   await page.goto(`${PUBLIC}/tienda/producto/${product.productId}`);
-  await expect(page.getByText(/pagas en línea(,| o) al/)).toBeVisible();
-  await page.getByRole("button", { name: /Agregar/ }).first().click();
-  await page.goto(`${PUBLIC}/tienda/carrito`);
+  await openFold(page, "Entrega y pago");
+  await expect(page.getByText(/Pagas en línea(,| o) al/)).toBeVisible();
+  await addFromProduct(page);
+  await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
   await page.getByRole("radio", { name: /Recoger en tienda/ }).check();
-  await expect(page.getByText("Total a pagar al recoger")).toBeVisible();
+  await expect(page.getByRole("radio", { name: /^Al recoger/ })).toBeChecked();
   await page.getByRole("radio", { name: /En línea, ahora/ }).check();
-  await expect(page.getByText("Total a pagar en línea")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ir a pagar · $349.50" })).toBeVisible();
   await page.getByLabel("Tu nombre").fill("Rosa Clip");
-  await page.getByLabel("Teléfono (WhatsApp)").fill(`39${STAMP}`);
-  await page.getByRole("button", { name: "Revisar pedido" }).click();
-  await expect(page.getByText("En línea, con tarjeta")).toBeVisible();
+  await page.getByLabel("Tu WhatsApp").fill(`39${STAMP}`);
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Ir a pagar" }).click();
   await expect(page.getByRole("heading", { name: "Clip simulado" })).toBeVisible();
@@ -227,11 +226,14 @@ test("comprar pagando en línea: va a Clip, regresa pagado y en caja no se cobra
   await expect(page.getByRole("heading", { name: "Falta tu pago" })).toBeVisible();
   await page.getByRole("link", { name: "Pagar $349.50" }).click();
   await page.getByRole("link", { name: "Pagar" }).click();
-  await expect(page.getByRole("heading", { name: "¡Gracias, Rosa!" })).toBeVisible();
+  // Recién pagado se celebra una vez; al recargar, solo dice cómo va.
+  await expect(page.getByRole("heading", { name: "¡Listo, Rosa!" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Recibimos tu pedido" })).toBeVisible();
   await expect(page.getByTestId("pedido-pagado")).toContainText("$349.50");
-  await expect(page.getByText(/pagas ahí/)).toHaveCount(0);
+  await expect(page.getByText(/Al recoger pagas/)).toHaveCount(0);
   await page.goto(`${PUBLIC}/tienda/carrito`);
-  await expect(page.getByRole("heading", { name: "Tu carrito está vacío" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Tu carrito tiene hambre" })).toBeVisible();
 
   const paid = await orderOf(order.folio);
   expect(paid.status).toBe("NUEVO");
@@ -411,6 +413,9 @@ test("cancelar un pedido pagado: pide permiso, reembolsa, y si Clip falla se pue
   expect((await orderOf(folio)).voucher!.balance.toNumber()).toBe(349.5);
   await page.goto(`${PUBLIC}/tienda/pedido/${token}`);
   await expect(page.getByText(/Te vamos a reembolsar \$349\.50/)).toBeVisible();
+  // El motivo va en su renglón, y a quien pagó no se le dice que no se cobró.
+  await expect(page.getByText("Motivo: Se maltrató la pieza", { exact: true })).toBeVisible();
+  await expect(page.getByText(/No se te cobró nada/)).toHaveCount(0);
 
   // Sin respuesta: no se sabe si se hizo, y el doble clic no lo repite.
   await page.goto("/pedidos?estado=pagos");

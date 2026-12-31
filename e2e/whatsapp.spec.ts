@@ -149,7 +149,9 @@ test("pedido en línea: recibido y listo salen solos; el cliente escribe al núm
 
   // "Escríbenos" lleva al WhatsApp de la tienda.
   await page.goto(`${PUBLIC}/tienda/pedido/${publicToken}`);
-  await expect(page.getByRole("link", { name: "Escríbenos por WhatsApp" })).toHaveAttribute("href", /wa\.me\/523331112222/);
+  await expect(page.getByRole("link", { name: "¿Cambiar o cancelar? Escríbenos" })).toHaveAttribute("href", /wa\.me\/523331112222/);
+  // Con los avisos encendidos se promete el aviso.
+  await expect(page.getByText("Te avisamos por WhatsApp cuando esté listo.")).toBeVisible();
 
   await loginPin(page, PIN.luis);
   await page.goto("/pedidos");

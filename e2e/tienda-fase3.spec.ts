@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { Prisma } from "@prisma/client";
-import { db, loginAdmin } from "./helpers";
+import { db, loginAdmin, openFold } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Tienda, Fase 3 (auditoría 15/12/2026): ficha del producto arriba de la
@@ -126,9 +126,13 @@ test.describe("celular", () => {
     await noOverflow(page);
   });
 
-  test("ficha de ropa: talla, medidas, peso, razas, estado, guía y Ver más", async ({ page }) => {
+  test("ficha de ropa: talla, medidas, peso, razas, estado, guía y descripción, plegados", async ({ page }) => {
     await page.goto(`${PUBLIC}/tienda/producto/${ids.sueter}`);
     const sheet = page.getByRole("region", { name: "Ficha del producto" });
+    // Plegada: la ficha y la descripción larga no estorban hasta abrirla.
+    await expect(sheet).toBeHidden();
+    await expect(page.locator("#descripcion-producto")).toBeHidden();
+    await openFold(page, "¿Le queda?");
     await expect(sheet.locator("dt", { hasText: /^Talla$/ })).toBeVisible();
     await expect(sheet.locator("dd", { hasText: /^M$/ })).toBeVisible();
     await expect(sheet.getByText("Cuello 28 cm · Pecho 40 cm · Lomo 30 cm")).toBeVisible();
@@ -142,13 +146,8 @@ test.describe("celular", () => {
     const descY = (await page.locator("#descripcion-producto").boundingBox())!.y;
     expect(sheetY).toBeLessThan(descY);
 
-    // Descripción larga: recortada con "Ver más".
-    const more = page.getByRole("button", { name: "Ver más" });
-    await expect(more).toHaveAttribute("aria-expanded", "false");
-    const collapsed = (await page.locator("#descripcion-producto").boundingBox())!.height;
-    await more.click();
-    await expect(page.getByRole("button", { name: "Ver menos" })).toHaveAttribute("aria-expanded", "true");
-    expect((await page.locator("#descripcion-producto").boundingBox())!.height).toBeGreaterThan(collapsed);
+    // La descripción se lee completa, sin otro botón.
+    await expect(page.getByRole("button", { name: "Ver más" })).toHaveCount(0);
 
     // Guía de tallas: la tabla de Configuración, con la talla de la prenda marcada.
     await sheet.getByRole("button", { name: "Guía de tallas" }).click();
@@ -165,16 +164,15 @@ test.describe("celular", () => {
   test("ficha de juguete: mordida, tamaño de perro y puntos clave; sin guía", async ({ page }) => {
     await page.goto(`${PUBLIC}/tienda/producto/${ids.juguete}`);
     const sheet = page.getByRole("region", { name: "Ficha del producto" });
+    await openFold(page, "¿Le queda?");
     await expect(sheet.getByText("Fuerte")).toBeVisible();
     await expect(sheet.getByText("Grande", { exact: true })).toBeVisible();
-    await expect(sheet.getByRole("listitem")).toHaveText([
+    await expect(page.getByRole("list", { name: "Lo más importante" }).getByRole("listitem")).toHaveText([
       "Madera natural libre de BPA",
       "Ayuda a limpiar los dientes",
       "No se astilla",
     ]);
     await expect(sheet.getByRole("button", { name: "Guía de tallas" })).toHaveCount(0);
-    // Descripción corta: sin "Ver más".
-    await expect(page.getByRole("button", { name: "Ver más" })).toHaveCount(0);
     await noOverflow(page);
   });
 });

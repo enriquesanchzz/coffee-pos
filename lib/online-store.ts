@@ -1086,6 +1086,8 @@ export type OnlineOrderView = {
   deliveryFee: number;
   // Cupón que usó al pedir; null = sin cupón. El total ya lo trae restado.
   discount: { amount: number; label: string } | null;
+  // Puntos con que pagó una parte (al cancelar, regresan a su saldo).
+  pointsUsed: number;
   total: number;
   // Pago en línea con Clip; null = paga al recibir. due: lo que falta cobrarle.
   payment: {
@@ -1143,6 +1145,7 @@ export function toOrderView(order: Prisma.OnlineOrderGetPayload<{ include: typeo
       : order.pointsDiscount.gt(0)
         ? { amount: order.pointsDiscount.toNumber(), label: `Puntos (${order.pointsUsed.toLocaleString("es-MX")} pts)` }
         : null,
+    pointsUsed: order.pointsUsed,
     total,
     payment,
     due: amountDue(total, payment),

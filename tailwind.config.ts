@@ -54,6 +54,7 @@ const config: Config = {
           surface: "var(--pdp-surface)",
           "text-2": "var(--pdp-text-2)",
           error: "var(--pdp-error)",
+          ok: "var(--pdp-ok)",
           border: "var(--pdp-border)",
           "border-input": "var(--pdp-border-input)",
           "tint-1": "var(--pdp-tint-1)",

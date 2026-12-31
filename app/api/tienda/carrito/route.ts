@@ -19,13 +19,15 @@ export async function GET(request: Request) {
     .filter((id) => /^[A-Za-z0-9_-]{1,40}$/.test(id))
     .slice(0, 50);
   const variants = ids.length ? await getStoreVariants(ids) : [];
-  // Con &sugerencias=1: "Agrega a tu pedido" (lib/complements.ts).
+  // Con &sugerencias=1: la sugerencia del carrito (lib/complements.ts).
   const complements =
-    params.get("sugerencias") === "1" && variants.length ? await getStoreComplements(variants.map((v) => v.productId)) : undefined;
+    params.get("sugerencias") === "1" && variants.length
+      ? await getStoreComplements(variants.map((v) => v.productId), { limit: 1, quickAdd: true })
+      : undefined;
   return NextResponse.json({ variants, complements }, { headers: { "Cache-Control": "no-store" } });
 }
 
-// POST: guarda el carrito al llegar a "Revisar pedido" (para recordárselo si
+// POST: guarda el carrito al escribir nombre y teléfono (para recordárselo si
 // no termina). Ruta y no Server Action: ver server.js.
 export async function POST(request: Request) {
   const body = await readJsonObject(request, 8_000);

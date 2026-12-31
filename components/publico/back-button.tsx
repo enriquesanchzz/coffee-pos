@@ -25,10 +25,13 @@ export function BackButton({
   label,
   fallbackHref,
   className,
+  iconOnly = false,
 }: {
   label: string;
   fallbackHref: string;
   className?: string;
+  // Solo la flecha, redonda (sobre la foto del producto en celular).
+  iconOnly?: boolean;
 }) {
   const router = useRouter();
   return (
@@ -38,13 +41,16 @@ export function BackButton({
         if (storeVisits > 1) router.back();
         else router.push(fallbackHref);
       }}
+      aria-label={iconOnly ? label : undefined}
       className={cn(
-        "inline-flex h-11 items-center gap-1 self-start rounded-full border border-pdp-border bg-pdp-surface pl-2.5 pr-4 text-sm font-semibold text-pdp-ink hover:border-pdp-ink",
+        iconOnly
+          ? "inline-flex h-12 w-12 items-center justify-center rounded-full bg-pdp-surface text-pdp-ink"
+          : "inline-flex h-11 items-center gap-1 self-start rounded-full border border-pdp-border bg-pdp-surface pl-2.5 pr-4 text-sm font-semibold text-pdp-ink hover:border-pdp-ink",
         className
       )}
     >
-      <ChevronLeft className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
-      {label}
+      <ChevronLeft className={iconOnly ? "h-6 w-6" : "h-5 w-5"} strokeWidth={2} aria-hidden="true" />
+      {!iconOnly && label}
     </button>
   );
 }

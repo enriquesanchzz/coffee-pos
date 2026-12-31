@@ -52,7 +52,9 @@ test("detalle con nombre largo: la página no se ensancha y el encabezado se ve"
   expect(scroll).toBeLessThanOrEqual(client);
   // En producto no hay barra de abajo: el carrito sigue arriba.
   await expect(page.getByRole("navigation", { name: "Principal" })).toHaveCount(0);
-  await expect(page.getByTestId("pildora-carrito")).toBeVisible();
+  await page.getByRole("button", { name: /^Lo quiero/ }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("link", { name: "Carrito: 1 pieza" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Seguir viendo" })).toBeVisible();
 });
 

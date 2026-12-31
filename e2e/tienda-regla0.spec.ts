@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { db, loginAdmin, onlyDeliveryZone } from "./helpers";
+import { db, loginAdmin, onlyDeliveryZone, addFromProduct, openFold } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Tienda, Regla 0 y Fase 1 (auditoría 15/12/2026): los datos del negocio
@@ -133,21 +133,30 @@ test("pie: domicilio con ciudad, horario armado y cada número con su etiqueta",
 
 test("la ficha dice zona, costo y desde cuánto es gratis el envío", async ({ page }) => {
   await page.goto(`${PUBLIC}/tienda/producto/${ids.featured}`);
+  await openFold(page, "Entrega y pago");
   await expect(page.getByText("Te lo llevamos en zona urbana de Villa Ejemplo")).toBeVisible();
-  await expect(page.getByText(/Envío \$35\.00 · Gratis desde \$150\.00/)).toBeVisible();
-  await expect(page.getByText("MXN · pagas al recibir")).toBeVisible();
+  await expect(page.getByText(/Envío \$35 · Gratis desde \$150/)).toBeVisible();
+  await expect(page.getByText("Pagas al recibir")).toBeVisible();
 });
 
 test("el carrito dice cuánto falta para el envío gratis y cuándo ya es gratis", async ({ page }) => {
   await page.goto(`${PUBLIC}/tienda/producto/${ids.featured}`);
-  await page.getByRole("button", { name: "Agregar al carrito" }).click();
+  await addFromProduct(page);
   await page.goto(`${PUBLIC}/tienda/carrito`);
-  await expect(page.getByText("Te faltan $50.00 para envío gratis.")).toBeVisible();
-  await expect(page.getByText("Pagas al recibir: efectivo o transferencia.")).toBeVisible();
-  await expect(page.getByText("Total a pagar al recibir")).toBeVisible();
+  const bar = page.getByTestId("barra-envio");
+  await expect(bar).toContainText("Envío $35. Con $50 más, es gratis");
+  await expect(page.getByTestId("carrito-total")).toHaveText("Total con envío$135");
+  await page.getByRole("button", { name: "Pedir" }).click();
+  await expect(page.getByText("Con $50 más, tu envío es gratis.")).toBeVisible();
+  await expect(page.getByTestId("pedir-pago")).toHaveText("Pagas al recibirEfectivo o transferencia");
+  await expect(page.getByTestId("pedir-total")).toContainText("$135");
+  await page.goBack();
   await page.getByRole("button", { name: `Agregar uno de ${NAMES.featured}` }).click();
-  await expect(page.getByText("¡Tu envío es gratis!")).toBeVisible();
-  await expect(page.getByText(/Te faltan/)).toHaveCount(0);
+  await expect(bar).toContainText("¡Envío gratis!");
+  await expect(page.getByTestId("carrito-total")).toHaveText("Total con envío$200");
+  await page.getByRole("button", { name: "Pedir" }).click();
+  await expect(page.getByRole("definition").filter({ hasText: "Gratis" })).toBeVisible();
+  await expect(page.getByText(/tu envío es gratis/)).toHaveCount(0);
 });
 
 test("recomendados: destacada, luego la más reciente y la agotada al final", async ({ page }) => {

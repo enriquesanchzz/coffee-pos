@@ -6,6 +6,7 @@ import { contactWhatsApp, displayPhone, mapsUrl, openingHours, publicAddress } f
 import { socialLinks } from "@/lib/social-links";
 import { fontJost } from "@/lib/fonts";
 import { CartFly } from "./cart-fly";
+import { CartPanel } from "./store-cart-panel";
 import { StoreNav, StoreTabBar } from "./store-nav";
 import { StoreVisitTracker } from "./store-analytics";
 import { getSignedInCustomer } from "@/lib/customer-account";
@@ -44,6 +45,8 @@ export async function StoreShell({
     | "storeOpen"
     | "storeComingSoon"
     | "publicShowAddress"
+    | "storeDeliveryEnabled"
+    | "deliveryZones"
   >;
   children: React.ReactNode;
   wide?: boolean;
@@ -130,8 +133,9 @@ export async function StoreShell({
     <div className={cn("pdp group/shell flex min-h-screen flex-col", fontJost.variable)}>
       <StoreVisitTracker />
       {/* Miel solo en la portada (data-vista, store-catalog.tsx). En el
-          celular, las listas y la búsqueda llevan su propio "Volver". */}
-      <header className="bg-pdp-bg group-has-[[data-vista=portada]]/shell:bg-pdp-honey max-md:group-has-[[data-vista=lista]]/shell:hidden md:sticky md:top-0 md:z-30">
+          celular, las listas, la búsqueda, el producto y el carrito llevan su
+          propio "Volver". */}
+      <header className="bg-pdp-bg group-has-[[data-vista=portada]]/shell:bg-pdp-honey max-md:group-has-[[data-testid=pedido-celebracion]]/shell:bg-pdp-honey max-md:group-has-[[data-vista=lista],[data-vista=producto],[data-vista=carrito]]/shell:hidden md:sticky md:top-0 md:z-30">
         <div className="mx-auto flex w-full max-w-[1200px] items-center justify-between gap-3 px-4 py-2.5 md:px-6 md:py-3.5">
           <Link
             href={homeHref}
@@ -145,7 +149,9 @@ export async function StoreShell({
 
       <main className={cn("mx-auto w-full flex-1 px-5", wide ? "max-w-[1200px]" : "max-w-md", mainClassName)}>{children}</main>
 
-      <footer className="pdp-dark mt-10 bg-pdp-ink text-pdp-bg">
+      {/* Al pedir no hay pie: manda el botón. En el producto deja lugar al
+          botón fijo del celular. */}
+      <footer className="pdp-dark mt-10 bg-pdp-ink text-pdp-bg group-has-[[data-vista=carrito]]/shell:hidden max-[899px]:group-has-[[data-vista=producto]]/shell:pb-24">
         <div className="mx-auto flex w-full max-w-[1200px] flex-wrap gap-x-7 px-4 py-4 text-base md:px-6">
           {contact && (
             <a href={`https://wa.me/${contact.digits}`} target="_blank" rel="noopener noreferrer" className={link}>
@@ -194,6 +200,12 @@ export async function StoreShell({
         <Suspense>
           <StoreTabBar signedIn={signedIn} />
           <CartFly />
+          <CartPanel
+            delivery={{
+              enabled: settings.storeDeliveryEnabled,
+              zones: settings.deliveryZones.map(({ fee, freeFrom }) => ({ fee, freeFrom })),
+            }}
+          />
         </Suspense>
       )}
     </div>

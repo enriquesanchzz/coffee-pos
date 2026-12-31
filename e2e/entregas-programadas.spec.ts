@@ -102,21 +102,19 @@ test("el cliente elige qué día recibe su pedido", async ({ page }) => {
   await page.evaluate((id) => {
     localStorage.setItem("pata-de-perro-carrito", JSON.stringify({ state: { lines: [{ variantId: id, quantity: 1 }] }, version: 0 }));
   }, variantId);
-  await page.goto(`${PUBLIC}/tienda/carrito`);
+  await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
   await page.getByRole("radio", { name: /Envío a domicilio/ }).check();
   const dates = page.getByRole("radiogroup", { name: "¿Qué día te lo llevamos?" });
   await expect(dates.getByRole("radio")).toHaveCount(6);
   await expect(dates.getByRole("radio").first()).toHaveAccessibleName(/^Mañana/);
   await page.getByLabel("Tu nombre").fill(`Cliente Ruta ${STAMP}`);
-  await page.getByLabel("Teléfono (WhatsApp)").fill(PHONE);
-  await page.getByLabel("Dirección de entrega").fill("Calle Ruta 9");
-  await page.getByRole("button", { name: "Revisar pedido" }).click();
+  await page.getByLabel("Tu WhatsApp").fill(PHONE);
+  await page.getByLabel("Calle, número y colonia").fill("Calle Ruta 9");
+  await page.getByLabel(/Acepto el/).check();
+  await page.getByRole("button", { name: "Hacer pedido" }).click();
   await expect(page.getByText("Elige qué día quieres recibir tu pedido.").first()).toBeVisible();
 
   await dates.getByRole("radio").first().check();
-  await page.getByRole("button", { name: "Revisar pedido" }).click();
-  await expect(page.getByText(/Envío a domicilio: Calle Ruta 9\. Llega el mañana, /)).toBeVisible();
-  await page.getByLabel(/acepto el/).check();
   await page.getByRole("button", { name: "Hacer pedido" }).click();
   await page.waitForURL(/\/tienda\/pedido\/[a-z0-9]+$/);
   await expect(page.getByTestId("pedido-fecha-entrega")).toContainText("Llega el mañana, ");

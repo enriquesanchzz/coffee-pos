@@ -7,6 +7,7 @@ import { pointsForSplit, type EarnRule } from "./loyalty-earn";
 import { earnableByUnit } from "./loyalty-redeem-shared";
 import { tierRewardAmount } from "./loyalty-tier-reward";
 import { creditSaleWallet, earnPercentByVariant, revertSaleWallet, saleRedemptionByUnit } from "./loyalty-wallet";
+import { onlineOrderTotal } from "./online-order-price";
 
 // Lealtad por puntos (reemplaza los sellos). Reglas:
 //
@@ -124,6 +125,54 @@ async function saleUnitSplit(db: Db, saleId: string) {
     unitNet,
     redeemed
   );
+}
+
+// Puntos que deja un pedido en línea, para su página: los que ya sumó si se
+// cobró; si no, los que sumaría al cobrarse tal como se pidió (la misma
+// cuenta que saleUnitSplit).
+export async function orderEarnedPoints(db: Db, orderId: string): Promise<number> {
+  const order = await db.onlineOrder.findUniqueOrThrow({
+    where: { id: orderId },
+    select: {
+      saleId: true,
+      customerId: true,
+      subtotal: true,
+      discountTotal: true,
+      pointsDiscount: true,
+      deliveryFee: true,
+      discountCode: { select: { businessUnit: true, productVariantId: true } },
+      deliveryZone: { select: { variantId: true } },
+      items: { select: { productVariantId: true, unitPrice: true, listPrice: true, quantity: true } },
+    },
+  });
+  if (!order.customerId) return 0;
+  if (order.saleId) {
+    const { _sum } = await db.loyaltyPointsEntry.aggregate({
+      where: { saleId: order.saleId, customerId: order.customerId, program: "GLOBAL", reason: { in: ["VENTA", "CONVERSION", "CANCELACION"] } },
+      _sum: { points: true },
+    });
+    return Math.max(0, _sum.points ?? 0);
+  }
+  const lines = [
+    ...order.items.map((i) => ({
+      productVariantId: i.productVariantId,
+      amount: i.unitPrice.mul(i.quantity).toNumber(),
+      // Un precio de oferta no lleva cupón (lib/discount-rules.ts).
+      discountable: i.listPrice === null,
+    })),
+    ...(order.deliveryZone && order.deliveryFee.gt(0)
+      ? [{ productVariantId: order.deliveryZone.variantId, amount: order.deliveryFee.toNumber(), discountable: !order.discountCode }]
+      : []),
+  ].map((l) => ({ ...l, unit: "PET_SHOP" as const }));
+  const usedPoints = order.pointsDiscount.toNumber();
+  const [config, percents] = await Promise.all([loadLoyaltyConfig(db), earnPercentByVariant(db, lines.map((l) => l.productVariantId))]);
+  const net = netByUnit(lines, onlineOrderTotal(order) + usedPoints, order.discountCode);
+  const earnable = earnableByUnit(
+    lines.map((l) => ({ unit: l.unit, amount: l.amount, earnPercent: percents.get(l.productVariantId) ?? 100 })),
+    net,
+    { CAFE: 0, PET_SHOP: usedPoints }
+  );
+  return pointsForSplit(earnable, config.earn).GLOBAL;
 }
 
 // Un movimiento de puntos a la vez por cliente. NO KEY UPDATE (y no UPDATE)

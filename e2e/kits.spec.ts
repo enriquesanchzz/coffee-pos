@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addProduct, db, loginAdmin, loginPin, payExactCash, pickOption, PIN, stockOf } from "./helpers";
+import { addProduct, db, loginAdmin, loginPin, payExactCash, pickOption, PIN, stockOf, orderFromProduct } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 import { DEFAULT_BRANCH_ID as BRANCH, DEFAULT_STOCK_LOCATION_ID as LOCATION } from "../lib/constants";
 
@@ -118,20 +118,18 @@ test("en caja el kit descuenta cada pieza", async ({ page }) => {
 test("en la tienda muestra lo que trae y el pedido aparta sus piezas", async ({ page }) => {
   await page.goto(`${PUBLIC}/tienda`);
   await page.getByRole("searchbox", { name: "Buscar productos" }).fill(KIT);
+  // Antes de filtrar, la portada puede mostrarlo en dos secciones.
+  await expect(page.getByTestId("tarjeta-producto")).toHaveCount(1);
   await page.getByRole("link", { name: KIT, exact: true }).click();
   await expect(page.getByRole("heading", { name: KIT })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Este kit trae" })).toBeVisible();
   await expect(page.getByText(`2 × ${COLLAR}`)).toBeVisible();
-  await page.getByRole("button", { name: "Agregar al carrito" }).click();
-  await page.getByRole("link", { name: "Ver carrito" }).click();
-
-  await expect(page.getByRole("heading", { name: "Tu carrito" })).toBeVisible();
+  await orderFromProduct(page);
   const pickup = page.getByRole("radio", { name: /Recoger en tienda/ });
   if (await pickup.count()) await pickup.check();
   await page.getByLabel("Tu nombre").fill(`Cliente Kit ${STAMP}`);
-  await page.getByLabel("Teléfono (WhatsApp)").fill(PHONE);
-  await page.getByRole("button", { name: "Revisar pedido" }).click();
-  await page.getByLabel(/acepto el/).check();
+  await page.getByLabel("Tu WhatsApp").fill(PHONE);
+  await page.getByLabel(/Acepto el/).check();
   await page.getByRole("button", { name: "Hacer pedido" }).click();
   await page.waitForURL(/\/tienda\/pedido\/[a-z0-9]+$/);
 
@@ -141,7 +139,7 @@ test("en la tienda muestra lo que trae y el pedido aparta sus piezas", async ({ 
   const correaProduct = await db.product.findFirstOrThrow({ where: { name: CORREA } });
   await page.goto(`${PUBLIC}/tienda/producto/${correaProduct.id}`);
   await expect(page.getByRole("heading", { name: CORREA })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Agregar al carrito" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Lo quiero/ })).toHaveCount(0);
 
   await loginAdmin(page);
   await page.goto("/productos/kits");
