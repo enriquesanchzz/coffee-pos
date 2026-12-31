@@ -67,13 +67,12 @@ async function answer(page: Page, question: string, option: string | RegExp) {
 
 test("del catálogo al quiz y a las recomendaciones que sí le quedan", async ({ page }) => {
   await page.goto(`${PUBLIC}/tienda`);
-  await page.getByTestId("quiz-link").click();
-  await expect(page).toHaveURL(/\/tienda\/quiz$/);
+  await page.getByTestId("quiz-link").getByRole("link", { name: "Tengo perro" }).click();
+  await expect(page).toHaveURL(/\/tienda\/quiz\?mascota=perro$/);
 
-  // La de gato solo sale si la tienda tiene algo para gato.
+  // "Perro" ya viene contestado: sigue el tamaño.
   const quiz = page.getByTestId("quiz");
-  await expect(quiz.getByText(/^Pregunta 1 de/)).toBeVisible();
-  if (await page.getByRole("group", { name: "¿Para quién es?" }).isVisible()) await answer(page, "¿Para quién es?", "Perro");
+  await expect(quiz.getByText(/^Pregunta [12] de/)).toBeVisible();
   await answer(page, "¿De qué tamaño es tu perro?", "Mediano");
   await answer(page, "¿Cómo muerde sus juguetes?", /^Fuerte/);
   await answer(page, "¿Qué estás buscando?", CATEGORY);

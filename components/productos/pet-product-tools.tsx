@@ -23,6 +23,7 @@ import {
   KEY_POINTS_MAX,
   type ChewLevelValue,
   type ItemConditionValue,
+  TAGLINE_LENGTH,
 } from "@/lib/store-sheet";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -96,6 +97,7 @@ export function PetProductTools({
   const [dogSizes, setDogSizes] = useState<DogSizeValue[]>(product.dogSizes);
   const savedDogSizes = product.dogSizes.join(",");
   const [description, setDescription] = useState(product.onlineDescription ?? "");
+  const [tagline, setTagline] = useState(product.tagline ?? "");
   const [brand, setBrand] = useState(product.brand ?? "");
   const savedPhotos = [product.imageUrl, ...product.imageUrls].filter((u): u is string => !!u);
   const savedPhotosKey = savedPhotos.join("|");
@@ -105,9 +107,10 @@ export function PetProductTools({
     setFeatured(product.featured);
     setDogSizes(savedDogSizes ? (savedDogSizes.split(",") as DogSizeValue[]) : []);
     setDescription(product.onlineDescription ?? "");
+    setTagline(product.tagline ?? "");
     setBrand(product.brand ?? "");
     setPhotos(savedPhotosKey ? savedPhotosKey.split("|") : []);
-  }, [product.id, product.showOnline, product.featured, savedDogSizes, product.onlineDescription, product.brand, savedPhotosKey]);
+  }, [product.id, product.showOnline, product.featured, savedDogSizes, product.onlineDescription, product.tagline, product.brand, savedPhotosKey]);
   // Ficha (ropa: estado, razas y medidas; juguetes: mordida y puntos clave).
   const savedSheet = useMemo(() => sheetFromProduct(product), [product]);
   const savedSheetKey = JSON.stringify(savedSheet);
@@ -128,6 +131,7 @@ export function PetProductTools({
     DOG_SIZES.filter((d) => dogSizes.includes(d.value)).map((d) => d.value).join(",") !== savedDogSizes ||
     brand.trim() !== (product.brand ?? "") ||
     description.trim() !== (product.onlineDescription ?? "") ||
+    tagline.trim() !== (product.tagline ?? "") ||
     photos.join("|") !== savedPhotosKey ||
     JSON.stringify(sheet) !== savedSheetKey;
 
@@ -142,6 +146,7 @@ export function PetProductTools({
           featured,
           dogSizes,
           onlineDescription: description,
+          tagline,
           brand,
           photos,
           condition: sheet.condition || null,
@@ -203,6 +208,19 @@ export function PetProductTools({
           />
           <BrandInput id={`brand-${product.id}`} value={brand} onChange={setBrand} brands={brands} />
           <div className="flex flex-col gap-1">
+            <Label htmlFor={`tagline-${product.id}`}>Frase de la portada (opcional)</Label>
+            <Input
+              id={`tagline-${product.id}`}
+              maxLength={TAGLINE_LENGTH}
+              value={tagline}
+              onChange={(e) => setTagline(e.target.value)}
+              placeholder="ej. Que duerma como rey."
+            />
+            <span className="text-xs text-muted-foreground">
+              Título grande cuando es producto destacado. Hasta {TAGLINE_LENGTH} caracteres; vacía = su nombre.
+            </span>
+          </div>
+          <div className="flex flex-col gap-1">
             <Label htmlFor={`online-description-${product.id}`}>Descripción (opcional)</Label>
             <textarea
               id={`online-description-${product.id}`}
@@ -226,7 +244,7 @@ export function PetProductTools({
             <span>
               <span className="font-medium">Destacado</span>
               <span className="block text-muted-foreground">
-                Sale primero en &quot;Recomendados&quot; de la tienda (mientras tenga piezas).
+                Sale primero en la tienda y hasta 3 son el producto estrella de la portada (mientras tengan piezas).
               </span>
             </span>
           </label>

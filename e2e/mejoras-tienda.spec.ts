@@ -93,7 +93,7 @@ test("filtro por marca, con link que se puede compartir, y búsqueda por marca",
   await expect(page.getByRole("link", { name: new RegExp(B) })).toHaveCount(0);
 
   await page.goto(`${PUBLIC}/tienda`);
-  await page.getByLabel("Buscar productos").fill(BRAND);
+  await page.getByRole("searchbox", { name: "Buscar productos" }).fill(BRAND);
   await expect(page.getByText("1 producto", { exact: true })).toBeVisible();
 });
 

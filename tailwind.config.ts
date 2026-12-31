@@ -50,6 +50,7 @@ const config: Config = {
           "honey-dark": "var(--pdp-honey-dark)",
           caramel: "var(--pdp-caramel)",
           "caramel-dark": "var(--pdp-caramel-dark)",
+          "caramel-deep": "var(--pdp-caramel-deep)",
           surface: "var(--pdp-surface)",
           "text-2": "var(--pdp-text-2)",
           error: "var(--pdp-error)",

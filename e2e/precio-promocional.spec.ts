@@ -74,8 +74,8 @@ test("la tienda tacha el normal y cobra el promocional", async ({ page }) => {
   await expect(page.getByText("$79.00").first()).toBeVisible();
   await page.goto(`${PUBLIC}/tienda?q=${encodeURIComponent(NAME)}`);
   const card = page.getByTestId("tarjeta-producto").filter({ hasText: NAME });
-  await expect(card.locator("s")).toContainText("$100.00");
-  await expect(card).toContainText("$79.00");
+  await expect(card.locator("s")).toHaveText(/\$100$/);
+  await expect(card).toContainText("$79");
 });
 
 test("la caja cobra el promocional", async ({ page }) => {

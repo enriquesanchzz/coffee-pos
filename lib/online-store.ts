@@ -104,6 +104,8 @@ export type StoreProduct = {
   // Galería completa (la principal primero).
   images: string[];
   description: string | null;
+  // Frase de la portada (Product.tagline); null = se usa el nombre.
+  tagline: string | null;
   brand: string | null;
   // Categoría principal (la raíz) con su nombre completo; la etiqueta de la
   // tarjeta usa categoryShort (ProductCategory.shortName o el nombre).
@@ -343,6 +345,7 @@ function toStoreProducts(
       imageUrl: p.imageUrl,
       images: [p.imageUrl, ...p.imageUrls].filter((u): u is string => !!u),
       description: p.onlineDescription?.trim() || null,
+      tagline: p.tagline?.trim() || null,
       brand: p.brand,
       category: (p.category.parent ?? p.category).name,
       categoryShort: (p.category.parent ?? p.category).shortName?.trim() || (p.category.parent ?? p.category).name,
@@ -381,18 +384,20 @@ function toStoreProducts(
 }
 
 // Categorías principales con algo en la tienda (directo o en una
-// subcategoría), para el menú del encabezado.
-export async function getStoreCategoryNames(): Promise<string[]> {
+// subcategoría), para la barra de arriba: el nombre completo y el corto.
+export type StoreCategoryLink = { name: string; label: string };
+
+export async function getStoreCategoryLinks(): Promise<StoreCategoryLink[]> {
   const categories = await prisma.productCategory.findMany({
     where: {
       businessUnit: "PET_SHOP",
       parentId: null,
       OR: [{ products: { some: STORE_PRODUCT_WHERE } }, { children: { some: { products: { some: STORE_PRODUCT_WHERE } } } }],
     },
-    select: { name: true },
+    select: { name: true, shortName: true },
     orderBy: { name: "asc" },
   });
-  return categories.map((c) => c.name);
+  return categories.map((c) => ({ name: c.name, label: c.shortName?.trim() || c.name }));
 }
 
 // Colecciones vigentes con productos en la tienda, en su orden, más la
@@ -406,6 +411,8 @@ export type StoreCollection = {
   bannerTitle: string | null;
   bannerText: string | null;
   bannerCta: string | null;
+  // "¿Qué necesita hoy?" de la portada: sus productos en orden (null = no sale).
+  needProductIds: string[] | null;
 };
 export const GIFT_COLLECTION_SLUG = "regalos";
 
@@ -416,12 +423,22 @@ export function giftCollectionName(max: number) {
 export async function getStoreCollections(giftMaxPrice: number | null): Promise<StoreCollection[]> {
   const collections = await prisma.collection.findMany({
     where: { ...activeCollectionWhere(), products: { some: { product: STORE_PRODUCT_WHERE } } },
-    select: { slug: true, name: true, featured: true, bannerTitle: true, bannerText: true, bannerCta: true },
+    select: {
+      slug: true,
+      name: true,
+      featured: true,
+      showAsNeed: true,
+      bannerTitle: true,
+      bannerText: true,
+      bannerCta: true,
+      products: { orderBy: { sortOrder: "asc" }, select: { productId: true } },
+    },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
   });
-  const list: StoreCollection[] = collections.map((c) => ({
+  const list: StoreCollection[] = collections.map(({ products, showAsNeed, ...c }) => ({
     ...c,
     maxPrice: null,
+    needProductIds: showAsNeed ? products.map((p) => p.productId) : null,
     bannerTitle: c.bannerTitle?.trim() || null,
     bannerText: c.bannerText?.trim() || null,
     bannerCta: c.bannerCta?.trim() || null,
@@ -435,6 +452,7 @@ export async function getStoreCollections(giftMaxPrice: number | null): Promise<
       bannerTitle: null,
       bannerText: null,
       bannerCta: null,
+      needProductIds: null,
     });
   }
   return list;

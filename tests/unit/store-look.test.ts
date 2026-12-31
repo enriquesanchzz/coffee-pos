@@ -8,6 +8,7 @@ import {
   dogSizesIn,
   effectiveFilters,
   filterAndSortCatalog,
+  needTiles,
   NO_FILTERS,
   parseCatalogParams,
   parseSort,
@@ -18,8 +19,11 @@ import {
   quickAddVariant,
   resolveCategory,
   sizesIn,
+  starProducts,
   subcategoriesIn,
   tintClass,
+  treatProducts,
+  uniquePieces,
 } from "../../lib/store-look";
 import type { StoreCollection, StoreProduct } from "../../lib/online-store";
 
@@ -54,6 +58,7 @@ function item(
     conditionNote: null,
     breedExamples: [],
     chewLevel: null,
+    tagline: null,
     brand: null,
     allergens: [],
     keyPoints: [],
@@ -410,6 +415,7 @@ test("subcategorías, tallas, condición, tamaño de perro y colecciones", () =>
     bannerTitle: null,
     bannerText: null,
     bannerCta: null,
+    needProductIds: null,
   };
   const regalos: StoreCollection = {
     slug: "regalos",
@@ -419,6 +425,7 @@ test("subcategorías, tallas, condición, tamaño de perro y colecciones", () =>
     bannerTitle: null,
     bannerText: null,
     bannerCta: null,
+    needProductIds: null,
   };
   assert.deepEqual(ids({ collection: "navidad" }, [navidad, regalos]), [
     "v1",
@@ -427,4 +434,52 @@ test("subcategorías, tallas, condición, tamaño de perro y colecciones", () =>
   assert.deepEqual(ids({ collection: "regalos" }, [navidad, regalos]), ["j1"]);
   // Una colección que ya terminó (no viene en la lista) no filtra.
   assert.equal(ids({ collection: "verano" }, [navidad]).length, 5);
+});
+
+test("portada: hasta 3 destacados con existencias; sin destacados, los primeros", () => {
+  const list = [
+    item("a", "A", [[10, 1]], "Juguetes", { featured: true, sold: 1 }),
+    item("b", "B", [[10, 0]], "Juguetes", { featured: true }),
+    item("c", "C", [[10, 1]], "Juguetes", { featured: true, sold: 5 }),
+    item("d", "D", [[10, 1]], "Juguetes", { featured: true }),
+    item("e", "E", [[10, 1]], "Juguetes", { featured: true }),
+    item("f", "F", [[10, 1]], "Juguetes", { sold: 99 }),
+  ];
+  assert.deepEqual(starProducts(list).map((p) => p.id), ["c", "a", "d"]);
+  const none = list.map((p) => ({ ...p, featured: false }));
+  assert.deepEqual(starProducts(none).map((p) => p.id), ["f", "c", "a"]);
+  assert.deepEqual(starProducts([list[1]]), []);
+});
+
+test("portada: para consentirlo no repite la estrella ni las piezas únicas si alcanza", () => {
+  const unique = item("u", "U", [[10, 1]], "Ropa", { secondHand: true });
+  const list = [...["a", "b", "c", "d", "e"].map((id) => item(id, id, [[10, 3]])), unique];
+  assert.deepEqual(treatProducts(list, 8, new Set(["a"])).map((p) => p.id), ["b", "c", "d", "e"]);
+  // Sin la estrella quedarían menos de 4: se incluye.
+  assert.equal(treatProducts(list, 8, new Set(["a", "b"])).length, 5);
+  assert.equal(treatProducts(list, 2).length, 2);
+  assert.deepEqual(uniquePieces([...list, item("v", "V", [[10, 0]], "Ropa", { secondHand: true })]).map((p) => p.id), ["u"]);
+});
+
+test("portada: ¿qué necesita hoy? pide dos colecciones marcadas con algo a la venta", () => {
+  const list = [
+    item("a", "A", [[10, 0]], "Camas", { imageUrl: "/a.png" }),
+    item("b", "B", [[10, 1]], "Camas", { imageUrl: "/b.png" }),
+    item("c", "C", [[10, 1]]),
+  ];
+  const need = (slug: string, needProductIds: string[] | null): StoreCollection => ({
+    slug,
+    name: slug,
+    featured: false,
+    maxPrice: null,
+    bannerTitle: null,
+    bannerText: null,
+    bannerCta: null,
+    needProductIds,
+  });
+  assert.deepEqual(needTiles(list, [need("dormir", ["a", "b"]), need("jugar", ["c"]), need("otra", null)]), [
+    { slug: "dormir", name: "dormir", imageUrl: "/b.png" },
+    { slug: "jugar", name: "jugar", imageUrl: null },
+  ]);
+  assert.deepEqual(needTiles(list, [need("dormir", ["a", "b"]), need("vacia", ["a"])]), []);
 });

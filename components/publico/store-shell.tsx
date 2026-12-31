@@ -1,18 +1,20 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import type { BusinessSettings } from "@/lib/settings-shared";
 import { cn } from "@/lib/utils";
 import { contactWhatsApp, displayPhone, mapsUrl, openingHours, publicAddress } from "@/lib/store-text";
 import { socialLinks } from "@/lib/social-links";
 import { fontJost } from "@/lib/fonts";
-import { StoreNav } from "./store-nav";
+import { CartFly } from "./cart-fly";
+import { StoreNav, StoreTabBar } from "./store-nav";
 import { StoreVisitTracker } from "./store-analytics";
 import { getSignedInCustomer } from "@/lib/customer-account";
-import { getStoreCategoryNames } from "@/lib/online-store";
+import { getStoreCategoryLinks } from "@/lib/online-store";
 
 // Marco de todas las páginas para clientes (tienda, registro, tarjeta,
-// cuenta, aviso y términos; rediseño visual de Pata de Perro): encabezado y
-// pie en verde bosque con logo, "Mi tarjeta" y carrito. `compact` (página de
-// registro): encabezado miel solo con el nombre y "Ya tengo tarjeta", pie de
+// cuenta, aviso y términos; rediseño visual de Pata de Perro): barra de
+// arriba, pie en verde bosque y, en el celular, la barra de abajo. `compact`
+// (página de registro): encabezado miel solo con el nombre y "Ya tengo tarjeta", pie de
 // una fila y contenido a todo lo ancho.
 export async function StoreShell({
   settings,
@@ -50,7 +52,7 @@ export async function StoreShell({
 }) {
   const [customer, categories] = await Promise.all([
     compact ? null : getSignedInCustomer(),
-    settings.storeOpen && !compact ? getStoreCategoryNames() : Promise.resolve([]),
+    settings.storeOpen && !compact ? getStoreCategoryLinks() : Promise.resolve([]),
   ]);
   const signedIn = customer !== null;
   // Todo del pie sale de la configuración (Regla 0): domicilio con ciudad,
@@ -60,11 +62,9 @@ export async function StoreShell({
   const hours = settings.publicShowAddress ? openingHours(settings) : null;
   const whatsappSource = settings.whatsappPhone ?? settings.phone;
   const contact = contactWhatsApp(settings);
-  const whatsapp = contact?.digits ?? null;
   const sameNumber =
     !!whatsappSource && !!settings.phone && whatsappSource.replace(/\D/g, "").endsWith(settings.phone.replace(/\D/g, "").slice(-10));
   const social = socialLinks(settings);
-  const footerLink = "inline-flex min-h-11 items-center text-pdp-honey underline underline-offset-2";
 
   const homeHref = settings.storeOpen || settings.storeComingSoon ? "/tienda" : "/registro";
 
@@ -124,100 +124,78 @@ export async function StoreShell({
     );
   }
 
+  const link = "inline-flex min-h-11 items-center underline underline-offset-[3px]";
+
   return (
-    <div className={cn("pdp flex min-h-screen flex-col", fontJost.variable)}>
+    <div className={cn("pdp group/shell flex min-h-screen flex-col", fontJost.variable)}>
       <StoreVisitTracker />
-      {/* Verde bosque como el pie: le da contraste a la página clara. */}
-      <header className="pdp-dark bg-pdp-ink text-pdp-surface">
-        <div className="mx-auto flex w-full max-w-[1200px] items-center justify-between gap-3 px-5 py-3">
+      {/* Miel solo en la portada (data-vista, store-catalog.tsx). En el
+          celular, las listas y la búsqueda llevan su propio "Volver". */}
+      <header className="bg-pdp-bg group-has-[[data-vista=portada]]/shell:bg-pdp-honey max-md:group-has-[[data-vista=lista]]/shell:hidden md:sticky md:top-0 md:z-30">
+        <div className="mx-auto flex w-full max-w-[1200px] items-center justify-between gap-3 px-4 py-2.5 md:px-6 md:py-3.5">
           <Link
             href={homeHref}
-            className="inline-flex min-h-11 min-w-0 items-center gap-2.5"
+            className="inline-flex min-h-12 min-w-0 flex-shrink-0 items-center text-xl font-bold leading-tight max-md:flex-shrink md:text-2xl"
           >
-            {settings.publicLogoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={settings.publicLogoUrl}
-                alt={`Logo de ${settings.publicSiteName}`}
-                width={44}
-                height={44}
-                className="h-11 w-11 flex-shrink-0 rounded-xl bg-pdp-bg object-contain"
-              />
-            ) : null}
-            {/* En celular, junto al logo, "Mi tarjeta" y el carrito, el nombre se
-                cortaba a "Pata de Pe…": baja a dos líneas en vez de cortarse. */}
-            <span className="line-clamp-2 break-words text-[17px] font-bold leading-tight text-pdp-surface sm:text-[19px]">
-              {settings.publicSiteName}
-            </span>
+            <span className="line-clamp-2 break-words">{settings.publicSiteName}</span>
           </Link>
-          <StoreNav
-            storeEnabled={settings.storeOpen}
-            signedIn={signedIn}
-            signupEnabled={settings.webSignupEnabled}
-            categories={categories}
-            whatsapp={whatsapp}
-          />
+          <StoreNav storeEnabled={settings.storeOpen} signedIn={signedIn} categories={categories} />
         </div>
       </header>
 
       <main className={cn("mx-auto w-full flex-1 px-5", wide ? "max-w-[1200px]" : "max-w-md", mainClassName)}>{children}</main>
 
-      <footer className="pdp-dark mt-10 bg-pdp-ink px-5 py-8 text-pdp-bg">
-        <div className="mx-auto flex max-w-[1200px] flex-col items-center gap-1 text-center text-sm">
-          <p className="text-base font-semibold">{settings.publicSiteName}</p>
-          {address && (
-            <a href={mapsUrl(address)} target="_blank" rel="noopener noreferrer" className={footerLink}>
-              {address}
+      <footer className="pdp-dark mt-10 bg-pdp-ink text-pdp-bg">
+        <div className="mx-auto flex w-full max-w-[1200px] flex-wrap gap-x-7 px-4 py-4 text-base md:px-6">
+          {contact && (
+            <a href={`https://wa.me/${contact.digits}`} target="_blank" rel="noopener noreferrer" className={link}>
+              {sameNumber ? "WhatsApp y teléfono" : "WhatsApp"} {contact.label}
             </a>
           )}
-          {hours && <p>{hours}</p>}
-          <p className="flex flex-wrap items-center justify-center gap-x-4">
-            {contact && (
-              <span>
-                {sameNumber ? "WhatsApp y teléfono" : "WhatsApp"}:{" "}
-                <a href={`https://wa.me/${contact.digits}`} target="_blank" rel="noopener noreferrer" className={footerLink}>
-                  {contact.label}
-                </a>
-              </span>
-            )}
-            {settings.phone && !sameNumber && (
-              <span>
-                Teléfono:{" "}
-                <a href={`tel:${settings.phone.replace(/\D/g, "")}`} className={footerLink}>
-                  {displayPhone(settings.phone)}
-                </a>
-              </span>
-            )}
-            {settings.publicEmail && (
-              <a href={`mailto:${settings.publicEmail}`} className={footerLink}>
-                {settings.publicEmail}
-              </a>
-            )}
-          </p>
+          {settings.phone && !sameNumber && (
+            <a href={`tel:${settings.phone.replace(/\D/g, "")}`} className={link}>
+              Teléfono {displayPhone(settings.phone)}
+            </a>
+          )}
+          {settings.publicEmail && (
+            <a href={`mailto:${settings.publicEmail}`} className={link}>
+              {settings.publicEmail}
+            </a>
+          )}
           {social.length > 0 && (
-            <ul aria-label="Redes sociales" className="flex flex-wrap justify-center gap-x-4">
+            <ul aria-label="Redes sociales" className="flex flex-wrap gap-x-7">
               {social.map((s) => (
                 <li key={s.href}>
-                  <a href={s.href} target="_blank" rel="noopener noreferrer" className={footerLink}>
+                  <a href={s.href} target="_blank" rel="noopener noreferrer" className={link}>
                     {s.label}
                   </a>
                 </li>
               ))}
             </ul>
           )}
-          <p className="flex flex-wrap justify-center gap-x-4">
-            <Link href="/privacidad" className={footerLink}>
-              Aviso de privacidad
-            </Link>
-            <Link href="/terminos" className={footerLink}>
-              Términos y cambios
-            </Link>
-            <Link href="/tienda/buzon" className={footerLink}>
-              Quejas y sugerencias
-            </Link>
-          </p>
+          <Link href="/terminos" className={link}>
+            Términos y cambios
+          </Link>
+          <Link href="/privacidad" className={link}>
+            Privacidad
+          </Link>
+          <Link href="/tienda/buzon" className={link}>
+            Quejas y sugerencias
+          </Link>
+          {address && (
+            <a href={mapsUrl(address)} target="_blank" rel="noopener noreferrer" className={link}>
+              {address}
+            </a>
+          )}
+          {hours && <p className="inline-flex min-h-11 items-center">{hours}</p>}
         </div>
       </footer>
+      {settings.storeOpen && (
+        <Suspense>
+          <StoreTabBar signedIn={signedIn} />
+          <CartFly />
+        </Suspense>
+      )}
     </div>
   );
 }

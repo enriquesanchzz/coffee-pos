@@ -52,7 +52,7 @@ export function StoreBanners({ banners, seconds }: { banners: StoreBannerView[];
     <section
       aria-roledescription="carrusel"
       aria-label="Promociones"
-      className="relative mb-4 mt-4 sm:mb-5 sm:mt-5"
+      className="relative"
       onMouseEnter={() => setHovering(true)}
       onMouseLeave={() => setHovering(false)}
       onFocus={() => setFocused(true)}

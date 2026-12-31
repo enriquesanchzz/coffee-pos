@@ -2,20 +2,23 @@
 
 import { LoyaltyStrip, type LoyaltyStripData } from "./loyalty-strip";
 import { FlashCountdown } from "./flash-countdown";
-import { hasCatCategory, StoreHero } from "./store-hero";
+import { StoreHero } from "./store-hero";
+import { StoreHome } from "./store-home";
+import { useStoreSearch } from "./store-search";
+import type { StoreFact } from "@/lib/store-text";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
-import { Heart, Search, SlidersHorizontal, Sparkles, X } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { ChevronLeft, Heart, PawPrint, Search, SlidersHorizontal, X } from "lucide-react";
 import type { StoreCollection, StoreProduct } from "@/lib/online-store";
 import { searchPredicate } from "@/lib/search";
-import { cn, formatCurrency } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import {
   activeFilterCount,
   availableCategories,
   brandsIn,
-  cartTotal,
   catalogQueryString,
+  categoryHref,
   CONDITION_OPTIONS,
   DEFAULT_SORT,
   DOG_SIZES,
@@ -25,7 +28,6 @@ import {
   hasConditionMix,
   NO_FILTERS,
   parseCatalogParams,
-  piecesLabel,
   resolveCategory,
   sizesIn,
   SORT_OPTIONS,
@@ -39,11 +41,9 @@ import {
 } from "@/lib/store-look";
 import { CategoryChips } from "./category-chips";
 import { ProductCard } from "./product-card";
-import { useCartPrices } from "./use-cart-prices";
 import { useStoreFavorites } from "./store-favorites";
 import { pdpPrimaryButton, pdpSecondaryButton } from "./pdp-field";
 import { trackStoreEvent } from "./store-analytics";
-import { StoreBanners } from "./store-banners";
 import type { StoreBannerView } from "@/lib/store-banners-shared";
 
 const ALL = "__todas";
@@ -52,34 +52,49 @@ type Pick<T extends string> = T | typeof ALL;
 const COLLECTION = "coleccion:";
 const CATEGORY = "categoria:";
 
-// Cuadrícula de la tienda con búsqueda, colecciones, categorías (las de
-// Productos) y sus subcategorías, favoritos, filtros (talla, condición y
-// tamaño de perro solo donde aplican) y orden (en el navegador: el catálogo
-// de Pet Shop es chico). El estado se refleja en la URL para que "volver"
-// desde el detalle lo conserve.
+// La tienda completa: portada, búsqueda, colecciones, categorías y favoritos
+// (rediseño, fase 13). Es una sola página: la URL dice qué se ve.
+//   portada   /tienda                    lo dibujado (store-home.tsx) y abajo todo el catálogo
+//   buscar    ?buscar=1 o ?q=            campo de búsqueda, categorías y resultados
+//   lista     ?categoria=, ?coleccion=,  título, filtros y productos
+//             ?favoritos=1 o filtros
+// Se filtra en el navegador (el catálogo de Pet Shop es chico) y el estado se
+// refleja en la URL para que "volver" desde el detalle lo conserve.
 export function StoreCatalog({
   products,
   collections = [],
   loyalty = null,
   banners = [],
   bannerSeconds = 5,
+  facts,
+  points = null,
+  whatsapp = null,
 }: {
   products: StoreProduct[];
   collections?: StoreCollection[];
-  // Carrusel de Diseño de tienda; con banners vigentes reemplaza al encabezado.
+  // Carrusel de Diseño de tienda (portada, después de los tres datos).
   banners?: StoreBannerView[];
   bannerSeconds?: number;
-  // Franja de lealtad bajo el buscador (sin sesión y con texto configurado).
+  // Invitación a la tarjeta (sin sesión y con texto configurado).
   loyalty?: LoyaltyStripData | null;
+  // Los tres datos con ícono (lib/store-text.ts storeFacts).
+  facts: StoreFact[];
+  // Puntos del cliente con sesión abierta.
+  points?: number | null;
+  // Dígitos de WhatsApp para "¿Te lo conseguimos?".
+  whatsapp?: string | null;
 }) {
   // De la URL real (no de props del servidor): al volver con "atrás" Next
   // reusa la página en caché, pero la URL sí trae los filtros.
   const searchParams = useSearchParams();
   const categories = useMemo(() => availableCategories(products), [products]);
-  const [initial] = useState<CatalogState>(() => {
+  const parse = (): CatalogState => {
     const state = parseCatalogParams(Object.fromEntries(searchParams));
     return { ...state, filters: { ...state.filters, category: resolveCategory(state.filters.category, categories) } };
-  });
+  };
+  const [initial] = useState<CatalogState>(parse);
+  // Buscar abierto: se queda aunque se borre lo escrito.
+  const [searching, setSearching] = useState(searchParams.has("buscar") || !!initial.query.trim());
   const [query, setQuery] = useState(initial.query);
   const [sort, setSort] = useState<SortValue>(initial.sort);
   const [filters, setFilters] = useState<CatalogFilters>(initial.filters);
@@ -130,13 +145,6 @@ export function StoreCatalog({
   const panelFilters = activeFilterCount({ ...applied, onlyFavorites: false });
   const countText = visible.length === 1 ? "1 producto" : `${visible.length} productos`;
 
-  // Una categoría elegida en el menú del encabezado estando ya en la
-  // tienda llega por la URL sin volver a montar la página.
-  const urlCategory = resolveCategory(searchParams.get("categoria")?.slice(0, 80) || null, categories);
-  useEffect(() => {
-    setFilters((f) => (f.category === urlCategory ? f : { ...f, category: urlCategory, subcategory: null, collection: null }));
-  }, [urlCategory]);
-
   // Analítica (lib/store-analytics.ts): lo buscado y cuántos productos de
   // toda la tienda encontró, cuando deja de escribir.
   // Si sale del catálogo antes (abre un producto), se manda al salir.
@@ -159,12 +167,49 @@ export function StoreCatalog({
     []
   );
 
-  const qs = catalogQueryString({ query, sort, filters: applied });
+  const qs = catalogQueryString({ query, sort, filters: applied }) || (searching ? "?buscar=1" : "");
+  // Lo que esta página escribió en la URL y Next todavía no refleja.
+  const written = useRef<{ qs: string; at: number }[]>([]);
   useEffect(() => {
     if (qs !== window.location.search) {
+      written.current.push({ qs, at: Date.now() });
       window.history.replaceState(window.history.state, "", `${window.location.pathname}${qs}`);
     }
   }, [qs]);
+  // Un enlace (barra de abajo, categorías, cuadros) o "atrás" estando ya en la
+  // tienda: la URL cambia sin volver a montar la página.
+  const urlQs = searchParams.toString();
+  const seenQs = useRef(urlQs);
+  useEffect(() => {
+    if (seenQs.current === urlQs) return;
+    seenQs.current = urlQs;
+    const own = written.current.findIndex((w) => new URLSearchParams(w.qs).toString() === urlQs && Date.now() - w.at < 3000);
+    if (own >= 0) {
+      written.current.splice(0, own + 1);
+      return;
+    }
+    written.current = [];
+    const state = parse();
+    setQuery(state.query);
+    setSort(state.sort);
+    setFilters(state.filters);
+    setSearching(searchParams.has("buscar") || !!state.query.trim());
+    setPanelOpen(false);
+    setPriceKey((k) => k + 1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo cuando cambia la URL
+  }, [urlQs]);
+
+  // El buscador de la barra de arriba (computadora) escribe aquí mismo.
+  useEffect(() => {
+    useStoreSearch.setState({
+      onType: (text) => {
+        setQuery(text);
+        setSearching(!!text.trim());
+      },
+    });
+    return () => useStoreSearch.setState({ onType: null, text: "" });
+  }, []);
+  useEffect(() => useStoreSearch.setState({ text: query }), [query]);
 
   const update = (patch: Partial<CatalogFilters>) => setFilters((f) => ({ ...f, ...patch }));
   const chooseRow = (value: string) =>
@@ -192,72 +237,105 @@ export function StoreCatalog({
     .sort((a, b) => a.flash!.endsAt - b.flash!.endsAt);
   const anyFilter = !!query.trim() || panelFilters > 0 || filters.onlyFavorites || category !== null || activeCollection !== null;
 
-  const heading = category ? { title: subcategory ?? category, parent: subcategory ? category : null } : null;
+  const screen = searching ? "buscar" : anyFilter ? "lista" : "portada";
+  const title = filters.onlyFavorites
+    ? "Tus favoritos"
+    : (subcategory ?? category ?? activeCollection?.name ?? "Toda la tienda");
+
+  // Al cambiar de pantalla sin cambiar de página, se empieza desde arriba.
+  const lastScreen = useRef(screen);
+  useEffect(() => {
+    if (lastScreen.current === screen) return;
+    lastScreen.current = screen;
+    window.scrollTo(0, 0);
+  }, [screen]);
+
+  const notFound = query.trim() && panelFilters === 0 && !filters.onlyFavorites && !category && !activeCollection;
 
   return (
-    <div className="flex flex-col gap-4">
-      {banners.length > 0 ? (
-        <>
-          {!heading && <h1 className="sr-only">Tienda en línea · Todo para consentir a tu peludo</h1>}
-          <StoreBanners banners={banners} seconds={bannerSeconds} />
-          {heading && <h1 className="text-2xl font-semibold tracking-[-0.3px]">{heading.title}</h1>}
-        </>
-      ) : (
-      /* Banner: con una colección destacada (y sin otra elegida), la promociona. */
-      <StoreHero
-        cats={hasCatCategory(categories)}
-        heading={heading}
-        promo={
-          featuredCollection && !activeCollection && !heading
-            ? {
+    <div data-vista={screen === "portada" ? "portada" : "lista"}>
+      {screen === "portada" && (
+        <StoreHome
+          products={products}
+          collections={collections}
+          facts={facts}
+          banners={banners}
+          bannerSeconds={bannerSeconds}
+          loyalty={loyalty}
+          points={points}
+          onAnnounce={setAnnounce}
+        />
+      )}
+      {screen === "portada" && (flashProducts.length > 0 || featuredCollection) && (
+        <div className={cn(WRAP, "flex flex-col gap-8 pb-8 md:gap-14 md:pb-14")}>
+          {flashProducts.length > 0 && (
+            <section aria-labelledby="ofertas-relampago" className="flex flex-col gap-4" data-testid="ofertas-relampago">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <h2 id="ofertas-relampago" className={SECTION_TITLE}>
+                  Ofertas relámpago
+                </h2>
+                {new Set(flashProducts.map((p) => p.flash!.endsAt)).size === 1 && (
+                  <FlashCountdown endsAt={flashProducts[0].flash!.endsAt} className="text-lg font-semibold" />
+                )}
+              </div>
+              <ul className="pdp-scroll-x -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0 [&>li]:w-[min(46%,220px)] [&>li]:flex-shrink-0 [&>li]:snap-start">
+                {flashProducts.map((p) => (
+                  <ProductCard key={p.id} product={p} onAdded={setAnnounce} onFavorite={setAnnounce} />
+                ))}
+              </ul>
+            </section>
+          )}
+          {/* Colección destacada: la promociona. */}
+          {featuredCollection && (
+            <StoreHero
+              promo={{
                 title: featuredCollection.bannerTitle ?? `Colección ${featuredCollection.name}`,
                 text: featuredCollection.bannerText,
                 cta: featuredCollection.bannerCta ?? "Ver colección",
                 onClick: () => chooseRow(COLLECTION + featuredCollection.slug),
-              }
-            : null
-        }
-      />
-      )}
-      {/* Fija arriba al bajar por el catálogo. */}
-      <div className="sticky top-0 z-20 -mx-5 -my-2 bg-pdp-bg px-5 py-2">
-        <div className="relative">
-          <label htmlFor="buscar-tienda" className="sr-only">
-            Buscar productos
-          </label>
-          <Search
-            className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-pdp-text-2"
-            strokeWidth={2}
-            aria-hidden="true"
-          />
-          <input
-            id="buscar-tienda"
-            type="search"
-            placeholder="Busca juguetes, ropa, accesorios…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="h-12 w-full rounded-pdp-btn border border-pdp-border bg-pdp-surface pl-12 pr-4 text-base text-pdp-ink placeholder:text-pdp-text-2 focus:border-pdp-ink focus:outline-none"
-          />
+              }}
+            />
+          )}
         </div>
-      </div>
-      <LoyaltyStrip data={loyalty} />
-      {flashProducts.length > 0 && !anyFilter && (
-        <section aria-labelledby="ofertas-relampago" className="flex flex-col gap-2" data-testid="ofertas-relampago">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-            <h2 id="ofertas-relampago" className="text-lg font-semibold">
-              Ofertas relámpago
-            </h2>
-            {new Set(flashProducts.map((p) => p.flash!.endsAt)).size === 1 && (
-              <FlashCountdown endsAt={flashProducts[0].flash!.endsAt} className="text-sm font-semibold" />
-            )}
-          </div>
-          <ul className="-mx-5 flex snap-x gap-3.5 overflow-x-auto px-5 pb-1 [&>li]:w-[min(46%,220px)] [&>li]:flex-shrink-0 [&>li]:snap-start">
-            {flashProducts.map((p) => (
-              <ProductCard key={p.id} product={p} onAdded={setAnnounce} onFavorite={setAnnounce} />
-            ))}
-          </ul>
-        </section>
       )}
+      <div className={cn(WRAP, "flex flex-col gap-4 pb-8 md:pb-14", screen !== "portada" && "pt-3 md:pt-8")}>
+        {screen === "portada" ? (
+          <h2 className={SECTION_TITLE}>Toda la tienda</h2>
+        ) : (
+          <div className="flex items-center gap-3">
+            <Link
+              href="/tienda"
+              aria-label="Volver a la tienda"
+              className="-ml-1 inline-flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-pdp-surface md:hidden"
+            >
+              <ChevronLeft className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
+            </Link>
+            <h1 className="min-w-0 break-words text-[27px] font-bold leading-8 tracking-[-0.5px] md:text-5xl md:leading-[52px]">
+              {screen === "buscar" ? "¿Qué buscas?" : title}
+            </h1>
+          </div>
+        )}
+        {/* En computadora se escribe en la barra de arriba. */}
+        {screen === "buscar" && (
+          <div className="relative md:hidden">
+            <Search className="pointer-events-none absolute left-4 top-1/2 h-6 w-6 -translate-y-1/2" strokeWidth={2} aria-hidden="true" />
+            <input
+              type="search"
+              aria-label="Buscar productos"
+              autoComplete="off"
+              enterKeyHint="search"
+              maxLength={80}
+              placeholder="Pelota, cama, suéter…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="h-[60px] w-full rounded-[20px] border-2 border-pdp-ink bg-pdp-surface pl-[52px] pr-4 text-lg text-pdp-ink placeholder:text-pdp-text-2"
+            />
+          </div>
+        )}
+        {screen === "buscar" && !query.trim() ? (
+          <CategoryTiles products={products} categories={categories} tintOf={tintOf} />
+        ) : (
+          <>
       {(categories.length > 1 || collections.length > 0) && (
         <CategoryChips
           label="Colecciones y categorías"
@@ -286,7 +364,7 @@ export function StoreCatalog({
           aria-pressed={filters.onlyFavorites}
           onClick={() => update({ onlyFavorites: !filters.onlyFavorites })}
           className={cn(
-            "inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-medium",
+            "inline-flex min-h-12 items-center gap-2 rounded-full border px-4 text-base font-medium",
             filters.onlyFavorites
               ? "border-pdp-ink bg-pdp-ink text-pdp-surface"
               : "border-pdp-border bg-pdp-surface text-pdp-ink hover:border-pdp-ink"
@@ -301,7 +379,7 @@ export function StoreCatalog({
           aria-controls={panelId}
           onClick={() => setPanelOpen((o) => !o)}
           className={cn(
-            "inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-medium text-pdp-ink",
+            "inline-flex min-h-12 items-center gap-2 rounded-full border px-4 text-base font-medium text-pdp-ink",
             panelFilters > 0 || sort !== DEFAULT_SORT
               ? "border-pdp-ink bg-pdp-honey"
               : "border-pdp-border bg-pdp-surface hover:border-pdp-ink"
@@ -421,30 +499,51 @@ export function StoreCatalog({
         </div>
       </section>
 
-      <p className="text-sm text-pdp-text-2" aria-live="polite">
+      <p className="text-base text-pdp-text-2" aria-live="polite">
         {countText}
         {sort !== DEFAULT_SORT ? ` · ${sortLabel}` : ""}
       </p>
       {visible.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 py-10 text-center text-sm text-pdp-text-2">
+        <div className="flex flex-col items-start gap-3 py-6 text-lg leading-[26px]">
           <p>
-            {filters.onlyFavorites && favoriteIds.length === 0
-              ? "Aún no tienes favoritos. Toca el corazón de un producto para guardarlo aquí."
-              : hiddenSoldOut > 0
-                ? "Lo que buscas está agotado por ahora."
-                : "No encontramos productos con esa búsqueda o filtros."}
+            {filters.onlyFavorites && favoriteIds.length === 0 ? (
+              "Aún no tienes favoritos. Toca el corazón de un producto para guardarlo aquí."
+            ) : hiddenSoldOut > 0 ? (
+              "Lo que buscas está agotado por ahora."
+            ) : notFound ? (
+              <>
+                No tenemos “{query.trim()}”.
+                {whatsapp && (
+                  <>
+                    {" "}
+                    ¿Te lo conseguimos?{" "}
+                    <a
+                      href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(`Hola, busco ${query.trim()}.`)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
+                    >
+                      Escríbenos
+                    </a>
+                  </>
+                )}
+              </>
+            ) : (
+              "Nada por aquí todavía."
+            )}
           </p>
           {hiddenSoldOut > 0 && (
-            <button type="button" className={cn(pdpSecondaryButton, "h-11 text-sm")} onClick={() => update({ onlyAvailable: false })}>
+            <button type="button" className={cn(pdpSecondaryButton, "h-12")} onClick={() => update({ onlyAvailable: false })}>
               Ver también los agotados
             </button>
           )}
           {anyFilter && (
             <button
               type="button"
-              className={cn(pdpSecondaryButton, "h-11 gap-2 text-sm")}
+              className={cn(pdpSecondaryButton, "h-12 gap-2")}
               onClick={() => {
                 setQuery("");
+                setSearching(false);
                 setFilters(NO_FILTERS);
                 setPriceKey((k) => k + 1);
               }}
@@ -455,44 +554,63 @@ export function StoreCatalog({
           )}
         </div>
       ) : (
-        <ul className="grid grid-cols-2 gap-x-3.5 gap-y-5 md:grid-cols-3 min-[1100px]:grid-cols-4">
+        <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
           {visible.map((p, i) => (
-            <Fragment key={p.id}>
-              <ProductCard product={p} eager={i < 4} onAdded={setAnnounce} onFavorite={setAnnounce} />
-              {/* Quiz "¿Qué le compro?" (lib/store-quiz.ts): a lo ancho después de
-                  la primera fila (o al final si hay menos), para no empujar los
-                  productos fuera de la primera pantalla; no mientras se busca o filtra. */}
-              {!anyFilter && i === Math.min(visible.length, QUIZ_AFTER) - 1 && <QuizCard />}
-            </Fragment>
+            <ProductCard key={p.id} product={p} eager={screen !== "portada" && i < 4} onAdded={setAnnounce} onFavorite={setAnnounce} />
           ))}
         </ul>
       )}
+          </>
+        )}
+        {screen !== "portada" && <LoyaltyStrip data={loyalty} />}
+      </div>
       <p className="sr-only" role="status">
         {announce}
       </p>
-      <CartBar />
     </div>
   );
 }
 
-// Productos antes de la tarjeta del quiz: dos filas en celular, una en pantallas anchas.
-const QUIZ_AFTER = 4;
+const WRAP = "mx-auto w-full max-w-[1200px] px-4 md:px-6";
+const SECTION_TITLE = "text-[38px] font-bold leading-10 tracking-[-0.7px] md:text-[52px] md:leading-[55px]";
 
-function QuizCard() {
+// Buscar sin nada escrito: las categorías con su foto.
+function CategoryTiles({
+  products,
+  categories,
+  tintOf,
+}: {
+  products: StoreProduct[];
+  categories: string[];
+  tintOf: Map<string, number>;
+}) {
   return (
-    <li className="col-span-full">
-      <Link
-        href="/tienda/quiz"
-        className="flex min-h-14 items-center gap-3 rounded-pdp-card border border-pdp-border bg-pdp-surface px-4 py-3 text-sm hover:border-pdp-ink/60"
-        data-testid="quiz-link"
-      >
-        <Sparkles className="h-5 w-5 flex-shrink-0 text-pdp-honey" strokeWidth={2} aria-hidden="true" />
-        <span className="flex flex-col">
-          <span className="font-semibold">¿No sabes qué elegir?</span>
-          <span className="text-pdp-text-2">Contesta unas preguntas y te recomendamos productos para tu mascota.</span>
-        </span>
-      </Link>
-    </li>
+    <section aria-labelledby="buscar-categorias" className="flex flex-col gap-3 pt-2">
+      <h2 id="buscar-categorias" className="text-[22px] font-bold">
+        Categorías
+      </h2>
+      <ul className="grid grid-cols-2 gap-3 md:grid-cols-3">
+        {categories.map((c) => {
+          const image = products.find((p) => p.category === c && p.imageUrl && p.variants.some((v) => v.available > 0))?.imageUrl;
+          return (
+            <li key={c} className="pdp-sube">
+              <Link
+                href={categoryHref(c)}
+                className={cn("pdp-toca flex min-h-[84px] items-center gap-2.5 rounded-[20px] p-3", tintClass(tintOf.get(c) ?? 0))}
+              >
+                {image ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={image} alt="" loading="lazy" className="h-[58px] w-[58px] flex-shrink-0 object-contain mix-blend-multiply" />
+                ) : (
+                  <PawPrint className="h-8 w-8 flex-shrink-0" strokeWidth={2} aria-hidden="true" />
+                )}
+                <span className="min-w-0 hyphens-auto break-words text-[17px] font-semibold leading-5">{c}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -523,28 +641,6 @@ function PriceInput({ label, initial, onChange }: { label: string; initial: numb
           className="h-12 w-full rounded-pdp-input border border-pdp-border-input bg-pdp-surface pl-8 pr-3 text-base text-pdp-ink focus:border-pdp-ink focus:outline-none"
         />
       </div>
-    </div>
-  );
-}
-
-// Barra fija del celular con lo que hay en el carrito.
-function CartBar() {
-  const { lines, prices } = useCartPrices();
-  const count = lines.reduce((sum, l) => sum + l.quantity, 0);
-  if (count === 0) return null;
-  const total = cartTotal(lines, prices);
-  return (
-    <div className="sticky bottom-4 z-10 mt-2 md:hidden">
-      <Link
-        href="/tienda/carrito"
-        data-testid="barra-carrito"
-        className="flex h-[60px] items-center justify-between gap-3 rounded-[20px] bg-pdp-ink pl-5 pr-2 text-pdp-surface"
-      >
-        <span className="text-base font-semibold">Ver carrito · {piecesLabel(count)}</span>
-        {total > 0 && (
-          <span className="rounded-full bg-pdp-honey px-4 py-2 text-base font-bold tabular-nums text-pdp-ink">{formatCurrency(total)}</span>
-        )}
-      </Link>
     </div>
   );
 }

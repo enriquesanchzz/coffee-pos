@@ -32,6 +32,8 @@ export type SaveCollectionInput = {
   sortOrder: number;
   isActive: boolean;
   featured: boolean;
+  // Cuadro en "¿Qué necesita hoy?" de la portada.
+  showAsNeed: boolean;
   // Banner de la tienda cuando es la destacada (vacíos = textos por defecto).
   bannerTitle: string;
   bannerText: string;
@@ -79,6 +81,7 @@ export const saveCollection = safeAction(async function saveCollection(input: Sa
     sortOrder: input.sortOrder,
     isActive: input.isActive,
     featured: input.featured,
+    showAsNeed: input.showAsNeed,
     bannerTitle,
     bannerText,
     bannerCta,

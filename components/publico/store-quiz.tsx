@@ -13,6 +13,7 @@ import {
   quizOptions,
   recommendProducts,
   type QuizAnswers,
+  type QuizPet,
 } from "@/lib/store-quiz";
 import { cn } from "@/lib/utils";
 import { ProductCard } from "./product-card";
@@ -30,10 +31,11 @@ const chip = (active: boolean) =>
 // una sola respuesta avanzan solas. Solo se pregunta lo que la tienda puede
 // usar: el gato si hay algo para gato, la mordida si algún producto la
 // tiene, los ingredientes que de verdad aparecen.
-export function StoreQuiz({ products }: { products: StoreProduct[] }) {
+// `pet`: ya contestó Perro o Gato en la portada (/tienda/quiz?mascota=).
+export function StoreQuiz({ products, pet = null }: { products: StoreProduct[]; pet?: QuizPet | null }) {
   const options = useMemo(() => quizOptions(products), [products]);
-  const [answers, setAnswers] = useState<QuizAnswers>(EMPTY_ANSWERS);
-  const [index, setIndex] = useState(0);
+  const [answers, setAnswers] = useState<QuizAnswers>({ ...EMPTY_ANSWERS, pet });
+  const [index, setIndex] = useState(pet && options.hasCats ? 1 : 0);
   const [announce, setAnnounce] = useState("");
 
   const steps: Step[] = [];

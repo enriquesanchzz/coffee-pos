@@ -3790,3 +3790,14 @@ Fase 5 del rediseño. Sin migraciones ni variables nuevas.
 - **Teclado de efectivo** (`lib/cash-keypad.ts`): en pantalla y físico. Un código escaneado no se toma como dinero. "Exacto" y dos sugerencias de billetes; se quitó el ajuste "Botones de billetes en efectivo" (la columna `cashQuickBills` sigue en la base, sin uso).
 - **Propina solo de cafetería** (`lib/tips.ts`): porcentaje sobre lo que queda de cafetería tras descuentos, en pesos enteros. Sin cafetería no se ofrece y el servidor la rechaza (`validateTipAmount`, en `createSale` y `closeTab`). Al dividir, cada quien sobre su parte. La pre-cuenta impresa usa la misma regla.
 - **Confirmación** (`receipt-panel.tsx`): total cobrado, cambio en grande, ticket, WhatsApp (solo si el cliente tiene teléfono; `lib/sale-whatsapp.ts`) y "Nueva venta" con el foco. Escanear un producto también la cierra.
+
+## Tienda en línea: portada, búsqueda y navegación (31/12/2026)
+
+Fase 13 del rediseño (se adelantó a las fases del POS). La guía está en `docs/portada-tienda.md`.
+
+- **Portada** (`components/publico/store-home.tsx`): producto estrella con "Lo quiero", tres datos, ¿Qué necesita hoy?, Para consentirlo hoy, Solo hay una, quiz y tarjeta. Abajo siguen ofertas, colección destacada y todo el catálogo.
+- **Una sola página:** la URL decide si se ve portada, búsqueda o lista (`store-catalog.tsx`). Los enlaces y "atrás" cambian la URL sin recargar y el catálogo la vuelve a leer.
+- **Navegación** (`store-nav.tsx`): barra de abajo en el celular; ya no hay menú ☰.
+- **Agregado** (`added-sheet.tsx`): versión mínima; la fase 14 le pone la barra de envío gratis y una sugerencia.
+- **Base de datos:** migración `20270122100000_tienda_portada` (`Product.tagline`, `Collection.showAsNeed`). Solo agrega columnas.
+- **Al actualizar:** marcar destacados, escribir su frase y marcar las colecciones de "¿Qué necesita hoy?".

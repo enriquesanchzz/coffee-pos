@@ -51,11 +51,11 @@ test.afterAll(async () => {
 
 test("la visita desde internet se registra con su fuente, vistas, carrito y búsquedas", async ({ page }) => {
   await page.goto(`${PUBLIC}/tienda?utm_source=${SOURCE}`);
-  await page.getByLabel("Buscar productos").fill(NOTHING);
-  await expect(page.getByText("No encontramos productos con esa búsqueda o filtros.")).toBeVisible();
+  await page.getByRole("searchbox", { name: "Buscar productos" }).fill(NOTHING);
+  await expect(page.getByText(`No tenemos “${NOTHING}”.`)).toBeVisible();
   // Se cuenta cuando deja de escribir.
   await expect.poll(() => db.storeEvent.count({ where: { type: "BUSQUEDA", query: NOTHING } })).toBe(1);
-  await page.getByLabel("Buscar productos").fill(PRODUCT);
+  await page.getByRole("searchbox", { name: "Buscar productos" }).fill(PRODUCT);
   await page.getByRole("link", { name: PRODUCT, exact: true }).click();
   await expect(page.getByRole("heading", { name: PRODUCT })).toBeVisible();
   await page.getByRole("button", { name: "Agregar al carrito" }).click();
@@ -112,7 +112,7 @@ test("la visita desde internet se registra con su fuente, vistas, carrito y bús
 
 test("lo que se abre desde la red del café no cuenta", async ({ page }) => {
   await page.goto(`/tienda?utm_source=${SOURCE}local`);
-  await expect(page.getByLabel("Buscar productos")).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Buscar productos" })).toBeVisible();
   await page.waitForTimeout(800);
   expect(await db.storeEvent.count({ where: { source: { startsWith: `${SOURCE[0].toUpperCase()}${SOURCE.slice(1)}local` } } })).toBe(0);
 

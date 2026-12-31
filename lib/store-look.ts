@@ -362,3 +362,51 @@ export function catalogQueryString({ query, sort, filters }: CatalogState): stri
   const s = p.toString();
   return s ? `?${s}` : "";
 }
+
+// ── Portada (rediseño, fase 13) ──────────────────────────────────────────
+
+const STAR_PRODUCTS = 3;
+
+function inStoreOrder(products: StoreProduct[]): StoreProduct[] {
+  return filterAndSortCatalog(products, NO_FILTERS, DEFAULT_SORT, new Set());
+}
+
+// Productos estrella: hasta 3 destacados con existencias; sin destacados,
+// los primeros del catálogo.
+export function starProducts(products: StoreProduct[]): StoreProduct[] {
+  const available = inStoreOrder(products);
+  const featured = available.filter((p) => p.featured);
+  return (featured.length > 0 ? featured : available).slice(0, STAR_PRODUCTS);
+}
+
+// "Para consentirlo hoy": los primeros con existencias. Las piezas únicas
+// tienen su propia sección ("Solo hay una") y los de `shown` (la estrella) ya
+// se vieron arriba; solo se repiten si sin ellos no se llena una fila.
+const TREAT_ROW = 4;
+
+export function treatProducts(products: StoreProduct[], limit: number, shown: ReadonlySet<string> = new Set()): StoreProduct[] {
+  const available = inStoreOrder(products);
+  const common = available.filter((p) => !isUniquePiece(p));
+  const base = common.length > 0 ? common : available;
+  const fresh = base.filter((p) => !shown.has(p.id));
+  return (fresh.length >= TREAT_ROW ? fresh : base).slice(0, limit);
+}
+
+// "Solo hay una": segunda mano con una sola pieza.
+export function uniquePieces(products: StoreProduct[]): StoreProduct[] {
+  return inStoreOrder(products).filter(isUniquePiece);
+}
+
+// "¿Qué necesita hoy?": colecciones marcadas con algo a la venta, con la foto
+// del primer producto con existencias. Con menos de dos, no hay sección.
+export type NeedTile = { slug: string; name: string; imageUrl: string | null };
+
+export function needTiles(products: StoreProduct[], collections: readonly StoreCollection[]): NeedTile[] {
+  const byId = new Map(products.map((p) => [p.id, p]));
+  const tiles = collections.flatMap((c) => {
+    const available = (c.needProductIds ?? []).map((id) => byId.get(id)).filter((p): p is StoreProduct => !!p && isAvailable(p));
+    if (available.length === 0) return [];
+    return [{ slug: c.slug, name: c.name, imageUrl: available.find((p) => p.imageUrl)?.imageUrl ?? null }];
+  });
+  return tiles.length < 2 ? [] : tiles;
+}
