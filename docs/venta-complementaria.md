@@ -2,10 +2,13 @@
 
 La tienda en línea sugiere productos que van bien con lo que el cliente ve o lleva:
 
-- **En la ficha del producto: "Combínalo con"**, hasta 4 productos.
-- **En el carrito: "Agrega a tu pedido"**, hasta 4 productos.
-  - Los que tienen una sola presentación se agregan con un clic, sin salir del carrito.
-  - Al agregarlo, sale de las sugerencias.
+- **En la ficha del producto: "Los dos juntos"**, uno solo.
+  - "Agregar los dos" suma los dos precios, sin descuento.
+  - Dice "Llévate los dos: envío gratis" solo si esa suma llega al mínimo de envío gratis en todas las zonas. Si no, "Se llevan bien".
+- **En el carrito y en "Agregado"**, una sola sugerencia, que se agrega con un toque.
+  - Al agregarla ya no se ofrece otra.
+
+Solo sugiere productos de una sola presentación: con tallas u opciones hay que elegir en su ficha.
 
 ## Cómo elige
 
@@ -21,6 +24,6 @@ No hay nada que configurar: las sugerencias mejoran solas conforme hay más vent
 
 - `lib/complements-shared.ts`: el cálculo (`coPurchaseCounts`, `pickComplements`). Sus pruebas unitarias están en `tests/unit/complementos.test.ts`.
 - `lib/complements.ts`: lee las compras y guarda el resultado 15 minutos.
-- `components/publico/complement-row.tsx`: muestra las sugerencias, en la ficha del producto y en el carrito.
-- `GET /api/tienda/carrito?ids=…&sugerencias=1`: regresa las sugerencias del carrito.
+- `components/publico/complement-row.tsx`: `PairOffer` (ficha) y `CartSuggestion` (carrito).
+- `GET /api/tienda/carrito?ids=…&sugerencias=1`: regresa la sugerencia del carrito.
 - Pruebas de navegador: `e2e/complementos.spec.ts`.

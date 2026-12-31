@@ -2,10 +2,11 @@ import "server-only";
 import { prisma } from "./prisma";
 import { getStoreCatalog, type StoreProduct } from "./online-store";
 import { COMPLEMENT_DAYS, COMPLEMENT_LIMIT, coPurchaseCounts, pickComplements } from "./complements-shared";
+import { quickAddVariant } from "./store-look";
 import { sqlUtc } from "@/lib/sql-time";
 
-// Venta complementaria en la tienda en línea ("Combínalo con" en el
-// producto y "Agrega a tu pedido" en el carrito). Sale de lo que la gente
+// Venta complementaria en la tienda en línea ("Los dos juntos" en el
+// producto y una sola sugerencia en el carrito). Sale de lo que la gente
 // compra junta: ventas completadas (caja y pedidos ya cobrados) y pedidos en
 // línea abiertos, de los últimos 180 días; si no alcanza, lo más vendido de
 // la misma categoría. Solo productos de la tienda con existencias.
@@ -48,7 +49,7 @@ async function pairs() {
   return cache.pairs;
 }
 
-export async function getStoreComplements(forIds: string[], options: { limit?: number; catalog?: StoreProduct[] } = {}) {
+export async function getStoreComplements(forIds: string[], options: { limit?: number; catalog?: StoreProduct[]; quickAdd?: boolean } = {}) {
   const ids = Array.from(new Set(forIds)).slice(0, 30);
   if (ids.length === 0) return [];
   const [catalog, together] = await Promise.all([options.catalog ?? getStoreCatalog(), pairs()]);
@@ -61,7 +62,8 @@ export async function getStoreComplements(forIds: string[], options: { limit?: n
       id: p.id,
       categoryKey: p.category,
       sold: p.sold,
-      available: p.variants.some((v) => v.available > 0),
+      // quickAdd: solo lo que se agrega con un toque (sin opciones que elegir).
+      available: options.quickAdd ? quickAddVariant(p) !== null : p.variants.some((v) => v.available > 0),
     })),
   });
   return picked.map((id) => byId.get(id)!).filter(Boolean);

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { db, loginAdmin } from "./helpers";
+import { db, loginAdmin, addFromProduct } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Ofertas relámpago (lib/flash-sales.ts, lib/flash-offers.ts): Administración
@@ -129,7 +129,7 @@ test("la tienda muestra precio tachado, cuenta regresiva y piezas en oferta", as
   expect(new Date(ld.offers[0].priceValidUntil).getTime()).toBeGreaterThan(Date.now());
 
   // El carrito también lo cobra a precio de oferta.
-  await page.getByRole("button", { name: /Agregar al carrito/ }).first().click();
+  await addFromProduct(page);
   await page.goto(`${PUBLIC}/tienda/carrito`);
   await expect(page.getByTestId("carrito-oferta")).toContainText("Oferta relámpago −25%");
 });
@@ -152,7 +152,7 @@ test("el pedido guarda el precio de oferta y respeta el tope", async ({ page }) 
   await page.goto(`${PUBLIC}/tienda/producto/${ids.a.productId}`);
   await expect(page.getByRole("heading", { name: PRODUCT_A })).toBeVisible();
   await expect(page.getByTestId("ficha-oferta")).toHaveCount(0);
-  await expect(page.getByText("$200.00").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Lo quiero · $200" })).toBeVisible();
   const regular = await order(page, ids.a.variantId, 1, 3);
   expect(regular.status()).toBe(200);
   const second = await db.onlineOrder.findFirstOrThrow({ where: { folio: (await regular.json()).folio }, include: { items: true } });
@@ -184,5 +184,5 @@ test("Administración ve el resultado y cancela una oferta", async ({ page }) =>
   await page.goto(`${PUBLIC}/tienda/producto/${ids.b.productId}`);
   await expect(page.getByRole("heading", { name: PRODUCT_B })).toBeVisible();
   await expect(page.getByTestId("ficha-oferta")).toHaveCount(0);
-  await expect(page.getByText("$500.00").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Lo quiero · $500" })).toBeVisible();
 });

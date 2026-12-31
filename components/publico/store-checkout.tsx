@@ -3,7 +3,7 @@
 import { LoyaltyStrip, type LoyaltyStripData } from "./loyalty-strip";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { CalendarDays, ChevronLeft, CircleCheck, CreditCard, Gift, HandCoins, MapPin, PawPrint, ShoppingBag, Store, Ticket, TicketPercent, Truck } from "lucide-react";
 import { STORE_POINTS_CODE } from "@/lib/loyalty-redeem-shared";
 import { formatDeliveryDate } from "@/lib/delivery-schedule-shared";
@@ -18,34 +18,21 @@ import {
   withoutError,
   type FieldErrors,
 } from "@/lib/form-check";
-import { cn, formatCurrency } from "@/lib/utils";
-import { displayAddress, mapsUrl, onlyLeftLabel, paymentMethodsPhrase } from "@/lib/store-text";
-import { piecesLabel, tintClass } from "@/lib/store-look";
+import { cn, formatCurrency, formatStorePrice } from "@/lib/utils";
+import { displayAddress, mapsUrl, paymentMethodsPhrase } from "@/lib/store-text";
+import { piecesLabel } from "@/lib/store-look";
 import { useStoreCart } from "./store-cart";
-import { ComplementRow } from "./complement-row";
+import { CartEmpty, CartLines, cartPrimaryButton, hasVariantName, ShippingBar, UndoRemove } from "./cart-parts";
+import { CartSuggestion } from "./complement-row";
+import { CART_HREF, CartTotal, ORDER_HREF } from "./store-cart-panel";
+import { useCartItems, type CartItem } from "./use-cart-items";
 import { trackStoreEvent } from "./store-analytics";
 import { readPendingPayment, savePendingPayment } from "./pending-payment";
-import type { StoreProduct } from "@/lib/online-store";
 import { DeliveryOption } from "./delivery-option";
 import { PAY_WINDOW_MINUTES } from "@/lib/online-payments-shared";
-import { deliveryFeeFor } from "@/lib/delivery-zones-shared";
-import { QuantityStepper } from "./quantity-stepper";
+import { cartShipping, deliveryFeeFor } from "@/lib/delivery-zones-shared";
 import { StoreCrumbs } from "./store-crumbs";
 import { PdpAlert, PdpFieldError, PdpLabel, pdpInput, pdpPrimaryButton, pdpTextarea } from "./pdp-field";
-
-type VariantInfo = {
-  id: string;
-  productId: string;
-  productName: string;
-  variantName: string;
-  imageUrl: string | null;
-  tint: number;
-  price: number;
-  // Oferta relámpago vigente: precio normal y % (lib/flash-offers.ts).
-  listPrice?: number;
-  flash?: { percent: number; remaining: number | null };
-  available: number;
-};
 
 export type StoreCheckoutConfig = {
   pickupEnabled: boolean;
@@ -64,7 +51,7 @@ export type StoreCheckoutConfig = {
   onlinePayment: boolean;
 };
 
-// Carrito + datos del pedido. Precios y existencias se consultan al abrir
+// Carrito y, al tocar "Pedir", los datos del pedido. Precios y existencias se consultan al abrir
 // (y el servidor los vuelve a validar al pedir, lib/online-store.ts).
 export function StoreCheckout({
   config,
@@ -84,17 +71,14 @@ export function StoreCheckout({
   points?: StorePoints | null;
 }) {
   const router = useRouter();
-  const lines = useStoreCart((s) => s.lines);
-  const setQuantity = useStoreCart((s) => s.setQuantity);
-  const remove = useStoreCart((s) => s.remove);
   const clear = useStoreCart((s) => s.clear);
   const [hydrated, setHydrated] = useState(false);
-  const [info, setInfo] = useState<Map<string, VariantInfo> | null>(null);
-  const [loadError, setLoadError] = useState(false);
-  // Productos que ya no se venden en línea: se quitan del carrito y se avisa.
-  const [removedCount, setRemovedCount] = useState(0);
-  // "Agrega a tu pedido": se piden con el primer carrito y se quitan las que ya lleva.
-  const [complements, setComplements] = useState<StoreProduct[]>([]);
+  // Sube cuando el servidor avisa que algo cambió: recarga precios y cupón.
+  const [refresh, setRefresh] = useState(0);
+  const { lines, items, loaded, error: loadError, removedCount, suggestion, subtotal, pieces, overStock } = useCartItems(hydrated, refresh);
+  // El carrito es /tienda/carrito; los datos del pedido, la misma página con
+  // ?pedir=1 (así "atrás" regresa al carrito y no se pierde lo escrito).
+  const ordering = useSearchParams().has("pedir");
 
   const [fulfillment, setFulfillment] = useState<"RECOGER" | "ENVIO">(config.pickupEnabled ? "RECOGER" : "ENVIO");
   const [name, setName] = useState(customer?.name ?? "");
@@ -113,7 +97,7 @@ export function StoreCheckout({
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [sending, setSending] = useState(false);
-  // Carrito y datos → confirmar datos → "preparando tu pedido".
+  // Al pedir: datos → confirmar datos → "preparando tu pedido".
   const [step, setStep] = useState<"datos" | "confirmar">("datos");
   // Pedido aceptado: la animación se queda hasta abrir la página del pedido.
   const [placed, setPlaced] = useState(false);
@@ -122,8 +106,6 @@ export function StoreCheckout({
   const [couponCode, setCouponCode] = useState<string | null>(null);
   const [coupon, setCoupon] = useState<AppliedCoupon | null>(null);
   const [couponError, setCouponError] = useState<string | null>(null);
-  // Sube cuando el servidor avisa que algo cambió: recarga precios y cupón.
-  const [refresh, setRefresh] = useState(0);
   const errorRef = useRef<HTMLDivElement>(null);
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
 
@@ -142,10 +124,18 @@ export function StoreCheckout({
   }, []);
 
   // Al cambiar de paso: arriba de la página y el foco en el título.
+  const view = ordering ? step : "carrito";
+  const lastView = useRef(view);
   useEffect(() => {
+    if (lastView.current === view) return;
+    lastView.current = view;
     window.scrollTo(0, 0);
-    if (step === "confirmar") stepHeadingRef.current?.focus();
-  }, [step]);
+    stepHeadingRef.current?.focus();
+  }, [view]);
+  // De regreso en el carrito, el pedido se vuelve a revisar.
+  useEffect(() => {
+    if (!ordering) setStep("datos");
+  }, [ordering]);
 
   // El carrito se rehidrata en StoreNav; aquí se espera a que termine. Con
   // ?recuperar=<token> (recordatorio de carrito sin terminar,
@@ -177,37 +167,10 @@ export function StoreCheckout({
     };
   }, []);
 
-  const idsKey = lines.map((l) => l.variantId).sort().join(",");
-  useEffect(() => {
-    if (!hydrated) return;
-    if (!idsKey) {
-      setInfo(new Map());
-      return;
-    }
-    let cancelled = false;
-    fetch(`/api/tienda/carrito?ids=${encodeURIComponent(idsKey)}&sugerencias=1`)
-      .then((r) => r.json())
-      .then((data: { variants: VariantInfo[]; complements?: StoreProduct[] }) => {
-        if (cancelled) return;
-        setComplements(data.complements ?? []);
-        const map = new Map(data.variants.map((v) => [v.id, v]));
-        const gone = idsKey.split(",").filter((id) => !map.has(id));
-        if (gone.length) {
-          setRemovedCount((n) => n + gone.length);
-          gone.forEach((id) => useStoreCart.getState().remove(id));
-        }
-        setInfo(map);
-      })
-      .catch(() => !cancelled && setLoadError(true));
-    return () => {
-      cancelled = true;
-    };
-  }, [hydrated, idsKey, refresh]);
-
   // Descuento del cupón elegido para lo que hay ahora en el carrito. Si ya no
   // se puede usar, se quita y se dice por qué.
-  const cartKey = lines
-    .map((l) => `${l.variantId}:${l.quantity}:${info?.get(l.variantId)?.price ?? ""}`)
+  const cartKey = items
+    .map(({ line, variant }) => `${variant.id}:${line.quantity}:${variant.price}`)
     .sort()
     .join(",");
   useEffect(() => {
@@ -235,17 +198,17 @@ export function StoreCheckout({
   }, [couponCode, cartKey, hydrated, refresh]);
 
   if (sending || placed) return <PreparingOrder payOnline={payOnline} />;
-  if (!hydrated || (info === null && !loadError)) {
-    return <p className="py-10 text-center text-sm text-pdp-text-2">Cargando tu carrito…</p>;
+  if (!hydrated || (!loaded && !loadError)) {
+    return (
+      <p data-vista="carrito" className="py-10 text-center text-lg text-pdp-text-2">
+        Cargando tu carrito…
+      </p>
+    );
   }
   if (loadError) {
     return <PdpAlert>No pudimos cargar tu carrito. Revisa tu conexión y recarga la página.</PdpAlert>;
   }
 
-  const items = lines
-    .map((l) => ({ line: l, variant: info!.get(l.variantId) }))
-    .filter((i): i is { line: typeof i.line; variant: VariantInfo } => !!i.variant);
-  const subtotal = items.reduce((sum, i) => sum + i.variant.price * i.line.quantity, 0);
   const zone = config.zones.find((z) => z.id === zoneId) ?? null;
   const zoneDates = fulfillment === "ENVIO" ? (zone?.dates ?? []) : [];
   const chosenDate = zoneDates.includes(deliveryDate) ? deliveryDate : "";
@@ -256,22 +219,74 @@ export function StoreCheckout({
   // Elegido pero aún sin calcular: no se avanza con un total a medias.
   const couponPending = couponCode !== null && coupon === null;
   const total = Math.round((subtotal - discount + (shipping ?? 0)) * 100) / 100;
-  const overStock = items.some((i) => i.line.quantity > i.variant.available);
 
-  if (lines.length === 0) {
+  const pendingNotice = pendingToken && (
+    <PdpAlert tone="warning">
+      Tienes un pedido esperando tu pago.{" "}
+      <Link href={`/tienda/pedido/${pendingToken}`} className="font-semibold underline underline-offset-2">
+        Ver y pagar
+      </Link>
+    </PdpAlert>
+  );
+  const removedNotice = removedCount > 0 && (
+    <PdpAlert tone="warning">
+      {removedCount === 1 ? "Un producto ya no está disponible y se quitó" : `${removedCount} productos ya no están disponibles y se quitaron`}{" "}
+      de tu carrito.
+    </PdpAlert>
+  );
+
+  if (!ordering || lines.length === 0) {
+    const delivery = { enabled: config.deliveryEnabled, zones: config.zones };
+    const cartFee = cartShipping(subtotal, delivery);
+    const back = "inline-flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-pdp-surface";
     return (
-      <div className="flex flex-col items-center gap-4 py-14 text-center">
-        <span className="inline-flex h-20 w-20 items-center justify-center rounded-full bg-pdp-tint-2">
-          <ShoppingBag className="h-9 w-9 text-pdp-caramel-dark" strokeWidth={2} aria-hidden="true" />
-        </span>
-        <h1 className="text-xl font-semibold">Tu carrito está vacío</h1>
-        <Link href="/tienda" className={cn(pdpPrimaryButton, "h-14 rounded-full px-8")}>
-          Ir a la tienda
-        </Link>
+      <div data-vista="carrito" className="-mx-1 flex min-h-dvh flex-col gap-3.5 pt-3 md:mx-auto md:min-h-[calc(100dvh-5rem)] md:max-w-[760px]">
+        <StoreCrumbs className="-mb-2 max-md:hidden" items={[{ label: "Tienda", href: "/tienda" }, { label: "Carrito" }]} />
+        <div className="flex items-center gap-3">
+          <Link href="/tienda" aria-label="Volver a la tienda" className={back}>
+            <ChevronLeft className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
+          </Link>
+          {lines.length > 0 && (
+            <h1 ref={stepHeadingRef} tabIndex={-1} className="text-[30px] font-bold leading-9 tracking-[-0.5px] outline-none">
+              Tu carrito
+            </h1>
+          )}
+        </div>
+        {pendingNotice}
+        {removedNotice}
+        <UndoRemove />
+        {lines.length === 0 ? (
+          <CartEmpty>
+            <Link href="/tienda" className={cn(cartPrimaryButton, "max-w-[340px]")}>
+              Ver la tienda
+            </Link>
+          </CartEmpty>
+        ) : (
+          <>
+            <ShippingBar subtotal={subtotal} delivery={delivery} />
+            <CartLines items={items} />
+          </>
+        )}
+        <CartSuggestion product={lines.length > 0 ? suggestion : null} />
+        {lines.length > 0 && (
+          <>
+            <LoyaltyStrip data={loyalty} />
+            <div className="sticky bottom-0 -mx-4 mt-auto flex flex-col gap-3 rounded-t-[26px] border-t border-pdp-border bg-pdp-surface px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 md:mx-0 md:border-x md:px-6 md:pb-6">
+              <CartTotal label={cartFee.label} total={formatStorePrice(Math.round((subtotal + cartFee.fee) * 100) / 100)} />
+              <button
+                type="button"
+                disabled={overStock || items.length === 0}
+                onClick={() => window.history.pushState(null, "", ORDER_HREF)}
+                className={cn(cartPrimaryButton, "disabled:opacity-40")}
+              >
+                Pedir
+              </button>
+            </div>
+          </>
+        )}
       </div>
     );
   }
-  const pieces = items.reduce((sum, i) => sum + i.line.quantity, 0);
 
   // Paso 1: valida los datos y pasa a confirmarlos.
   function handleReview(e: React.FormEvent) {
@@ -387,7 +402,7 @@ export function StoreCheckout({
             chosenDate ? `. Llega el ${formatDeliveryDate(chosenDate, config.today)}` : ""
           }`;
     return (
-      <div className="mx-auto flex max-w-xl flex-col gap-5 pt-5">
+      <div data-vista="carrito" className="mx-auto flex max-w-xl flex-col gap-5 pb-8 pt-5">
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -435,19 +450,7 @@ export function StoreCheckout({
           <h2 id="confirmar-productos" className="text-base font-semibold">
             Productos · {piecesLabel(pieces)}
           </h2>
-          <ul className="flex flex-col gap-2 text-sm">
-            {items.map(({ line, variant }) => (
-              <li key={variant.id} className="flex justify-between gap-3">
-                <span>
-                  <span className="font-semibold tabular-nums">{line.quantity} ×</span> {variant.productName}
-                  {variant.variantName.trim().toLowerCase() !== "única" && (
-                    <span className="text-pdp-text-2"> · {variant.variantName}</span>
-                  )}
-                </span>
-                <span className="font-medium tabular-nums">{formatCurrency(variant.price * line.quantity)}</span>
-              </li>
-            ))}
-          </ul>
+          <ItemList items={items} />
           <Totals
             subtotal={subtotal}
             discount={couponPending ? null : discount}
@@ -499,36 +502,30 @@ export function StoreCheckout({
   }
 
   return (
-    <div className="grid gap-5 pt-5 md:grid-cols-[1fr_minmax(0,26rem)] md:gap-8">
+    <div data-vista="carrito" className="grid gap-5 pb-8 pt-5 md:grid-cols-[1fr_minmax(0,26rem)] md:gap-8">
       <div className="flex flex-col gap-5">
-        <StoreCrumbs
-          className="-my-3"
-          items={[{ label: "Tienda", href: "/tienda" }, { label: "Carrito" }]}
-        />
         <div className="flex items-center gap-3">
           <Link
-            href="/tienda"
-            aria-label="Volver a la tienda"
-            className="inline-flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-pdp-surface text-pdp-ink"
+            href={CART_HREF}
+            aria-label="Volver a tu carrito"
+            className="inline-flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-pdp-surface text-pdp-ink"
           >
-            <ChevronLeft className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+            <ChevronLeft className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
           </Link>
-          <div>
-            <h1 id="carrito-titulo" className="text-[30px] font-semibold leading-tight tracking-[-0.5px]">
-              Tu carrito
-            </h1>
-            <p className="text-sm text-pdp-text-2">{piecesLabel(pieces)}</p>
-          </div>
+          <h1 ref={stepHeadingRef} tabIndex={-1} className="text-[30px] font-bold leading-9 tracking-[-0.5px] outline-none">
+            Tu pedido
+          </h1>
         </div>
-        {pendingToken && (
+        {pendingNotice}
+        {removedNotice}
+        {overStock && (
           <PdpAlert tone="warning">
-            Tienes un pedido esperando tu pago.{" "}
-            <Link href={`/tienda/pedido/${pendingToken}`} className="font-semibold underline underline-offset-2">
-              Ver y pagar
+            Ya no hay tantas piezas.{" "}
+            <Link href={CART_HREF} className="font-semibold underline underline-offset-2">
+              Ajusta tu carrito
             </Link>
           </PdpAlert>
         )}
-        <LoyaltyStrip data={loyalty} />
 
         <section aria-labelledby="entrega-titulo" className="flex flex-col gap-3 rounded-pdp-panel bg-pdp-surface p-4">
           <h2 id="entrega-titulo" className="text-base font-semibold">
@@ -691,95 +688,6 @@ export function StoreCheckout({
           </section>
         )}
 
-        <section aria-labelledby="carrito-titulo" className="flex flex-col gap-3">
-          {removedCount > 0 && (
-            <PdpAlert tone="warning">
-              {removedCount === 1 ? "Un producto ya no está disponible y se quitó" : `${removedCount} productos ya no están disponibles y se quitaron`}{" "}
-              de tu carrito.
-            </PdpAlert>
-          )}
-          <ul className="flex flex-col gap-3">
-            {items.map(({ line, variant }) => {
-              const over = line.quantity > variant.available;
-              // Pieza única (1 en existencia): sin selector, salvo que el
-              // carrito traiga de más y haya que bajarlo.
-              const single = variant.available === 1 && line.quantity === 1;
-              return (
-                <li key={variant.id} className="flex gap-3 rounded-pdp-panel bg-pdp-surface p-3">
-                  <div className={cn("relative h-24 w-24 flex-shrink-0 overflow-hidden rounded-[18px] p-1.5", tintClass(variant.tint))}>
-                    {variant.imageUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={variant.imageUrl} alt="" width={96} height={96} className="h-full w-full rounded-[13px] bg-pdp-surface object-contain p-1.5" />
-                    ) : (
-                      <PawPrint className="absolute left-1/2 top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 text-pdp-text-2" strokeWidth={2} aria-hidden="true" />
-                    )}
-                  </div>
-                  <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <Link
-                      href={`/tienda/producto/${variant.productId}`}
-                      className="line-clamp-2 text-[15px] font-medium leading-[19px] text-pdp-ink hover:underline"
-                    >
-                      {variant.productName}
-                    </Link>
-                    {variant.variantName.trim().toLowerCase() !== "única" && (
-                      <p className="text-sm text-pdp-text-2">{variant.variantName}</p>
-                    )}
-                    {variant.available === 1 && <p className="text-xs font-medium text-pdp-ink">Pieza única</p>}
-                    {variant.flash && variant.listPrice !== undefined && (
-                      <p className="text-xs font-semibold text-pdp-ink" data-testid="carrito-oferta">
-                        Oferta relámpago −{variant.flash.percent}%
-                        {variant.flash.remaining !== null && line.quantity > variant.flash.remaining
-                          ? ` · solo quedan ${variant.flash.remaining} en oferta`
-                          : ""}
-                      </p>
-                    )}
-                    <p className="text-[17px] font-bold tabular-nums">
-                      {variant.listPrice !== undefined && (
-                        <>
-                          <s className="mr-1.5 text-sm font-medium text-pdp-text-2">
-                            <span className="sr-only">Antes </span>
-                            {formatCurrency(variant.listPrice * line.quantity)}
-                          </s>
-                          <span className="sr-only">Ahora </span>
-                        </>
-                      )}
-                      {formatCurrency(variant.price * line.quantity)}
-                    </p>
-                    <div className="mt-auto flex items-center justify-between gap-2">
-                      {single ? (
-                        <span className="text-sm text-pdp-text-2">1 pieza</span>
-                      ) : (
-                        <QuantityStepper
-                          size="sm"
-                          itemName={variant.productName}
-                          value={line.quantity}
-                          canDecrement
-                          canIncrement={line.quantity < variant.available}
-                          onDecrement={() => setQuantity(variant.id, line.quantity - 1)}
-                          onIncrement={() => setQuantity(variant.id, line.quantity + 1)}
-                        />
-                      )}
-                      <button
-                        type="button"
-                        aria-label={`Quitar ${variant.productName}`}
-                        className="inline-flex h-11 items-center px-2 text-sm text-pdp-text-2 underline-offset-2 hover:text-pdp-ink hover:underline"
-                        onClick={() => remove(variant.id)}
-                      >
-                        Quitar
-                      </button>
-                    </div>
-                    {over && (
-                      <p className="flex items-center gap-1.5 text-[13px] font-medium text-pdp-ink">
-                        {variant.available === 0 ? "Se agotó: quítalo para continuar." : onlyLeftLabel(variant.available)}
-                      </p>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-
         <CouponSection
           signedIn={customer !== null}
           coupons={coupons}
@@ -864,8 +772,14 @@ export function StoreCheckout({
           </div>
         </div>
 
-        <div className="rounded-pdp-panel bg-pdp-surface p-4">
-          <h2 className="sr-only">Resumen</h2>
+        <div className="flex flex-col gap-3 rounded-pdp-panel bg-pdp-surface p-4">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-base font-semibold">Productos · {piecesLabel(pieces)}</h2>
+            <Link href={CART_HREF} className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-2">
+              Cambiar
+            </Link>
+          </div>
+          <ItemList items={items} />
           <Totals
             subtotal={subtotal}
             discount={couponPending ? null : discount}
@@ -891,19 +805,28 @@ export function StoreCheckout({
           Seguir comprando
         </Link>
       </form>
-      <div className="mt-4 md:col-span-2">
-        <ComplementRow
-          title="Agrega a tu pedido"
-          products={complements.filter((p) => !p.variants.some((v) => lines.some((l) => l.variantId === v.id)))}
-          testId="agrega-a-tu-pedido"
-        />
-      </div>
     </div>
   );
 }
 
 const secondaryButton =
   "inline-flex h-14 w-full items-center justify-center rounded-[20px] border-2 border-pdp-ink bg-pdp-surface px-6 text-base font-semibold text-pdp-ink hover:bg-pdp-bg";
+
+function ItemList({ items }: { items: CartItem[] }) {
+  return (
+    <ul className="flex flex-col gap-2 text-sm">
+      {items.map(({ line, variant }) => (
+        <li key={variant.id} className="flex justify-between gap-3">
+          <span className="min-w-0 break-words">
+            <span className="font-semibold tabular-nums">{line.quantity} ×</span> {variant.productName}
+            {hasVariantName(variant.variantName) && <span className="text-pdp-text-2"> · {variant.variantName}</span>}
+          </span>
+          <span className="font-medium tabular-nums">{formatCurrency(variant.price * line.quantity)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 const sentenceCase = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 

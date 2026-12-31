@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addProduct, db, loginAdmin, loginPin, payExactCash, pickOption, PIN } from "./helpers";
+import { addProduct, db, loginAdmin, loginPin, payExactCash, pickOption, PIN, openFold } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Envío por zonas (Administración → Envíos): alta y edición de zonas, el
@@ -108,11 +108,12 @@ test("Administración agrega zonas con su costo y colonias", async ({ page }) =>
 
 test("el cliente elige su zona y paga el envío de esa zona", async ({ page }) => {
   await page.goto(`${PUBLIC}/tienda/producto/${(await db.productVariant.findUniqueOrThrow({ where: { id: variantId } })).productId}`);
+  await openFold(page, "Entrega y pago");
   await expect(page.getByText(/Envío desde \$/)).toBeVisible();
   await page.evaluate((id) => {
     localStorage.setItem("pata-de-perro-carrito", JSON.stringify({ state: { lines: [{ variantId: id, quantity: 1 }] }, version: 0 }));
   }, variantId);
-  await page.goto(`${PUBLIC}/tienda/carrito`);
+  await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
   await page.getByRole("radio", { name: /Envío a domicilio/ }).check();
   await expect(page.getByText("Según tu zona")).toBeVisible();
   await page.getByLabel("Tu nombre").fill(`Cliente Zonas ${STAMP}`);
@@ -143,11 +144,12 @@ test("el cliente elige su zona y paga el envío de esa zona", async ({ page }) =
 test("el envío gratis es de cada zona", async ({ page }) => {
   const productId = (await db.productVariant.findUniqueOrThrow({ where: { id: variantId } })).productId;
   await page.goto(`${PUBLIC}/tienda/producto/${productId}`);
-  await expect(page.getByText(/Gratis desde \$150\.00 según tu zona/)).toBeVisible();
+  await openFold(page, "Entrega y pago");
+  await expect(page.getByText(/Gratis desde \$150 según tu zona/)).toBeVisible();
   await page.evaluate((id) => {
     localStorage.setItem("pata-de-perro-carrito", JSON.stringify({ state: { lines: [{ variantId: id, quantity: 1 }] }, version: 0 }));
   }, variantId);
-  await page.goto(`${PUBLIC}/tienda/carrito`);
+  await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
   await page.getByRole("radio", { name: /Envío a domicilio/ }).check();
   const zones = page.getByRole("radiogroup", { name: "Tu zona" });
   // $200 de compra: en Sur (gratis desde $150) no paga; en Norte, sí.
@@ -216,7 +218,7 @@ test("una zona apagada ya no se ofrece ni se acepta", async ({ page, request }) 
   await page.evaluate((id) => {
     localStorage.setItem("pata-de-perro-carrito", JSON.stringify({ state: { lines: [{ variantId: id, quantity: 1 }] }, version: 0 }));
   }, variantId);
-  await page.goto(`${PUBLIC}/tienda/carrito`);
+  await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
   await page.getByRole("radio", { name: /Envío a domicilio/ }).check();
   await expect(page.getByRole("radio", { name: new RegExp(SUR) })).toHaveCount(0);
 

@@ -3801,3 +3801,13 @@ Fase 13 del rediseño (se adelantó a las fases del POS). La guía está en `doc
 - **Agregado** (`added-sheet.tsx`): versión mínima; la fase 14 le pone la barra de envío gratis y una sugerencia.
 - **Base de datos:** migración `20270122100000_tienda_portada` (`Product.tagline`, `Collection.showAsNeed`). Solo agrega columnas.
 - **Al actualizar:** marcar destacados, escribir su frase y marcar las colecciones de "¿Qué necesita hoy?".
+
+## Tienda en línea: producto, Agregado y carrito (31/12/2026)
+
+Fase 14 del rediseño. Sin migraciones, variables, rutas públicas ni pasos manuales.
+
+- **Ficha** (`store-product.tsx`): frase, nombre (`h1`), hasta 3 puntos y "Lo quiero · $X". Lo demás va plegado en `<details>`: "¿Le queda?" (o "Más detalles" si no hay talla, medidas ni mordida), "Entrega y pago" y "Cambios". La cantidad se cambia en el carrito.
+- **Agregado y cajón** (`store-cart-panel.tsx`): un solo `<dialog>` en el marco de la tienda; se abre con `openCartPanel`. En celular es la hoja "Agregado"; en computadora, el cajón "Tu carrito", que también abre la píldora. Desde las tarjetas no se abre.
+- **Carrito:** `/tienda/carrito`. "Pedir" lleva a la misma página con `?pedir=1` (entrega, pago, descuentos y datos), sin perder lo escrito al regresar. La fase 15 une esos pasos.
+- **Partes compartidas** (`cart-parts.tsx`, `use-cart-items.ts`): barra de envío, productos y "Deshacer".
+- **Envío** (`cartShipping` y `freeDeliveryProgress` en `lib/delivery-zones-shared.ts`): usan `deliveryFeeFor`, como el pedido. "Total con envío" solo si cuesta lo mismo en todas las zonas; la barra no sale sin envío gratis configurado o si alguna zona nunca es gratis.

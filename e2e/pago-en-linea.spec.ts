@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { db, expectSaleRegistered, hashPassword, loginAdmin, loginPin, PIN, stockOf } from "./helpers";
+import { db, expectSaleRegistered, hashPassword, loginAdmin, loginPin, PIN, stockOf, addFromProduct, openFold } from "./helpers";
 import { CLIP_MOCK_PORT, PUBLIC_PORT } from "../playwright.config";
 
 // Pago en línea con Clip (lib/online-payments.ts) contra un simulador local
@@ -192,9 +192,10 @@ test("Configuración: claves cifradas, sin mandarlas al navegador, y probar cone
 test("comprar pagando en línea: va a Clip, regresa pagado y en caja no se cobra otra vez", async ({ page }) => {
   const product = await db.productVariant.findUniqueOrThrow({ where: { id: variantId } });
   await page.goto(`${PUBLIC}/tienda/producto/${product.productId}`);
-  await expect(page.getByText(/pagas en línea(,| o) al/)).toBeVisible();
-  await page.getByRole("button", { name: /Agregar/ }).first().click();
-  await page.goto(`${PUBLIC}/tienda/carrito`);
+  await openFold(page, "Entrega y pago");
+  await expect(page.getByText(/Pagas en línea(,| o) al/)).toBeVisible();
+  await addFromProduct(page);
+  await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
   await page.getByRole("radio", { name: /Recoger en tienda/ }).check();
   await expect(page.getByText("Total a pagar al recoger")).toBeVisible();
   await page.getByRole("radio", { name: /En línea, ahora/ }).check();
@@ -231,7 +232,7 @@ test("comprar pagando en línea: va a Clip, regresa pagado y en caja no se cobra
   await expect(page.getByTestId("pedido-pagado")).toContainText("$349.50");
   await expect(page.getByText(/pagas ahí/)).toHaveCount(0);
   await page.goto(`${PUBLIC}/tienda/carrito`);
-  await expect(page.getByRole("heading", { name: "Tu carrito está vacío" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Tu carrito tiene hambre" })).toBeVisible();
 
   const paid = await orderOf(order.folio);
   expect(paid.status).toBe("NUEVO");

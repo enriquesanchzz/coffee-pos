@@ -49,6 +49,8 @@
     --pdp-text-2: #4F5A51;
     /* Error sobre blanco (sobre miel se usa ink: no llega a 4.5:1). */
     --pdp-error: #9A3412;
+    /* Barra de envío gratis completa. */
+    --pdp-ok: #4B7A55;
     --pdp-border: #E5DED3;
     --pdp-border-input: #C9BFB0;
     --pdp-tint-1: #F1D7C1;
@@ -202,6 +204,15 @@
       animation-name: pdp-cajon;
     }
   }
+  .pdp-llena {
+    animation: pdp-llena 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+    transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @keyframes pdp-llena {
+    from {
+      transform: scaleX(0);
+    }
+  }
   @keyframes pdp-sube {
     from {
       opacity: 0;
@@ -259,9 +270,11 @@
     .pdp-late,
     .pdp-brinca,
     .pdp-vuela,
+    .pdp-llena,
     .pdp-hoja[open] {
       animation: none;
     }
+    .pdp-llena,
     .pdp-toca img {
       transition: none;
     }

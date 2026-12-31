@@ -104,7 +104,7 @@ test.describe("S2 formularios: todos los errores a la vez", () => {
       await page.addInitScript((id) => {
         localStorage.setItem("pata-de-perro-carrito", JSON.stringify({ state: { lines: [{ variantId: id, quantity: 1 }] }, version: 0 }));
       }, variantId);
-      await page.goto(`${PUBLIC}/tienda/carrito`);
+      await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
       await expect(page.getByText(PRODUCT)).toBeVisible();
       await page.getByRole("radio", { name: /Envío a domicilio/ }).check();
       await page.getByRole("button", { name: "Revisar pedido" }).click();

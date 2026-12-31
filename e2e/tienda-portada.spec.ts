@@ -96,7 +96,7 @@ test("producto estrella: frase o nombre, se agrega con un toque y abre Agregado"
   await buy.click();
   const sheet = page.getByRole("dialog", { name: "Agregado a tu carrito" });
   await expect(sheet).toContainText(N.star);
-  await expect(sheet.getByRole("link", { name: "Pedir · $100" })).toHaveAttribute("href", "/tienda/carrito");
+  await expect(sheet.getByRole("link", { name: "Pedir · $100" })).toHaveAttribute("href", "/tienda/carrito?pedir=1");
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
   await expect(buy).toBeFocused();

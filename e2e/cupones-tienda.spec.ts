@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { db, expectSaleRegistered, hashPassword, loginAdmin, loginPin, onlyDeliveryZone, payExactCash, PIN } from "./helpers";
+import { db, expectSaleRegistered, hashPassword, loginAdmin, loginPin, onlyDeliveryZone, payExactCash, PIN, addFromProduct } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Cupones en la tienda en línea (lib/discount-rules.ts, lib/online-store.ts)
@@ -147,8 +147,8 @@ test("entra desde el carrito, elige su cupón y paga exactamente ese total al re
   await page.setViewportSize({ width: 390, height: 844 });
   const product = await db.productVariant.findUniqueOrThrow({ where: { id: camaId } });
   await page.goto(`${PUBLIC}/tienda/producto/${product.productId}`);
-  await page.getByRole("button", { name: /Agregar/ }).first().click();
-  await page.goto(`${PUBLIC}/tienda/carrito`);
+  await addFromProduct(page);
+  await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
   await expect(page.getByTestId("resumen-descuento")).toHaveCount(0);
 
   // Sin sesión: entrar y volver al mismo carrito.
@@ -157,8 +157,8 @@ test("entra desde el carrito, elige su cupón y paga exactamente ese total al re
   await page.getByLabel("Teléfono (WhatsApp)").fill(ANA.phone);
   await page.getByLabel("Contraseña", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Entrar" }).click();
-  await page.waitForURL(/\/tienda\/carrito$/);
-  await expect(page.getByRole("link", { name: CAMA })).toBeVisible();
+  await page.waitForURL(/\/tienda\/carrito\?pedir=1$/);
+  await expect(page.getByText(CAMA)).toBeVisible();
 
   // Los de Cafetería no se ofrecen en la tienda.
   const discounts = page.getByTestId("tus-descuentos");
@@ -189,7 +189,7 @@ test("entra desde el carrito, elige su cupón y paga exactamente ese total al re
   expect((await couponNow(mine.id)).usedAt).not.toBeNull();
   await page.goto(`${PUBLIC}/cuenta`);
   await expect(page.getByRole("listitem").filter({ hasText: placed.folio })).toContainText("$240.00");
-  await page.goto(`${PUBLIC}/tienda/carrito`);
+  await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
 
   // En caja: ya viene aplicado, no admite otro y se cobra lo mismo, aunque el
   // cupón ya haya vencido y el precio haya bajado.
@@ -319,8 +319,8 @@ test("si el cupón deja de valer antes de enviar, se avisa y se recalcula el tot
   await signIn(page.request, ANA);
   const product = await db.productVariant.findUniqueOrThrow({ where: { id: camaId } });
   await page.goto(`${PUBLIC}/tienda/producto/${product.productId}`);
-  await page.getByRole("button", { name: /Agregar/ }).first().click();
-  await page.goto(`${PUBLIC}/tienda/carrito`);
+  await addFromProduct(page);
+  await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
   await page.getByRole("radio", { name: /Recoger en tienda/ }).check();
   await page.getByLabel("¿Tienes un código?").fill(mine.code);
   await page.getByRole("button", { name: "Aplicar" }).click();

@@ -181,3 +181,25 @@ export async function addTestPhoto(page: Page, selector = "#product-photos") {
   await page.locator(selector).setInputFiles([{ name: "foto.png", mimeType: "image/png", buffer: png(120, 90, 60) }]);
   await expect(page.getByRole("img", { name: "Foto principal" }).first()).toBeVisible();
 }
+
+// --- Tienda en línea ---
+// Ficha del producto: "Lo quiero" lo agrega y abre "Agregado" (celular) o el
+// cajón "Tu carrito" (computadora).
+export async function addFromProduct(page: Page) {
+  await page.getByRole("button", { name: /^Lo quiero/ }).click();
+  const panel = page.getByRole("dialog", { name: /^(Agregado a tu carrito|Tu carrito)$/ });
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
+// De la ficha a los datos del pedido.
+export async function orderFromProduct(page: Page) {
+  const panel = await addFromProduct(page);
+  await panel.getByRole("link", { name: /^Pedir/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Tu pedido" })).toBeVisible();
+}
+
+// Sección plegada de la ficha ("¿Le queda?", "Entrega y pago", "Cambios").
+export async function openFold(page: Page, title: string) {
+  await page.locator("summary").filter({ hasText: title }).click();
+}

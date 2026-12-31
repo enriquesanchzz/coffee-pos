@@ -19,9 +19,11 @@ export async function GET(request: Request) {
     .filter((id) => /^[A-Za-z0-9_-]{1,40}$/.test(id))
     .slice(0, 50);
   const variants = ids.length ? await getStoreVariants(ids) : [];
-  // Con &sugerencias=1: "Agrega a tu pedido" (lib/complements.ts).
+  // Con &sugerencias=1: la sugerencia del carrito (lib/complements.ts).
   const complements =
-    params.get("sugerencias") === "1" && variants.length ? await getStoreComplements(variants.map((v) => v.productId)) : undefined;
+    params.get("sugerencias") === "1" && variants.length
+      ? await getStoreComplements(variants.map((v) => v.productId), { limit: 1, quickAdd: true })
+      : undefined;
   return NextResponse.json({ variants, complements }, { headers: { "Cache-Control": "no-store" } });
 }
 
