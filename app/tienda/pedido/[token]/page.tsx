@@ -227,7 +227,7 @@ export default async function TiendaPedidoPage({ params }: { params: Promise<{ t
           <dl className="flex flex-col gap-2 pt-3">
             {order.discount && (
               <div className={cn(ROW, "text-pdp-ok")} data-testid="pedido-descuento">
-                <dt>Descuento{order.discount.label && ` · ${order.discount.label}`}</dt>
+                <dt>{order.pointsUsed > 0 ? "Tus puntos" : `Descuento${order.discount.label && ` · ${order.discount.label}`}`}</dt>
                 <dd className="font-bold">−{formatStorePrice(order.discount.amount)}</dd>
               </div>
             )}

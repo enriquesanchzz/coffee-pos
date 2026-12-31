@@ -1,17 +1,21 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import QRCode from "qrcode";
-import { PawPrint, ShoppingBag, Store, Ticket } from "lucide-react";
 import { getPublicLoyaltyCard } from "@/lib/loyalty";
 import { getLoyaltyInfo } from "@/lib/loyalty-info";
 import { orNotFound } from "@/lib/not-found";
 import { getBusinessSettings } from "@/lib/settings";
 import { getThemeSettings } from "@/lib/theme";
 import { prisma } from "@/lib/prisma";
-import { formatCurrency } from "@/lib/utils";
+import { pesos } from "@/lib/loyalty-tier-reward";
+import type { LoyaltyProgramSummary } from "@/lib/loyalty-points";
+import type { LoyaltyInfo } from "@/lib/loyalty-info";
+import type { CouponCard } from "@/lib/coupon-label";
+import { cn } from "@/lib/utils";
 import { formatDate } from "@/lib/time";
 import { StoreShell } from "@/components/publico/store-shell";
-import { BackButton } from "@/components/publico/back-button";
+import { PageTitle, storeHomeHref } from "@/components/publico/page-title";
+import { rewardAmount } from "@/components/publico/loyalty-rewards";
 import { InstallCardHint } from "@/components/publico/install-card-hint";
 import { LoyaltyHowItWorks } from "@/components/publico/loyalty-how-it-works";
 
@@ -32,15 +36,16 @@ export async function generateViewport(): Promise<Viewport> {
   return { themeColor: color };
 }
 
-const button = "inline-flex h-12 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold";
-const primaryButton = `${button} bg-pdp-ink text-pdp-surface`;
-const secondaryButton = `${button} border-2 border-pdp-ink bg-pdp-surface text-pdp-ink hover:bg-pdp-bg`;
+const PANEL = "rounded-[26px] bg-pdp-surface p-5";
+const outlineButton =
+  "inline-flex min-h-[52px] items-center justify-center rounded-2xl border-2 border-pdp-ink px-4 text-[17px] font-semibold hover:bg-pdp-tint-1";
 
-// Página pública (sin sesión) de la tarjeta de lealtad de un cliente, con
-// el diseño de la tienda: tarjeta verde con el QR (el mismo con el que caja
-// busca al cliente), puntos y nivel, cupones, accesos a la tienda y "Cómo
-// funciona". No es un pase de Apple/Google Wallet (ver docs/CONTINUE.md):
-// es una página para el celular que se puede poner en la pantalla de inicio.
+const puntos = (n: number) => `${n.toLocaleString("es-MX")} ${n === 1 ? "punto" : "puntos"}`;
+
+// Página pública (sin sesión) de la tarjeta de lealtad de un cliente: saldo
+// y QR (el mismo con el que caja lo busca), lo que falta para el siguiente
+// premio, cupones y premios. No es un pase de Apple/Google Wallet (ver
+// docs/CONTINUE.md): es una página que se puede poner en la pantalla de inicio.
 export default async function TarjetaLealtadPage({
   params,
   searchParams,
@@ -56,7 +61,7 @@ export default async function TarjetaLealtadPage({
   // Solo los negocios que ve el cliente (Configuración → Sitio web).
   const card = await orNotFound(getPublicLoyaltyCard(code, settings.publicBusinessUnits));
   const [qrSvg, info, account] = await Promise.all([
-    QRCode.toString(card.code, { type: "svg", width: 200, margin: 1 }),
+    QRCode.toString(card.code, { type: "svg", margin: 0, color: { light: "#0000" } }),
     getLoyaltyInfo(settings),
     // Sin contraseña todavía: se le ofrece crearla desde aquí (lib/customer-account.ts).
     prisma.loyaltyCard.findUnique({
@@ -66,132 +71,114 @@ export default async function TarjetaLealtadPage({
   ]);
   const firstName = card.customerName.trim().split(" ")[0];
   const canCreateAccount = !!account?.customer.phone && !account.customer.passwordHash;
+  const [balance] = card.wallet;
+  // Los puntos se usan en el carrito con la regla de Pet Shop, lo que vende la
+  // tienda (lib/online-store.ts, quoteStorePoints).
+  const { pointValue, rules } = settings.loyaltyRedeem;
+  const redeem =
+    settings.storeOpen && settings.publicBusinessUnits.includes("PET_SHOP") && rules.PET_SHOP.enabled ? rules.PET_SHOP : null;
 
   return (
-    <StoreShell settings={settings} wide={false}>
-      <div className="flex flex-col gap-4 pt-5">
-        <BackButton label="Volver" fallbackHref={settings.storeOpen || settings.storeComingSoon ? "/tienda" : "/registro"} />
+    <StoreShell settings={settings} wide={false} mainClassName="max-w-[640px] px-4">
+      <div className="flex flex-col gap-3.5">
+        <PageTitle fallbackHref={storeHomeHref(settings)}>Tu tarjeta</PageTitle>
         {justRegistered && (
-          <div role="status" className="rounded-pdp-panel bg-pdp-honey p-4 text-sm">
-            <p className="text-base font-semibold">¡Listo, ya tienes tu tarjeta!</p>
+          <div role="status" className="rounded-[26px] bg-pdp-honey px-5 py-4">
+            <p className="text-xl font-bold">¡Listo, ya tienes tu tarjeta!</p>
             <p>Pide en línea con tu teléfono y tus puntos se suman solos.</p>
           </div>
         )}
 
-        {/* La tarjeta: verde bosque con el QR sobre blanco. */}
-        <section
-          aria-labelledby="tarjeta-titulo"
-          className="pdp-dark relative overflow-hidden rounded-pdp-card bg-pdp-ink p-5 text-pdp-surface"
-        >
-          <PawPrint className="absolute -right-4 -top-4 h-28 w-28 text-pdp-honey opacity-20" strokeWidth={1.5} aria-hidden="true" />
-          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-pdp-honey">Tarjeta de lealtad</p>
-          <h1 id="tarjeta-titulo" className="mt-1 text-[28px] font-semibold leading-tight">
-            Hola, {firstName}
-          </h1>
-          <div className="mt-4 flex justify-center">
+        <section aria-label="Tu saldo" data-testid="saldo-tarjeta" className="relative px-1 pb-2.5 pt-1.5">
+          <div aria-hidden="true" className="absolute inset-x-1 bottom-2.5 top-1.5 rotate-3 rounded-[28px] bg-pdp-caramel-dark" />
+          <div className="pdp-tarjeta pdp-tarjeta-saldo relative flex items-center justify-between gap-3.5 rounded-[28px] bg-pdp-ink p-[22px] text-pdp-cream">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <p className="text-base text-pdp-honey">Club {settings.publicSiteName}</p>
+              <h2 className="line-clamp-2 text-[30px] font-bold leading-[33px] [overflow-wrap:anywhere]">{firstName}</h2>
+              {card.wallet.length === 1 ? (
+                <>
+                  <p className="mt-[18px] text-[clamp(34px,13vw,54px)] font-bold leading-none tabular-nums text-pdp-honey">{pesos(balance.value)}</p>
+                  <p>{puntos(balance.points)}</p>
+                  {balance.expiresNext && <ExpiresNext {...balance.expiresNext} />}
+                </>
+              ) : (
+                <dl className="mt-3 flex flex-col gap-1.5">
+                  {card.wallet.map((w) => (
+                    <div key={w.unit}>
+                      <dt className="text-base leading-5">{w.label}</dt>
+                      <dd className="tabular-nums">
+                        <span className="text-[28px] font-bold leading-8 text-pdp-honey">{pesos(w.value)}</span>{" "}
+                        <span className="whitespace-nowrap text-base">{puntos(w.points)}</span>
+                      </dd>
+                      {w.expiresNext && (
+                        <dd>
+                          <ExpiresNext {...w.expiresNext} />
+                        </dd>
+                      )}
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </div>
             <div
               role="img"
               aria-label="Código QR de tu tarjeta"
-              className="rounded-[20px] bg-pdp-surface p-3"
+              className="flex-shrink-0 rounded-[18px] bg-white p-3 [&_svg]:h-[126px] [&_svg]:w-[126px] max-[359px]:[&_svg]:h-[104px] max-[359px]:[&_svg]:w-[104px]"
               dangerouslySetInnerHTML={{ __html: qrSvg }}
             />
           </div>
-          <p className="mt-3 text-center text-sm">Juntas puntos en cada compra.</p>
         </section>
 
-        {/* Saldo para usar como descuento (aparte del progreso de nivel). */}
-        {card.wallet.length > 0 && (
-          <section aria-label="Saldo para usar" data-testid="saldo-tarjeta" className="flex flex-col gap-2 rounded-pdp-panel bg-pdp-surface p-4">
-            <p className="text-sm font-semibold">Saldo para usar en tus compras</p>
-            {card.wallet.map((w) => (
-              <div key={w.unit} className="flex flex-col gap-0.5">
-                <div className="flex items-baseline justify-between gap-3">
-                  <p className="text-sm">{card.wallet.length > 1 ? w.label : `${w.points} pts`}</p>
-                  <p className="text-2xl font-bold tabular-nums">
-                    {formatCurrency(w.value)}
-                    {card.wallet.length > 1 && <span className="ml-1 text-sm font-medium text-pdp-text-2">{w.points} pts</span>}
-                  </p>
-                </div>
-                {w.expiresNext && (
-                  <p className="text-xs text-pdp-text-2" data-testid="puntos-vencen">
-                    {w.expiresNext.points} pts vencen el {formatDate(w.expiresNext.date)}
-                  </p>
-                )}
-              </div>
+        {/* Lo que falta para el siguiente premio, por programa. */}
+        {card.programs.length > 0 && (
+          <section aria-label="Tus puntos" className={cn(PANEL, "flex flex-col gap-6")}>
+            {card.programs.map((p) => (
+              <NextReward key={p.program} program={p} label={card.programs.length > 1 ? p.label : null} info={info} />
             ))}
-            <p className="text-xs text-pdp-text-2">
-              Úsalo al pagar en caja o en la tienda en línea, hasta el tope de cada compra.{" "}
-              <Link href="/terminos#lealtad" className="underline underline-offset-2">
-                Ver condiciones
-              </Link>
-            </p>
           </section>
         )}
 
-        {/* Puntos y nivel por programa. */}
-        <section aria-label="Tus puntos" className="flex flex-col gap-4 rounded-pdp-panel bg-pdp-surface p-4">
-          {card.programs.map((p) => (
-            <div key={p.program} className="flex flex-col gap-1.5">
-              <div className="flex items-baseline justify-between gap-3">
-                <p className="text-sm font-semibold">{card.programs.length > 1 ? p.label : "Tus puntos"}</p>
-                <p className="text-2xl font-bold tabular-nums">
-                  {p.points} <span className="text-sm font-medium text-pdp-text-2">pts</span>
-                </p>
-              </div>
-              {p.nextTier ? (
-                <>
-                  <div className="h-2.5 overflow-hidden rounded-full bg-pdp-bg" aria-hidden>
-                    <div
-                      className="h-full rounded-full bg-pdp-honey"
-                      style={{ width: `${Math.min(100, (p.points / p.nextTier.pointsRequired) * 100)}%` }}
-                    />
-                  </div>
-                  <p className="text-xs text-pdp-text-2">
-                    {p.tier ? `Nivel ${p.tier.name} · ` : ""}te faltan {p.nextTier.missing} pts para {p.nextTier.name}
-                  </p>
-                </>
-              ) : (
-                p.tier && <p className="text-xs text-pdp-text-2">Nivel {p.tier.name}: ¡el más alto!</p>
-              )}
-              {p.tier?.benefits && <p className="text-xs text-pdp-text-2">{p.tier.benefits}</p>}
-            </div>
-          ))}
-        </section>
-
-        {card.coupons.length > 0 && (
-          <section aria-labelledby="cupones-titulo" className="flex flex-col gap-3 rounded-pdp-panel bg-pdp-tint-2 p-4">
-            <h2 id="cupones-titulo" className="flex items-center gap-2 text-base font-semibold">
-              <Ticket className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+        {(card.coupons.length > 0 || card.pendingWelcome) && (
+          <section aria-labelledby="cupones-titulo" className="flex flex-col gap-3">
+            <h2 id="cupones-titulo" className="sr-only">
               Tus cupones
             </h2>
-            <ul className="flex flex-col gap-2">
-              {card.coupons.map((c) => (
-                <li key={c.code} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-[14px] bg-pdp-surface px-3 py-2 text-sm">
-                  <span>{c.label}</span>
-                  <span className="font-mono font-semibold">{c.code}</span>
-                </li>
-              ))}
-            </ul>
-            <p className="text-xs">Úsalos al pagar.</p>
+            {card.coupons.map((c) => (
+              <CouponPanel key={c.code} coupon={c} note={<span className="font-mono text-[15px]">{c.code}</span>}>
+                {settings.storeOpen && c.storeUsable && (
+                  <Link
+                    href={`/tienda/carrito?cupon=${encodeURIComponent(c.code)}`}
+                    aria-label={`Usar ${c.amount}: ${c.detail}`}
+                    className="inline-flex h-[52px] flex-shrink-0 items-center rounded-2xl bg-pdp-ink px-5 text-[17px] font-semibold text-pdp-surface"
+                  >
+                    Usar
+                  </Link>
+                )}
+              </CouponPanel>
+            ))}
+            {card.pendingWelcome && (
+              <CouponPanel coupon={card.pendingWelcome} note="Se activa cuando confirmemos tu teléfono." pending />
+            )}
           </section>
         )}
 
-        {card.pendingWelcomeLabel !== null && (
-          <div className="flex flex-col gap-1 rounded-pdp-panel border-2 border-dashed border-pdp-caramel bg-pdp-surface p-4 text-center">
-            <p className="text-sm font-semibold">Cupón de bienvenida: {card.pendingWelcomeLabel}</p>
-            <p className="text-xs text-pdp-text-2">Se activa cuando confirmemos tu teléfono en la tienda.</p>
-          </div>
-        )}
+        <LoyaltyHowItWorks
+          info={info}
+          redeemText={
+            redeem &&
+            `Cada punto vale ${pesos(pointValue)}. Úsalos en tu carrito${
+              redeem.minPurchase > 0 ? ` desde $${redeem.minPurchase.toLocaleString("es-MX")}` : ""
+            }.`
+          }
+        />
 
         {/* Regresar a la tienda o al carrito. */}
         {settings.storeOpen && (
-          <div className="grid grid-cols-2 gap-3">
-            <Link href="/tienda" className={primaryButton}>
-              <Store className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+          <div className="grid grid-cols-2 gap-2.5">
+            <Link href="/tienda" className={cn(outlineButton, "border-0 bg-pdp-ink text-pdp-surface hover:bg-pdp-ink")}>
               Ir a la tienda
             </Link>
-            <Link href="/tienda/carrito" className={secondaryButton}>
-              <ShoppingBag className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+            <Link href="/tienda/carrito" className={outlineButton}>
               Mi carrito
             </Link>
           </div>
@@ -200,17 +187,92 @@ export default async function TarjetaLealtadPage({
         <InstallCardHint code={card.code} highlight={justRegistered} />
 
         {canCreateAccount && (
-          <div className="flex flex-col gap-2 rounded-pdp-panel bg-pdp-surface p-4 text-sm">
-            <p className="text-base font-semibold">Ve tu tarjeta desde cualquier celular</p>
-            <p className="text-pdp-text-2">Crea una contraseña y entra con tu teléfono, aunque cambies de celular.</p>
-            <Link href={`/cuenta/contrasena?tarjeta=${encodeURIComponent(card.code)}`} className={secondaryButton}>
+          <div className={cn(PANEL, "flex flex-col gap-3")}>
+            <h2 className="text-[22px] font-bold leading-[26px]">Ve tu tarjeta desde cualquier celular</h2>
+            <p>Crea una contraseña y entra con tu teléfono.</p>
+            <Link href={`/cuenta/contrasena?tarjeta=${encodeURIComponent(card.code)}`} className={outlineButton}>
               Crear mi contraseña
             </Link>
           </div>
         )}
-
-        <LoyaltyHowItWorks info={info} className="mt-2" />
       </div>
     </StoreShell>
+  );
+}
+
+// Los puntos que vencen primero (lib/loyalty-expiry.ts).
+function ExpiresNext({ points, date }: { points: number; date: string }) {
+  return (
+    <p data-testid="puntos-vencen" className="text-sm text-pdp-cream/80">
+      {puntos(points)} {points === 1 ? "vence" : "vencen"} el {formatDate(date)}
+    </p>
+  );
+}
+
+function NextReward({ program, label, info }: { program: LoyaltyProgramSummary; label: string | null; info: LoyaltyInfo }) {
+  const { points, tier, nextTier } = program;
+  // El premio del siguiente nivel, de la misma lista que anuncia el registro.
+  const ladder = info.ladders.find((l) => l.label === null || l.label === program.label);
+  const reward = nextTier ? ladder?.tiers.find((t) => t.points === nextTier.pointsRequired) : undefined;
+  const prize = reward ? (rewardAmount(reward) ?? reward.reward) : null;
+  return (
+    <div className="flex flex-col gap-2.5">
+      {label && <p className="font-semibold">{label}</p>}
+      <h2 className="text-[22px] font-bold leading-[26px]">
+        {!nextTier
+          ? tier
+            ? `Nivel ${tier.name}: ¡el más alto!`
+            : "Tus puntos"
+          : prize
+            ? `${puntos(nextTier.missing)} más y ganas ${prize}`
+            : `${puntos(nextTier.missing)} más y llegas a ${nextTier.name}`}
+      </h2>
+      {nextTier && (
+        <div className="h-4 overflow-hidden rounded-full bg-pdp-tint-4" aria-hidden="true">
+          <div
+            className="pdp-llena h-full origin-left rounded-full bg-pdp-honey"
+            style={{ width: `${Math.min(100, (points / nextTier.pointsRequired) * 100)}%` }}
+          />
+        </div>
+      )}
+      <p className="text-base">
+        <span className="font-semibold">{points.toLocaleString("es-MX")} pts</span>
+        {nextTier && ` de ${nextTier.pointsRequired.toLocaleString("es-MX")}`}
+        {nextTier && tier && ` · nivel ${tier.name}`}
+      </p>
+      {tier?.benefits && <p className="text-base">{tier.benefits}</p>}
+    </div>
+  );
+}
+
+function CouponPanel({
+  coupon,
+  note,
+  pending = false,
+  children,
+}: {
+  coupon: CouponCard;
+  note: React.ReactNode;
+  // Bienvenida que espera la confirmación del teléfono.
+  pending?: boolean;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div
+      data-testid={pending ? "bienvenida-pendiente" : "cupon-tarjeta"}
+      className={cn(
+        "flex items-center justify-between gap-3 rounded-[26px] px-5 py-4",
+        pending ? "border-2 border-dashed border-pdp-caramel-dark" : "bg-pdp-tint-2"
+      )}
+    >
+      <p className="min-w-0 break-words">
+        <strong className="text-[30px] font-bold leading-[34px]">{coupon.amount}</strong>
+        <br />
+        {coupon.detail}
+        <br />
+        {note}
+      </p>
+      {children}
+    </div>
   );
 }

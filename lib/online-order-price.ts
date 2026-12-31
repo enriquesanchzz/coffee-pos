@@ -74,7 +74,15 @@ export function acceptedOrderDiscount(
   const soldBy = new Map<string, number>();
   for (const line of sold) soldBy.set(line.productVariantId, (soldBy.get(line.productVariantId) ?? 0) + line.quantity);
   if (freeVariantId) return (soldBy.get(freeVariantId) ?? 0) > 0 ? discountTotal : 0;
-  const cents = (n: number) => Math.round(n * 100);
+  const { ordered, kept } = keptCents(items, soldBy);
+  if (ordered === 0 || kept === ordered) return discountTotal;
+  return Math.round((cents(discountTotal) * kept) / ordered) / 100;
+}
+
+const cents = (n: number) => Math.round(n * 100);
+
+// Lo pedido y lo que de eso se cobra, en centavos, de las líneas que cuentan.
+function keptCents(items: OrderDiscountItem[], soldBy: Map<string, number>) {
   let ordered = 0;
   let kept = 0;
   for (const item of items) {
@@ -82,8 +90,22 @@ export function acceptedOrderDiscount(
     ordered += cents(item.unitPrice) * item.quantity;
     kept += cents(item.unitPrice) * Math.min(item.quantity, soldBy.get(item.productVariantId) ?? 0);
   }
-  if (ordered === 0 || kept === ordered) return discountTotal;
-  return Math.round((cents(discountTotal) * kept) / ordered) / 100;
+  return { ordered, kept };
+}
+
+// Pedido con puntos: igual que el cupón, pero en puntos enteros hacia abajo.
+// Los que sobran regresan al saldo (lib/online-order-points.ts).
+export function acceptedOrderPoints(
+  held: { points: number; amount: number },
+  items: OrderDiscountItem[],
+  sold: { productVariantId: string; quantity: number }[]
+): { points: number; amount: number } {
+  const soldBy = new Map<string, number>();
+  for (const line of sold) soldBy.set(line.productVariantId, (soldBy.get(line.productVariantId) ?? 0) + line.quantity);
+  const { ordered, kept } = keptCents(items, soldBy);
+  if (held.points <= 0 || ordered === 0 || kept === ordered) return held;
+  const points = Math.floor((held.points * kept) / ordered);
+  return { points, amount: Math.round((cents(held.amount) * points) / held.points) / 100 };
 }
 
 // Total de un pedido en línea: la única suma. El descuento del cupón y los

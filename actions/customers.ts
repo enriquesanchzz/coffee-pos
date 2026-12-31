@@ -13,6 +13,8 @@ import { normalizeEmail, normalizePhoneMx } from "@/lib/validation";
 import { searchCustomerOptions, CUSTOMER_OPTION_INCLUDE, toCustomerOption, type CustomerOption } from "@/lib/customers";
 import { activateWelcomeCoupons, createWelcomeCoupon } from "@/lib/welcome-coupon";
 import { pesos } from "@/lib/loyalty-tier-reward";
+import { listWebSignups } from "@/lib/web-signups";
+import type { WebSignup } from "@/lib/web-signups-shared";
 import { sendLoyaltyCardWhatsApp } from "@/lib/whatsapp-notify";
 import type { QueuedWhatsApp } from "@/lib/whatsapp";
 import { createPasswordLink, PASSWORD_LINK_DAYS } from "@/lib/customer-account";
@@ -246,7 +248,7 @@ export const getCustomerLoyaltyChip = safeAction(async function getCustomerLoyal
 export const confirmWebCustomer = safeAction(async function confirmWebCustomer(input: {
   employeeId: string;
   customerId: string;
-}): Promise<CustomerOption & { activatedWelcomeCode: string | null }> {
+}): Promise<CustomerOption & { activatedWelcomeCode: string | null; whatsapp: QueuedWhatsApp | null }> {
   await assertSessionEmployee(input.employeeId);
   await requirePermission(input.employeeId, DEFAULT_BRANCH_ID, "CLIENTE_CONFIGURAR");
 
@@ -264,11 +266,18 @@ export const confirmWebCustomer = safeAction(async function confirmWebCustomer(i
   revalidatePath("/clientes");
   revalidatePath(`/clientes/${customer.id}`);
   // Registro web con permiso de WhatsApp: su tarjeta con el cupón activado.
-  if (customer.whatsappOptInAt && customer.phone) await sendWelcomeQuietly(customer.id);
+  const whatsapp = customer.whatsappOptInAt && customer.phone ? await sendWelcomeQuietly(customer.id) : null;
   const code = activated.length
     ? await prisma.discountCode.findUnique({ where: { id: activated[0] }, select: { code: true } })
     : null;
-  return { ...toCustomerOption(customer), activatedWelcomeCode: code?.code ?? null };
+  return { ...toCustomerOption(customer), activatedWelcomeCode: code?.code ?? null, whatsapp };
+});
+
+// Registros en línea por confirmar, para la alerta de la barra de sesión.
+export const listPendingWebSignups = safeAction(async function listPendingWebSignups(input: { employeeId: string }): Promise<WebSignup[]> {
+  await assertSessionEmployee(input.employeeId);
+  await requirePermission(input.employeeId, DEFAULT_BRANCH_ID, "CLIENTE_CONFIGURAR");
+  return listWebSignups();
 });
 
 // Link de un solo uso para que el cliente cree o cambie la contraseña de su

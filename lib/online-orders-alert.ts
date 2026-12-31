@@ -11,7 +11,7 @@ export const ONLINE_ORDERS_POLL_MS = 15_000;
 // Preferencia por dispositivo (cada caja decide si suena).
 export const ORDER_SOUND_STORAGE_KEY = "pedidos-sonido";
 
-export type OnlineOrderCounts = { nuevos: number; abiertos: number };
+export type OnlineOrderCounts = { nuevos: number; abiertos: number; registros: number };
 
 // Cuántos pedidos llegaron desde la consulta anterior (0 en la primera: no
 // se avisa de los que ya estaban al abrir la app).

@@ -10,7 +10,7 @@ import { formatCurrency } from "@/lib/utils";
 import { onlineOrderTotal } from "@/lib/online-order-price";
 import { formatDateTime } from "@/lib/time";
 import { StoreShell } from "@/components/publico/store-shell";
-import { BackButton } from "@/components/publico/back-button";
+import { PageTitle, storeHomeHref } from "@/components/publico/page-title";
 import { ChangePasswordForm, SignOutButton } from "@/components/publico/account-forms";
 
 export const metadata: Metadata = { title: "Mi cuenta", robots: { index: false } };
@@ -43,14 +43,12 @@ export default async function CuentaPage({ searchParams }: { searchParams: Promi
   ]);
 
   return (
-    <StoreShell settings={settings} wide={false}>
-      <BackButton label="Volver" fallbackHref={settings.storeOpen || settings.storeComingSoon ? "/tienda" : "/registro"} className="mt-5" />
-      <div className="mb-6 mt-4">
-        <h1 className="text-[30px] font-semibold leading-tight tracking-[-0.5px]">Hola, {me.name.split(" ")[0]}</h1>
-        <p className="mt-1 text-sm text-pdp-text-2">Tu cuenta de {settings.publicSiteName}.</p>
+    <StoreShell settings={settings} wide={false} mainClassName="max-w-[640px] px-4">
+      <div className="mb-4">
+        <PageTitle fallbackHref={storeHomeHref(settings)}>Hola, {me.name.split(" ")[0]}</PageTitle>
       </div>
       {lista === "1" && (
-        <p role="status" className="mb-4 rounded-[18px] bg-pdp-honey p-3 text-sm font-medium">
+        <p role="status" className="mb-4 rounded-[18px] bg-pdp-honey px-5 py-4 font-medium">
           Listo, guardamos tu contraseña.
         </p>
       )}
@@ -61,19 +59,19 @@ export default async function CuentaPage({ searchParams }: { searchParams: Promi
             <IdCard className="h-5 w-5 flex-shrink-0 text-pdp-caramel-dark" strokeWidth={2} aria-hidden="true" />
             <span className="flex-1">
               <span className="block font-semibold">Mi tarjeta de lealtad</span>
-              <span className="block text-sm text-pdp-text-2">Tus puntos, nivel y cupones</span>
+              <span className="block text-base leading-5 text-pdp-text-2">Tus puntos, nivel y cupones</span>
             </span>
             <ChevronRight className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
           </Link>
         ) : (
-          <p className="rounded-[18px] bg-pdp-surface p-4 text-sm">Pídenos por WhatsApp tu tarjeta digital y aquí la verás.</p>
+          <p className="rounded-[18px] bg-pdp-surface p-4">Pídenos por WhatsApp tu tarjeta digital y aquí la verás.</p>
         )}
         {settings.storeOpen && (
           <Link href="/tienda?favoritos=1" className={row}>
             <Heart className="h-5 w-5 flex-shrink-0 text-pdp-caramel-dark" strokeWidth={2} aria-hidden="true" />
             <span className="flex-1">
               <span className="block font-semibold">Mis favoritos</span>
-              <span className="block text-sm text-pdp-text-2">
+              <span className="block text-base leading-5 text-pdp-text-2">
                 {favorites === 0 ? "Aún no guardas ninguno" : favorites === 1 ? "1 producto" : `${favorites} productos`}
               </span>
             </span>
@@ -84,7 +82,7 @@ export default async function CuentaPage({ searchParams }: { searchParams: Promi
           <FileText className="h-5 w-5 flex-shrink-0 text-pdp-caramel-dark" strokeWidth={2} aria-hidden="true" />
           <span className="flex-1">
             <span className="block font-semibold">Reglas del programa de lealtad</span>
-            <span className="block text-sm text-pdp-text-2">Cómo ganas y usas tus puntos y cupones</span>
+            <span className="block text-base leading-5 text-pdp-text-2">Cómo ganas y usas tus puntos y cupones</span>
           </span>
           <ChevronRight className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
         </Link>
@@ -92,7 +90,7 @@ export default async function CuentaPage({ searchParams }: { searchParams: Promi
 
       {orders.length > 0 && (
         <section aria-labelledby="pedidos-titulo" className="mt-8">
-          <h2 id="pedidos-titulo" className="mb-3 text-lg font-semibold">
+          <h2 id="pedidos-titulo" className="mb-3 text-[22px] font-bold leading-[26px]">
             Mis pedidos
           </h2>
           <ul className="flex flex-col gap-2">
@@ -104,7 +102,7 @@ export default async function CuentaPage({ searchParams }: { searchParams: Promi
                     <span className="block font-semibold">
                       {o.folio} · {STATUS[o.status]}
                     </span>
-                    <span className="block text-sm text-pdp-text-2">{formatDateTime(o.createdAt)}</span>
+                    <span className="block text-base leading-5 text-pdp-text-2">{formatDateTime(o.createdAt)}</span>
                   </span>
                   <span className="font-semibold tabular-nums">{formatCurrency(onlineOrderTotal(o))}</span>
                 </Link>
@@ -115,7 +113,7 @@ export default async function CuentaPage({ searchParams }: { searchParams: Promi
       )}
 
       <section aria-labelledby="contrasena-titulo" className="mt-8 rounded-pdp-panel bg-pdp-surface p-4">
-        <h2 id="contrasena-titulo" className="mb-3 text-lg font-semibold">
+        <h2 id="contrasena-titulo" className="mb-3 text-[22px] font-bold leading-[26px]">
           Cambiar contraseña
         </h2>
         <ChangePasswordForm phone={me.phone} />

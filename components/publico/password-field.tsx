@@ -1,10 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Eye, EyeOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { invalidProps, type FieldErrors } from "@/lib/form-check";
-import { PdpFieldError, PdpLabel, pdpInput } from "./pdp-field";
+import { PdpFieldError, PdpLabel, pdpBigInput } from "./pdp-field";
 
 // Contraseña con botón para mostrarla (en el celular es fácil equivocarse).
 export function PasswordField({
@@ -27,7 +26,7 @@ export function PasswordField({
   const [visible, setVisible] = useState(false);
   return (
     <div className="flex flex-col gap-1.5">
-      <PdpLabel htmlFor={id}>{label}</PdpLabel>
+      <PdpLabel htmlFor={id} className="text-lg font-semibold">{label}</PdpLabel>
       <div className="relative">
         <input
           id={id}
@@ -40,23 +39,22 @@ export function PasswordField({
           value={value}
           {...invalidProps(id, errors, hint ? `${id}-hint` : undefined)}
           onChange={(e) => onChange(e.target.value)}
-          className={cn(pdpInput, "pr-14")}
+          className={cn(pdpBigInput, "pr-28")}
         />
         <button
           type="button"
           onClick={() => setVisible((v) => !v)}
-          aria-pressed={visible}
-          aria-label="Mostrar contraseña"
-          className="absolute right-1 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-pdp-ink"
+          aria-label={visible ? "Ocultar contraseña" : "Ver contraseña"}
+          className="absolute right-1.5 top-2 inline-flex h-11 items-center rounded-xl px-3 text-base font-semibold underline underline-offset-[3px]"
         >
-          {visible ? <EyeOff className="h-5 w-5" strokeWidth={2} aria-hidden="true" /> : <Eye className="h-5 w-5" strokeWidth={2} aria-hidden="true" />}
+          {visible ? "Ocultar" : "Ver"}
         </button>
       </div>
       <PdpFieldError id={`${id}-error`} live={false}>
         {errors[id]}
       </PdpFieldError>
       {hint && (
-        <p id={`${id}-hint`} className="text-xs text-pdp-text-2">
+        <p id={`${id}-hint`} className="text-base text-pdp-text-2">
           {hint}
         </p>
       )}

@@ -34,10 +34,6 @@ export const REDEEM_LIMITS = {
 
 const UNITS: BusinessUnit[] = ["CAFE", "PET_SHOP"];
 
-// Valor de la opción "Usar mis puntos" en el carrito de la tienda (no es un
-// cupón: ningún código lleva "*").
-export const STORE_POINTS_CODE = "*PUNTOS";
-
 const toCents = (n: number) => Math.round(n * 100);
 
 // % de puntos que da un producto: el suyo, si no el de su categoría, si no
@@ -62,6 +58,7 @@ export type RedeemQuote = {
   points: number; // puntos que se usarían
   amount: number; // descuento en pesos
   reason: string | null; // por qué no se puede canjear (o menos)
+  belowMinimum: number | null; // solo le falta llegar a esta compra mínima
 };
 
 // Base para canjear de un negocio: líneas sin promoción y que sí entran al
@@ -84,7 +81,7 @@ export function quoteRedemption(
     if (base <= 0) return [];
     const rule = config.rules[unit];
     const points = Math.max(0, Math.floor(available[unit] ?? 0));
-    const quote = (reason: string | null, maxCents = 0, use = 0): RedeemQuote => ({
+    const quote = (reason: string | null, maxCents = 0, use = 0, belowMinimum: number | null = null): RedeemQuote => ({
       unit,
       base,
       available: points,
@@ -92,11 +89,12 @@ export function quoteRedemption(
       points: use,
       amount: (use * valueCents) / 100,
       reason,
+      belowMinimum,
     });
     if (!rule.enabled) return [quote("Este negocio no acepta puntos.")];
     if (points <= 0) return [quote("No tiene puntos.")];
     if (toCents(base) < toCents(rule.minPurchase)) {
-      return [quote(`Se pueden usar puntos en compras desde $${rule.minPurchase.toLocaleString("es-MX")}.`)];
+      return [quote(`Se pueden usar puntos en compras desde $${rule.minPurchase.toLocaleString("es-MX")}.`, 0, 0, rule.minPurchase)];
     }
     const byPercent = Math.floor((toCents(base) * rule.maxPercent) / 100);
     const maxCents = Math.min(byPercent, toCents(rule.maxAmount));

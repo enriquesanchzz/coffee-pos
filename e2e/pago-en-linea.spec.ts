@@ -151,6 +151,7 @@ test("apagado, la tienda sigue cobrando al recibir y rechaza pagos en línea", a
   expect(res.status()).toBe(400);
   expect((await res.json()).error).toMatch(/pago en línea no está disponible/);
   await page.goto(`${PUBLIC}/terminos`);
+  await page.getByText("Pedidos, entrega y pago").click();
   await expect(page.getByText(/No cobramos nada en línea/)).toBeVisible();
 });
 
@@ -360,6 +361,38 @@ test("con cupón: Clip cobra el total con descuento, vencer lo libera y en caja 
   expect(done.voucher?.balance.toNumber()).toBe(0);
   expect(done.sale?.total.toNumber()).toBe(314.55);
   expect(done.sale?.discountCodeId).toBe(coupon.id);
+});
+
+test("con puntos: Clip cobra el total ya con puntos y vencer los regresa", async ({ request, page }) => {
+  const customer = await db.customer.create({
+    data: {
+      name: `Puntos Clip ${STAMP}`,
+      phone: `29${STAMP}`,
+      passwordHash: hashPassword("perrito-feliz-1"),
+      passwordSetAt: new Date(),
+      loyaltyBalances: { create: { program: "PET_SHOP", available: 50 } },
+      walletEntries: { create: { program: "PET_SHOP", points: 50, reason: "RECALCULO" } },
+    },
+  });
+  const balance = async () => (await db.loyaltyBalance.findFirstOrThrow({ where: { customerId: customer.id } })).available;
+  expect((await request.post(`${PUBLIC}/api/cuenta/entrar`, { data: { phone: customer.phone, password: "perrito-feliz-1" } })).status()).toBe(200);
+  // Con lo que diga la configuración: el servidor cotiza y Clip cobra eso.
+  const items = orderData().items;
+  const quote = await (await request.post(`${PUBLIC}/api/tienda/cupon`, { data: { points: true, items } })).json();
+  expect(quote, JSON.stringify(quote)).toMatchObject({ ok: true, available: 50 });
+  expect(quote.points).toBeGreaterThan(0);
+  const expectedTotal = Math.round((quote.subtotal - quote.discount) * 100) / 100;
+  const data = await (await request.post(`${PUBLIC}/api/tienda/pedido`, { data: orderData({ phone: customer.phone, usePoints: true, expectedTotal }) })).json();
+  expect(data, JSON.stringify(data)).toMatchObject({ ok: true });
+  const checkout = checkouts.get(String(data.paymentUrl).split("/").pop()!)!;
+  expect(checkout.amount).toBe(expectedTotal);
+  expect(await balance()).toBe(50 - quote.points);
+
+  checkout.status = "CHECKOUT_EXPIRED";
+  await page.goto(`${PUBLIC}/tienda/pedido/${data.publicToken}`);
+  await expect(page.getByTestId("pedido-cancelado")).toContainText(/Tus? .*puntos? ya regres/);
+  await page.reload();
+  expect(await balance()).toBe(50);
 });
 
 test("un pago que llega con el pedido ya cancelado queda por reembolsar", async ({ request, page }) => {

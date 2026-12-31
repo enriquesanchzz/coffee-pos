@@ -9,6 +9,8 @@ import { cartShipping, type CartDelivery } from "@/lib/delivery-zones-shared";
 import { cn, formatStorePrice } from "@/lib/utils";
 import { CartEmpty, CartLines, cartPrimaryButton, ShippingBar, UndoRemove } from "./cart-parts";
 import { CartSuggestion } from "./complement-row";
+import { PointsStrip, PointsTotal, setStorePoints, useCartPoints, type CartPoints } from "./points-strip";
+import { PdpAlert } from "./pdp-field";
 import { useCartItems } from "./use-cart-items";
 
 export const CART_HREF = "/tienda/carrito";
@@ -61,8 +63,9 @@ function Panel({ delivery }: { delivery: CartDelivery }) {
   const cart = useCartItems(true);
   const { items, loaded, error, subtotal, suggestion, overStock } = cart;
   const shipping = cartShipping(subtotal, delivery);
-  const total = formatStorePrice(Math.round((subtotal + shipping.fee) * 100) / 100);
   const ready = loaded && items.length > 0;
+  const points = useCartPoints(items, ready);
+  const total = formatStorePrice(Math.round((subtotal - points.discount + shipping.fee) * 100) / 100);
   const close = () => ref.current?.close();
 
   useEffect(() => {
@@ -129,13 +132,15 @@ function Panel({ delivery }: { delivery: CartDelivery }) {
               <>
                 <ShippingBar subtotal={subtotal} delivery={delivery} />
                 <CartLines items={items} onNavigate={close} />
+                <PointsStrip points={points} loginHref="/cuenta/entrar?volver=carrito" onToggle={setStorePoints} />
+                <PointsError points={points} />
               </>
             )}
             <CartSuggestion product={ready ? suggestion : null} onNavigate={close} />
           </div>
           {ready && (
             <div className="flex flex-col gap-3 px-6 pb-6 pt-3">
-              <CartTotal label={shipping.label} total={total} />
+              <CartTotal label={shipping.label} total={points.pending ? "…" : total} points={points.discount} />
               {/* Con piezas de más no se puede pedir: arriba dice cuál bajar. */}
               {overStock ? (
                 <button type="button" disabled className={cn(cartPrimaryButton, "opacity-40")}>
@@ -171,7 +176,7 @@ function Panel({ delivery }: { delivery: CartDelivery }) {
           {ready && <ShippingBar subtotal={subtotal} delivery={delivery} />}
           <CartSuggestion product={ready ? suggestion : null} onNavigate={close} />
           <Link href={overStock ? CART_HREF : ORDER_HREF} onClick={close} className={cartPrimaryButton}>
-            {ready ? `Pedir · ${total}` : "Pedir"}
+            {ready && !points.pending ? `Pedir · ${total}` : "Pedir"}
           </Link>
           <button type="button" onClick={close} className="min-h-12 text-[19px] font-semibold underline underline-offset-4">
             Seguir viendo
@@ -182,11 +187,36 @@ function Panel({ delivery }: { delivery: CartDelivery }) {
   );
 }
 
-export function CartTotal({ label, total }: { label: string; total: string }) {
+// Los puntos se apagaron solos (no por la compra mínima, que ya lo dice la franja).
+export function PointsError({ points }: { points: CartPoints }) {
+  return points.error ? <PdpAlert tone="warning">{points.error}</PdpAlert> : null;
+}
+
+export function CartTotal({
+  label,
+  total,
+  points = 0,
+  coupon = 0,
+}: {
+  label: string;
+  total: string;
+  // Lo que pagan los puntos o el cupón, ya restado del total.
+  points?: number;
+  coupon?: number;
+}) {
+  const off = points || coupon;
   return (
-    <p className="flex items-baseline justify-between gap-3" data-testid="carrito-total">
-      <span className="text-lg">{label}</span>
-      <b className="text-[28px] leading-8 tabular-nums">{total}</b>
-    </p>
+    <div className="flex flex-col gap-0.5">
+      {off > 0 && (
+        <p className="flex items-baseline justify-between gap-3 text-[17px] text-pdp-ok" data-testid="carrito-descuento">
+          <span>{points > 0 ? "Tus puntos" : "Tu cupón"}</span>
+          <b className="tabular-nums">−{formatStorePrice(off)}</b>
+        </p>
+      )}
+      <p className="flex items-baseline justify-between gap-3" data-testid="carrito-total">
+        <span className="text-lg">{label}</span>
+        <PointsTotal className="text-[28px] leading-8">{total}</PointsTotal>
+      </p>
+    </div>
   );
 }

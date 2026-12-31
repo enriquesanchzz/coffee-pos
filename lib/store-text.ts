@@ -185,6 +185,32 @@ export function paymentMethodsPhrase(methods: string[]): string {
   return `${words.slice(0, -1).join(", ")} o ${words[words.length - 1]}`;
 }
 
+// Los cuatro datos de arriba de Términos: cambios, envío, pago y cancelación.
+export function termsFacts(
+  s: FulfillmentSettings & { deliveryZones: { fee: number; freeFrom: number | null }[]; storeReturnDays: number },
+  onlinePayment: boolean
+): { big: string; small: string }[] {
+  const days = s.storeReturnDays;
+  const facts = [days <= 0 ? { big: "Mismo día", small: "para cambiarlo" } : { big: `${days} ${days === 1 ? "día" : "días"}`, small: "para cambiarlo" }];
+  if (s.storeDeliveryEnabled && s.deliveryZones.length > 0) {
+    const { fee, varies } = deliveryFeeSummary(s.deliveryZones);
+    const [zone] = s.deliveryZones;
+    if (varies) facts.push({ big: `Desde ${formatStorePrice(fee)}`, small: "de envío, según tu zona" });
+    else if (fee === 0) facts.push({ big: "Gratis", small: "el envío a tu casa" });
+    else {
+      const free = s.deliveryZones.length === 1 && zone.freeFrom !== null ? `. Gratis desde ${formatStorePrice(zone.freeFrom)}` : "";
+      facts.push({ big: formatStorePrice(fee), small: `de envío${free}` });
+    }
+  } else if (s.storePickupEnabled) facts.push({ big: "Recoges", small: "en la tienda" });
+  facts.push(
+    onlinePayment
+      ? { big: "Tú eliges", small: `pagas ${payOptionsPhrase(s, true)}` }
+      : { big: "$0", small: s.storeDeliveryEnabled ? "hasta que lo recibes" : "hasta que lo recoges" }
+  );
+  facts.push({ big: "Cancela", small: "sin costo antes de recibir" });
+  return facts;
+}
+
 // "3331112222" → "333 111 2222" (10 dígitos de México); otro largo, tal cual.
 export function displayPhone(phone: string): string {
   const digits = phone.replace(/\D/g, "");

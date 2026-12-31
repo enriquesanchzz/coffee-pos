@@ -3823,3 +3823,23 @@ Fase 15 del rediseño. Sin migraciones, variables, rutas públicas ni pasos manu
 - **Estado del pedido** (`app/tienda/pedido/[token]/page.tsx`): la celebración vive en memoria (`order-celebration.ts`), así que sale una vez y no al recargar. "En camino" es el estado LISTO. "Te avisamos por WhatsApp" depende de `willSendWhatsApp`.
 - **Puntos del pedido** (`orderEarnedPoints` en `lib/loyalty-points.ts`): los ya sumados si se cobró; si no, los que sumaría, con la misma cuenta que al cobrar.
 - **Cancelado:** "No se te cobró nada" solo sin pago en línea o si venció; si pagó, dice qué pasa con su reembolso. "Volver a pedir" (`reorder-button.tsx`) llena el carrito y avisa lo que ya no está.
+
+## Tienda en línea: tarjeta, entrar y términos (31/12/2026)
+
+Fase 16 del rediseño. Sin migraciones, variables ni rutas públicas nuevas. Paso manual en Meta: actualizar la plantilla `tarjeta_lealtad`.
+
+- **Tarjeta** (`app/lealtad/[code]/page.tsx`): saldo en pesos y QR, lo que falta para el siguiente premio, cupones con "Usar" (`/tienda/carrito?cupon=CÓDIGO`, solo los que sirven en la tienda) y "Así crece".
+- **Premios** (`loyalty-rewards.tsx`): un solo componente para el registro y la tarjeta, así anuncian lo mismo.
+- **Entrar** (`account-forms.tsx`): "Olvidé mi contraseña" abre WhatsApp para pedir el link de siempre. "Ver" en todas las contraseñas de la cuenta.
+- **Términos:** cuatro datos de la configuración (`termsFacts`) y secciones en `<details>`, con el texto legal sin cambios. `#lealtad` abre su sección (`open-hash-section.tsx`).
+- **Registros por confirmar** (`components/layout/web-signups.tsx`, `lib/web-signups.ts`): alerta en la barra de sesión con la misma consulta de los pedidos en línea. Confirmar activa el cupón y manda la tarjeta por WhatsApp. Ver `docs/cupones-tienda.md`.
+
+## Tienda en línea: usar puntos en el carrito (31/12/2026)
+
+Fase 17 del rediseño. Sin migraciones, variables, rutas públicas ni pasos manuales: usa lo que ya había en `lib/online-order-points.ts` (`OnlineOrder.pointsUsed`, movimientos con la nota "Pedido <folio>") y `POST /api/tienda/cupon` con `points: true`.
+
+- **Franja** (`components/publico/points-strip.tsx`): interruptor en el carrito, el cajón y "Pedir". Cuántos puntos y por cuánto lo dice siempre el servidor. Lo elegido vive en memoria y empieza apagado.
+- **Puntos o cupón:** un cupón que sí vale apaga los puntos y lo dice; uno que no sirve los deja. Encender los puntos quita el cupón.
+- **Entrar:** `?volver=carrito` regresa al carrito y `?volver=pedir` a los datos del pedido.
+- **En caja vale lo aceptado** (`acceptedOrderPoints` en `lib/online-order-price.ts`): los topes ya no se recalculan al cobrar. Si se quitan piezas, baja en proporción, a puntos enteros, y lo que sobra regresa.
+- **Unir clientes** (`lib/customer-merge.ts`): el saldo para usar y sus movimientos pasan al que se queda. Antes se perdían.

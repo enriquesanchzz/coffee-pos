@@ -26,7 +26,7 @@ test.describe("registro en línea", () => {
     await expect(page).toHaveURL(/\/registro$/);
     // Sin fecha de apertura no hay fecha ni cuenta regresiva.
     await expect(page.getByText(/Abrimos en línea/)).toHaveCount(0);
-    await expect(page.getByTestId("regalo-bienvenida")).toContainText("Se activa al confirmar tu teléfono en la tienda");
+    await expect(page.getByTestId("regalo-bienvenida")).toContainText("Se activa al confirmar tu teléfono");
 
     await fillSignup(page, {
       name: NAME,
@@ -73,8 +73,8 @@ test.describe("registro en línea", () => {
 
     await page.getByRole("link", { name: "Ver mi tarjeta" }).click();
     await page.waitForURL(/\/lealtad\/[a-z0-9]+\?nuevo=1$/);
-    await expect(page.getByText(/Cupón de bienvenida: \d+%/)).toBeVisible();
-    await expect(page.getByText("Se activa cuando confirmemos tu teléfono en la tienda.", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("bienvenida-pendiente")).toContainText(/\d+%\s*Regalo de bienvenida/);
+    await expect(page.getByTestId("bienvenida-pendiente")).toContainText("Se activa cuando confirmemos tu teléfono.");
 
     // Al regresar, con su saldo real y su mascota.
     await db.loyaltyBalance.createMany({
@@ -98,7 +98,7 @@ test.describe("registro en línea", () => {
     await page.close();
     const other = await (await browser.newContext()).newPage();
     await other.goto(`${PUBLIC}/cuenta/entrar`);
-    await other.getByLabel("Teléfono (WhatsApp)").fill(phone);
+    await other.getByLabel("Tu WhatsApp").fill(phone);
     await other.getByLabel("Contraseña", { exact: true }).fill("firulais-2026");
     await other.getByRole("button", { name: "Entrar" }).click();
     await other.waitForURL(/\/cuenta$/);
@@ -173,7 +173,14 @@ test.describe("registro en línea", () => {
       data: { program: "PET_SHOP", name: `Regalo ${RUN}`, pointsRequired: 90000, rewardType: "NINGUNA", benefits: "$345 de regalo" },
     });
     try {
+      // La tarjeta anuncia exactamente los mismos premios que el registro.
+      const { code } = await db.loyaltyCard.findFirstOrThrow({ where: { customer: { phone: PHONE } } });
+      const rewards = () => page.getByRole("listitem").filter({ hasText: /Con \d+ puntos?$/ }).allTextContents();
+      await page.goto(`${PUBLIC}/lealtad/${code}`);
+      const onCard = await rewards();
       await page.goto(`${PUBLIC}/registro`);
+      expect(onCard.length).toBeGreaterThanOrEqual(2);
+      expect(await rewards()).toEqual(onCard);
       await expect(page.getByText("Obtén gratis tu tarjeta y gana hasta 77% de descuento.")).toBeVisible();
       await expect(page.getByRole("listitem").filter({ hasText: "Con 90001 puntos" })).toHaveText("77%de descuentoCon 90001 puntos");
       await expect(page.getByRole("listitem").filter({ hasText: "Con 90000 puntos" })).toHaveText("$345de regaloCon 90000 puntos");
@@ -211,7 +218,7 @@ test.describe("registro en línea", () => {
     await expect(wa).toHaveAttribute("href", new RegExp(customer.discountCodes[0].code));
     await page.goto(`${PUBLIC}/lealtad/${customer.loyaltyCard!.code}`);
     await expect(page.getByText(customer.discountCodes[0].code)).toBeVisible();
-    await expect(page.getByText(/Cupón de bienvenida: \d+%/)).toHaveCount(0);
+    await expect(page.getByTestId("bienvenida-pendiente")).toHaveCount(0);
   });
 
   test("las páginas públicas no mandan ajustes privados", async ({ request }) => {

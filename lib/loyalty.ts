@@ -2,7 +2,7 @@ import type { BusinessUnit } from "@prisma/client";
 import { BUSINESS_UNITS, isProgramVisible, isUnitVisible } from "./public-business";
 import { prisma } from "./prisma";
 import { getLoyaltySummary, type LoyaltyProgramSummary } from "./loyalty-points";
-import { couponLabel, COUPON_LABEL_INCLUDE } from "./coupon-label";
+import { couponCard, COUPON_LABEL_INCLUDE, type CouponCard } from "./coupon-label";
 import { getWalletSummary } from "./loyalty-wallet";
 import { BUSINESS_UNIT_LABELS } from "./business-unit";
 
@@ -10,7 +10,9 @@ export type PublicLoyaltyCard = {
   customerName: string;
   code: string;
   programs: LoyaltyProgramSummary[];
-  coupons: { code: string; label: string }[];
+  // storeUsable: sirve en la tienda en línea, que solo vende Pet Shop (mismo
+  // criterio que listStoreCoupons, lib/online-store.ts).
+  coupons: ({ code: string; storeUsable: boolean } & CouponCard)[];
   // Saldo para usar como descuento (1 punto = pointValue pesos), por negocio
   // visible. Aparte de los puntos de progreso de nivel (programs).
   wallet: {
@@ -23,7 +25,7 @@ export type PublicLoyaltyCard = {
   }[];
   // Registro en línea sin confirmar en caja: su cupón de bienvenida espera
   // (inactivo) a que caja confirme su teléfono. Ver lib/public-signup.ts.
-  pendingWelcomeLabel: string | null;
+  pendingWelcome: CouponCard | null;
 };
 
 // DTO mínimo para /lealtad/[code] — ruta pública (sin sesión), así que
@@ -58,7 +60,15 @@ export async function getPublicLoyaltyCard(
         OR: [{ usedAt: null }, { isReusable: true }],
         AND: [{ OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] }],
       },
-      include: COUPON_LABEL_INCLUDE,
+      include: {
+        ...COUPON_LABEL_INCLUDE,
+        productVariant: {
+          select: {
+            ...COUPON_LABEL_INCLUDE.productVariant.select,
+            product: { select: { name: true, category: { select: { businessUnit: true } } } },
+          },
+        },
+      },
       orderBy: { id: "asc" },
     }),
     // Cupón de bienvenida que espera que caja confirme su teléfono.
@@ -74,7 +84,12 @@ export async function getPublicLoyaltyCard(
     programs: programs.filter((p) => isProgramVisible(p.program, visibleUnits)),
     coupons: coupons
       .filter((c) => isUnitVisible(c.businessUnit, visibleUnits))
-      .map((c) => ({ code: c.code, label: couponLabel(c) })),
+      .map((c) => ({
+        code: c.code,
+        storeUsable:
+          c.businessUnit !== "CAFE" && (c.productVariant === null || c.productVariant.product.category.businessUnit === "PET_SHOP"),
+        ...couponCard(c),
+      })),
     wallet: wallet.units
       .filter((u) => isUnitVisible(u.unit, visibleUnits))
       .map((u) => ({
@@ -84,6 +99,6 @@ export async function getPublicLoyaltyCard(
         value: Math.max(0, u.value),
         expiresNext: u.expiresNext,
       })),
-    pendingWelcomeLabel: pendingWelcome ? couponLabel({ ...pendingWelcome, productVariant: null }) : null,
+    pendingWelcome: pendingWelcome ? couponCard({ ...pendingWelcome, productVariant: null }) : null,
   };
 }

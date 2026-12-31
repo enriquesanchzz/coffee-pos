@@ -56,8 +56,29 @@ export function TrashList({ items }: { items: TrashListItem[] }) {
     });
   }
 
+  // Los avisos van en los dos casos: al restaurar lo último que quedaba, la
+  // lista se vacía y "Ver" tiene que seguir ahí.
+  const messages = (
+    <>
+      {error ? <Alert variant="error">{error}</Alert> : null}
+      {restored ? (
+        <Alert variant="success">
+          {restored.label} se restauró.{" "}
+          <Link href={restored.href} className="underline underline-offset-2">
+            Ver
+          </Link>
+        </Alert>
+      ) : null}
+    </>
+  );
+
   if (items.length === 0) {
-    return <p className="text-sm text-muted-foreground">La papelera está vacía.</p>;
+    return (
+      <div className="flex flex-col gap-3">
+        {messages}
+        <p className="text-sm text-muted-foreground">La papelera está vacía.</p>
+      </div>
+    );
   }
 
   return (
@@ -77,15 +98,7 @@ export function TrashList({ items }: { items: TrashListItem[] }) {
             </button>
           ))}
       </nav>
-      {error ? <Alert variant="error">{error}</Alert> : null}
-      {restored ? (
-        <Alert variant="success">
-          {restored.label} se restauró.{" "}
-          <Link href={restored.href} className="underline underline-offset-2">
-            Ver
-          </Link>
-        </Alert>
-      ) : null}
+      {messages}
       <ul className="flex flex-col divide-y rounded-lg border">
         {visible.map((item) => (
           <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm" data-testid="trash-item">

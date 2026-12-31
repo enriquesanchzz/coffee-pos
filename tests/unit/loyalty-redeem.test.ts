@@ -119,3 +119,12 @@ test("validación de la configuración", () => {
   assert.match(redeemRuleProblem({ ...DEFAULT_REDEEM_RULE, maxPercent: 150 }, "Pet Shop") ?? "", /porcentaje/);
   assert.match(redeemRuleProblem({ ...DEFAULT_REDEEM_RULE, minPurchase: NaN }, "Pet Shop") ?? "", /mínima/);
 });
+
+test("solo la compra chica avisa cuánto falta para usar puntos", () => {
+  const quote = (lines: RedeemLine[], points: number, rule = DEFAULT_REDEEM_RULE) =>
+    quoteRedemption(lines, { CAFE: 0, PET_SHOP: points }, { ...config, rules: { ...config.rules, PET_SHOP: rule } })[0];
+  assert.equal(quote([pet(150)], 85).belowMinimum, DEFAULT_REDEEM_RULE.minPurchase);
+  assert.equal(quote([pet(400)], 85).belowMinimum, null);
+  assert.equal(quote([pet(150)], 0).belowMinimum, null);
+  assert.equal(quote([pet(150)], 85, { ...DEFAULT_REDEEM_RULE, enabled: false }).belowMinimum, null);
+});

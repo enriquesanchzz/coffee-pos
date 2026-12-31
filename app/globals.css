@@ -146,12 +146,13 @@
     transform: rotate(-4deg);
     animation: pdp-tarjeta-entra 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
+  /* La misma en Tu tarjeta, menos inclinada para que el QR se lea. */
+  .pdp-tarjeta-saldo {
+    transform: rotate(-2deg);
+  }
   @keyframes pdp-tarjeta-entra {
     from {
       transform: translateY(46px) rotate(9deg);
-    }
-    to {
-      transform: rotate(-4deg);
     }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -180,6 +181,9 @@
   }
   .pdp-brinca {
     animation: pdp-brinca 0.45s ease-out 0.55s;
+  }
+  .pdp-salta {
+    animation: pdp-brinca 0.4s ease-out;
   }
   .pdp-vuela {
     --pdp-desde: translate(-150px, -420px) scale(1.5);
@@ -279,6 +283,7 @@
     .pdp-cae,
     .pdp-late,
     .pdp-brinca,
+    .pdp-salta,
     .pdp-vuela,
     .pdp-llena,
     .pdp-hoja[open] {

@@ -54,6 +54,10 @@ test.beforeAll(async () => {
   await db.loyaltyWalletEntry.createMany({
     data: [entry(withPoints.id, "CANJE", -50, -50), entry(withPoints.id, "GANADO", 19), entry(withWelcome.id, "GANADO", 11), entry(cancelled.id, "GANADO", 10)],
   });
+  // Apartados en un pedido en línea sin cobrar: no cuentan como canjeados.
+  await db.loyaltyWalletEntry.create({
+    data: { customerId: customer.id, program: "PET_SHOP", reason: "CANJE", points: -15, amount: -15, note: `Pedido PDP-R${RUN}`, createdAt: at(13) },
+  });
   await db.loyaltyTierGrant.create({
     data: { customerId: customer.id, program: "PET_SHOP", pointsRequired: 10, cycle: 0, saleId: withWelcome.id, discountCodeId: tierCode.id, createdAt: at(11) },
   });

@@ -69,16 +69,20 @@ test("ficha del cliente: saldo, recompensas disponibles, cupones anteriores y mo
 test("tarjeta pública: saldo para usar y enlace a las reglas", async ({ page }) => {
   await page.goto(`/lealtad/${cardCode}`);
   const saldo = page.getByTestId("saldo-tarjeta");
-  await expect(saldo).toContainText("$85.00");
-  await expect(saldo.getByTestId("puntos-vencen")).toHaveText(/^85 pts vencen el \d/);
-  await expect(saldo).toContainText("en caja o en la tienda en línea");
-  await saldo.getByRole("link", { name: "Ver condiciones" }).click();
+  await expect(saldo).toContainText("$85");
+  await expect(saldo).toContainText("85 puntos");
+  await expect(saldo.getByTestId("puntos-vencen")).toHaveText(/^85 puntos vencen el \d/);
+  await expect(page.getByTestId("cupon-tarjeta")).toContainText("$30De descuento");
+  await page.getByRole("link", { name: "Reglas del programa" }).click();
   await expect(page).toHaveURL(/\/terminos#lealtad$/);
   await expect(page.getByRole("heading", { name: "Programa de lealtad" })).toBeVisible();
 });
 
 test("términos: reglas del programa con los valores de la configuración", async ({ page }) => {
   await page.goto("/terminos#lealtad");
+  // El enlace abre su sección; las demás siguen plegadas.
+  await expect(page.locator("#lealtad")).toHaveAttribute("open", "");
+  await expect(page.locator("article details[open]")).toHaveCount(1);
   await expect(page.getByRole("heading", { name: "Programa de lealtad" })).toBeVisible();
   await expect(page.getByText("Cada punto vale $1.00")).toBeVisible();
   await expect(page.getByText(/usas puntos o un cupón, no los dos/)).toBeVisible();

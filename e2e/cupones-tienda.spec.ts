@@ -155,7 +155,7 @@ test("entra desde el carrito, elige su cupón y paga exactamente ese total al re
   await page.getByText("Tengo un cupón").click();
   await page.getByRole("link", { name: "Entra a tu cuenta para usar tus descuentos" }).click();
   await expect(page.getByRole("heading", { name: "Entra a tu cuenta" })).toBeVisible();
-  await page.getByLabel("Teléfono (WhatsApp)").fill(ANA.phone);
+  await page.getByLabel("Tu WhatsApp").fill(ANA.phone);
   await page.getByLabel("Contraseña", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Entrar" }).click();
   await page.waitForURL(/\/tienda\/carrito\?pedir=1$/);
