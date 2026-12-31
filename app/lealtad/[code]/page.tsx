@@ -12,6 +12,7 @@ import type { LoyaltyProgramSummary } from "@/lib/loyalty-points";
 import type { LoyaltyInfo } from "@/lib/loyalty-info";
 import type { CouponCard } from "@/lib/coupon-label";
 import { cn } from "@/lib/utils";
+import { formatDate } from "@/lib/time";
 import { StoreShell } from "@/components/publico/store-shell";
 import { PageTitle, storeHomeHref } from "@/components/publico/page-title";
 import { rewardAmount } from "@/components/publico/loyalty-rewards";
@@ -98,6 +99,7 @@ export default async function TarjetaLealtadPage({
                 <>
                   <p className="mt-[18px] text-[clamp(34px,13vw,54px)] font-bold leading-none tabular-nums text-pdp-honey">{pesos(balance.value)}</p>
                   <p>{puntos(balance.points)}</p>
+                  {balance.expiresNext && <ExpiresNext {...balance.expiresNext} />}
                 </>
               ) : (
                 <dl className="mt-3 flex flex-col gap-1.5">
@@ -108,6 +110,11 @@ export default async function TarjetaLealtadPage({
                         <span className="text-[28px] font-bold leading-8 text-pdp-honey">{pesos(w.value)}</span>{" "}
                         <span className="whitespace-nowrap text-base">{puntos(w.points)}</span>
                       </dd>
+                      {w.expiresNext && (
+                        <dd>
+                          <ExpiresNext {...w.expiresNext} />
+                        </dd>
+                      )}
                     </div>
                   ))}
                 </dl>
@@ -190,6 +197,15 @@ export default async function TarjetaLealtadPage({
         )}
       </div>
     </StoreShell>
+  );
+}
+
+// Los puntos que vencen primero (lib/loyalty-expiry.ts).
+function ExpiresNext({ points, date }: { points: number; date: string }) {
+  return (
+    <p data-testid="puntos-vencen" className="text-sm text-pdp-cream/80">
+      {puntos(points)} {points === 1 ? "vence" : "vencen"} el {formatDate(date)}
+    </p>
   );
 }
 
