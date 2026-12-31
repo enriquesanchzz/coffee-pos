@@ -118,6 +118,8 @@ test("en caja el kit descuenta cada pieza", async ({ page }) => {
 test("en la tienda muestra lo que trae y el pedido aparta sus piezas", async ({ page }) => {
   await page.goto(`${PUBLIC}/tienda`);
   await page.getByRole("searchbox", { name: "Buscar productos" }).fill(KIT);
+  // Antes de filtrar, la portada puede mostrarlo en dos secciones.
+  await expect(page.getByTestId("tarjeta-producto")).toHaveCount(1);
   await page.getByRole("link", { name: KIT, exact: true }).click();
   await expect(page.getByRole("heading", { name: KIT })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Este kit trae" })).toBeVisible();
