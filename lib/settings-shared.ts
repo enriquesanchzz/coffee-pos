@@ -57,7 +57,6 @@ export type BusinessSettings = {
   tipPercents: number[];
   highTipThresholdPercent: number;
   paymentMethods: PaymentMethod[];
-  cashQuickBills: number[];
   shiftChangeHour: number;
   // El POS avisa si el turno de caja lleva más de estas horas abierto.
   shiftWarnHours: number;
@@ -199,7 +198,6 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   tipPercents: [10, 15, 20],
   highTipThresholdPercent: 50,
   paymentMethods: ["EFECTIVO", "TARJETA", "TRANSFERENCIA"],
-  cashQuickBills: [20, 50, 100, 200, 500, 1000],
   shiftChangeHour: 14,
   shiftWarnHours: 24,
   priceRoundingStep: 1,

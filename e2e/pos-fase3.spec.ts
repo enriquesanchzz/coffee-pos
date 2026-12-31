@@ -114,26 +114,30 @@ test("Paga con: el siguiente billete y el cambio", async ({ page }) => {
   await addProduct(page, "Latte", ["Grande", "Caliente"]);
   await openCheckout(page);
   const suggestions = page.getByTestId("paga-con");
-  await expect(suggestions.getByRole("button")).toHaveCount(3);
+  await expect(suggestions.getByRole("button")).toHaveCount(2);
   const first = suggestions.getByRole("button").first();
   const amount = Number((await first.innerText()).replace(/[^\d.]/g, ""));
   await first.click();
   await expect(first).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#cash-received")).toHaveValue(amount.toFixed(2));
-  await expect(page.getByText("Cambio a entregar").locator("..")).not.toContainText("—");
+  const change = page.getByTestId("cambio");
+  await expect(change.locator("..")).toContainText("Cambio");
+  await expect(change).toHaveText(/^\$\d/);
 });
 
 test("los pagos divididos se reinician si la cuenta cambia", async ({ page }) => {
   await loginPin(page, PIN.ana);
   await addProduct(page, "Latte", ["Grande", "Caliente"]);
   await openCheckout(page);
-  await page.getByRole("button", { name: "Dividir el pago" }).click();
-  await expect(page.getByRole("button", { name: "Un solo método" })).toBeVisible();
+  const split = page.getByRole("button", { name: "Dividir", exact: true });
+  await split.click();
+  await expect(split).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("Suma exacta")).toBeVisible();
   await page.getByRole("button", { name: "Atrás" }).click();
   await addProduct(page, "Latte", ["Mediano", "Frío"]);
   await openCheckout(page);
-  await expect(page.getByRole("button", { name: "Dividir el pago" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Un solo método" })).toHaveCount(0);
+  await expect(split).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByText("Suma exacta")).toHaveCount(0);
 });
 
 test("doble clic en Cobrar registra una sola venta", async ({ page }) => {

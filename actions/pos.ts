@@ -51,6 +51,7 @@ import { deductReturnWallet, getWalletSummary, quoteForCustomer, recordRedemptio
 import type { RedeemQuote } from "@/lib/loyalty-redeem-shared";
 import { WHOLESALE_PROMOTION_NAME, wholesaleUnitPrice } from "@/lib/wholesale-shared";
 import { currentPrice, promoFields } from "@/lib/promo-price-shared";
+import { hasCafeLines, TIP_NEEDS_CAFE, type TipDiscount, type TipLine } from "@/lib/tips";
 
 export type CreateSaleExtraIngredientInput = {
   ingredientId: string;
@@ -107,12 +108,25 @@ export type CreateSaleInput = {
 
 // Propina: valor libre capturado por el cajero (monto ya calculado en el
 // cliente a partir de $ o %). Redondeado a centavos y nunca negativo.
-function validateTipAmount(tip: number | undefined): Prisma.Decimal {
+// Solo aplica a cafetería (lib/tips.ts): `lines` son las de toda la cuenta.
+function validateTipAmount(tip: number | undefined, lines: DiscountLine[]): Prisma.Decimal {
   if (tip === undefined) return new Prisma.Decimal(0);
   if (!Number.isFinite(tip) || tip < 0) {
     throw new Error("La propina no puede ser negativa.");
   }
-  return new Prisma.Decimal(tip).toDecimalPlaces(2);
+  const amount = new Prisma.Decimal(tip).toDecimalPlaces(2);
+  if (amount.greaterThan(0) && !hasCafeLines(lines.map(toTipLine))) throw new Error(TIP_NEEDS_CAFE);
+  return amount;
+}
+
+function toTipLine(line: DiscountLine): TipLine {
+  return {
+    unit: line.businessUnit,
+    amount: line.lineTotal.toNumber(),
+    productVariantId: line.productVariantId,
+    discountable: line.discountable,
+    isDelivery: line.isDelivery,
+  };
 }
 
 export type PaymentInput = {
@@ -570,6 +584,7 @@ async function orderCouponFor(db: Prisma.TransactionClient, onlineOrderId: strin
     codeId: code?.id ?? null,
     customerId: code?.customerId ?? null,
     label: code ? couponLabel(code) : "Descuento",
+    scope: code && { businessUnit: code.businessUnit, productVariantId: code.productVariantId },
     amount: new Prisma.Decimal(amount),
   };
 }
@@ -1155,11 +1170,13 @@ export const previewSaleTotal = safeAction(async function previewSaleTotal(
   // (Configuración → Inventario).
   canOverrideShortage: boolean;
   // Cupón que ya trae el pedido en línea (no admite otro descuento).
-  orderCoupon: { label: string; amount: number } | null;
+  orderCoupon: { label: string; amount: number; scope: TipDiscount["scope"] } | null;
+  // Líneas ya con promociones, para la propina (lib/tips.ts).
+  tipLines: TipLine[];
 }> {
   await assertSessionEmployee(employeeId);
   if (items.length === 0) {
-    return { subtotal: 0, discountableSubtotal: 0, appliedPromotions: [], shortages: [], canOverrideShortage: true, orderCoupon: null };
+    return { subtotal: 0, discountableSubtotal: 0, appliedPromotions: [], shortages: [], canOverrideShortage: true, orderCoupon: null, tipLines: [] };
   }
 
   const { saleItemsData, subtotal, discountableSubtotal, appliedPromotions, consumption } = await resolveSaleItems(prisma, items, {
@@ -1170,7 +1187,8 @@ export const previewSaleTotal = safeAction(async function previewSaleTotal(
   const shortages = await findShortages(prisma, consumption, onlineOrderId);
   const orderCoupon = await orderCouponFor(prisma, onlineOrderId, saleItemsData);
   return {
-    orderCoupon: orderCoupon && { label: orderCoupon.label, amount: orderCoupon.amount.toNumber() },
+    orderCoupon: orderCoupon && { label: orderCoupon.label, amount: orderCoupon.amount.toNumber(), scope: orderCoupon.scope },
+    tipLines: resolvedToDiscountLines(saleItemsData).map(toTipLine),
     subtotal: subtotal.toNumber(),
     discountableSubtotal: discountableSubtotal.toNumber(),
     appliedPromotions,
@@ -1362,7 +1380,7 @@ export const createSale = safeAction(async function createSale(input: CreateSale
 
     const total = subtotal.sub(discountTotal);
 
-    const tipAmount = validateTipAmount(input.tipAmount);
+    const tipAmount = validateTipAmount(input.tipAmount, resolvedToDiscountLines(saleItemsData));
     await assertPaymentMethodsEnabled(input.payments);
     const taxAmount = await taxAmountFor(total);
     const paymentsTotal = input.payments.reduce((sum, p) => sum + p.amount, 0);
@@ -1817,7 +1835,7 @@ export const closeTab = safeAction(async function closeTab(input: CloseTabInput)
 
     const total = subtotal.sub(discountTotal);
 
-    const tipAmount = validateTipAmount(input.tipAmount);
+    const tipAmount = validateTipAmount(input.tipAmount, input.tipAmount ? await persistedDiscountLines(tx, existing.id) : []);
     await assertPaymentMethodsEnabled(input.payments);
     const taxAmount = await taxAmountFor(total);
     const paymentsTotal = input.payments.reduce((sum, p) => sum + p.amount, 0);
@@ -1926,6 +1944,10 @@ export type OpenTabItem = {
   lineTotal: number;
   modifierNames: string[];
   notes: string | null;
+  // Para la propina (lib/tips.ts): negocio, si admite descuento y si es envío.
+  businessUnit: BusinessUnit;
+  discountable: boolean;
+  isDelivery: boolean;
 };
 
 export type OpenTabDetail = {
@@ -1952,7 +1974,7 @@ export const getTabDetail = safeAction(async function getTabDetail(saleId: strin
       customer: { include: CUSTOMER_OPTION_INCLUDE },
       items: {
         include: {
-          productVariant: { include: { product: true } },
+          productVariant: { include: { product: { include: { category: { select: { businessUnit: true } } } } } },
           modifiers: { include: { modifierOption: true } },
         },
       },
@@ -1976,6 +1998,10 @@ export const getTabDetail = safeAction(async function getTabDetail(saleId: strin
       lineTotal: item.lineTotal.toNumber(),
       modifierNames: item.modifiers.map((m) => m.modifierOption.name),
       notes: item.notes,
+      // Mismos criterios que persistedDiscountLines.
+      businessUnit: item.productVariant?.product.category.businessUnit ?? "CAFE",
+      discountable: item.comboId === null && item.lineTotal.equals(item.unitPrice.mul(item.quantity)),
+      isDelivery: item.productVariant?.productId === DELIVERY_PRODUCT_ID,
     })),
   };
 });

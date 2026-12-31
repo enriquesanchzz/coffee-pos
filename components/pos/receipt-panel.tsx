@@ -3,11 +3,11 @@
 import { useEffect, useState } from "react";
 import { saleFolio } from "@/lib/folio";
 import Link from "next/link";
-import { CheckCircle2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { cn, formatCurrency } from "@/lib/utils";
+import { Check } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { formatCurrency } from "@/lib/utils";
 import { PAYMENT_METHOD_LABELS } from "@/lib/settings-shared";
-import type { SaleOrderType } from "@prisma/client";
+import type { PaymentMethod, SaleOrderType } from "@prisma/client";
 import type { SaleReceipt } from "./checkout-form";
 import type { SaleLoyaltySummary } from "@/lib/loyalty-points";
 import { fetchSaleLoyalty as fetchSaleLoyaltyAction } from "@/actions/pos";
@@ -35,10 +35,9 @@ function tabConfirmationLabel(tc: TabConfirmation): string {
   return tc.tableNumber ? `${kind} — ${tc.tableNumber}` : kind;
 }
 
-// Resultado de una venta cobrada o de una cuenta dejada en espera: tercera
-// vista de la columna de la cuenta (armar → cobrar → resultado), en el mismo
-// lugar del cobro y con su encabezado del color de acento, en vez de un
-// popup encima. Esc, Enter o "Nueva venta" la cierran.
+// Resultado de una venta cobrada o de una cuenta dejada en espera: ocupa todo
+// el POS (catálogo y cuenta; la rejilla de pos-workspace.tsx lo posiciona).
+// Esc, Enter o "Nueva venta" lo cierran; escanear un producto también.
 export function ReceiptPanel({
   employeeId,
   saleReceipt,
@@ -73,51 +72,68 @@ export function ReceiptPanel({
   if (!open) return null;
   const title = saleReceipt ? "Venta registrada" : tabConfirmation?.isNewTab ? "Pedido dejado en espera" : "Cuenta actualizada";
 
+  // Efectivo: lo que hay que hacer ahora es entregar el cambio. En lo demás
+  // el dato grande es el total.
+  const cashChange = saleReceipt && !saleReceipt.split ? saleReceipt.change : null;
+  const bigLabel = cashChange === null ? null : cashChange > 0 ? "Entrega de cambio" : "Pago exacto";
+  const paidWith = saleReceipt?.payments.length === 1 ? saleReceipt.payments[0].method : null;
+  const secondary = buttonVariants({
+    variant: "outline",
+    className: "min-h-14 whitespace-normal rounded-2xl border-primary bg-card px-3 text-center text-base font-semibold",
+  });
+
   return (
     <section
       aria-labelledby="receipt-title"
       data-receipt
-      className="flex h-full flex-col overflow-y-auto border-t border-border bg-primary/[0.07] md:border-l md:border-t-0 dark:bg-primary/[0.12]"
+      className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-background p-4 md:absolute md:inset-0 md:z-10 md:p-8"
       onKeyDown={(e) => {
         if (e.key === "Escape") onClose();
       }}
     >
-      <div className="flex items-center gap-3 bg-primary px-4 py-4 text-primary-foreground">
-        <CheckCircle2 className="h-8 w-8 flex-shrink-0" aria-hidden="true" />
-        <div className="min-w-0">
-          <h2 id="receipt-title" className="text-lg font-semibold" role="status">
-            {title}
-          </h2>
-          {saleReceipt ? (
-            <>
-              <p className="text-3xl font-bold tabular-nums">{formatCurrency(saleReceipt.total)}</p>
-              <p className="text-sm text-primary-foreground/80" data-testid="folio-venta">
-                Folio <span className="font-mono font-semibold">{saleFolio(saleReceipt.saleId)}</span>
-              </p>
-            </>
-          ) : tabConfirmation ? (
-            <p className="truncate text-base font-semibold">{tabConfirmationLabel(tabConfirmation)}</p>
-          ) : null}
-          {saleReceipt && saleReceipt.taxIncluded > 0 && (
-            <p className="text-sm text-primary-foreground/80">Incluye IVA {formatCurrency(saleReceipt.taxIncluded)}</p>
-          )}
-        </div>
-      </div>
-
-      <div className="flex flex-1 flex-col gap-4 p-4 text-sm">
+      <div className="m-auto flex w-full max-w-[35rem] flex-col gap-6">
+        <h2 id="receipt-title" className="flex items-center justify-center gap-3 text-3xl font-semibold" role="status">
+          <span className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
+            <Check className="h-6 w-6" aria-hidden="true" />
+          </span>
+          {title}
+        </h2>
         {saleReceipt ? (
           <>
-            {saleReceipt.change !== null && (
-              <div className="rounded-md border border-border bg-background p-4">
-                <p className="text-muted-foreground">Efectivo recibido {formatCurrency(saleReceipt.cashReceived ?? 0)}</p>
-                <p className="mt-1 text-muted-foreground">Cambio a entregar</p>
-                <p className="text-4xl font-bold tabular-nums">{formatCurrency(saleReceipt.change)}</p>
-              </div>
-            )}
+            <div className="flex flex-col items-center gap-1 rounded-3xl bg-warning-muted p-6 text-center md:p-8">
+              <p className="flex w-full items-center justify-between gap-3 border-b border-border pb-4 text-left">
+                <span className="text-xl font-medium">Total cobrado</span>
+                <span className="text-4xl font-bold tabular-nums" data-testid="total-cobrado">
+                  {formatCurrency(saleReceipt.total)}
+                </span>
+              </p>
+              <p className="mt-4 text-xl font-medium">{bigLabel ?? (paidWith ? PAID_PHRASE[paidWith] : "Pago dividido")}</p>
+              <p className="max-w-full break-words text-6xl font-bold tabular-nums tracking-tight sm:text-7xl" data-testid="numero-grande">
+                {cashChange === null
+                  ? formatCurrency(saleReceipt.total)
+                  : cashChange > 0
+                    ? formatCurrency(cashChange)
+                    : "Sin cambio"}
+              </p>
+              {cashChange !== null && (
+                <p className="text-base text-muted-foreground">
+                  Pagó con {formatCurrency(saleReceipt.cashReceived ?? 0)} en efectivo
+                </p>
+              )}
+              {saleReceipt.split && saleReceipt.change !== null && (
+                <p className="text-lg font-semibold">Entrega de cambio {formatCurrency(saleReceipt.change)}</p>
+              )}
+              <p className="mt-2 text-base text-muted-foreground">
+                <span data-testid="folio-venta">
+                  Folio <span className="font-mono font-semibold">{saleFolio(saleReceipt.saleId)}</span>
+                </span>
+                {saleReceipt.taxIncluded > 0 && <> · Incluye IVA {formatCurrency(saleReceipt.taxIncluded)}</>}
+              </p>
+            </div>
             {saleReceipt.payments.length > 1 && (
-              // Pago dividido (D8) — un renglón por método.
-              <div className="flex flex-col gap-1 rounded-md border border-border bg-background p-4">
-                <p className="text-sm font-semibold">Pagado con</p>
+              // Pago dividido (D8) o con vale — un renglón por método.
+              <div className="flex flex-col gap-1 rounded-2xl border border-border bg-card p-4 text-base">
+                <p className="font-semibold">Pagado con</p>
                 {saleReceipt.payments.map((p, i) => (
                   <p key={i} className="flex justify-between gap-4">
                     <span>
@@ -129,46 +145,50 @@ export function ReceiptPanel({
                 ))}
               </div>
             )}
-            {saleReceipt.change === null && saleReceipt.payments.length === 1 && (
-              <p className="text-base text-muted-foreground">
-                Pagado con {saleReceipt.payments[0]?.method === "TARJETA" ? "tarjeta" : "transferencia"}.
-              </p>
-            )}
             {loyalty && (
-              <div className="rounded-md border border-border bg-background p-3">
+              <div className="rounded-2xl border border-border bg-card p-4">
                 <LoyaltySummaryBlock summary={loyalty} compact />
               </div>
             )}
           </>
         ) : tabConfirmation ? (
-          <div className="flex flex-col gap-1 rounded-md border border-border bg-background p-4 text-base">
+          <div className="flex flex-col items-center gap-1 rounded-3xl bg-warning-muted p-6 text-center text-lg md:p-8">
+            <p className="max-w-full break-words text-3xl font-bold">{tabConfirmationLabel(tabConfirmation)}</p>
             <p>
               {tabConfirmation.itemCount} producto{tabConfirmation.itemCount === 1 ? "" : "s"} registrado
               {tabConfirmation.itemCount === 1 ? "" : "s"} · <span className="tabular-nums">{formatCurrency(tabConfirmation.total)}</span>
             </p>
-            <p className="text-muted-foreground">
+            <p className="text-base text-muted-foreground">
               {tabConfirmation.isNewTab
                 ? "Queda abierta para seguir agregando o cobrarla después."
                 : "Se agregó a lo que ya tenía registrado."}
             </p>
           </div>
         ) : null}
-      </div>
 
-      <div className="sticky bottom-0 flex gap-2 border-t border-border bg-background p-4">
-        {saleReceipt && (
-          <Link
-            href={`/pos/ticket/${saleReceipt.saleId}`}
-            target="_blank"
-            className="flex h-12 flex-1 items-center justify-center rounded-md border border-border text-base font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-          >
-            Imprimir ticket
-          </Link>
-        )}
-        <Button size="lg" className={cn("flex-1")} onClick={onClose} autoFocus>
+        <div className="grid gap-3 sm:auto-cols-fr sm:grid-flow-col">
+          {saleReceipt && (
+            <Link href={`/pos/ticket/${saleReceipt.saleId}`} target="_blank" className={secondary}>
+              Imprimir ticket
+            </Link>
+          )}
+          {saleReceipt?.whatsAppHref && (
+            <a href={saleReceipt.whatsAppHref} target="_blank" rel="noopener noreferrer" className={secondary}>
+              Enviar por WhatsApp
+            </a>
+          )}
+        </div>
+        <Button className="min-h-16 w-full rounded-2xl text-xl font-semibold" onClick={onClose} autoFocus>
           {saleReceipt ? "Nueva venta" : "Listo"}
         </Button>
       </div>
     </section>
   );
 }
+
+const PAID_PHRASE: Record<PaymentMethod, string> = {
+  EFECTIVO: "Total cobrado en efectivo",
+  TARJETA: "Total cobrado con tarjeta",
+  TRANSFERENCIA: "Total cobrado por transferencia",
+  VALE: "Total cobrado con vale",
+};

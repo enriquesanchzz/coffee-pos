@@ -92,8 +92,15 @@ export function PosWorkspace({
   // con lineId, una línea de la cuenta que se está cambiando.
   const [options, setOptions] = useState<{ product: CatalogProduct; lineId: string | null; key: number } | null>(null);
   function openOptions(product: CatalogProduct, lineId: string | null = null) {
+    // Van en el mismo lugar que el cobro (escanear o "Cambiar" al cobrar).
+    setCheckoutOpen(false);
     setOptions((prev) => ({ product, lineId, key: (prev?.key ?? 0) + 1 }));
   }
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const handleCheckoutOpenChange = useCallback((open: boolean) => {
+    setCheckoutOpen(open);
+    if (open) setOptions(null);
+  }, []);
   const productByVariant = useMemo(() => {
     const map = new Map<string, CatalogProduct>();
     for (const category of catalog) {
@@ -557,15 +564,17 @@ export function PosWorkspace({
 
   return (
     // Celular: catálogo a pantalla completa + barra "Ver cuenta" que abre la
-    // cuenta. Tablet: cuenta a 360px; pantallas más anchas 400/440px — el
-    // cobro (pago dividido, propinas) necesita espacio. El panel de pedidos
+    // cuenta. Tablet: cuenta a 360px; pantallas más anchas 400/440px. El
+    // cobro (checkout-form.tsx) se coloca encima del catálogo y el resultado
+    // (receipt-panel.tsx) encima de todo: por eso es `relative`. El panel de
+    // pedidos
     // en línea y los avisos del catálogo se alinean a ese ancho
     // (components/ui/dialog.tsx y toast.tsx).
-    <div className="grid h-full grid-rows-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_360px] md:grid-rows-1 lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_440px]">
+    <div className="relative grid h-full grid-rows-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_360px] md:grid-rows-1 lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_440px]">
       <div className="relative h-full min-w-0">
         {/* Con las opciones abiertas el catálogo solo se oculta: al volver
             sigue en la misma categoría y altura. */}
-        <div className={cn("h-full overflow-y-auto", options && "invisible")}>
+        <div className={cn("h-full overflow-y-auto", (options || checkoutOpen || confirmationOpen) && "invisible")}>
           {/* Alto mínimo: en una pantalla muy baja (celular acostado) se recorre
               la columna en vez de dejar la rejilla en 0 px. */}
           <div className="h-full min-h-[26rem]" data-testid="catalogo-pos">
@@ -646,6 +655,8 @@ export function PosWorkspace({
               if (product) openOptions(product, line.lineId);
             }}
             closeConfirmationSignal={closeConfirmationSignal}
+            checkoutOpen={checkoutOpen}
+            onCheckoutOpenChange={handleCheckoutOpenChange}
             onTabChanged={() => {
               // Se lee el id activo del store al momento (no del render):
               // tras "Agregar a la cuenta" el panel ya lo limpió, y usar el

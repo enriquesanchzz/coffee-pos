@@ -75,12 +75,12 @@ test.describe.serial("Configuración del sistema", () => {
     await expect(page.getByRole("heading", { name: "Café Prueba E2E — Entrar" })).toBeVisible();
   });
 
-  test("Cobro: propinas, métodos de pago y billetes del POS", async ({ page }) => {
+  test("Cobro: propinas y métodos de pago del POS", async ({ page }) => {
     await loginAdmin(page);
     await page.goto("/configuracion/cobro");
     await page.getByLabel("Propinas sugeridas (%)").fill("5, 12");
     await page.getByLabel("Transferencia").uncheck();
-    await page.getByLabel("Botones de billetes en efectivo ($)").fill("50, 500");
+    await expect(page.getByLabel("Botones de billetes en efectivo ($)")).toHaveCount(0);
     await save(page);
 
     await loginPin(page, PIN.ana);
@@ -90,8 +90,9 @@ test.describe.serial("Configuración del sistema", () => {
     await expect(page.getByRole("button", { name: "12%", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "15%", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Transferencia" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "+$500", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "+$20", exact: true })).toHaveCount(0);
+    // Guardar no toca la columna de billetes, que sigue en la base.
+    const branch = await db.branch.findUniqueOrThrow({ where: { id: BRANCH } });
+    expect(branch.cashQuickBills).toEqual([20, 50, 100, 200, 500, 1000]);
   });
 
   test("Descuentos: el tope del descuento manual se respeta en el cobro", async ({ page }) => {

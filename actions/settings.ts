@@ -210,7 +210,6 @@ export const updatePaymentSettings = safeAction(auditSettings("Formas de pago", 
   tipPercents: number[];
   highTipThresholdPercent: number;
   paymentMethods: PaymentMethod[];
-  cashQuickBills: number[];
 }) {
   await requireConfigActor();
   const paymentMethods = PAYMENT_METHODS.filter((m) => input.paymentMethods.includes(m));
@@ -222,7 +221,6 @@ export const updatePaymentSettings = safeAction(auditSettings("Formas de pago", 
       tipPercents: positiveIntList(input.tipPercents, "Las propinas sugeridas", 100, 6),
       highTipThresholdPercent: wholeNumber(input.highTipThresholdPercent, "El umbral de propina alta", 1, 1000),
       paymentMethods,
-      cashQuickBills: positiveIntList(input.cashQuickBills, "Los billetes r√°pidos", 100_000, 8),
     },
   });
   revalidatePath("/", "layout");
@@ -686,7 +684,6 @@ export const resetSettingsSection = safeAction(auditSettings("Restablecer secci√
       tipPercents: d.tipPercents,
       highTipThresholdPercent: d.highTipThresholdPercent,
       paymentMethods: d.paymentMethods,
-      cashQuickBills: d.cashQuickBills,
     },
     caja: {
       shiftChangeHour: d.shiftChangeHour,

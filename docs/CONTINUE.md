@@ -3781,3 +3781,12 @@ Fase 4 del rediseño. Sin migraciones ni variables nuevas; el servidor no cambia
 - **Botón:** mientras falta un grupo obligatorio dice cuál ("Elige el sabor", `chooseGroupLabel`); luego "Agregar $X" con la cantidad elegida.
 - **"Cambiar":** abre la línea con lo que tenía y "Guardar $X" actualiza la misma (`updateLine` en `cart-store.ts`). Si queda idéntica a otra, se juntan. No sale en productos de un toque, en lo ya registrado de una cuenta en espera ni al cobrar un pedido en línea.
 - Las opciones se cierran al terminar la venta o al quitar la línea que se estaba cambiando.
+
+## Rediseño del POS: cobro, propina y confirmación (31/12/2026)
+
+Fase 5 del rediseño. Sin migraciones ni variables nuevas.
+
+- **Cobro** (`checkout-form.tsx`): ocupa el lugar del catálogo con la cuenta a la vista; en celular, toda la pantalla. Efectivo, Tarjeta, Transferencia y Dividir en una fila; el total y el botón no cambian de lugar entre métodos.
+- **Teclado de efectivo** (`lib/cash-keypad.ts`): en pantalla y físico. Un código escaneado no se toma como dinero. "Exacto" y dos sugerencias de billetes; se quitó el ajuste "Botones de billetes en efectivo" (la columna `cashQuickBills` sigue en la base, sin uso).
+- **Propina solo de cafetería** (`lib/tips.ts`): porcentaje sobre lo que queda de cafetería tras descuentos, en pesos enteros. Sin cafetería no se ofrece y el servidor la rechaza (`validateTipAmount`, en `createSale` y `closeTab`). Al dividir, cada quien sobre su parte. La pre-cuenta impresa usa la misma regla.
+- **Confirmación** (`receipt-panel.tsx`): total cobrado, cambio en grande, ticket, WhatsApp (solo si el cliente tiene teléfono; `lib/sale-whatsapp.ts`) y "Nueva venta" con el foco. Escanear un producto también la cierra.

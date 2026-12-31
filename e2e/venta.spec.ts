@@ -10,11 +10,12 @@ test.describe("Punto de venta", () => {
 
     await addProduct(page, "Latte", ["Chico", "Caliente"]);
     await page.getByRole("button", { name: "Cobrar" }).click();
-    await page.getByRole("button", { name: "+$100", exact: true }).click();
+    const keypad = page.getByRole("group", { name: "Teclado numérico" });
+    for (const key of ["1", "0", "0"]) await keypad.getByRole("button", { name: key, exact: true }).click();
     await page.getByRole("button", { name: /^(Cobrar \$|Faltan \$|Calculando…|Cobrando…)/ }).click();
 
-    // El cambio sale en grande en la columna de la cuenta (ReceiptPanel).
-    await expect(page.locator("[data-receipt]")).toContainText("Cambio a entregar");
+    // El cambio sale en grande en la confirmación (ReceiptPanel).
+    await expect(page.locator("[data-receipt]")).toContainText("Entrega de cambio");
     await expectSaleRegistered(page, "$57.00");
     expect(await stockOf("ing-leche")).toBe(milkBefore - 180);
   });
