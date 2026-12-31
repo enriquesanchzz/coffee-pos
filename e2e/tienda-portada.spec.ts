@@ -220,3 +220,35 @@ test("accesibilidad: portada, búsqueda, lista y Agregado sin faltas graves", as
     await check(`${width} Agregado`);
   }
 });
+
+// Con internet lento se puede escribir antes de que la página esté lista: lo
+// escrito no se borra. Se retrasa todo el código, o solo el del catálogo (la
+// barra de arriba ya responde y él todavía no).
+for (const [name, width, path, held] of [
+  ["computadora, nada listo", 1180, "/tienda", /\/_next\/static\/.*\.js/],
+  ["computadora, solo la barra lista", 1180, "/tienda", /\/chunks\/app\/tienda\/page-.*\.js/],
+  ["celular", 390, "/tienda?buscar=1", /\/_next\/static\/.*\.js/],
+] as const) {
+  test(`buscar antes de que cargue la página: ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 820 });
+    let release = () => {};
+    const ready = new Promise<void>((resolve) => (release = resolve));
+    let waiting = 0;
+    await page.route(held, async (route) => {
+      waiting++;
+      await ready;
+      await route.continue();
+    });
+    await page.goto(`${PUBLIC}${path}`, { waitUntil: "commit" });
+    const box = page.getByRole("searchbox", { name: "Buscar productos" });
+    await expect(box).toBeVisible();
+    // Da tiempo a que lo que no se retrasa quede listo.
+    if (name.includes("barra")) await page.waitForLoadState("networkidle", { timeout: 3000 }).catch(() => {});
+    await box.fill(N.second);
+    expect(waiting).toBeGreaterThan(0);
+    release();
+    await expect(page.getByTestId("tarjeta-producto")).toHaveCount(1);
+    await expect(box).toHaveValue(N.second);
+    await expect(page).toHaveURL(/[?&]q=/);
+  });
+}
