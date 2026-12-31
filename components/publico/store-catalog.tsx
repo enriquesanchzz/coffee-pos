@@ -200,14 +200,19 @@ export function StoreCatalog({
   }, [urlQs]);
 
   // El buscador de la barra de arriba (computadora) escribe aquí mismo.
+  // Lo escrito antes de que el catálogo estuviera listo no se pierde (salvo lo
+  // que se quedó sin buscar en otra página).
+  const searchInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    useStoreSearch.setState({
-      onType: (text) => {
-        setQuery(text);
-        setSearching(!!text.trim());
-      },
-    });
-    return () => useStoreSearch.setState({ onType: null, text: "" });
+    const onType = (text: string) => {
+      setQuery(text);
+      setSearching(!!text.trim());
+    };
+    const bar = useStoreSearch.getState();
+    const early = (bar.typedIn === window.location.pathname && bar.text) || searchInput.current?.value;
+    if (early) onType(early);
+    useStoreSearch.setState({ onType });
+    return () => useStoreSearch.setState({ onType: null, text: "", typedIn: null });
   }, []);
   useEffect(() => useStoreSearch.setState({ text: query }), [query]);
 
@@ -320,6 +325,7 @@ export function StoreCatalog({
           <div className="relative md:hidden">
             <Search className="pointer-events-none absolute left-4 top-1/2 h-6 w-6 -translate-y-1/2" strokeWidth={2} aria-hidden="true" />
             <input
+              ref={searchInput}
               type="search"
               aria-label="Buscar productos"
               autoComplete="off"

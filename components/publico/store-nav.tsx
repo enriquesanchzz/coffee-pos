@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CreditCard, Heart, House, Search, ShoppingBag } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { categoryHref, piecesLabel } from "@/lib/store-look";
@@ -96,6 +96,13 @@ export function StoreNav({
 function SearchBox() {
   const router = useRouter();
   const text = useStoreSearch((s) => s.text);
+  const input = useRef<HTMLInputElement>(null);
+  // Con internet lento se puede escribir antes de que la página esté lista:
+  // eso no avisa a React, así que se recoge aquí.
+  useEffect(() => {
+    const early = input.current?.value;
+    if (early && !useStoreSearch.getState().text) typeStoreSearch(early);
+  }, []);
   return (
     <form
       role="search"
@@ -111,6 +118,7 @@ function SearchBox() {
       </label>
       <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2" strokeWidth={2} aria-hidden="true" />
       <input
+        ref={input}
         id="buscar-tienda"
         name="q"
         type="search"
