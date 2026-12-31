@@ -26,10 +26,12 @@ const ICONS: Partial<Record<NavIconName, LucideIcon>> = {
 type OpenMenu = "caja" | "mas" | "empleado" | null;
 
 // Botón de la barra. En celular va sobre la tarjeta blanca de abajo; desde
-// md, sobre el acento configurable (lib/theme.ts --nav-active).
+// md, sobre el acento configurable (lib/theme.ts --nav-active). El texto va
+// en px: el ancho del botón es fijo y con la letra grande de Apariencia
+// "Apartados" y "Checklists" se cortaban.
 function tileClass(active: boolean, open: boolean, className?: string) {
   return cn(
-    "relative flex h-[60px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl text-xs font-medium transition-colors motion-reduce:transition-none min-[380px]:text-sm md:h-[68px] md:w-full md:flex-shrink-0 md:gap-1",
+    "relative flex h-[60px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl text-[12px] font-medium transition-colors motion-reduce:transition-none min-[380px]:text-[13px] md:h-[68px] md:text-[14px] md:w-full md:flex-shrink-0 md:gap-1",
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary md:focus-visible:ring-primary-foreground",
     active
       ? "bg-warning-muted font-semibold md:bg-nav-active md:text-nav-active-foreground md:focus-visible:ring-nav-active-foreground"
@@ -151,7 +153,7 @@ export function Sidebar({
     <>
       <nav
         aria-label="Módulos"
-        className="flex flex-shrink-0 flex-col border-t border-border bg-card pb-[env(safe-area-inset-bottom)] text-foreground md:w-[92px] md:items-center md:gap-1.5 md:overflow-y-auto md:border-0 md:bg-primary md:px-2 md:py-4 md:text-primary-foreground print:hidden"
+        className="flex flex-shrink-0 flex-col border-t border-border bg-card pb-[env(safe-area-inset-bottom)] text-foreground md:w-[92px] md:items-center md:gap-1.5 md:overflow-y-auto md:border-0 md:bg-primary md:px-1.5 md:py-4 md:text-primary-foreground print:hidden"
       >
         <div className="hidden h-14 w-14 flex-shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-background text-2xl font-semibold text-foreground md:mb-1.5 md:flex">
           {publicLogoUrl ? (

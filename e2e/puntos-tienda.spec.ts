@@ -296,7 +296,7 @@ test("computadora: se encienden en el cajón y siguen en Pedir", async ({ page }
   await page.setViewportSize({ width: 1180, height: 820 });
   await fillCart(page, two());
   await page.goto(`${PUBLIC}/tienda`);
-  await page.getByRole("navigation", { name: "Tienda" }).getByRole("link", { name: /carrito/i }).click();
+  await page.getByRole("navigation", { name: "Tienda" }).getByTestId("pildora-carrito").click();
   const drawer = page.getByRole("dialog", { name: "Tu carrito" });
   await drawer.getByRole("switch").click();
   await expect(drawer.getByTestId("carrito-descuento")).toHaveText("Tus puntos−$20");

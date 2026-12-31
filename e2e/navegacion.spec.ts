@@ -46,7 +46,8 @@ test("celular: cinco botones abajo; Checklists y el empleado van en Más", async
   const box = (await nav(page).boundingBox())!;
   expect(box.width).toBe(390);
   expect(box.y + box.height).toBe(844);
-  await expect(nav(page).locator("a:visible, button:visible")).toHaveCount(5);
+  // El aviso de clientes por confirmar puede salir encima de los botones.
+  await expect(nav(page).locator('a:visible, button:visible:not([data-testid="registros-barra"])')).toHaveCount(5);
   await expect(page.getByRole("button", { name: /^Ver cuenta/ })).toBeInViewport();
   const more = await openMore(page);
   await expect(more.getByRole("button", { name: /Cambiar de empleado/ })).toBeVisible();
