@@ -245,7 +245,7 @@ export function CustomerPicker({
           onClear={handleClear}
         />
       ) : null}
-      {selectedCustomer && orderType === "DOMICILIO" && domicilioError && (
+      {selectedCustomer && domicilioError && (
         <FieldError id="domicilio-error" className="order-last mt-0 basis-full">
           {domicilioError}
         </FieldError>
@@ -290,7 +290,7 @@ export function CustomerPicker({
         }}
         inputClassName={cn("h-11", orderType === "DOMICILIO" && "border-destructive")}
       />
-      {orderType === "DOMICILIO" && domicilioError && (
+      {domicilioError && (
         <FieldError id="domicilio-error">
           {domicilioError}
         </FieldError>

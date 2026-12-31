@@ -47,6 +47,7 @@ export async function getBusinessSettings(): Promise<BusinessSettings> {
     priceRoundingStep: branch.priceRoundingStep.toNumber(),
     defaultOpeningCash: branch.defaultOpeningCash.toNumber(),
     cashDifferenceTolerance: branch.cashDifferenceTolerance.toNumber(),
+    layawayDays: branch.layawayDays,
     loyaltyStampsPerReward: branch.loyaltyStampsPerReward,
     loyaltyMode: branch.loyaltyMode,
     loyaltyEarnMethodCafe: branch.loyaltyEarnMethodCafe,

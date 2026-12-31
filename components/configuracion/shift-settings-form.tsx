@@ -17,6 +17,7 @@ export function ShiftSettingsForm({ initial }: { initial: BusinessSettings }) {
   const [hour, setHour] = useSyncedState(String(initial.shiftChangeHour));
   const [openingCash, setOpeningCash] = useSyncedState(String(initial.defaultOpeningCash));
   const [tolerance, setTolerance] = useSyncedState(String(initial.cashDifferenceTolerance));
+  const [layawayDays, setLayawayDays] = useSyncedState(String(initial.layawayDays));
   const [warnHours, setWarnHours] = useSyncedState(String(initial.shiftWarnHours));
 
   return (
@@ -28,6 +29,7 @@ export function ShiftSettingsForm({ initial }: { initial: BusinessSettings }) {
           defaultOpeningCash: Number(openingCash),
           cashDifferenceTolerance: Number(tolerance),
           shiftWarnHours: Number(warnHours),
+          layawayDays: Number(layawayDays),
         })
       }
       onReset={() => resetSettingsSection("caja")}
@@ -76,6 +78,19 @@ export function ShiftSettingsForm({ initial }: { initial: BusinessSettings }) {
             onChange={(e) => setWarnHours(e.target.value)}
           />
           <p className="text-xs text-muted-foreground">El POS muestra un aviso para hacer el corte. Entre 4 y 168.</p>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="layaway-days">Plazo para liquidar un apartado (días)</Label>
+          <Input
+            id="layaway-days"
+            type="number"
+            min="1"
+            max="365"
+            step="1"
+            value={layawayDays}
+            onChange={(e) => setLayawayDays(e.target.value)}
+          />
+          <p className="text-xs text-muted-foreground">Vale para los apartados nuevos. Entre 1 y 365.</p>
         </div>
       </div>
     </SettingsCard>

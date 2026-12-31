@@ -28,6 +28,11 @@ export function formatDate(date: DateInput) {
   return new Date(date).toLocaleDateString("es-MX", { timeZone: appTimeZone });
 }
 
+// "14 de enero de 2027"
+export function formatLongDate(date: DateInput) {
+  return new Date(date).toLocaleDateString("es-MX", { timeZone: appTimeZone, day: "numeric", month: "long", year: "numeric" });
+}
+
 export function formatTime(date: DateInput, options?: Intl.DateTimeFormatOptions) {
   return new Date(date).toLocaleTimeString("es-MX", { timeZone: appTimeZone, ...options });
 }

@@ -229,6 +229,7 @@ export const updatePaymentSettings = safeAction(auditSettings("Formas de pago", 
 export const updateShiftSettings = safeAction(auditSettings("Caja", async function updateShiftSettings(input: {
   shiftChangeHour: number;
   shiftWarnHours?: number;
+  layawayDays?: number;
   defaultOpeningCash: number;
   cashDifferenceTolerance: number;
 }) {
@@ -240,6 +241,7 @@ export const updateShiftSettings = safeAction(auditSettings("Caja", async functi
       ...(input.shiftWarnHours === undefined
         ? {}
         : { shiftWarnHours: wholeNumber(input.shiftWarnHours, "Las horas para avisar del turno abierto", 4, 168) }),
+      ...(input.layawayDays === undefined ? {} : { layawayDays: wholeNumber(input.layawayDays, "El plazo de los apartados", 1, 365) }),
       defaultOpeningCash: money(input.defaultOpeningCash, "El fondo de caja sugerido", 100_000),
       cashDifferenceTolerance: money(input.cashDifferenceTolerance, "La tolerancia del corte", 1_000),
     },
@@ -688,6 +690,7 @@ export const resetSettingsSection = safeAction(auditSettings("Restablecer secci√
     caja: {
       shiftChangeHour: d.shiftChangeHour,
       shiftWarnHours: d.shiftWarnHours,
+      layawayDays: d.layawayDays,
       defaultOpeningCash: d.defaultOpeningCash,
       cashDifferenceTolerance: d.cashDifferenceTolerance,
     },

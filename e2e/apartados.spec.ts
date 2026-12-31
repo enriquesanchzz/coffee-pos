@@ -1,5 +1,6 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { addProduct, db, expectSaleRegistered, loginPin, PIN, stockOf } from "./helpers";
+import { addProduct, db, expectSaleRegistered, loginAdmin, loginPin, PIN, stockOf } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Apartados (lib/layaways.ts): se hacen en la caja con "Apartar", se abonan
@@ -9,12 +10,14 @@ const BRANCH = "branch-principal";
 const LOCATION = "stock-branch-principal";
 const COLLAR = `Collar Apartado ${STAMP}`;
 const CORREA = `Correa Apartado ${STAMP}`;
+const ARENERO = `Arenero Apartado ${STAMP}`;
 
 test.describe.configure({ mode: "serial" });
 
 let collar: { variantId: string; stockId: string };
 let correa: { variantId: string; stockId: string };
 let customer: { id: string; name: string };
+let daysBefore = 30;
 let folio = "";
 
 async function petProduct(name: string, price: number, stock: number) {
@@ -57,30 +60,58 @@ async function pickCustomer(page: Page) {
   await expect(page.getByText(`Cliente: ${customer.name}`)).toBeVisible();
 }
 
+const panel = (page: Page) => page.getByTestId("panel-apartar");
+const confirmButton = (page: Page, amount: string) => page.getByRole("button", { name: `Apartar con $${amount}`, exact: true });
+
 async function apartar(page: Page, amount: string, method = "Efectivo") {
-  const form = page.getByTestId("apartar-form");
-  if (!(await form.isVisible())) await page.getByRole("button", { name: "Apartar", exact: true }).click();
-  await form.getByLabel("Primer abono").fill(amount);
-  await form.getByRole("button", { name: method, exact: true }).click();
-  await form.getByRole("button", { name: "Apartar", exact: true }).click();
+  await page.getByRole("button", { name: "Apartar", exact: true }).click();
+  await panel(page).getByRole("button", { name: method, exact: true }).click();
+  for (const digit of amount) await panel(page).getByRole("button", { name: digit, exact: true }).click();
+  await confirmButton(page, `${amount}.00`).click();
+  await expect(page.getByRole("region", { name: "Apartado registrado" })).toBeVisible();
 }
 
 test.beforeAll(async () => {
   collar = await petProduct(COLLAR, 500, 2);
   correa = await petProduct(CORREA, 200, 1);
+  await petProduct(ARENERO, 419, 1);
+  daysBefore = (await db.branch.findUniqueOrThrow({ where: { id: BRANCH } })).layawayDays;
   customer = await db.customer.create({ data: { name: `Cliente Apartado ${STAMP}`, phone: `55${STAMP}` }, select: { id: true, name: true } });
 });
 
-test("apartar desde la caja: primer abono mínimo, piezas reservadas y efectivo a la caja", async ({ page, request }) => {
+test.afterAll(async () => {
+  await db.branch.update({ where: { id: BRANCH }, data: { layawayDays: daysBefore } });
+});
+
+test("apartar desde la caja: anticipo mínimo, piezas reservadas y efectivo a la caja", async ({ page, request }) => {
   await freshPos(page);
   await addProduct(page, COLLAR);
   await addProduct(page, COLLAR);
+  // Sin cliente no se aparta: lo pide junto al campo.
+  await page.getByRole("button", { name: "Apartar", exact: true }).click();
+  await expect(page.getByText("Para apartar, busca o crea al cliente.")).toBeVisible();
+  await expect(panel(page)).toHaveCount(0);
   await pickCustomer(page);
 
-  await apartar(page, "50");
-  await expect(page.getByTestId("apartar-form").getByRole("alert")).toContainText("El primer abono es de al menos $100.00");
-  await apartar(page, "200");
-  await expect(page.getByText(/Apartado APT-\d+ listo\. Resta \$800\.00/)).toBeVisible();
+  await page.getByRole("button", { name: "Apartar", exact: true }).click();
+  await expect(page.getByRole("button", { name: "El anticipo mínimo es $100.00" })).toBeDisabled();
+  await panel(page).getByLabel("Anticipo", { exact: true }).fill("99.99");
+  await expect(page.getByRole("button", { name: "El anticipo mínimo es $100.00" })).toBeDisabled();
+  await panel(page).getByLabel("Anticipo", { exact: true }).fill("1000");
+  await expect(page.getByRole("button", { name: "Cubre el total: mejor cóbralo" })).toBeDisabled();
+  await panel(page).getByRole("button", { name: "10%" }).click();
+  await expect(confirmButton(page, "100.00")).toBeEnabled();
+  await panel(page).getByRole("button", { name: "20%" }).click();
+  await expect(panel(page).getByTestId("saldo-pendiente")).toHaveText("$800.00");
+  // Enter (lo manda el lector de códigos) no registra nada.
+  await panel(page).getByLabel("Anticipo", { exact: true }).press("Enter");
+  await expect(panel(page)).toBeVisible();
+  await confirmButton(page, "200.00").click();
+  await expect(page.getByRole("region", { name: "Apartado registrado" })).toBeVisible();
+  await expect(page.getByTestId("anticipo-cobrado")).toHaveText("$200.00");
+  await expect(page.getByTestId("numero-grande")).toHaveText("$800.00");
+  await expect(page.getByText(`${customer.name} · Total del apartado $1,000.00`)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Enviar por WhatsApp" })).toHaveAttribute("href", new RegExp(`^https://wa\\.me/52${"55" + STAMP}\\?text=Tu%20apartado`));
 
   const order = await db.onlineOrder.findFirstOrThrow({
     where: { kind: "APARTADO", customerId: customer.id },
@@ -92,7 +123,13 @@ test("apartar desde la caja: primer abono mínimo, piezas reservadas y efectivo 
   expect(order.voucher?.balance.toNumber()).toBe(200);
   expect(order.layawayPayments[0].cashMovement?.type).toBe("INGRESO");
   expect(order.layawayPayments[0].cashMovement?.amount.toNumber()).toBe(200);
-  expect(order.dueAt!.getTime() - order.createdAt.getTime()).toBeGreaterThan(29 * 24 * 3_600_000);
+  expect(Math.round((order.dueAt!.getTime() - order.createdAt.getTime()) / 86_400_000)).toBe(daysBefore);
+  await expect(page.getByTestId("folio-apartado")).toContainText(folio);
+  const [ticket] = await Promise.all([page.waitForEvent("popup"), page.getByRole("link", { name: "Imprimir ticket" }).click()]);
+  await expect(ticket.getByText(`Apartado ${folio}`)).toBeVisible();
+  await expect(ticket.getByText("Saldo pendiente").locator("..")).toContainText("$800.00");
+  await ticket.close();
+  await page.getByRole("button", { name: "Nueva venta" }).click();
 
   // La tienda en línea ya no las ofrece.
   const res = await request.get(`http://127.0.0.1:${PUBLIC_PORT}/api/tienda/carrito?ids=${collar.variantId}`);
@@ -158,7 +195,7 @@ test("cancelar: las piezas vuelven a la venta y lo abonado queda como saldo a fa
   await addProduct(page, CORREA);
   await pickCustomer(page);
   await apartar(page, "50", "Transferencia");
-  await expect(page.getByText(/Apartado APT-\d+ listo\. Resta \$150\.00/)).toBeVisible();
+  await expect(page.getByTestId("numero-grande")).toHaveText("$150.00");
   const order = await db.onlineOrder.findFirstOrThrow({
     where: { kind: "APARTADO", customerId: customer.id, status: "NUEVO" },
     include: { voucher: true },
@@ -179,4 +216,64 @@ test("cancelar: las piezas vuelven a la venta y lo abonado queda como saldo a fa
   await page.goto("/apartados?estado=cerrados");
   await expect(page.getByTestId(`apartado-${order.folio}`)).toContainText("Saldo a favor de $50.00");
   expect(await stockOf(correa.stockId)).toBe(1);
+});
+
+test("cuenta mixta: solo se aparta Pet Shop, con el plazo de Configuración, y la cafetería sigue en la cuenta", async ({ page }) => {
+  await loginAdmin(page);
+  await page.goto("/configuracion/caja");
+  const days = page.getByLabel("Plazo para liquidar un apartado (días)");
+  await days.fill("15");
+  await page.locator("form, section, div").filter({ has: days }).getByRole("button", { name: "Guardar", exact: true }).first().click();
+  await expect.poll(async () => (await db.branch.findUniqueOrThrow({ where: { id: BRANCH } })).layawayDays).toBe(15);
+
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await freshPos(page);
+  await addProduct(page, "Espresso");
+  // Solo cafetería: no hay nada que apartar.
+  await expect(page.getByRole("button", { name: "Apartar", exact: true })).toHaveCount(0);
+  const coffee = (await page.getByTestId("total-cuenta").innerText()).trim();
+  await addProduct(page, ARENERO);
+  await pickCustomer(page);
+  await page.getByRole("button", { name: "Apartar", exact: true }).click();
+  await expect(page.getByTestId("linea-cuenta")).toHaveCount(1);
+  await expect(page.getByTestId("se-queda")).toContainText(coffee);
+  await expect(panel(page).getByTestId("fecha-limite")).toContainText("a 15 días");
+  // El 10% captura el mínimo exacto, con centavos.
+  await panel(page).getByRole("button", { name: "10%" }).click();
+  await expect(panel(page).getByTestId("saldo-pendiente")).toHaveText("$377.10");
+  const axe = await new AxeBuilder({ page }).include('[data-testid="panel-apartar"]').analyze();
+  expect(axe.violations).toEqual([]);
+  await confirmButton(page, "41.90").click();
+  await expect(page.getByTestId("numero-grande")).toHaveText("$377.10");
+
+  const order = await db.onlineOrder.findFirstOrThrow({
+    where: { kind: "APARTADO", customerId: customer.id, status: "NUEVO" },
+    include: { items: true },
+  });
+  expect(order.items.map((i) => i.productName)).toEqual([ARENERO]);
+  expect(Math.round((order.dueAt!.getTime() - order.createdAt.getTime()) / 86_400_000)).toBe(15);
+
+  await page.getByRole("button", { name: `Seguir con cafetería · ${coffee}` }).click();
+  await expect(page.getByTestId("linea-cuenta")).toHaveCount(1);
+  await expect(page.getByTestId("linea-cuenta")).toContainText("Espresso");
+  await expect(page.getByText(`Cliente: ${customer.name}`)).toBeVisible();
+  await page.getByRole("button", { name: "Cobrar", exact: true }).click();
+  await page.getByRole("button", { name: "Exacto" }).click();
+  await page.getByRole("button", { name: /^Cobrar \$.* en efectivo/ }).click();
+  await expectSaleRegistered(page);
+});
+
+test("celular: apartar cabe en 390 px y Atrás regresa a la cuenta", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await freshPos(page);
+  await addProduct(page, CORREA);
+  await page.getByRole("button", { name: /^Ver cuenta/ }).click();
+  await pickCustomer(page);
+  await page.getByRole("button", { name: "Apartar", exact: true }).click();
+  await panel(page).getByRole("button", { name: "50%" }).click();
+  await expect(confirmButton(page, "100.00")).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await panel(page).getByRole("button", { name: "Atrás" }).click();
+  await expect(panel(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Cobrar", exact: true })).toBeVisible();
 });

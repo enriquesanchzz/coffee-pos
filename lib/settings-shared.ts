@@ -60,6 +60,7 @@ export type BusinessSettings = {
   shiftChangeHour: number;
   // El POS avisa si el turno de caja lleva más de estas horas abierto.
   shiftWarnHours: number;
+  layawayDays: number; // plazo para liquidar un apartado
   // Redondeo de leches y extras calculados del POS (lib/price-rounding.ts).
   priceRoundingStep: number;
   defaultOpeningCash: number;
@@ -200,6 +201,7 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   paymentMethods: ["EFECTIVO", "TARJETA", "TRANSFERENCIA"],
   shiftChangeHour: 14,
   shiftWarnHours: 24,
+  layawayDays: 30,
   priceRoundingStep: 1,
   defaultOpeningCash: 0,
   cashDifferenceTolerance: 0,
