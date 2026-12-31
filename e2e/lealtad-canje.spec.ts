@@ -1,7 +1,9 @@
 import { expect, test } from "@playwright/test";
+import { Prisma } from "@prisma/client";
 import { addProduct, db, expectSaleRegistered, loginPin, PIN, pickOption } from "./helpers";
 import { revertSalePoints } from "../lib/loyalty-points";
 import { deductReturnWallet, redemptionForSale } from "../lib/loyalty-wallet";
+import { validateAndConsumeDiscountCode } from "../lib/discount-rules";
 
 // Saldo canjeable de lealtad (lib/loyalty-wallet.ts): pagar con puntos en
 // Caja con sus topes, puntos ganados sin contar lo pagado con puntos,
@@ -162,5 +164,24 @@ test.describe.serial("Canje de puntos", () => {
     );
     const balance = await db.loyaltyBalance.findUniqueOrThrow({ where: { customerId_program: { customerId, program: "PET_SHOP" } } });
     expect(balance.available).toBe(10);
+  });
+
+  test("dos cobros a la vez no usan el mismo cupón", async () => {
+    const code = await db.discountCode.create({
+      data: { code: `NIVEL-C${RUN}`, type: "MONTO_FIJO", value: 30, customerId, businessUnit: "PET_SHOP" },
+    });
+    const d = (n: number) => new Prisma.Decimal(n);
+    const lines = [
+      { productVariantId: null, businessUnit: "PET_SHOP" as const, unitPrice: d(1000), variantPrice: d(1000), lineTotal: d(1000), discountable: true },
+    ];
+    const pay = () =>
+      db.$transaction((tx) => validateAndConsumeDiscountCode(tx, { discountCodeId: code.id, customerId, lines }));
+    const results = await Promise.allSettled([pay(), pay(), pay()]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    for (const r of results.filter((r) => r.status === "rejected")) {
+      expect(String((r as PromiseRejectedResult).reason)).toMatch(/ya se usó/);
+    }
+    await expect(pay()).rejects.toThrow(/ya se usó/);
+    await db.discountCode.delete({ where: { id: code.id } });
   });
 });

@@ -5,6 +5,9 @@ import { getBusinessSettings } from "@/lib/settings";
 import { formatCurrency, toWhatsAppNumber } from "@/lib/utils";
 import { TERMS_UPDATED } from "@/lib/legal";
 import { StoreShell } from "@/components/publico/store-shell";
+import { getLoyaltyInfo } from "@/lib/loyalty-info";
+import { normalizePublicUnits } from "@/lib/public-business";
+import { PROGRAM_LABELS } from "@/lib/loyalty-points";
 import { displayPhone, payOptionsPhrase, paymentMethodsPhrase, publicAddress } from "@/lib/store-text";
 
 // Términos de compra, cambios y devoluciones de la tienda (decisión del
@@ -21,6 +24,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function TerminosPage() {
   const [settings, onlinePayment] = await Promise.all([getBusinessSettings(), isOnlinePaymentReady()]);
+  const loyalty = await getLoyaltyInfo(settings);
   const responsable = settings.razonSocial ?? settings.publicSiteName;
   const domicilio = publicAddress(settings);
   const days = settings.storeReturnDays;
@@ -149,6 +153,8 @@ export default async function TerminosPage() {
           desgasta.
         </p>
 
+        <LoyaltyTerms settings={settings} info={loyalty} />
+
         <h2 className="font-semibold">Tus derechos</h2>
         <p>
           Nada de lo anterior limita tus derechos conforme a la Ley Federal de Protección al Consumidor. Si tienes una
@@ -157,5 +163,126 @@ export default async function TerminosPage() {
         <p className="text-xs text-pdp-text-2">Última actualización: {TERMS_UPDATED}.</p>
       </article>
     </StoreShell>
+  );
+}
+
+// Reglas del programa de lealtad, con los valores de Configuración → Lealtad
+// (lib/loyalty-info.ts y settings.loyaltyRedeem): no promete nada que no esté
+// configurado. El ancla #lealtad la usan la tarjeta, el registro y Mi cuenta.
+function LoyaltyTerms({
+  settings,
+  info,
+}: {
+  settings: Awaited<ReturnType<typeof getBusinessSettings>>;
+  info: Awaited<ReturnType<typeof getLoyaltyInfo>>;
+}) {
+  const { pointValue, rules } = settings.loyaltyRedeem;
+  const units = normalizePublicUnits(settings.publicBusinessUnits);
+  const earning = info.earn.filter((e) => e.sentence);
+  const redeemable = units.filter((u) => rules[u].enabled);
+  const where = (label: string) => (info.multiBusiness ? `${label}: ` : "");
+  const welcomeDays = settings.welcomeCouponValidDays;
+  const birthdayDays = settings.birthdayCouponValidDays;
+  const hasTiers = info.ladders.some((l) => l.tiers.some((t) => t.reward));
+
+  return (
+    <>
+      <h2 id="lealtad" className="scroll-mt-24 font-semibold">
+        Programa de lealtad
+      </h2>
+      <p>Registrarte en el programa es gratis. Te identificamos con tu teléfono o tu tarjeta digital.</p>
+
+      {earning.length > 0 && (
+        <>
+          <h3 className="font-semibold">Cómo ganas puntos</h3>
+          <ul className="list-disc pl-5">
+            {earning.map((e) => (
+              <li key={e.business}>
+                {where(e.business)}
+                {e.sentence} {e.example}
+              </li>
+            ))}
+            <li>
+              Ganas puntos por lo que pagas de tu bolsa: no por la parte que pagas con puntos ni por el descuento de un cupón.
+              Algunos productos dan menos puntos o ninguno.
+            </li>
+            {info.multiBusiness && !info.shared && <li>Los puntos de cada negocio se usan solo en ese negocio.</li>}
+          </ul>
+        </>
+      )}
+
+      {redeemable.length > 0 && (
+        <>
+          <h3 className="font-semibold">Cómo usas tus puntos</h3>
+          <ul className="list-disc pl-5">
+            <li>
+              Cada punto vale {formatCurrency(pointValue)}. Lo usas como descuento al pagar en caja.
+            </li>
+            {redeemable.map((u) => {
+              const r = rules[u];
+              return (
+                <li key={u}>
+                  {where(PROGRAM_LABELS[u])}
+                  {r.minPurchase > 0 ? `en compras desde ${formatCurrency(r.minPurchase)}, ` : ""}
+                  hasta el {r.maxPercent}% de la compra
+                  {r.maxAmount > 0 ? ` y hasta ${formatCurrency(r.maxAmount)} por compra` : ""}.
+                </li>
+              );
+            })}
+            <li>Los puntos que no uses se quedan en tu saldo para la próxima compra.</li>
+            <li>No se usan en productos con promoción ni en productos excluidos del programa.</li>
+            <li>En una misma compra usas puntos o un cupón, no los dos; y solo un cupón por compra.</li>
+            <li>Los puntos no son dinero: no se cambian por efectivo ni se pasan a otra persona.</li>
+          </ul>
+        </>
+      )}
+
+      <h3 className="font-semibold">Cupones</h3>
+      <ul className="list-disc pl-5">
+        {info.welcome && (
+          <li>
+            Bienvenida: un cupón de {info.welcome}
+            {info.welcomeMinPurchase > 0 ? ` en compras desde ${formatCurrency(info.welcomeMinPurchase)}` : ""}, una sola vez por
+            cliente. Se activa con tu primera compra
+            {welcomeDays ? ` y desde ese día tienes ${welcomeDays} ${welcomeDays === 1 ? "día" : "días"} para usarlo` : ""}.
+          </li>
+        )}
+        {hasTiers && (
+          <li>
+            Niveles: al llegar a cada nivel recibes su premio una vez
+            {info.restartsAtTop ? "; al pasar el último nivel vuelves a empezar y puedes ganarlos de nuevo" : ""}:{" "}
+            {info.ladders
+              .flatMap((l) =>
+                l.tiers
+                  .filter((t) => t.reward)
+                  .map((t) => `${t.name} (${t.points} pts): ${t.reward}${l.label && !t.reward?.includes(l.label) ? ` en ${l.label}` : ""}`)
+              )
+              .join("; ")}
+            .
+          </li>
+        )}
+        {(info.birthdayCustomer || info.birthdayPet) && (
+          <li>
+            Cumpleaños: {info.birthdayCustomer ? `${info.birthdayCustomer} de descuento por el tuyo` : ""}
+            {info.birthdayCustomer && info.birthdayPet ? " y " : ""}
+            {info.birthdayPet ? `${info.birthdayPet} por el de cada mascota registrada` : ""}. Te lo damos{" "}
+            {settings.birthdayLeadDays > 0 ? `${settings.birthdayLeadDays} días antes` : "el día"} y tienes {birthdayDays}{" "}
+            {birthdayDays === 1 ? "día" : "días"} para usarlo.
+          </li>
+        )}
+        <li>Cada cupón se usa una sola vez; si vence sin usarse, no se repone.</li>
+      </ul>
+
+      <h3 className="font-semibold">Cancelaciones y cambios</h3>
+      <p>
+        Si se cancela una compra, se quitan los puntos que te dio y te regresamos los que usaste en ella. Si devuelves parte de una compra,
+        se quitan los puntos de lo devuelto (el reembolso ya descuenta lo que pagaste con puntos). Podemos corregir puntos dados por
+        error.
+      </p>
+      <p>
+        Podemos cambiar las reglas, los niveles y los premios del programa; los cambios valen desde que se publican aquí y no quitan los
+        puntos ni los cupones que ya tienes.
+      </p>
+    </>
   );
 }
