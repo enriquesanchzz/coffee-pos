@@ -56,6 +56,8 @@ test("la visita desde internet se registra con su fuente, vistas, carrito y bús
   // Se cuenta cuando deja de escribir.
   await expect.poll(() => db.storeEvent.count({ where: { type: "BUSQUEDA", query: NOTHING } })).toBe(1);
   await page.getByRole("searchbox", { name: "Buscar productos" }).fill(PRODUCT);
+  // Antes de filtrar, la portada puede mostrarlo en dos secciones.
+  await expect(page.getByTestId("tarjeta-producto")).toHaveCount(1);
   await page.getByRole("link", { name: PRODUCT, exact: true }).click();
   await expect(page.getByRole("heading", { name: PRODUCT })).toBeVisible();
   await addFromProduct(page);
