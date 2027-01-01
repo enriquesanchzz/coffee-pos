@@ -245,20 +245,26 @@ test("Productos: si la página se vuelve a pedir al abrir un producto, no se pie
   });
   try {
     await loginAdmin(page);
-    // El contador de pedidos sigue preguntando al abrir el producto: por eso
-    // Next vuelve a pedir la página, que aquí llega cuando ya se escribió.
+    // Con el contador de pedidos a medio preguntar, buscar hace que Next pida
+    // otra vez la página, y abrir el producto después la pide de nuevo. Esa
+    // última respuesta llega aquí cuando ya se escribió.
     let release = () => {};
     const ready = new Promise<void>((resolve) => (release = resolve));
-    const isReload = (r: Request) => !!r.headers()["rsc"] && !r.headers()["next-router-prefetch"] && r.url().includes(product.id);
+    const isReload = (r: Request) => !!r.headers()["rsc"] && !r.headers()["next-router-prefetch"] && r.url().includes("/productos?");
+    const isOpened = (r: Request) => isReload(r) && r.url().includes(product.id);
     await page.route("**/productos*", async (route) => {
-      if (route.request().headers()["next-action"] || isReload(route.request())) await ready;
+      if (route.request().headers()["next-action"] || isOpened(route.request())) await ready;
       await route.continue();
     });
-    const again = page.waitForResponse((r) => isReload(r.request()));
-    const action = page.waitForRequest((r) => r.url().endsWith("/productos") && !!r.headers()["next-action"]);
+    const action = page.waitForRequest((r) => !!r.headers()["next-action"] && r.url().endsWith("/productos"));
     await page.goto("/productos");
     await action;
+    const searched = page.waitForResponse((r) => isReload(r.request()));
     await page.getByLabel("Buscar producto").fill(name);
+    await (await searched).finished();
+    // Lo que tarda Next en tomar la respuesta.
+    await page.waitForTimeout(1000);
+    const again = page.waitForResponse((r) => isOpened(r.request()));
     await page.getByText(name, { exact: true }).first().click();
     await page.getByRole("button", { name: "Cambiar propiedades" }).click();
     await page.getByRole("group", { name: "Propiedades del producto" }).getByRole("button", { name: "Talla", exact: true }).click();
