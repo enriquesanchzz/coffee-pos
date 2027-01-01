@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { Prisma } from "@prisma/client";
-import { addProduct, db, expectSaleRegistered, loginPin, PIN, pickOption } from "./helpers";
+import { addProduct, confirmPhone, db, expectSaleRegistered, loginPin, pickOption, PIN } from "./helpers";
 import { revertSalePoints } from "../lib/loyalty-points";
 import { deductReturnWallet, redemptionForSale } from "../lib/loyalty-wallet";
 import { validateAndConsumeDiscountCode } from "../lib/discount-rules";
@@ -72,14 +72,14 @@ test.describe.serial("Canje de puntos", () => {
   test("en Caja se ve el saldo y solo se usa el 5% de la compra", async ({ page }) => {
     await loginPin(page, PIN.ana);
     await pickOption(page.locator("#customer"), customerName, new RegExp(`^${customerName}`));
-    await page.getByTestId("confirmar-cliente").getByRole("button").click();
     await addProduct(page, PRODUCT);
     await page.getByRole("button", { name: "Cobrar" }).click();
-    await page.getByRole("button", { name: /^Cupón o descuento/ }).click();
+    const strip = page.getByTestId("recompensas-cliente");
+    await confirmPhone(strip, `56${String(RUN).padStart(8, "0")}`);
     const saldo = page.getByTestId("saldo-puntos");
-    await expect(saldo).toContainText("300 pts ($300.00)");
-    await expect(saldo).toContainText("En esta compra puede usar $50.00 (50 pts)");
-    await page.getByRole("button", { name: "Usar $50.00 en puntos" }).click();
+    await expect(saldo).toHaveText("300 puntos");
+    await strip.getByRole("button", { name: "Usar $50.00 en puntos" }).click();
+    await expect(saldo).toHaveText("Le quedan 250 puntos");
     await page.getByRole("button", { name: "Exacto" }).click();
     await page.getByRole("button", { name: /^Cobrar \$950\.00/ }).click();
     await expectSaleRegistered(page);

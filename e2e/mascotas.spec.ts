@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addProduct, db, loginAdmin, loginPin, PIN, pickOption } from "./helpers";
+import { addProduct, confirmPhone, db, loginAdmin, loginPin, pickOption, PIN } from "./helpers";
 import { activeBirthday, customerSubject, getUpcomingBirthdays, issueDueBirthdayCoupons, petSubject } from "../lib/birthdays";
 import { findAllergyConflicts, normalizeAllergenTags } from "../lib/allergens";
 import { couponLabel, COUPON_LABEL_INCLUDE } from "../lib/coupon-label";
@@ -348,17 +348,13 @@ test.describe.serial("Mascotas en el perfil y en caja", () => {
 
     await loginPin(page, PIN.ana);
     await pickOption(page.locator("#customer"), customerName, new RegExp(`^${customerName}`));
-    // Buscado por nombre: quien atiende confirma que es el cliente.
-    await page.getByTestId("confirmar-cliente").getByRole("button").click();
     await expect(page.getByTestId("cliente-chip").getByLabel("Cumpleaños hoy")).toBeVisible();
     await page.getByTestId("cliente-chip").click();
     await expect(page.getByText("🎂 ¡Hoy cumple Rocky!")).toBeVisible();
     await addProduct(page, "Latte", ["Chico", "Caliente"]);
     await page.getByRole("button", { name: "Cobrar" }).click();
-    // Plegado, el cobro avisa que hay cupón; al abrirlo aparece.
-    const adjust = page.getByRole("button", { name: /^Cupón o descuento/ });
-    await expect(adjust).toContainText(/cup(ón|ones) disponibles?/);
-    await adjust.click();
+    // El cobro pregunta si es el cliente; al confirmarlo aparece su cupón.
+    await confirmPhone(page.getByTestId("recompensas-cliente"), `56${String(RUN).padStart(8, "0")}`);
     await expect(page.getByRole("button", { name: new RegExp(coupon!.code) })).toBeVisible();
 
     await loginAdmin(page);

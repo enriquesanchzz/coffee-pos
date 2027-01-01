@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { db, fillSignup, loginAdmin, loginPin, PIN } from "./helpers";
+import { confirmPhone, db, fillSignup, loginAdmin, loginPin, PIN } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Registro en línea (patadeperro.club/registro) por la puerta pública:
@@ -204,8 +204,11 @@ test.describe("registro en línea", () => {
     await combobox.fill(PHONE.slice(2));
     await page.getByRole("option", { name: new RegExp(`^${NAME} ·`) }).click();
     await expect(page.getByText("Se registró en línea.")).toBeVisible();
-    await expect(page.getByText(PHONE.slice(-4), { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Confirmar teléfono" }).click();
+    // Otro número no lo confirma; el suyo sí, sin otro toque.
+    const signup = page.getByTestId("registro-web");
+    await confirmPhone(signup, "3300000000");
+    await expect(signup.getByRole("alert")).toContainText("Ese celular no coincide");
+    await signup.getByRole("textbox").fill(PHONE);
     await expect(page.getByText("Teléfono confirmado: su cupón de bienvenida ya está activo.")).toBeVisible();
     await expect(page.getByText("Se registró en línea.")).toHaveCount(0);
 

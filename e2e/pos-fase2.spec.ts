@@ -240,8 +240,6 @@ test("chip del cliente: su tarjeta lo elige solo y muestra puntos y cupones", as
   await page.locator("#customer").fill(`https://patadeperro.club/lealtad/${cardCode}`);
   const chip = page.getByTestId("cliente-chip");
   await expect(chip).toContainText(CUSTOMER);
-  // Por tarjeta ya está verificado: no pregunta "Sí, es…".
-  await expect(page.getByTestId("confirmar-cliente")).toHaveCount(0);
   await expect(page.getByTestId("chip-puntos")).toContainText("120");
   await expect(page.getByTestId("chip-cupones")).toHaveText("1 cupón");
   await chip.click();

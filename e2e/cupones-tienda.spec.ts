@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { db, expectSaleRegistered, hashPassword, loginAdmin, loginPin, onlyDeliveryZone, payExactCash, PIN, addFromProduct, openOrder } from "./helpers";
+import { addFromProduct, confirmPhone, db, expectSaleRegistered, hashPassword, loginAdmin, loginPin, onlyDeliveryZone, openOrder, payExactCash, PIN } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Cupones en la tienda en línea (lib/discount-rules.ts, lib/online-store.ts)
@@ -355,7 +355,7 @@ test("bienvenida del primer pedido en línea: cobrarlo no la activa; confirmar e
 
   const second = await order(page.request, { name: "Nueva Clienta", phone });
   await openInPos(page, second.folio);
-  await page.getByRole("button", { name: "Confirmar teléfono" }).click();
+  await confirmPhone(page.getByTestId("registro-web"), phone);
   await expect(page.getByText("Teléfono confirmado: su cupón de bienvenida ya está activo.")).toBeVisible();
   const active = await welcome();
   expect(active).toMatchObject({ isActive: true, awaitsFirstSale: false, usedAt: null });
@@ -387,10 +387,9 @@ test("bienvenida en caja: activa desde el alta y sirve en su primera venta", asy
   const first = await order(page.request, { name: customer.name, phone });
   await openInPos(page, first.folio);
   await page.getByRole("button", { name: "Cobrar" }).click();
-  await page.getByRole("button", { name: /^Cupón o descuento.*1 cupón disponible/ }).click();
-  const adjust = page.locator("#checkout-adjust");
-  await adjust.getByRole("button", { name: /^Sí, es/ }).click();
-  await adjust.getByRole("button", { name: customer.discountCodes[0].code }).click();
+  const strip = page.getByTestId("recompensas-cliente");
+  await confirmPhone(strip, phone);
+  await strip.getByRole("button", { name: new RegExp(customer.discountCodes[0].code) }).click();
   await page.getByRole("button", { name: "Exacto" }).click();
   await page.getByRole("button", { name: "Cobrar $180.00 en efectivo" }).click();
   await expectSaleRegistered(page);
