@@ -1,20 +1,21 @@
-"use client";
+import { SettingsHeader } from "./settings-header";
 
-import { SectionLayout, SectionLinksNav } from "@/components/layout/section-nav";
-import { ADMINISTRACION_SECTIONS } from "@/lib/navigation";
-
-// Administración (Resumen + Configuración) con el mismo esquema que el
-// POS/Compras: encabezado del módulo, columna con una sección por tipo de
-// ajuste y el contenido a la derecha. Las secciones nuevas se agregan en
-// lib/navigation.ts (ADMINISTRACION_SECTIONS).
-export function ConfiguracionLayout({ children }: { children: React.ReactNode }) {
+// Marco de cada sección de Ajustes: regresar, título y el contenido con su
+// propio desplazamiento. Las secciones se dan de alta en lib/navigation.ts
+// (SETTINGS_GROUPS).
+export function ConfiguracionLayout({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
-    <SectionLayout
-      title="Administración"
-      description="Resumen del día, bitácora, tu cuenta y ajustes de la sucursal."
-      nav={<SectionLinksNav label="Secciones de Administración" sections={ADMINISTRACION_SECTIONS} />}
-    >
-      <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4 sm:p-6">{children}</div>
-    </SectionLayout>
+    <div className="flex h-full flex-col overflow-y-auto">
+      <SettingsHeader title={title} description={description} />
+      <div className="flex max-w-4xl flex-col gap-4 px-4 pb-6 pt-1 md:px-6">{children}</div>
+    </div>
   );
 }

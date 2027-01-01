@@ -96,7 +96,7 @@ export function SlackSettings({ state }: { state: SlackAdminState }) {
 
       <Card>
         <CardHeader>
-          <CardTitle as="h3">Cómo conectarlo</CardTitle>
+          <CardTitle>Cómo conectarlo</CardTitle>
         </CardHeader>
         <CardContent>
           <ol className="flex list-decimal flex-col gap-2 pl-5 text-sm">

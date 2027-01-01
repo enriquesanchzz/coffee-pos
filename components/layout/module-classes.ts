@@ -9,3 +9,9 @@ export const textActionClass =
 // Aviso en rojo que se lee también en modo oscuro; impreso, solo el texto.
 export const alertTextClass =
   "w-fit rounded-lg bg-destructive/10 px-2 py-0.5 font-medium text-foreground print:bg-transparent print:p-0 print:font-normal print:text-destructive";
+// Filtro en botón redondo; el elegido va lleno.
+export function filterPillClass(active: boolean) {
+  return `flex min-h-11 flex-shrink-0 items-center whitespace-nowrap rounded-full border px-4 text-base font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${
+    active ? "border-primary bg-primary text-primary-foreground dark:border-foreground" : "border-border bg-card hover:bg-muted"
+  }`;
+}

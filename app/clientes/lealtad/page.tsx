@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { tierRewardAmount, tierRewardKind } from "@/lib/loyalty-tier-reward";
-import { SettingsHeadingLevel } from "@/components/configuracion/settings-heading";
 import { prisma } from "@/lib/prisma";
 import { requireAdminPage } from "@/lib/admin-page";
 import { getBusinessSettings } from "@/lib/settings";
@@ -63,52 +62,50 @@ export default async function ClientesLealtadPage() {
   return (
     <AuthenticatedShell isAdmin employeeName={actor.name} contentClassName="overflow-hidden">
       <ClientesLayout>
-      <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4 sm:p-6">
+      <div className="flex max-w-3xl flex-col gap-4 p-4 md:px-6">
         <PageHeader level={2}
           title="Lealtad"
           description="Puntos por compra, niveles con recompensa, cupón de bienvenida y cupones de cumpleaños."
         />
-        <SettingsHeadingLevel level="h2">
-      <LoyaltySettingsForm initial={settings} />
-      <RedeemSettingsForm initial={settings} />
-      <LoyaltyExclusionsCard
-        categories={categories.map((c) => ({
-          id: c.id,
-          name: c.parent ? `${c.parent.name} › ${c.name}` : c.name,
-          unitLabel: BUSINESS_UNIT_LABELS[c.businessUnit],
-          percent: c.loyaltyEarnPercent,
-        }))}
-        products={products.map((p) => ({ id: p.id, name: p.name, categoryName: p.category.name, percent: p.loyaltyEarnPercent }))}
-      />
-      <LoyaltyTiersEditor
-        programs={programs.map((program) => ({
-          program,
-          label: program === "GLOBAL" ? "Puntos globales" : PROGRAM_LABELS[program],
-          scopeLabel: SCOPE_LABELS[program],
-        }))}
-        tiers={tiers.map((t) => ({
-          id: t.id,
-          program: t.program,
-          name: t.name,
-          pointsRequired: t.pointsRequired,
-          benefits: t.benefits,
-          rewardType: tierRewardKind(t),
-          rewardPercent: t.rewardPercent,
-          rewardAmount: tierRewardAmount(t),
-          rewardVariantId: t.rewardVariantId,
-          rewardVariantLabel: t.rewardVariant ? `${t.rewardVariant.product.name} (${variantLabel(t.rewardVariant)})` : null,
-          rewardValidDays: t.rewardValidDays,
-          customerCount: customerCount(t.id),
-        }))}
-        variantOptions={variants.map((v) => ({
-          value: v.id,
-          label: `${v.product.name} (${variantLabel(v)})`,
-          description: `$${v.price.toFixed(2)}`,
-        }))}
-      />
-      <BirthdaySettingsForm initial={settings} />
-      <LoyaltyBudgetForm initial={settings} />
-        </SettingsHeadingLevel>
+        <LoyaltySettingsForm initial={settings} />
+        <RedeemSettingsForm initial={settings} />
+        <LoyaltyExclusionsCard
+          categories={categories.map((c) => ({
+            id: c.id,
+            name: c.parent ? `${c.parent.name} › ${c.name}` : c.name,
+            unitLabel: BUSINESS_UNIT_LABELS[c.businessUnit],
+            percent: c.loyaltyEarnPercent,
+          }))}
+          products={products.map((p) => ({ id: p.id, name: p.name, categoryName: p.category.name, percent: p.loyaltyEarnPercent }))}
+        />
+        <LoyaltyTiersEditor
+          programs={programs.map((program) => ({
+            program,
+            label: program === "GLOBAL" ? "Puntos globales" : PROGRAM_LABELS[program],
+            scopeLabel: SCOPE_LABELS[program],
+          }))}
+          tiers={tiers.map((t) => ({
+            id: t.id,
+            program: t.program,
+            name: t.name,
+            pointsRequired: t.pointsRequired,
+            benefits: t.benefits,
+            rewardType: tierRewardKind(t),
+            rewardPercent: t.rewardPercent,
+            rewardAmount: tierRewardAmount(t),
+            rewardVariantId: t.rewardVariantId,
+            rewardVariantLabel: t.rewardVariant ? `${t.rewardVariant.product.name} (${variantLabel(t.rewardVariant)})` : null,
+            rewardValidDays: t.rewardValidDays,
+            customerCount: customerCount(t.id),
+          }))}
+          variantOptions={variants.map((v) => ({
+            value: v.id,
+            label: `${v.product.name} (${variantLabel(v)})`,
+            description: `$${v.price.toFixed(2)}`,
+          }))}
+        />
+        <BirthdaySettingsForm initial={settings} />
+    <LoyaltyBudgetForm initial={settings} />
       </div>
       </ClientesLayout>
     </AuthenticatedShell>

@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { SettingsHeadingLevel } from "@/components/configuracion/settings-heading";
 import Link from "next/link";
 import { requireAdminPage } from "@/lib/admin-page";
 import { getBusinessSettings } from "@/lib/settings";
@@ -26,7 +25,6 @@ export default async function InventarioAjustesPage() {
           ← Inventario
         </Link>
         <PageHeader title="Ajustes de inventario" description="Venta con faltantes y alertas de stock bajo." />
-        <SettingsHeadingLevel level="h2">
         <InventorySettingsForm initial={settings} />
         <ReorderThresholdsEditor
           rows={items.map((i) => ({
@@ -38,7 +36,6 @@ export default async function InventarioAjustesPage() {
             threshold: i.reorderThreshold,
           }))}
         />
-        </SettingsHeadingLevel>
       </div>
     </AuthenticatedShell>
   );

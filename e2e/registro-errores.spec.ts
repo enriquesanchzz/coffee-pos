@@ -34,7 +34,7 @@ test("probar el registro: el error pasa por el camino real, se cuenta, se resuel
 
   // Aviso en el Resumen.
   await page.goto("/administracion");
-  await expect(page.getByTestId("errores-resumen")).toContainText("sin revisar en las últimas 24 horas");
+  await expect(page.getByTestId("errores-resumen")).toContainText("Sin revisar en las últimas 24 horas");
 
   await page.goto("/administracion/errores");
   await item.getByRole("button", { name: /Marcar como resuelto/ }).click();

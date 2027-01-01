@@ -82,8 +82,8 @@ test.afterAll(async () => {
 test("Administración crea una oferta relámpago con tope de piezas", async ({ page }) => {
   await loginAdmin(page);
   await page.goto("/promociones");
-  await page.getByRole("link", { name: "Ofertas relámpago (tienda)" }).click();
-  await expect(page.getByRole("heading", { name: "Ofertas relámpago", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "Ofertas relámpago" }).click();
+  await expect(page.getByRole("heading", { name: "Ofertas relámpago", level: 2 })).toBeVisible();
 
   // Sin productos no se crea.
   const form = page.getByTestId("oferta-form");

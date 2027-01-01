@@ -60,7 +60,7 @@ export function ChecklistBoard({ employeeId, lists }: { employeeId: string; list
     });
   }
 
-  if (lists.length === 0) return <EmptyState title="Sin listas activas" text="Un administrador puede crearlas en Administración → Checklists." />;
+  if (lists.length === 0) return <EmptyState title="Sin listas activas" text="Un administrador puede crearlas en Ajustes → Checklists." />;
 
   const rows = lists.map((l) => {
     const items = l.items.map((i) => ({ ...i, checked: pending[i.id] ?? !!i.checkedBy }));

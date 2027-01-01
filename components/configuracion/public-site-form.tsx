@@ -448,7 +448,7 @@ export function OnlineStoreForm({ initial, siteUrl }: { initial: BusinessSetting
           onChange={(e) => setGiftMax(e.target.value)}
         />
         <p className="text-xs text-muted-foreground">
-          Chip en la tienda con los productos que cuestan hasta ese precio. Las demás colecciones se arman en Administración →
+          Chip en la tienda con los productos que cuestan hasta ese precio. Las demás colecciones se arman en Ajustes →
           Colecciones.
         </p>
       </div>

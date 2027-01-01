@@ -72,7 +72,7 @@ test.afterAll(async () => {
 test("temporada en curso: aviso en el Resumen, año pasado y qué surtir", async ({ page }) => {
   await loginAdmin(page);
   await page.goto("/administracion");
-  await expect(page.getByTestId("temporadas-resumen")).toContainText(`${EN_CURSO} · En curso · quedan 4 días`);
+  await expect(page.getByTestId("temporadas-resumen")).toContainText(`${EN_CURSO} termina en 3 días`);
   await page.getByRole("link", { name: "Preparar temporada" }).click();
   await expect(page.getByRole("heading", { name: "Temporadas", exact: true })).toBeVisible();
 
@@ -118,7 +118,7 @@ test("crea, edita y borra una temporada", async ({ page }) => {
   await expect(card).toContainText("Empieza en 10 días");
   await expect(card).toContainText(`${start.day} ${MONTH_NAMES[start.month - 1].slice(0, 3)}`);
   await page.goto("/administracion");
-  await expect(page.getByTestId("temporadas-resumen")).toContainText(`${NUEVA} · Empieza en 10 días`);
+  await expect(page.getByTestId("temporadas-resumen")).toContainText(`${NUEVA} empieza en 10 días`);
 
   // Con aviso de 5 días ya no sale en el Resumen.
   await page.goto("/promociones/temporadas");

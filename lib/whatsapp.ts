@@ -141,7 +141,7 @@ export function describeWhatsAppError(error: GraphError | undefined, httpStatus?
   const detail = error?.error_data?.details || error?.message || error?.title || "";
   switch (code) {
     case 190:
-      return "El token de Meta no es válido o ya venció: genera uno nuevo y pégalo en Configuración → WhatsApp.";
+      return "El token de Meta no es válido o ya venció: genera uno nuevo y pégalo en Ajustes → WhatsApp.";
     case 131026:
       return "Ese número no tiene WhatsApp o no puede recibir mensajes.";
     case 131049:

@@ -74,12 +74,12 @@ test.describe("Avisos", () => {
 });
 
 test.describe("Migas de pan en Administración", () => {
-  test("B2/B3/B4/B5: Negocio bajo Administración, nombres del menú y 'Nuevo …' con su sección", async ({ page }) => {
+  test("B2/B3/B4/B5: secciones bajo Ajustes, nombres del menú y 'Nuevo …' con su sección", async ({ page }) => {
     await loginAdmin(page);
 
     await page.goto("/configuracion");
-    await expect(crumbs(page).getByRole("link", { name: "Administración" })).toHaveAttribute("href", "/administracion");
-    await expect(crumbs(page).locator('[aria-current="page"]')).toHaveText("Negocio");
+    await expect(crumbs(page).getByRole("link", { name: "Volver a Ajustes" })).toHaveAttribute("href", "/administracion/ajustes");
+    await expect(crumbs(page).locator('[aria-current="page"]')).toHaveText("Datos del negocio");
 
     await page.goto("/configuracion/caja");
     await expect(crumbs(page).locator('[aria-current="page"]')).toHaveText("Caja y turnos");

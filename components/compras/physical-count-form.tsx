@@ -49,7 +49,7 @@ export function PhysicalCountForm({
   }
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4 p-6">
+    <div className="flex max-w-3xl flex-col gap-4 p-4 md:px-6">
       <h2 className="text-lg font-semibold">Nuevo conteo físico</h2>
       <p className="text-sm text-muted-foreground">
         Captura la cantidad real de cada ingrediente. Lo que cambies contra el stock teórico se

@@ -16,7 +16,7 @@ export function RecetasReport({
 }) {
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-start justify-between">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">Costo de recetas</h2>
           <p className="text-sm text-muted-foreground">

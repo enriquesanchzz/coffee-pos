@@ -1,15 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { activeChildHref, type NavChild } from "@/lib/navigation";
+import { filterPillClass } from "./module-classes";
+import { activeChildHref, flatSections, type NavChild } from "@/lib/navigation";
 
-// Columna de secciones a la izquierda con el mismo esquema que las
-// categorías de Inventario y Productos (CategoryDrilldown): ancho
-// w-36/w-48, pastillas redondas, la activa llena. Se usa para navegar
-// entre sub-secciones de un módulo (Compras, Reportes) y como filtro de
-// categoría (Promociones, Descuentos).
+// Columna de categorías a la izquierda (Promociones, Códigos): mismo esquema
+// que las de Inventario y Productos (CategoryDrilldown).
 export const sectionColumnClass = "flex w-36 flex-shrink-0 flex-col gap-1 overflow-y-auto p-2 sm:w-48 sm:p-3";
 
 export function sectionPillClass(active: boolean) {
@@ -19,13 +18,21 @@ export function sectionPillClass(active: boolean) {
   );
 }
 
-// En celular, las secciones de un módulo (SectionLayout) van en una fila
-// horizontal arriba en vez de columna: la columna dejaba muy angosto el
-// contenido (buscadores, formularios) a 390 px.
-const sectionLinksClass =
-  "flex w-full flex-shrink-0 gap-1 overflow-x-auto border-b border-border p-2 sm:w-48 sm:flex-col sm:overflow-x-visible sm:overflow-y-auto sm:border-b-0 sm:p-3";
+const tabFocus = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary";
 
-// Secciones que son rutas: la activa se calcula con la URL actual.
+// Fila que se desliza: la pestaña activa siempre queda a la vista.
+function useActiveInView(active: string | null) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const row = ref.current;
+    const item = row?.querySelector<HTMLElement>("[aria-current]");
+    if (row && item) row.scrollLeft = item.offsetLeft - (row.clientWidth - item.offsetWidth) / 2;
+  }, [active]);
+  return ref;
+}
+
+// Secciones de un módulo como pestañas. La activa se calcula con la URL
+// actual; si junta varias pantallas (Mensajes), salen abajo como botones.
 export function SectionLinksNav({
   label,
   sections,
@@ -38,48 +45,66 @@ export function SectionLinksNav({
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const current = active ?? activeChildHref(pathname, searchParams, sections);
+  const current = active ?? activeChildHref(pathname, searchParams, flatSections(sections));
+  const group = sections.find((s) => s.children?.some((c) => c.href === current));
+  const rowRef = useActiveInView(current);
+  const groupRef = useActiveInView(current);
   return (
-    <nav aria-label={label} className={sectionLinksClass}>
-      {sections.map((s) => (
-        <Link
-          key={s.href}
-          href={s.href}
-          aria-current={current === s.href ? "page" : undefined}
-          className={cn(sectionPillClass(current === s.href), "w-auto flex-shrink-0 whitespace-nowrap sm:w-full sm:whitespace-normal")}
-        >
-          <span className="min-w-0 leading-snug sm:break-words">{s.label}</span>
-        </Link>
-      ))}
-    </nav>
+    <>
+      <nav ref={rowRef} aria-label={label} className="relative flex flex-shrink-0 gap-6 overflow-x-auto border-b border-border px-4 md:px-6">
+        {sections.map((s) => {
+          const selected = s === group || s.href === current;
+          return (
+            <Link
+              key={s.href}
+              href={s.href}
+              aria-current={selected ? "page" : undefined}
+              className={cn(
+                "flex min-h-11 flex-shrink-0 items-center whitespace-nowrap border-b-2 px-0.5 text-base font-medium",
+                tabFocus,
+                selected ? "border-primary font-semibold text-foreground dark:border-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
+              )}
+            >
+              {s.label}
+            </Link>
+          );
+        })}
+      </nav>
+      {group?.children && (
+        <nav ref={groupRef} aria-label={group.label} className="relative flex flex-shrink-0 gap-2 overflow-x-auto px-4 pb-1 pt-3 md:px-6">
+          {group.children.map((s) => (
+            <Link key={s.href} href={s.href} aria-current={current === s.href ? "page" : undefined} className={cn(filterPillClass(current === s.href), tabFocus)}>
+              {s.label}
+            </Link>
+          ))}
+        </nav>
+      )}
+    </>
   );
 }
 
-// Layout de módulo: columna de secciones + contenido con su propio scroll,
-// a toda la altura (requiere AuthenticatedShell con contentClassName
-// "overflow-hidden", igual que Inventario/Productos).
+// Módulo con pestañas: título, acción principal, pestañas y el contenido con
+// su propio desplazamiento, a toda la altura (requiere AuthenticatedShell con
+// contentClassName "overflow-hidden").
 export function SectionLayout({
   title,
-  description,
+  action,
   nav,
   children,
 }: {
-  // Encabezado del módulo a todo lo ancho (h1), igual que Inventario.
   title: string;
-  description?: string;
+  action?: React.ReactNode;
   nav: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <div className="flex h-full flex-col">
-      <div className="border-b border-border px-5 py-3">
-        <h1 className="text-lg font-semibold">{title}</h1>
-        {description && <p className="text-sm text-muted-foreground">{description}</p>}
+      <div className="flex flex-shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 pb-1 pt-4 md:px-6">
+        <h1 className="text-2xl font-semibold leading-8">{title}</h1>
+        {action}
       </div>
-      <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
-        {nav}
-        <div className="min-w-0 flex-1 overflow-y-auto">{children}</div>
-      </div>
+      {nav}
+      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">{children}</div>
     </div>
   );
 }

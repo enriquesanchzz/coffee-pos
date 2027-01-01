@@ -1,14 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FLASH_SALES_HREF } from "@/lib/flash-sales-shared";
-import { SEASONS_HREF } from "@/lib/seasons-shared";
 import type { ComboListItem, PromotionListItem, VariantOption, ProductOption } from "@/lib/promotions";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { DescuentosLayout } from "./descuentos-layout";
 import { PromoCard, type PromoCardItem } from "./promo-card";
 import { ComboFormDialog } from "./combo-form-dialog";
 import { PromotionFormDialog } from "./promotion-form-dialog";
@@ -108,37 +106,23 @@ export function PromocionesWorkspace({
     })),
   ];
 
-  // Mismo esquema que Inventario/Productos/POS: encabezado arriba, columna
-  // de categorías a la izquierda y contenido a la derecha.
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3">
-        <div className="min-w-0">
-          <h1 className="text-lg font-semibold">Promociones</h1>
-          <p className="text-sm text-muted-foreground">
-            Paquetes precio reducido, 2x1 y días temáticos — se aplican solos en el POS.
-          </p>
-        </div>
+    <DescuentosLayout
+      action={
         <div className="flex flex-wrap gap-2">
-          <Link href={SEASONS_HREF} className={buttonVariants({ variant: "outline", size: "sm" })}>
-            Temporadas
-          </Link>
-          <Link href={FLASH_SALES_HREF} className={buttonVariants({ variant: "outline", size: "sm" })}>
-            Ofertas relámpago (tienda)
-          </Link>
-          <Button variant="outline" size="sm" onClick={openNewCombo}>
+          <Button variant="outline" size="sm" className="min-h-11" onClick={openNewCombo}>
             + Paquete
           </Button>
-          <Button variant="outline" size="sm" onClick={() => openNewPromotion("DOS_POR_UNO")}>
+          <Button variant="outline" size="sm" className="min-h-11" onClick={() => openNewPromotion("DOS_POR_UNO")}>
             + 2x1
           </Button>
-          <Button variant="outline" size="sm" onClick={() => openNewPromotion("DIA_TEMATICO")}>
+          <Button variant="outline" size="sm" className="min-h-11" onClick={() => openNewPromotion("DIA_TEMATICO")}>
             + Día temático
           </Button>
         </div>
-      </div>
-
-      <div className="flex min-h-0 flex-1">
+      }
+    >
+      <div className="flex h-full">
         <nav aria-label="Categorías de promoción" className={sectionColumnClass}>
           {categoryEntries.map((entry) => (
             <button
@@ -229,6 +213,6 @@ export function PromocionesWorkspace({
         onOpenChange={setPromotionDialogOpen}
         onSaved={() => router.refresh()}
       />
-    </div>
+    </DescuentosLayout>
   );
 }

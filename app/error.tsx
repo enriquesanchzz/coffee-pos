@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 
 // Pantalla cuando algo falla al mostrar una página (antes salía la de Next
 // en inglés). Lo que falla en el navegador de un empleado queda en
-// Administración → Errores; los del servidor (traen digest) ya se
+// Ajustes → Errores; los del servidor (traen digest) ya se
 // registraron allá.
 export default function ErrorPage({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const inStore = typeof window !== "undefined" && window.location.pathname.startsWith("/tienda");
@@ -22,7 +22,7 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
       <p className="max-w-md text-sm text-muted-foreground">
         {inStore
           ? "No pudimos mostrar esta página. Intenta de nuevo en un momento."
-          : "No se pudo mostrar esta pantalla. Ya quedó registrado en Administración → Errores. Intenta de nuevo; si sigue pasando, avisa al administrador."}
+          : "No se pudo mostrar esta pantalla. Ya quedó registrado en Ajustes → Errores. Intenta de nuevo; si sigue pasando, avisa al administrador."}
       </p>
       {error.digest ? <p className="font-mono text-xs text-muted-foreground">Referencia: {error.digest}</p> : null}
       <div className="flex flex-wrap justify-center gap-2">

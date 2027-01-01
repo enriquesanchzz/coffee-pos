@@ -32,7 +32,7 @@ function salesText(count: number) {
 
 // Todos los días del periodo (también los de $0, para no esconder huecos);
 // por semana (desde el lunes) si son muchos.
-function dailyPoints(report: StatsReport, fromStr: string, toStr: string): { points: ColumnPoint[]; weekly: boolean } {
+export function dailyPoints(report: StatsReport, fromStr: string, toStr: string): { points: ColumnPoint[]; weekly: boolean } {
   const byDay = new Map(report.dailySales.map((d) => [d.date, d]));
   const days: string[] = [];
   for (let key = fromStr; key <= toStr && days.length < 1000; key = addDaysToKey(key, 1)) days.push(key);

@@ -67,7 +67,7 @@ export function NewTransferForm({
   }
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4 p-6">
+    <div className="flex max-w-3xl flex-col gap-4 p-4 md:px-6">
       <h2 className="text-lg font-semibold">Nueva transferencia</h2>
 
       <Card>

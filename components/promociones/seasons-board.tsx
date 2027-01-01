@@ -110,7 +110,7 @@ export function SeasonsBoard({ seasons, employeeId }: { seasons: SeasonView[]; e
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="flex flex-col gap-0.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="font-medium">{s.name}</h2>
+                        <h3 className="font-medium">{s.name}</h3>
                         <span className="text-muted-foreground">{formatSeasonRange(s)}</span>
                         {!s.isActive ? (
                           <Badge variant="outline">Desactivada</Badge>
@@ -167,7 +167,7 @@ export function SeasonsBoard({ seasons, employeeId }: { seasons: SeasonView[]; e
 
                   {s.top.length > 0 && (
                     <div className="flex flex-col gap-1">
-                      <h3 className="text-xs font-medium uppercase text-muted-foreground">Lo más vendido el año pasado</h3>
+                      <h4 className="text-xs font-medium uppercase text-muted-foreground">Lo más vendido el año pasado</h4>
                       <table className="w-full text-sm" aria-label={`Lo más vendido en ${s.name}`}>
                         <thead className="text-left text-xs text-muted-foreground">
                           <tr>

@@ -32,7 +32,7 @@ export default async function ClientesPage({
   return (
     <AuthenticatedShell isAdmin employeeName={employee.name} contentClassName="overflow-hidden">
       <ClientesLayout>
-      <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4 sm:p-6">
+      <div className="flex max-w-5xl flex-col gap-4 p-4 md:px-6">
         <PageHeader level={2} title="Clientes" action={{ href: "/clientes/nuevo", label: "+ Nuevo cliente" }} />
 
         <form action="/clientes" role="search" className="flex gap-2">

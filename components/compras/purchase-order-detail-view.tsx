@@ -44,7 +44,7 @@ export function PurchaseOrderDetailView({
   }
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4 p-6">
+    <div className="flex max-w-5xl flex-col gap-4 p-4 md:px-6">
       <div className="flex items-start justify-between">
         <div>
           <h2 className="text-lg font-semibold">Orden — {order.supplierName}</h2>

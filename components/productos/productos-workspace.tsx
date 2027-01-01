@@ -579,7 +579,7 @@ function ProductDangerZone({
         <div className="flex flex-col gap-3">
           <p className="text-sm text-muted-foreground">
             Va a la papelera con sus variantes{product.businessUnit === "PET_SHOP" ? ", fotos y existencias" : " y recetas"}: se
-            puede recuperar 30 días en Administración → Papelera. Si ya se vendió alguna vez, en lugar de eso se archiva para no
+            puede recuperar 30 días en Ajustes → Papelera. Si ya se vendió alguna vez, en lugar de eso se archiva para no
             perder el historial de ventas.
           </p>
           {error && <Alert variant="error">{error}</Alert>}

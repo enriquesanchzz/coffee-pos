@@ -147,15 +147,18 @@ test.describe("S4 Administración: turno abierto", () => {
     try {
       await db.shift.update({ where: { id: shift.id }, data: { openedAt: new Date(Date.now() - 50 * 3_600_000) } });
       await loginAdmin(page);
-      const since = page.getByTestId("turno-desde");
-      await expect(since).toContainText(/desde el \d{1,2} \w+/);
-      await expect(since).toContainText(shift.cashier.name);
-      await expect(page.getByTestId("turno-largo")).toHaveText("Lleva 2 días abierto: haz el corte en Caja.");
+      const late = page.getByTestId("turno-largo");
+      await expect(late).toContainText("La caja lleva 2 días abierta");
+      await expect(late).toContainText(/Desde el \d{1,2} de \w+/);
+      await expect(late).toContainText(shift.cashier.name);
+      await expect(late.getByRole("link", { name: "Hacer corte de caja" })).toHaveAttribute("href", "/caja");
+      // Es lo primero de la lista.
+      await expect(page.getByRole("region", { name: "Por atender" }).getByRole("listitem").first()).toContainText("La caja lleva");
 
       await db.shift.update({ where: { id: shift.id }, data: { openedAt: new Date(Date.now() - 60_000) } });
       await page.reload();
-      await expect(since).toContainText(/desde las \d{2}:\d{2}/);
-      await expect(page.getByTestId("turno-largo")).toHaveCount(0);
+      await expect(page.getByTestId("vendido-hoy")).toBeVisible();
+      await expect(late).toHaveCount(0);
     } finally {
       await db.shift.update({ where: { id: shift.id }, data: { openedAt } });
     }

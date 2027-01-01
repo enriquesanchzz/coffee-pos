@@ -24,14 +24,14 @@ export default async function OpinionesPage() {
   return (
     <AuthenticatedShell isAdmin employeeName={employee.name} contentClassName="overflow-hidden">
       <ClientesLayout>
-        <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4 sm:p-6">
+        <div className="flex max-w-5xl flex-col gap-4 p-4 md:px-6">
           <PageHeader level={2} title="Opiniones" />
           <p className="-mt-2 text-sm text-muted-foreground">
             Al entregar un pedido de la tienda en línea, el cliente puede calificarlo y opinar de sus productos desde la
             página de su pedido.{" "}
             {auto
               ? "WhatsApp automático encendido: un día después de entregar se le manda el link (solo a quien aceptó recibir WhatsApp)."
-              : "Para mandarle el link por WhatsApp un día después de entregar, enciéndelo en Configuración → WhatsApp."}
+              : "Para mandarle el link por WhatsApp un día después de entregar, enciéndelo en Ajustes → WhatsApp."}
           </p>
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3" data-testid="opiniones-resumen">

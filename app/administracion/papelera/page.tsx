@@ -15,14 +15,15 @@ export default async function PapeleraPage() {
 
   return (
     <AuthenticatedShell isAdmin employeeName={employee.name} contentClassName="overflow-hidden">
-      <ConfiguracionLayout>
-        <div>
-          <h2 className="text-lg font-semibold">Papelera</h2>
-          <p className="text-sm text-muted-foreground">
+      <ConfiguracionLayout
+        title="Papelera"
+        description={
+          <>
             Productos, insumos, gastos, temporadas, colecciones y mascotas que se borraron. Se pueden restaurar durante {TRASH_DAYS} días;
             después se borran solos.
-          </p>
-        </div>
+          </>
+        }
+      >
         <TrashList items={items} />
       </ConfiguracionLayout>
     </AuthenticatedShell>

@@ -3881,3 +3881,15 @@ Fase 8 del rediseño. Solo presentación: sin migraciones, variables, rutas púb
 - **Fotos** de los artículos: `getPhotosByVariant` (`lib/pet-stock.ts`).
 - **Checklists:** todas las listas en tablet; una a la vez en celular.
 - `e2e/operacion-diaria.spec.ts` revisa que el conteo y el abono quepan a 1180×820 y 390×844, el corte ciego y las acciones de cada estado.
+
+## Administración: menú, Resumen y Ajustes (31/12/2026)
+
+Fase 9 del rediseño. Solo presentación: sin migraciones, variables, rutas públicas ni pasos manuales. Ninguna dirección cambió; la única nueva es `/administracion/ajustes`.
+
+- **Navegación** (`lib/navigation.ts`, única fuente): `BAR_MODULES` al vender y `ADMIN_MODULES` en administración. Una sección nueva de Ajustes se agrega en `SETTINGS_GROUPS`, con palabras para el buscador; una pestaña que junta pantallas usa `children` (Mensajes, Opiniones).
+- **Barra** (`components/layout/sidebar.tsx`): cambia de modo según la dirección (`isAdminArea`) y solo para administradores. "Vender" conserva el contador de pedidos nuevos. En celular lleva cinco módulos (`inMobileBar`); los demás salen de Resumen, en "Administrar".
+- **Pestañas** (`section-nav.tsx`): `SectionLayout` + `SectionLinksNav` en Clientes, Compras, Descuentos, Reportes y Empleados. Las pantallas que son pestaña o sección de Ajustes no llevan migas (`isSectionPage`).
+- **Resumen** (`app/administracion/page.tsx`): "Por atender" se arma en orden fijo y solo con lo pendiente. El detalle del stock bajo está en Compras.
+- **Bitácora** (`components/administracion/audit-board.tsx`): filtros y entrada abierta (`?entrada=`) en la dirección. `auditDetail` (`lib/audit-shared.ts`) ordena el antes y después.
+- Los atajos de teclado del POS están en el menú del empleado.
+- Pruebas: `e2e/navegacion.spec.ts`, `e2e/resumen.spec.ts`, `e2e/ajustes-admin.spec.ts`, `e2e/bitacora.spec.ts` y `tests/unit/navigation-audit.test.ts`.

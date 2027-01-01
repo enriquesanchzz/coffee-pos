@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireAdminPage } from "@/lib/admin-page";
 import { hasPermission } from "@/lib/permissions";
@@ -7,7 +6,7 @@ import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { getFlashProductOptions, listFlashSales } from "@/lib/flash-sales";
 import { FLASH_SALES_HREF } from "@/lib/flash-sales-shared";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
-import { buttonVariants } from "@/components/ui/button";
+import { DescuentosLayout } from "@/components/promociones/descuentos-layout";
 import { FlashSaleForm, FlashSaleList } from "@/components/promociones/flash-sales-board";
 
 export const metadata: Metadata = { title: "Ofertas relámpago" };
@@ -20,25 +19,21 @@ export default async function OfertasRelampagoPage() {
   const [sales, products] = await Promise.all([listFlashSales(), getFlashProductOptions()]);
 
   return (
-    <AuthenticatedShell isAdmin employeeName={employee.name} crumb="Ofertas relámpago">
-      <div className="mx-auto flex max-w-4xl flex-col gap-6 p-4 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h1 className="text-lg font-semibold">Ofertas relámpago</h1>
+    <AuthenticatedShell isAdmin employeeName={employee.name} contentClassName="overflow-hidden">
+      <DescuentosLayout>
+      <div className="flex max-w-4xl flex-col gap-6 p-4 md:px-6">
+        <div>
+            <h2 className="text-lg font-semibold">Ofertas relámpago</h2>
             <p className="text-sm text-muted-foreground">
               Un descuento por tiempo limitado en productos de la tienda en línea, con cuenta regresiva en el catálogo y en la ficha. El
               pedido guarda el precio de oferta y la caja lo respeta al cobrar. No aplica en ventas de mostrador.
             </p>
-          </div>
-          <Link href="/promociones" className={buttonVariants({ variant: "outline", size: "sm" })}>
-            ← Promociones
-          </Link>
         </div>
 
         <section aria-labelledby="nueva-oferta" className="rounded-lg border p-4">
-          <h2 id="nueva-oferta" className="mb-3 text-base font-semibold">
+          <h3 id="nueva-oferta" className="mb-3 text-base font-semibold">
             Nueva oferta
-          </h2>
+          </h3>
           {products.length === 0 ? (
             <p className="text-sm text-muted-foreground">No hay productos en la tienda en línea.</p>
           ) : (
@@ -47,14 +42,15 @@ export default async function OfertasRelampagoPage() {
         </section>
 
         <section aria-labelledby="ofertas" className="rounded-lg border p-4">
-          <h2 id="ofertas" className="mb-1 text-base font-semibold">
+          <h3 id="ofertas" className="mb-1 text-base font-semibold">
             Ofertas
-          </h2>
+          </h3>
           <FlashSaleList
             sales={sales.map((s) => ({ ...s, startsAt: s.startsAt.toISOString(), endsAt: s.endsAt.toISOString() }))}
           />
         </section>
       </div>
+      </DescuentosLayout>
     </AuthenticatedShell>
   );
 }

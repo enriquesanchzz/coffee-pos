@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addProduct, db, loginAdmin, loginPin, openMore, PIN } from "./helpers";
+import { addProduct, db, loginAdmin, loginPin, PIN } from "./helpers";
 import { saleFolio } from "../lib/folio";
 import { DEFAULT_BRANCH_ID } from "../lib/constants";
 
@@ -149,27 +149,25 @@ test.describe("Auditoría dic 2026 (UX)", () => {
       await loginPin(page, PIN.luis);
       const modules = page.getByRole("navigation", { name: "Módulos" });
       await expect(modules.getByRole("link", { name: "Vender" })).toBeVisible();
-      const more = await openMore(page);
-      await expect(more.getByText("Administración")).toHaveCount(0);
-      await expect(more.getByRole("link", { name: /Ventas/ })).toHaveCount(0);
+      await expect(modules.getByText("Más", { exact: true }).filter({ visible: true })).toHaveCount(0);
+      await expect(modules.getByRole("link", { name: /Ventas|administración/ })).toHaveCount(0);
     });
 
     test("administrador con PIN: los módulos con candado no están en la barra", async ({ page }) => {
       await loginPin(page, PIN.ana);
       const modules = page.getByRole("navigation", { name: "Módulos" });
       await expect(modules.getByRole("link", { name: /Ventas/ })).toHaveCount(0);
-      const more = await openMore(page);
-      await expect(more.getByRole("link", { name: /Ventas/ })).toBeVisible();
-      await expect(more.getByText("Pide email y password")).toBeVisible();
-      await more.getByRole("link", { name: /Ventas/ }).click();
+      await modules.getByRole("link", { name: "Más: administración, pide contraseña" }).click();
       await page.waitForURL("**/administracion/login**");
     });
 
     test("administrador con password: sin candados", async ({ page }) => {
       await loginAdmin(page);
-      const more = await openMore(page);
-      await expect(more.getByRole("link", { name: /Ventas/ })).toBeVisible();
-      await expect(more.getByText("Pide email y password")).toHaveCount(0);
+      await page.goto("/apartados");
+      const modules = page.getByRole("navigation", { name: "Módulos" });
+      await modules.getByRole("link", { name: "Más: administración", exact: true }).click();
+      await page.waitForURL("**/administracion");
+      await expect(modules.getByRole("link", { name: "Ventas" })).toBeVisible();
     });
   });
 });

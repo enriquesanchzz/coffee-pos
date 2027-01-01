@@ -125,7 +125,7 @@ export const updateDiscountCode = safeAction(audited("descuentos.codigo", descri
   // cliente, y un cupón de un negocio o producto conserva su valor (un
   // "Latte gratis" no puede volverse 100% de otra cosa por editarlo).
   if (current.loyaltyProgram) {
-    throw new Error("Este descuento lo maneja el nivel del cliente: cámbialo en Configuración → Lealtad.");
+    throw new Error("Este descuento lo maneja el nivel del cliente: cámbialo en Clientes → Lealtad.");
   }
   if (
     (current.businessUnit || current.productVariantId) &&

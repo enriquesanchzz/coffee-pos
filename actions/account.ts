@@ -15,7 +15,7 @@ import { getBusinessSettings } from "@/lib/settings";
 
 // Mi cuenta (Administración): verificación en dos pasos y sesiones abiertas.
 // Siempre sobre el empleado de la sesión; `allowMfaSetup` deja usarla aunque
-// Configuración → Seguridad exija la verificación y aún no esté activa.
+// Ajustes → Seguridad exija la verificación y aún no esté activa.
 async function requireSelf() {
   const actor = await requirePasswordSession({ allowMfaSetup: true });
   if (!actor) {
@@ -82,7 +82,7 @@ export const disableTotp = safeAction(async function disableTotp(input: { code: 
   if (!actor.totpEnabledAt) return;
   const branch = await prisma.branch.findUnique({ where: { id: DEFAULT_BRANCH_ID }, select: { requireAdminMfa: true } });
   if (branch?.requireAdminMfa) {
-    throw new Error("Configuración → Seguridad exige la verificación en dos pasos: no se puede desactivar.");
+    throw new Error("Ajustes → Seguridad exige la verificación en dos pasos: no se puede desactivar.");
   }
   await requireCurrentCode(actor.id, input.code);
   await prisma.$transaction(async (tx) => {

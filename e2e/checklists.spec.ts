@@ -85,7 +85,8 @@ test("el administrador edita la lista, ve el historial y apaga una lista", async
   await loginAdmin(page);
   // Avance en el Resumen.
   await expect(page.getByTestId("checklists-resumen")).toContainText(`${DAILY} 1 de 3`);
-  await expect(page.getByTestId("checklists-resumen")).toContainText(`${WEEKLY} ✓ completa`);
+  // La que ya está completa no es un pendiente.
+  await expect(page.getByTestId("checklists-resumen")).not.toContainText(WEEKLY);
 
   await page.goto("/configuracion/checklists");
   const card = page.getByTestId(`checklist-admin-${dailyId}`);

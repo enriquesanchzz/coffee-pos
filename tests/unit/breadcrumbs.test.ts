@@ -6,6 +6,8 @@ test("primer nivel y POS no llevan migas", () => {
   assert.equal(buildCrumbs("/clientes"), null);
   assert.equal(buildCrumbs("/"), null);
   assert.equal(buildCrumbs("/pos/cuenta/abc"), null);
+  assert.equal(buildCrumbs("/administracion"), null);
+  assert.equal(buildCrumbs("/administracion/ajustes"), null);
 });
 
 test("cliente: la última miga lleva su nombre y no es link", () => {
@@ -27,15 +29,15 @@ test("ids sin nombre usan el nombre de la sección; rutas que no son página no 
   ]);
   assert.deepEqual(buildCrumbs("/caja/turno/ck1/cierre")?.map((c) => c.href), ["/caja", null, null, null]);
   assert.deepEqual(buildCrumbs("/configuracion/sitio-web"), [
-    { label: "Administración", href: "/administracion" },
+    { label: "Ajustes", href: "/administracion/ajustes" },
     { label: "Sitio web", href: null },
   ]);
 });
 
-test("nombres del menú, Negocio con migas y 'Nuevo' con su sección", () => {
+test("nombres del menú, Ajustes con migas y 'Nuevo' con su sección", () => {
   assert.deepEqual(buildCrumbs("/configuracion"), [
-    { label: "Administración", href: "/administracion" },
-    { label: "Negocio", href: null },
+    { label: "Ajustes", href: "/administracion/ajustes" },
+    { label: "Datos del negocio", href: null },
   ]);
   assert.equal(buildCrumbs("/configuracion/caja")?.[1].label, "Caja y turnos");
   assert.equal(buildCrumbs("/configuracion/costos")?.[1].label, "Costos y precios");

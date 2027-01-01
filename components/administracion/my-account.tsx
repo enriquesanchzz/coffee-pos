@@ -227,7 +227,7 @@ export function MfaCard({
             )}
             {required && (
               <p className="text-xs text-muted-foreground">
-                Configuración → Seguridad la exige para todos los administradores: no se puede desactivar.
+                Ajustes → Seguridad la exige para todos los administradores: no se puede desactivar.
               </p>
             )}
           </>

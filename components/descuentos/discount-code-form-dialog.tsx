@@ -104,7 +104,7 @@ export function DiscountCodeFormDialog({
             <span className="font-medium">{discountCode.loyaltyLabel}</span>
             <span className="block text-muted-foreground">
               {discountCode.lock === "NIVEL"
-                ? "Lo maneja el nivel del cliente: se cambia en Configuración → Lealtad."
+                ? "Lo maneja el nivel del cliente: se cambia en Clientes → Lealtad."
                 : "Recompensa de lealtad: solo se puede cambiar su vencimiento o desactivarla."}
             </span>
           </p>

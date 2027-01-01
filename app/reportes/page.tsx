@@ -74,7 +74,6 @@ export default async function ReportesPage({
     <AuthenticatedShell isAdmin employeeName={employee.name} contentClassName="overflow-hidden">
       <SectionLayout
         title="Reportes"
-        description="Utilidad, conciliación de pagos, costo de recetas, inventario, estadísticas, clientes y lealtad."
         nav={
           <SectionLinksNav
             label="Reportes"
@@ -83,7 +82,7 @@ export default async function ReportesPage({
           />
         }
       >
-        <div className="mx-auto max-w-4xl p-4 sm:p-6">
+        <div className="max-w-6xl p-4 md:px-6">
           {swapped && (
             <p className="mb-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
               La fecha “Desde” era posterior a “Hasta” — se intercambiaron para mostrar el rango.

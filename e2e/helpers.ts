@@ -28,6 +28,7 @@ export async function loginAdmin(page: Page, email = "ana@nomada.cafe", password
 }
 
 // Abre "Más" en la barra de módulos y devuelve su panel.
+// Solo en celular: desde 768 px "Más" es un enlace a administración.
 export async function openMore(page: Page) {
   await page.getByRole("navigation", { name: "Módulos" }).getByRole("button", { name: "Más", exact: true }).click();
   const more = page.getByRole("dialog", { name: "Más" });

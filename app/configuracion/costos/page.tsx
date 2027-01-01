@@ -21,7 +21,7 @@ export default async function ConfiguracionCostosPage() {
     >
       <Card>
         <CardHeader>
-          <CardTitle as="h3">Food cost objetivo</CardTitle>
+          <CardTitle>Food cost objetivo</CardTitle>
         </CardHeader>
         <CardContent>
           <SettingsForm targetFoodCostPercent={targetFoodCostPercent} />
@@ -29,7 +29,7 @@ export default async function ConfiguracionCostosPage() {
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle as="h3">Redondeo en caja</CardTitle>
+          <CardTitle>Redondeo en caja</CardTitle>
         </CardHeader>
         <CardContent>
           <PriceRoundingForm step={settings.priceRoundingStep} />

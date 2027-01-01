@@ -37,15 +37,16 @@ export default async function ErroresPage({ searchParams }: { searchParams: Prom
 
   return (
     <AuthenticatedShell isAdmin employeeName={employee.name} contentClassName="overflow-hidden">
-      <ConfiguracionLayout>
-        <div>
-          <h2 className="text-lg font-semibold">Errores del sistema</h2>
-          <p className="text-sm text-muted-foreground">
+      <ConfiguracionLayout
+        title="Errores"
+        description={
+          <>
             Fallas del servidor, de las tareas automáticas (WhatsApp, cajón, cumpleaños…) y de las pantallas de los empleados.
             Los errores iguales se juntan y se cuentan. Si uno resuelto vuelve a pasar, regresa a pendientes. Se guardan{" "}
             {ERROR_RETENTION_DAYS} días desde la última vez que pasaron.
-          </p>
-        </div>
+          </>
+        }
+      >
 
         <nav aria-label="Estado" className="flex flex-wrap gap-1 text-xs">
           {STATUSES.map((s) => (

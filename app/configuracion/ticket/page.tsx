@@ -12,7 +12,7 @@ export default async function ConfiguracionTicketPage() {
     <ConfigSectionPage
       employeeName={actor.name}
       title="Ticket"
-      description="Qué lleva impreso el ticket de venta, además del nombre y la dirección (Configuración → Negocio)."
+      description="Qué lleva impreso el ticket de venta, además del nombre y la dirección (Ajustes → Datos del negocio)."
     >
       <TicketForm initial={settings} />
     </ConfigSectionPage>

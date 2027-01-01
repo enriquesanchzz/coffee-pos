@@ -261,8 +261,10 @@ test("foto y costo obligatorios; oculto en la tienda, alerta de stock bajo y ubi
   const alert = await db.reorderPoint.findFirstOrThrow({ where: { ingredientId: item.id } });
   expect(alert.manualThreshold.toNumber()).toBe(3);
 
-  // 3 piezas con alerta en 3: sale como stock bajo en Administración, con su ubicación.
+  // 3 piezas con alerta en 3: sale como stock bajo en el Resumen y en Compras, con su ubicación.
   await page.goto("/administracion");
+  await page.getByTestId("stock-resumen").getByRole("link", { name: "Pedir lo que falta" }).click();
+  await page.waitForURL("**/compras");
   const low = page.getByTestId("stock-bajo");
   await expect(low.getByText(item.name, { exact: true })).toBeVisible();
   await expect(low.getByText("📍 Estante B2")).toBeVisible();

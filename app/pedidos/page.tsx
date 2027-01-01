@@ -50,7 +50,7 @@ export default async function PedidosPage({ searchParams }: { searchParams: Prom
         header={
           <ModuleHeader
             title="Pedidos en línea"
-            description={settings.onlineStoreEnabled ? undefined : "La tienda en línea está cerrada (Administración → Sitio web)."}
+            description={settings.onlineStoreEnabled ? undefined : "La tienda en línea está cerrada (Ajustes → Sitio web)."}
             action={<OrderSoundToggle />}
           >
             <OrderTabs active={`/pedidos?estado=${current}`} open={counts.abiertos} payments={payments} />

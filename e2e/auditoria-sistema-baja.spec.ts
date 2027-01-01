@@ -30,7 +30,17 @@ test.describe("S6 stock bajo", () => {
     await db.ingredient.update({ where: { id: ingredientId }, data: { isActive: false } });
   });
 
-  for (const path of ["/administracion", "/compras"]) {
+  test("Resumen: cuántos faltan y Pedir lleva a Compras", async ({ page }) => {
+    await loginAdmin(page);
+    const row = page.getByTestId("stock-resumen");
+    await expect(row).toContainText(/\d+ artículos? por resurtir/);
+    await expect(row).toContainText(/\d+ en negativo/);
+    await row.getByRole("link", { name: "Pedir lo que falta" }).click();
+    await page.waitForURL("**/compras");
+    await expect(page.getByTestId("stock-bajo")).toContainText(NAME);
+  });
+
+  for (const path of ["/compras"]) {
     test(`${path}: unidad, "negativo", 12 px y Pedir con el insumo elegido`, async ({ page }) => {
       await loginAdmin(page);
       await page.goto(path);

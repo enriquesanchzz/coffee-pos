@@ -55,7 +55,7 @@ test.describe("Textos y validaciones", () => {
     await expect(page.getByText(/Ya existe un cliente con ese teléfono/)).toBeVisible();
   });
 
-  test("Compras y Reportes usan la columna de secciones del POS", async ({ page }) => {
+  test("Compras y Reportes llevan sus secciones en pestañas", async ({ page }) => {
     await loginAdmin(page);
     await page.goto("/compras/proveedores");
     const nav = page.getByRole("navigation", { name: "Secciones de Compras" });
@@ -89,16 +89,15 @@ test.describe("Textos y validaciones", () => {
     await expect(desc.getByRole("button", { name: "Todas" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  test("Configuración se divide por tipo de ajuste en la columna", async ({ page }) => {
+  test("Ajustes se divide por tipo y cada sección dice cuál es", async ({ page }) => {
     await loginAdmin(page);
-    await page.goto("/configuracion");
-    const nav = page.getByRole("navigation", { name: "Secciones de Administración" });
-    await expect(nav.getByRole("link", { name: "Negocio" })).toHaveAttribute("aria-current", "page");
-    await nav.getByRole("link", { name: "Costos y precios" }).click();
-    await expect(nav.getByRole("link", { name: "Costos y precios" })).toHaveAttribute("aria-current", "page");
+    await page.goto("/administracion/ajustes");
+    await page.getByRole("link", { name: "Costos y precios" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Costos y precios" })).toHaveAttribute("aria-current", "page");
     await expect(page.getByLabel("% de food cost objetivo")).toBeVisible();
-    await nav.getByRole("link", { name: "Apariencia" }).click();
-    await expect(nav.getByRole("link", { name: "Apariencia" })).toHaveAttribute("aria-current", "page");
+    await page.getByRole("link", { name: "Volver a Ajustes" }).click();
+    await page.getByRole("link", { name: "Apariencia" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Apariencia" })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("button", { name: "Guardar apariencia" })).toBeVisible();
   });
 });
@@ -109,6 +108,9 @@ test.describe("Textos completos en cualquier ancho", () => {
   const ROUTES = [
     "/pos",
     "/caja",
+    "/administracion",
+    "/administracion/ajustes",
+    "/administracion/bitacora",
     "/clientes",
     "/compras/nueva",
     "/compras/transferencias/nueva",

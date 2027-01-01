@@ -74,7 +74,7 @@ async function noteError(error: string | null) {
 
 async function call(method: "GET" | "POST", path: string, body?: object, headers: Record<string, string> = {}) {
   const auth = authHeader(await getClipConfig());
-  if (!auth) throw new ClipError("Faltan las claves de Clip (Configuración → Pago en línea).", 401);
+  if (!auth) throw new ClipError("Faltan las claves de Clip (Ajustes → Pago en línea).", 401);
   let res: Response;
   let text: string;
   try {
@@ -102,7 +102,7 @@ async function call(method: "GET" | "POST", path: string, body?: object, headers
     const detail = str(data.status_message) ?? str(data.message) ?? str(data.error_message);
     const message =
       res.status === 401 || res.status === 403
-        ? "Clip rechazó las claves. Revísalas en Configuración → Pago en línea."
+        ? "Clip rechazó las claves. Revísalas en Ajustes → Pago en línea."
         : `Clip respondió ${res.status}${detail ? `: ${detail.slice(0, 160)}` : ""}.`;
     if (res.status !== 404) await noteError(message);
     throw new ClipError(message, res.status);
