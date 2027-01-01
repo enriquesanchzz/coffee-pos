@@ -144,7 +144,10 @@ test("Inventario: 'Se vende como extra' con nombre propio aparece en el POS", as
   await loginAdmin(page);
   await page.goto("/inventario");
   await page.getByLabel("Buscar insumo").fill("Esencia de vainilla");
-  await page.locator("div", { hasText: /^Esencia de vainilla/ }).getByRole("button", { name: "Editar" }).first().click();
+  await page.locator("#contenido").getByRole("link", { name: /^Esencia de vainilla/ }).click();
+  const panel = page.getByRole("complementary", { name: "Insumo" });
+  await expect(panel.getByRole("heading", { name: "Esencia de vainilla" })).toBeVisible();
+  await panel.getByRole("button", { name: "Editar insumo" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Se vende como extra").check();
   await dialog.getByLabel("Nombre en el botón (opcional)").fill("Vainilla");

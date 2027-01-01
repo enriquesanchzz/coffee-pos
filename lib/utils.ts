@@ -134,3 +134,9 @@ export function buildWhatsAppLoyaltyLink({
 
   return `https://wa.me/${digits}?text=${encodeURIComponent(lines.join(" "))}`;
 }
+
+// "Ana López" → "AL", para el círculo de una persona.
+export function initials(name: string) {
+  const words = name.trim().split(/\s+/);
+  return `${words[0]?.charAt(0) ?? ""}${words[1]?.charAt(0) ?? ""}`.toUpperCase();
+}

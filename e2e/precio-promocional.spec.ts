@@ -49,7 +49,6 @@ test.afterAll(async () => {
 test("se captura en la variante: debe ser menor al normal y lleva fechas", async ({ page }) => {
   await loginAdmin(page);
   await page.goto("/productos");
-  await page.getByRole("button", { name: "Pet Shop", exact: true }).click();
   await page.getByLabel("Buscar producto").fill(NAME);
   await page.getByText(NAME).first().click();
   await page.getByRole("button", { name: "Abrir Única" }).click();

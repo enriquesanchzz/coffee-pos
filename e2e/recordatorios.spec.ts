@@ -282,7 +282,6 @@ test.describe.serial("Recordatorios (pantalla)", () => {
     await loginAdmin(page);
     await page.goto("/productos");
     // Productos separa Cafetería y Pet Shop.
-    await page.getByRole("button", { name: "Pet Shop", exact: true }).click();
     await page.getByLabel("Buscar producto").fill(`Galletas ${TAG}`);
     await page.getByRole("button", { name: new RegExp(`Galletas ${TAG}`) }).first().click();
     await page.getByRole("button", { name: /^Abrir U\b/ }).click();

@@ -12,6 +12,8 @@ import { OrderLinesEditor, initialOrderLine, type OrderLineDraft } from "./order
 import { withActionErrors } from "@/lib/action-result";
 import { roundQty } from "@/lib/units";
 import { useToast } from "@/components/ui/toast";
+import { sectionContentClass } from "@/components/layout/module-classes";
+import { cn } from "@/lib/utils";
 
 // Ver lib/action-result.ts: convierte {__actionError} de vuelta en Error.
 const createPurchaseOrder = withActionErrors(createPurchaseOrderAction);
@@ -118,8 +120,8 @@ export function NewOrderForm({
   }
 
   return (
-    <div className="flex max-w-3xl flex-col gap-4 p-4 md:px-6">
-      {!isEdit && <h2 className="text-lg font-semibold">Nueva orden de compra</h2>}
+    <div className={isEdit ? "flex flex-col gap-4" : cn(sectionContentClass, "max-w-4xl")}>
+      {!isEdit && <h2 className="text-xl font-semibold">Nueva orden de compra</h2>}
 
       <Card>
         <CardHeader>

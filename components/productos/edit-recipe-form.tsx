@@ -1,5 +1,7 @@
 "use client";
 
+import { sectionContentClass } from "@/components/layout/module-classes";
+import { cn } from "@/lib/utils";
 import { useState, useTransition } from "react";
 import type { UnitOfMeasure, VariantTemperature } from "@prisma/client";
 import type { VariantRecipeDetail, IngredientOption, ComposedRecipeOption, ModifierOptionDetail, IngredientCategoryOption } from "@/lib/recipes";
@@ -137,9 +139,9 @@ export function EditRecipeForm({
   }
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4 p-6">
+    <div className={cn(sectionContentClass, "p-0 md:px-0")}>
       <div>
-        <h1 className="text-lg font-semibold">
+        <h1 className="text-2xl font-semibold leading-8">
           Editar producto — {detail.productName} {detail.variantName}
         </h1>
         <p className="text-sm text-muted-foreground">

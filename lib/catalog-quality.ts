@@ -146,7 +146,13 @@ export async function getCatalogQuality(now = new Date(), opts: { searches?: boo
   return { issues: sortIssues(issues), productCount: products.length, emptySearches };
 }
 
+// Lo que le falta capturar a un producto (lo demás es de precio o existencia).
+const MISSING_DATA = new Set<QualityIssue["kind"]>(["sin-foto", "sin-descripcion", "sin-costo"]);
+
+// Para el aviso de Productos: cuántos productos tienen algo pendiente, sin
+// las búsquedas de la tienda.
 export async function countCatalogIssues() {
-  // El botón de Productos: sin las búsquedas de la tienda.
-  return (await getCatalogQuality(new Date(), { searches: false })).issues.length;
+  const { issues } = await getCatalogQuality(new Date(), { searches: false });
+  const distinct = (list: QualityIssue[]) => new Set(list.map((i) => i.productId)).size;
+  return { missingData: distinct(issues.filter((i) => MISSING_DATA.has(i.kind))), total: distinct(issues) };
 }

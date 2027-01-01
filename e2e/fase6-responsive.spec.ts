@@ -61,7 +61,8 @@ test.describe("Textos y validaciones", () => {
     const nav = page.getByRole("navigation", { name: "Secciones de Compras" });
     await expect(nav.getByRole("link", { name: "Proveedores" })).toHaveAttribute("aria-current", "page");
     await nav.getByRole("link", { name: "Conteos físicos" }).click();
-    await expect(page.getByRole("heading", { level: 2, name: "Conteos físicos" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "+ Nuevo conteo" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Conteos físicos" })).toHaveAttribute("aria-current", "page");
 
     // Las pantallas internas dejan marcada su sección.
     await page.goto("/compras/nueva");
@@ -121,6 +122,9 @@ test.describe("Textos completos en cualquier ancho", () => {
     "/configuracion/cobro",
     "/clientes/lealtad",
     "/inventario/ajustes",
+    "/productos",
+    "/compras",
+    "/empleados",
   ];
 
   test.beforeAll(async () => {

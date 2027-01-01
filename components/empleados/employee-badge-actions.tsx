@@ -3,9 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { IdCard } from "lucide-react";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { textActionClass } from "@/components/layout/module-classes";
 import { Alert } from "@/components/ui/alert";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
@@ -20,7 +18,7 @@ const removeEmployeeBadge = withActionErrors(removeEmployeeBadgeAction);
 
 // Tarjeta de empleado para el PIN por venta: el lector del POS la lee en vez
 // de teclear el PIN. El código es propio de la tarjeta (no es el PIN).
-export function EmployeeBadgeCard({ employeeId, employeeName, hasBadge }: { employeeId: string; employeeName: string; hasBadge: boolean }) {
+export function EmployeeBadgeActions({ employeeId, employeeName, hasBadge }: { employeeId: string; employeeName: string; hasBadge: boolean }) {
   const router = useRouter();
   const notify = useToast();
   const [error, setError] = useState<string | null>(null);
@@ -42,42 +40,32 @@ export function EmployeeBadgeCard({ employeeId, employeeName, hasBadge }: { empl
   }
 
   return (
-    // Mismo ancho que el formulario del empleado (max-w-xl + p-6).
-    <div className="mx-auto max-w-xl px-6 pb-6">
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <IdCard className="h-5 w-5" aria-hidden="true" />
-          Tarjeta de empleado
-        </CardTitle>
-        <p className="text-sm text-muted-foreground">
-          Para identificarse en el POS pasando la tarjeta por el lector, en vez de teclear el PIN. La tarjeta tiene su
-          propio código: quien la vea no conoce el PIN. No sirve para autorizar descuentos ni anulaciones (eso sigue
-          pidiendo PIN).
-        </p>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        {error && <Alert variant="error">{error}</Alert>}
+    <>
+      {error && <Alert variant="error">{error}</Alert>}
+      <div className="flex flex-wrap gap-x-5">
         {hasBadge ? (
-          <div className="flex flex-wrap gap-2">
-            <Link href={`/empleados/${employeeId}/tarjeta`} target="_blank" className={buttonVariants({ variant: "default" })}>
+          <>
+            <Link href={`/empleados/${employeeId}/tarjeta`} target="_blank" className={textActionClass}>
               Imprimir tarjeta
             </Link>
-            <Button type="button" variant="outline" disabled={isPending} onClick={() => setConfirm("reemplazar")}>
-              Reemplazar (perdida o robada)
-            </Button>
-            <Button type="button" variant="ghost" className="text-destructive" disabled={isPending} onClick={() => setConfirm("quitar")}>
+            <button type="button" disabled={isPending} onClick={() => setConfirm("reemplazar")} className={textActionClass}>
+              Reemplazar tarjeta
+            </button>
+            <button type="button" disabled={isPending} onClick={() => setConfirm("quitar")} className={textActionClass}>
               Quitar tarjeta
-            </Button>
-          </div>
+            </button>
+          </>
         ) : (
-          <div>
-            <Button type="button" disabled={isPending} onClick={() => run(() => generateEmployeeBadge(employeeId), "Tarjeta generada.")}>
-              {isPending ? "Generando…" : "Generar tarjeta"}
-            </Button>
-          </div>
+          <button
+            type="button"
+            disabled={isPending}
+            onClick={() => run(() => generateEmployeeBadge(employeeId), "Tarjeta lista para imprimir.")}
+            className={textActionClass}
+          >
+            {isPending ? "Haciendo…" : "Hacer su tarjeta"}
+          </button>
         )}
-      </CardContent>
+      </div>
       <ConfirmDialog
         open={confirm !== null}
         title={confirm === "quitar" ? "¿Quitar la tarjeta?" : "¿Reemplazar la tarjeta?"}
@@ -95,7 +83,6 @@ export function EmployeeBadgeCard({ employeeId, employeeName, hasBadge }: { empl
         }
         onCancel={() => setConfirm(null)}
       />
-    </Card>
-    </div>
+    </>
   );
 }

@@ -16,6 +16,7 @@ import { calculateRecipeVersionCost } from "./recipe-cost";
 import { getIngredientCategories, type IngredientCategoryOption } from "./inventory";
 import { promoActive, promoFields } from "./promo-price-shared";
 import { zonedDateKey } from "./time";
+import { availableByVariant } from "./online-store";
 
 export type { IngredientCategoryOption };
 
@@ -199,6 +200,8 @@ export type RecipeOverviewVariant = {
   // Pet Shop de reventa: existencias propias (null si no lleva inventario
   // propio, p. ej. bebidas con receta).
   stock: VariantStockInfo | null;
+  // Kit: cuántos alcanzan con sus piezas; null si no es kit.
+  kitStock: number | null;
 } & GarmentMeasures;
 
 export type RecipeOverviewProduct = {
@@ -248,6 +251,7 @@ export async function getRecipeOverview(): Promise<RecipeOverviewProduct[]> {
         // Grande, Mediano — QA-026).
         orderBy: [{ sizeOz: { sort: "asc", nulls: "last" } }, { price: "asc" }, { temperature: "asc" }],
         include: {
+          _count: { select: { kitComponents: true } },
           recipes: {
             where: { kind: "PRODUCTO_VENDIBLE" },
             include: {
@@ -263,9 +267,11 @@ export async function getRecipeOverview(): Promise<RecipeOverviewProduct[]> {
     },
   });
 
-  const stockInfo = await getVariantStockInfo(
-    products.flatMap((p) => p.variants.map((v) => v.stockItemId).filter((id): id is string => id !== null))
-  );
+  const kitVariants = products.flatMap((p) => p.variants.filter((v) => v._count.kitComponents > 0));
+  const [stockInfo, kitStock] = await Promise.all([
+    getVariantStockInfo(products.flatMap((p) => p.variants.map((v) => v.stockItemId).filter((id): id is string => id !== null))),
+    availableByVariant(prisma, kitVariants),
+  ]);
 
   return products.map((product) => ({
     id: product.id,
@@ -316,6 +322,7 @@ export async function getRecipeOverview(): Promise<RecipeOverviewProduct[]> {
       weightMinKg: variant.weightMinKg?.toNumber() ?? null,
       weightMaxKg: variant.weightMaxKg?.toNumber() ?? null,
       stock: variant.stockItemId ? stockInfo.get(variant.stockItemId) ?? { onHand: 0, lots: [], lowStockAlert: null, storageLocation: null } : null,
+      kitStock: variant._count.kitComponents > 0 ? (kitStock.get(variant.id) ?? 0) : null,
     })),
   }));
 }

@@ -5,7 +5,7 @@ import { getCatalogQuality } from "@/lib/catalog-quality";
 import { CATALOG_QUALITY_HREF, QUALITY_KINDS, QUALITY_LABELS, MIN_MARGIN_PERCENT, DEFAULT_EXPIRY_ALERT_DAYS } from "@/lib/catalog-quality-shared";
 import { formatDateTime } from "@/lib/time";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
-import { buttonVariants } from "@/components/ui/button";
+import { sectionContentClass } from "@/components/layout/module-classes";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Calidad del catálogo" };
@@ -21,23 +21,18 @@ export default async function CalidadCatalogoPage() {
 
   return (
     <AuthenticatedShell isAdmin employeeName={employee.name} crumb="Calidad del catálogo">
-      <div className="mx-auto flex max-w-4xl flex-col gap-6 p-4 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h1 className="text-lg font-semibold">Calidad del catálogo</h1>
-            <p className="text-sm text-muted-foreground">
-              {productCount} productos activos revisados: margen (mínimo {MIN_MARGIN_PERCENT}% sobre el precio sin IVA), costo,
-              caducidad (aviso {DEFAULT_EXPIRY_ALERT_DAYS} días antes, o los días de alerta del insumo), y fotos, descripción y
-              existencia en la tienda en línea.
-            </p>
-          </div>
-          <Link href="/productos" className={buttonVariants({ variant: "outline", size: "sm" })}>
-            ← Productos
-          </Link>
+      <div className={sectionContentClass}>
+        <div>
+          <h1 className="text-2xl font-semibold leading-8">Calidad del catálogo</h1>
+          <p className="text-sm text-muted-foreground">
+            {productCount} productos activos revisados: margen (mínimo {MIN_MARGIN_PERCENT}% sobre el precio sin IVA), costo,
+            caducidad (aviso {DEFAULT_EXPIRY_ALERT_DAYS} días antes, o los días de alerta del insumo), y fotos, descripción y
+            existencia en la tienda en línea.
+          </p>
         </div>
 
         {groups.length === 0 ? (
-          <p className="rounded-md border border-border bg-muted/40 px-4 py-6 text-center text-sm" data-testid="calidad-sin-pendientes">
+          <p className="rounded-2xl bg-card px-4 py-6 text-center text-base" data-testid="calidad-sin-pendientes">
             Todo en orden: ningún producto con pendientes.
           </p>
         ) : (
@@ -47,7 +42,7 @@ export default async function CalidadCatalogoPage() {
                 key={g.kind}
                 href={`#${g.kind}`}
                 className={cn(
-                  "inline-flex min-h-11 items-center gap-2 rounded-md border px-3 text-sm hover:bg-muted",
+                  "inline-flex min-h-11 items-center gap-2 rounded-full border bg-card px-4 text-base hover:bg-muted",
                   SEVERE.has(g.kind) ? "border-destructive/50 text-destructive" : "border-border"
                 )}
               >
@@ -66,9 +61,9 @@ export default async function CalidadCatalogoPage() {
               </h2>
               <p className="text-sm text-muted-foreground">{QUALITY_LABELS[g.kind].hint}</p>
             </div>
-            <ul className="divide-y divide-border rounded-md border border-border text-sm">
+            <ul className="divide-y divide-border rounded-2xl bg-card text-base">
               {g.items.map((i) => (
-                <li key={`${i.productId}-${i.variantId ?? ""}`} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2">
+                <li key={`${i.productId}-${i.variantId ?? ""}`} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2">
                   <Link href={`/productos?producto=${i.productId}`} className="min-h-11 content-center font-medium hover:underline">
                     {i.productName}
                     {i.variantName && <span className="font-normal text-muted-foreground"> · {i.variantName}</span>}
@@ -94,9 +89,9 @@ export default async function CalidadCatalogoPage() {
           {emptySearches.length === 0 ? (
             <p className="text-sm text-muted-foreground">Ninguna.</p>
           ) : (
-            <ul className="divide-y divide-border rounded-md border border-border text-sm" data-testid="calidad-busquedas">
+            <ul className="divide-y divide-border rounded-2xl bg-card text-base" data-testid="calidad-busquedas">
               {emptySearches.map((s) => (
-                <li key={s.query} className="flex items-center justify-between gap-3 px-3 py-2">
+                <li key={s.query} className="flex items-center justify-between gap-3 px-4 py-2">
                   <span className="font-medium">“{s.query}”</span>
                   <span className="text-right text-muted-foreground tabular-nums">
                     {s.empty} vez{s.empty === 1 ? "" : "es"} · última {formatDateTime(s.last)}

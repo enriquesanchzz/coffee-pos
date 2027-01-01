@@ -64,7 +64,6 @@ async function lastSaleLine() {
 test("se captura en el producto y valida lo que se escribe", async ({ page }) => {
   await loginAdmin(page);
   await page.goto("/productos");
-  await page.getByRole("button", { name: "Pet Shop", exact: true }).click();
   await page.getByLabel("Buscar producto").fill(NAME);
   await page.getByText(NAME).first().click();
   await page.getByRole("button", { name: "Abrir Única" }).click();

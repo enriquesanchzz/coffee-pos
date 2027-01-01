@@ -3907,6 +3907,17 @@ Fase 10 del rediseño. Sin migraciones, variables, rutas públicas ni pasos manu
 - **Códigos:** de campaña, de empleados (categoría Empleado) y de clientes (se crean solos).
 - Pruebas: `e2e/ventas-clientes-descuentos.spec.ts` y `tests/unit/promo-summary.test.ts`.
 
+## Productos, Inventario, Compras y Empleados (01/01/2027)
+
+Fase 11 del rediseño. Sin migraciones, variables, rutas públicas ni pasos manuales. Ninguna dirección cambió.
+
+- **Productos** (`productos-workspace.tsx`): abre en "Todos". Las pastillas se arman en `lib/category-pills.ts` (vacías al final; Cafetería es una pastilla con sus categorías adentro). El producto abierto va en `?producto=ID`. Las existencias de la tarjeta salen de `lib/product-stock.ts`. Lo de menos uso está en `products-menu.tsx` ("Más opciones").
+- **Aviso de datos faltantes:** `countCatalogIssues` cuenta productos distintos sin foto, descripción o costo; antes contaba pendientes.
+- **Inventario** (`components/inventario/`): `inventory-screen` y `ingredient-panel`, con `?insumo=ID`. "Guardar conteo" usa el mismo ajuste manual de antes (motivo obligatorio). "Últimos movimientos" es solo lectura y toma su nombre de `lib/inventory-movements.ts`.
+- **Compras** (`components/compras/`): `orders-screen` sirve a `/compras?orden=ID` y a `/compras/ID`. Las etiquetas "Por recibir", "Recibida" y "Recibida en parte" son solo texto (`enum-labels.ts`); los estados guardados no cambian.
+- **Empleados:** lista y panel en `/empleados?empleado=ID`; `/empleados/ID` sigue siendo el formulario. La tarjeta, las sesiones y la verificación en dos pasos están en el panel.
+- Pruebas: `e2e/inventario-compras.spec.ts`, `e2e/ajustes-admin.spec.ts` y `tests/unit/productos-inventario.test.ts`.
+
 ## Reportes (01/01/2027)
 
 Fase 12 del rediseño. Solo presentación: sin migraciones, variables, rutas públicas ni pasos manuales. Ninguna dirección cambió.

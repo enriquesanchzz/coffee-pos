@@ -12,6 +12,8 @@ import { createEmployee as createEmployeeAction, updateEmployee as updateEmploye
 import { withActionErrors } from "@/lib/action-result";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
+import { sectionContentClass } from "@/components/layout/module-classes";
+import { cn } from "@/lib/utils";
 
 // Ver lib/action-result.ts: convierte {__actionError} de vuelta en Error.
 const createEmployee = withActionErrors(createEmployeeAction);
@@ -85,7 +87,7 @@ export function EmployeeForm({
             isCashier,
           });
         }
-        router.push("/empleados");
+        router.push(employee ? `/empleados?empleado=${employee.id}` : "/empleados");
         notify(isEdit ? "Empleado actualizado." : "Empleado creado.");
       } catch (err) {
         setError(err instanceof Error ? err.message : "No se pudo guardar el empleado.");
@@ -106,12 +108,8 @@ export function EmployeeForm({
   }
 
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-4 p-6">
-      <div>
-        <h1 className="text-lg font-semibold">
-          {isEdit ? `Editar — ${employee!.name}` : "Nuevo empleado"}
-        </h1>
-      </div>
+    <div className={cn(sectionContentClass, "max-w-3xl pt-4")}>
+      <h1 className="text-2xl font-semibold leading-8">{isEdit ? `Editar a ${employee!.name}` : "Nuevo empleado"}</h1>
 
       <Card>
         <CardHeader>
@@ -203,7 +201,7 @@ export function EmployeeForm({
 
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
-      <Button onClick={handleSubmit} disabled={isPending}>
+      <Button onClick={handleSubmit} disabled={isPending} className="min-h-14 rounded-2xl text-base font-semibold">
         {isPending ? "Guardando..." : isEdit ? "Guardar cambios" : "Crear empleado"}
       </Button>
       <ConfirmDialog

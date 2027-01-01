@@ -1,7 +1,7 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { db, loginAdmin } from "./helpers";
 
-// "+ Nueva categoría" en la lista de categorías de /productos
+// "Nueva categoría" en "Más opciones" de /productos
 // (components/productos/productos-workspace.tsx): crea la categoría sin
 // producto, aparece vacía en la lista y desde ahí se agrega su primer
 // producto con la categoría ya elegida.
@@ -12,6 +12,11 @@ const PADRE = `Paseo Cat ${STAMP}`;
 const COLLAR = `Collar Cat ${STAMP}`;
 
 test.describe.configure({ mode: "serial" });
+
+async function openNewCategory(page: Page) {
+  await page.getByRole("button", { name: "Más opciones" }).click();
+  await page.getByRole("dialog", { name: "Más opciones" }).getByRole("button", { name: "Nueva categoría" }).click();
+}
 
 test.beforeAll(async () => {
   const padre = await db.productCategory.create({ data: { name: PADRE, businessUnit: "PET_SHOP", traits: ["TALLA", "MEDIDAS", "COLOR"] } });
@@ -32,9 +37,8 @@ test.afterAll(async () => {
 test("crea una categoría principal vacía en el negocio que se está viendo", async ({ page }) => {
   await loginAdmin(page);
   await page.goto("/productos");
-  await page.getByRole("group", { name: "Negocio" }).getByRole("button", { name: "Pet Shop", exact: true }).click();
-  const nav = page.getByRole("navigation", { name: "Categorías" });
-  await nav.getByRole("button", { name: "Nueva categoría" }).click();
+  const nav = page.getByRole("navigation", { name: "Categorías", exact: true });
+  await openNewCategory(page);
 
   const dialog = page.getByRole("dialog", { name: "Nueva categoría" });
   await expect(dialog.getByRole("button", { name: "Crear categoría" })).toBeDisabled();
@@ -48,15 +52,18 @@ test("crea una categoría principal vacía en el negocio que se está viendo", a
   await expect(dialog).toHaveCount(0);
 
   // Aparece y queda abierta aunque no tenga productos.
-  await expect(nav.getByRole("button", { name: RAIZ, exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(nav.getByRole("button", { name: `${RAIZ} · 0`, exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("Sin productos en esta categoría.")).toBeVisible();
+  // Las vacías van después de las que sí tienen.
+  const names = await nav.getByRole("button").allTextContents();
+  expect(names.indexOf(`${RAIZ} · 0`)).toBeGreaterThan(names.indexOf(PADRE));
 
   const row = await db.productCategory.findUniqueOrThrow({ where: { name: RAIZ } });
   expect(row.businessUnit).toBe("PET_SHOP");
   expect(row.parentId).toBeNull();
 
   // Nombre repetido (sin importar mayúsculas).
-  await nav.getByRole("button", { name: "Nueva categoría" }).click();
+  await openNewCategory(page);
   await page.getByRole("dialog", { name: "Nueva categoría" }).getByLabel("Nombre", { exact: true }).fill(RAIZ.toUpperCase());
   await page.getByRole("button", { name: "Crear categoría" }).click();
   await expect(page.getByRole("alert").filter({ hasText: `Ya existe la categoría "${RAIZ}".` })).toBeVisible();
@@ -66,9 +73,8 @@ test("crea una categoría principal vacía en el negocio que se está viendo", a
 test("subcategoría: hereda lo que pide la principal y se le agrega el primer producto", async ({ page }) => {
   await loginAdmin(page);
   await page.goto("/productos");
-  await page.getByRole("group", { name: "Negocio" }).getByRole("button", { name: "Pet Shop", exact: true }).click();
-  const nav = page.getByRole("navigation", { name: "Categorías" });
-  await nav.getByRole("button", { name: "Nueva categoría" }).click();
+  const nav = page.getByRole("navigation", { name: "Categorías", exact: true });
+  await openNewCategory(page);
   const dialog = page.getByRole("dialog", { name: "Nueva categoría" });
   await dialog.getByLabel("Nombre", { exact: true }).fill(SUB);
   await dialog.getByLabel("Categoría padre (opcional)").selectOption({ label: PADRE });
@@ -82,13 +88,15 @@ test("subcategoría: hereda lo que pide la principal y se le agrega el primer pr
   expect(row.businessUnit).toBe("PET_SHOP");
 
   // Se abre la subcategoría nueva dentro de su principal, que sale una sola
-  // vez y conserva su producto propio debajo de las subcategorías.
+  // vez y conserva su producto propio.
   await expect(nav.getByRole("button", { name: PADRE, exact: true })).toHaveCount(1);
   await expect(nav.getByRole("button", { name: PADRE, exact: true })).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("button", { name: `Volver a ${PADRE}` }).click();
-  await expect(page.getByRole("region", { name: `Productos de ${PADRE}` }).getByText(COLLAR)).toBeVisible();
-  await expect(nav.getByRole("button", { name: `Editar categoría ${PADRE}` })).toBeVisible();
-  await page.getByText(SUB, { exact: true }).click();
+  const subs = page.getByRole("navigation", { name: `Subcategorías de ${PADRE}` });
+  await expect(subs.getByRole("button", { name: `${SUB} · 0` })).toHaveAttribute("aria-pressed", "true");
+  await nav.getByRole("button", { name: PADRE, exact: true }).click();
+  await expect(page.getByTestId("tarjeta-admin")).toHaveCount(1);
+  await expect(page.getByTestId("tarjeta-admin")).toContainText(COLLAR);
+  await subs.getByRole("button", { name: `${SUB} · 0` }).click();
   await page.getByRole("button", { name: `Agregar producto en ${SUB}` }).click();
 
   // Negocio y categoría ya elegidos: pide lo de la principal.

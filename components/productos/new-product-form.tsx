@@ -1,5 +1,6 @@
 "use client";
 
+import { sectionContentClass } from "@/components/layout/module-classes";
 import { useEffect, useState, useTransition } from "react";
 import type { BusinessUnit, ChewLevel, DogSize, ItemCondition, ProductTrait, VariantTemperature } from "@prisma/client";
 import type { ProductCategoryOption, IngredientOption, ComposedRecipeOption, IngredientCategoryOption } from "@/lib/recipes";
@@ -464,13 +465,13 @@ export function NewProductForm({
   const anyCost = canCost && list.some((v) => Number(v.cost) > 0);
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4 p-6">
+    <div className={cn(sectionContentClass, "mx-auto max-w-3xl pt-4")}>
       <div>
         <button type="button" onClick={onCancel} className={buttonVariants({ variant: "outline", className: "w-fit" })}>
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           Productos
         </button>
-        <h1 className="mt-2 text-lg font-semibold">Nuevo producto</h1>
+        <h1 className="mt-2 text-2xl font-semibold leading-8">Nuevo producto</h1>
         <p className="text-sm text-muted-foreground">Ve llenando cada paso; el siguiente se abre solo.</p>
       </div>
 

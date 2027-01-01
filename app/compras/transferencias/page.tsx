@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { hasPermission } from "@/lib/permissions";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
@@ -7,10 +6,10 @@ import { requireAdminPage } from "@/lib/admin-page";
 import { getTransferManifests } from "@/lib/transfers";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { ComprasLayout } from "@/components/compras/compras-layout";
-import { PageHeader } from "@/components/layout/page-header";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { NewLink, SectionList, SectionRow } from "@/components/compras/section-list";
 import { transferStatusLabels } from "@/components/compras/enum-labels";
-import { formatDate } from "@/lib/time";
+import { formatShortDateWithYear } from "@/lib/time";
+import { pluralize } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Transferencias" };
 
@@ -26,40 +25,21 @@ export default async function TransferenciasPage() {
 
   return (
     <AuthenticatedShell isAdmin employeeName={employee.name} contentClassName="overflow-hidden">
-      <ComprasLayout>
-        <div className="flex max-w-5xl flex-col gap-4 p-4 md:px-6">
-          <PageHeader level={2} title="Transferencias" action={{ href: "/compras/transferencias/nueva", label: "+ Nueva transferencia" }} />
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Transferencias</CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-2">
-              {manifests.length === 0 && (
-                <p className="text-sm text-muted-foreground">Todavía no hay transferencias.</p>
-              )}
-              {manifests.map((manifest) => (
-                <Link
-                  key={manifest.id}
-                  href={`/compras/transferencias/${manifest.id}`}
-                  className="-mx-2 flex items-center justify-between rounded-md px-2 py-2 text-sm hover:bg-muted"
-                >
-                  <div>
-                    <p>
-                      {manifest.fromName} → {manifest.toName}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {transferStatusLabels[manifest.status as keyof typeof transferStatusLabels] ??
-                        manifest.status}{" "}
-                      · {manifest.itemCount} línea{manifest.itemCount === 1 ? "" : "s"} ·{" "}
-                      {formatDate(manifest.sentAt)}
-                    </p>
-                  </div>
-                </Link>
-              ))}
-            </CardContent>
-          </Card>
-        </div>
+      <ComprasLayout action={<NewLink href="/compras/transferencias/nueva" label="+ Nueva transferencia" short="+ Nueva" />}>
+        <SectionList label="Transferencias" empty="Todavía no hay transferencias.">
+          {manifests.map((manifest) => (
+            <SectionRow
+              key={manifest.id}
+              href={`/compras/transferencias/${manifest.id}`}
+              title={`${manifest.fromName} → ${manifest.toName}`}
+              detail={`${formatShortDateWithYear(manifest.sentAt)} · ${pluralize(manifest.itemCount, "producto")}`}
+              status={{
+                label: transferStatusLabels[manifest.status as keyof typeof transferStatusLabels] ?? manifest.status,
+                tone: manifest.status === "RECIBIDO" ? "ok" : manifest.status === "CANCELADO" ? "plain" : "honey",
+              }}
+            />
+          ))}
+        </SectionList>
       </ComprasLayout>
     </AuthenticatedShell>
   );

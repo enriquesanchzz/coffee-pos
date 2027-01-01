@@ -1,50 +1,62 @@
 "use client";
 
-import { Coffee } from "lucide-react";
-import { formatCurrency } from "@/lib/utils";
+import { Coffee, Package } from "lucide-react";
+import { Chip } from "@/components/layout/module-screen";
+import { productStock } from "@/lib/product-stock";
 import type { RecipeOverviewProduct } from "@/lib/recipes";
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { cn, formatCurrency } from "@/lib/utils";
 
-// Tarjeta de producto para /productos — mismo lenguaje visual que
-// components/pos/product-card.tsx, pero abre el producto en el workspace
-// (menú de variantes a la izquierda) en vez de un diálogo, y marca
-// productos inactivos.
+// Fondos suaves de las fotos, alternados.
+const TINTS = ["bg-destructive/10", "bg-warning-muted", "bg-success-muted"];
+
 export function ProductCard({
   product,
+  index,
   onSelect,
 }: {
   product: RecipeOverviewProduct;
+  index: number;
   onSelect: (product: RecipeOverviewProduct) => void;
 }) {
-  const activePrices = product.variants.filter((v) => v.isActive).map((v) => v.price);
-  const fromPrice = activePrices.length > 0 ? Math.min(...activePrices) : 0;
+  const prices = product.variants.filter((v) => v.isActive).map((v) => v.price);
+  const from = Math.min(...prices);
+  const stock = productStock(product);
+  const Icon = product.type === "RECETA" ? Coffee : Package;
 
   return (
-    <Card
-      className="flex aspect-square cursor-pointer flex-col overflow-hidden rounded-2xl p-0 transition-shadow hover:shadow-md"
+    <button
+      type="button"
+      data-testid="tarjeta-admin"
       onClick={() => onSelect(product)}
+      className="flex min-w-0 flex-col gap-2 rounded-2xl bg-card p-2 pb-3 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
     >
-      <div className="relative flex flex-1 items-center justify-center overflow-hidden bg-muted">
+      <span className={cn("flex aspect-[5/4] w-full items-center justify-center overflow-hidden rounded-xl", TINTS[index % TINTS.length])}>
         {product.imageUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={product.imageUrl} alt={product.name} className="h-full w-full object-cover" />
+          // eslint-disable-next-line @next/next/no-img-element -- URL externa libre, sin dominio fijo que optimizar.
+          <img src={product.imageUrl} alt="" loading="lazy" className="h-full w-full object-contain p-2" />
         ) : (
-          <Coffee className="h-10 w-10 text-muted-foreground" />
+          <Icon className="h-10 w-10" aria-hidden="true" />
         )}
-        {!product.isActive && (
-          <Badge variant="outline" className="absolute right-2 top-2 bg-background text-[10px]">
-            inactivo
-          </Badge>
-        )}
-      </div>
-      <div className="p-3">
-        <p className="text-base font-semibold leading-tight">{product.name}</p>
-        <p className="text-sm text-muted-foreground">
-          {activePrices.length > 1 ? "Desde " : ""}
-          {activePrices.length > 0 ? formatCurrency(fromPrice) : "Sin variantes activas"}
-        </p>
-      </div>
-    </Card>
+      </span>
+      <span className="flex flex-1 flex-col justify-between gap-1 px-1.5">
+        <span className="break-words text-base font-medium leading-5">{product.name}</span>
+        <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <span className="text-base font-semibold tabular-nums">
+            {prices.length === 0 ? "Sin variantes activas" : `${from < Math.max(...prices) ? "Desde " : ""}${formatCurrency(from)}`}
+          </span>
+          {!product.isActive ? (
+            <Chip tone="plain">Inactivo</Chip>
+          ) : stock === "receta" ? (
+            <span className="text-sm text-muted-foreground">Con receta</span>
+          ) : stock === 0 ? (
+            <Chip tone="alert">Agotado</Chip>
+          ) : stock !== null ? (
+            <span className="text-sm text-muted-foreground tabular-nums">
+              {stock === 1 ? "Queda" : "Quedan"} {stock}
+            </span>
+          ) : null}
+        </span>
+      </span>
+    </button>
   );
 }

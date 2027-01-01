@@ -66,7 +66,9 @@ test.beforeAll(async () => {
 test("muestra los pendientes y abre el producto", async ({ page }) => {
   await loginAdmin(page);
   await page.goto("/productos");
-  await page.getByRole("link", { name: /Calidad del catálogo/ }).click();
+  const notice = page.getByTestId("aviso-calidad");
+  await expect(notice).toContainText(/A (1 producto le|\d+ productos les) falta algún dato\./);
+  await notice.getByRole("link", { name: "Revisar" }).click();
   await expect(page.getByRole("heading", { name: "Calidad del catálogo" })).toBeVisible();
 
   await expect(page.getByTestId("calidad-margen-negativo")).toContainText(CARO);
@@ -89,7 +91,7 @@ test("muestra los pendientes y abre el producto", async ({ page }) => {
 
   await page.getByTestId("calidad-margen-negativo").getByRole("link", { name: new RegExp(CARO) }).click();
   await expect(page).toHaveURL(new RegExp(`/productos\\?producto=${caroId}`));
-  await expect(page.getByRole("heading", { name: CARO, level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: CARO, level: 1 })).toBeVisible();
 });
 
 test("arreglado, deja de aparecer", async ({ page }) => {
