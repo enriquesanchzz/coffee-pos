@@ -215,7 +215,8 @@ export function Sidebar({
               href={mod.href}
               aria-current={active ? "page" : undefined}
               className={cn(
-                tileClass(active, false, cn("md:h-[58px] md:gap-0.5 md:tracking-tight", !mod.inMobileBar && "hidden md:flex")),
+                // 13 px: "Descuentos" cabe también con la tipografía más ancha.
+                tileClass(active, false, cn("md:h-[58px] md:gap-0.5 md:text-[13px] md:tracking-tight", !mod.inMobileBar && "hidden md:flex")),
                 // En celular, los módulos que no están en la barra salen de Resumen.
                 mod.exact && !inMobileBar && "max-md:bg-warning-muted max-md:font-semibold"
               )}
