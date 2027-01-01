@@ -1,89 +1,82 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireAdminPage } from "@/lib/admin-page";
-import { getEmployees } from "@/lib/employees";
+import { canOpenAdmin, getEmployees, roleLabel } from "@/lib/employees";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
-import { PageHeader } from "@/components/layout/page-header";
-import { Card, CardContent } from "@/components/ui/card";
-import { SectionLayout, SectionLinksNav } from "@/components/layout/section-nav";
-import { Badge } from "@/components/ui/badge";
+import { filterPillClass } from "@/components/layout/module-classes";
+import { ModuleHeader } from "@/components/layout/module-screen";
+import { PanelLink, RoutedSplit } from "@/components/layout/routed-split";
+import { buttonVariants } from "@/components/ui/button";
+import { EmployeePanel } from "@/components/empleados/employee-panel";
+import { initials } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Empleados" };
 
-// Un tipo de empleado a la vez (columna izquierda), como las secciones de
-// Clientes y Administración. Los inactivos van aparte.
-const ROLE_SECTIONS = [
-  { key: "ADMINISTRADOR", label: "Administradores" },
-  { key: "GERENTE", label: "Gerentes" },
-  { key: "BARISTA", label: "Baristas" },
-  { key: "AUXILIAR", label: "Auxiliares" },
-  { key: "INACTIVOS", label: "Inactivos" },
-] as const;
-type RoleSectionKey = (typeof ROLE_SECTIONS)[number]["key"];
-
-export default async function EmpleadosPage({ searchParams }: { searchParams: Promise<{ rol?: string }> }) {
+export default async function EmpleadosPage({ searchParams }: { searchParams: Promise<{ ver?: string; empleado?: string }> }) {
   const actor = await requireAdminPage("/empleados");
+  const [all, { ver, empleado }] = await Promise.all([getEmployees(), searchParams]);
 
-  const all = await getEmployees();
-  const { rol } = await searchParams;
-  const sectionOf = (e: (typeof all)[number]): RoleSectionKey =>
-    !e.isActive ? "INACTIVOS" : ((e.roleName as RoleSectionKey | null) ?? "AUXILIAR");
-  const counts = new Map<RoleSectionKey, number>();
-  for (const e of all) counts.set(sectionOf(e), (counts.get(sectionOf(e)) ?? 0) + 1);
-  const current = ROLE_SECTIONS.find((r) => r.key === rol) ?? ROLE_SECTIONS[0];
-  const employees = all.filter((e) => sectionOf(e) === current.key);
-  const sections = ROLE_SECTIONS.map((r) => ({
-    href: `/empleados?rol=${r.key}`,
-    label: `${r.label} (${counts.get(r.key) ?? 0})`,
-  }));
+  const opened = all.find((e) => e.id === empleado) ?? null;
+  // Un enlace a alguien inactivo abre su lista.
+  const inactive = opened ? !opened.isActive : ver === "inactivos";
+  const employees = all.filter((e) => e.isActive !== inactive);
+  const shownId = opened?.id ?? employees[0]?.id ?? null;
+  const inactiveCount = all.filter((e) => !e.isActive).length;
+  const listHref = (showInactive: boolean) => (showInactive ? "/empleados?ver=inactivos" : "/empleados");
 
   return (
     <AuthenticatedShell isAdmin employeeName={actor.name} contentClassName="overflow-hidden">
-      <SectionLayout
-        title="Empleados"
-        nav={<SectionLinksNav label="Tipos de empleado" sections={sections} active={`/empleados?rol=${current.key}`} />}
-      >
-      <div className="flex max-w-5xl flex-col gap-4 p-4 md:px-6">
-        <PageHeader level={2} title={current.label} action={{ href: "/empleados/nuevo", label: "+ Nuevo empleado" }} />
-
-        <Card>
-          <CardContent className="flex flex-col gap-2 pt-4">
-            {employees.length === 0 && (
-              <p className="py-2 text-sm text-muted-foreground">No hay empleados de este tipo.</p>
-            )}
-            {employees.map((employee) => (
-              // Toda la fila es el link (antes solo "Editar", un objetivo
-              // de 24px) — mismo patrón que la lista de Clientes.
-              <Link
-                key={employee.id}
-                href={`/empleados/${employee.id}`}
-                className="-mx-2 flex items-center justify-between rounded-md px-2 py-2 text-sm hover:bg-muted"
-              >
-                <div>
-                  <p className="flex items-center gap-2">
-                    {employee.name}
-                    {!employee.isActive && (
-                      <Badge variant="outline" className="text-[10px]">
-                        inactivo
-                      </Badge>
-                    )}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {employee.roleName ?? "sin rol"}
-                    {employee.isCashier && " · cajero"}
-                    {/* Solo ADMINISTRADOR entra a Administración (QA-021). */}
-                    {employee.hasPassword && employee.roleName === "ADMINISTRADOR" && " · acceso Administración"}
-                  </p>
-                </div>
-                <span className="text-sm text-primary" aria-hidden="true">
-                  Editar →
+      <RoutedSplit
+        opened={opened !== null}
+        closeHref={listHref(inactive)}
+        panelLabel="Empleado"
+        panel={shownId && <EmployeePanel key={shownId} employeeId={shownId} actorId={actor.id} />}
+        header={
+          <ModuleHeader
+            title="Empleados"
+            action={
+              <Link href="/empleados/nuevo" aria-label="+ Nuevo empleado" className={buttonVariants({ className: "min-h-11" })}>
+                <span>
+                  + Nuevo<span className="max-md:hidden"> empleado</span>
                 </span>
               </Link>
+            }
+          >
+            <nav aria-label="Filtrar empleados" className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1 md:-mx-6 md:px-6">
+              {[false, true].map((value) => (
+                <Link key={String(value)} href={listHref(value)} replace aria-current={value === inactive ? "true" : undefined} className={filterPillClass(value === inactive)}>
+                  {value ? `Inactivos · ${inactiveCount}` : `Activos · ${all.length - inactiveCount}`}
+                </Link>
+              ))}
+            </nav>
+          </ModuleHeader>
+        }
+      >
+        {employees.length === 0 ? (
+          <p className="rounded-2xl bg-card p-4 text-base">{inactive ? "No hay empleados inactivos." : "No hay empleados activos."}</p>
+        ) : (
+          <ul aria-label="Empleados" className="flex-shrink-0 divide-y divide-border overflow-hidden rounded-2xl bg-card">
+            {employees.map((e) => (
+              <li key={e.id}>
+                <PanelLink
+                  href={`/empleados?${new URLSearchParams({ ...(inactive && { ver: "inactivos" }), empleado: e.id })}`}
+                  selected={e.id === shownId}
+                >
+                  <span aria-hidden="true" className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-success-muted text-base font-semibold">
+                    {initials(e.name)}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block break-words text-base font-medium leading-6">{e.name}</span>
+                    <span className="block text-sm text-muted-foreground">
+                      {[roleLabel(e.roleName), e.isActive && e.isCashier && "Cobra en caja", canOpenAdmin(e) && "Entra a administración"].filter(Boolean).join(" · ")}
+                    </span>
+                  </span>
+                </PanelLink>
+              </li>
             ))}
-          </CardContent>
-        </Card>
-      </div>
-      </SectionLayout>
+          </ul>
+        )}
+      </RoutedSplit>
     </AuthenticatedShell>
   );
 }

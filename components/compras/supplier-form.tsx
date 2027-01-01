@@ -11,6 +11,8 @@ import { createSupplier as createSupplierAction, updateSupplier as updateSupplie
 import { SupplierIngredientCostsEditor } from "./supplier-ingredient-costs-editor";
 import { withActionErrors } from "@/lib/action-result";
 import { useToast } from "@/components/ui/toast";
+import { sectionContentClass } from "@/components/layout/module-classes";
+import { cn } from "@/lib/utils";
 
 // Ver lib/action-result.ts: convierte {__actionError} de vuelta en Error.
 const createSupplier = withActionErrors(createSupplierAction);
@@ -75,8 +77,8 @@ export function SupplierForm({
   }
 
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-4 p-6">
-      <h2 className="text-lg font-semibold">
+    <div className={cn(sectionContentClass, "max-w-3xl")}>
+      <h2 className="text-xl font-semibold">
         {isEdit ? `Editar — ${supplier!.name}` : "Nuevo proveedor"}
       </h2>
 

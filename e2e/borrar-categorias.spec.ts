@@ -34,8 +34,14 @@ test.afterAll(async () => {
 
 async function openPetShop(page: import("@playwright/test").Page) {
   await page.goto("/productos");
-  await page.getByRole("group", { name: "Negocio" }).getByRole("button", { name: "Pet Shop", exact: true }).click();
-  return page.getByRole("navigation", { name: "Categorías" });
+  return page.getByRole("navigation", { name: "Categorías", exact: true });
+}
+
+// Más opciones → Editar categorías → la que se pide.
+async function editCategory(page: import("@playwright/test").Page, name: string) {
+  await page.getByRole("button", { name: "Más opciones" }).click();
+  await page.getByRole("button", { name: "Editar categorías" }).click();
+  await page.getByRole("button", { name: `Editar categoría ${name}`, exact: true }).click();
 }
 
 test("la principal sin productos propios y sus subcategorías se editan; las vacías se ven", async ({ page }) => {
@@ -43,18 +49,19 @@ test("la principal sin productos propios y sus subcategorías se editan; las vac
   const nav = await openPetShop(page);
   await nav.getByRole("button", { name: PADRE, exact: true }).click();
   // La subcategoría vacía también sale, marcada.
-  await expect(page.getByRole("button", { name: new RegExp(`${SUB_VACIA}\\s*Sin productos`) })).toBeVisible();
+  const subs = page.getByRole("navigation", { name: `Subcategorías de ${PADRE}` });
+  await expect(subs.getByRole("button")).toHaveText([SUB_LLENA, `${SUB_VACIA} · 0`]);
 
-  // Principal sin productos propios: tiene lápiz; no puede ir dentro de otra ni borrarse con hijas.
-  await nav.getByRole("button", { name: `Editar categoría ${PADRE}` }).click();
+  // Principal sin productos propios: se edita; no puede ir dentro de otra ni borrarse con hijas.
+  await editCategory(page, PADRE);
   const dialog = page.getByRole("dialog", { name: "Editar categoría" });
   await expect(dialog.getByText("Tiene 2 subcategorías, así que es una categoría principal.")).toBeVisible();
   await expect(dialog.getByLabel("Categoría padre (opcional)")).toHaveCount(0);
   await expect(dialog.getByText("Para borrarla, primero borra o mueve sus subcategorías.")).toBeVisible();
   await dialog.getByRole("button", { name: "Cancelar" }).click();
 
-  // Subcategoría: se renombra desde su tarjeta.
-  await page.getByRole("button", { name: `Editar subcategoría ${SUB_VACIA}` }).click();
+  // Subcategoría: se renombra.
+  await editCategory(page, `${SUB_VACIA}`);
   await dialog.getByLabel("Nombre", { exact: true }).fill(`${SUB_VACIA} y almohadas`);
   await dialog.getByRole("button", { name: "Guardar" }).click();
   await expect(page.getByText("Categoría actualizada.")).toBeVisible();
@@ -67,7 +74,7 @@ test("borrar: la vacía directo, la que tiene productos los pasa a otra, y al fi
   await nav.getByRole("button", { name: PADRE, exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Editar categoría" });
 
-  await page.getByRole("button", { name: `Editar subcategoría ${SUB_VACIA} y almohadas` }).click();
+  await editCategory(page, `${SUB_VACIA} y almohadas`);
   await dialog.getByRole("button", { name: "Borrar categoría" }).click();
   await expect(dialog.getByText(`¿Borrar ${SUB_VACIA} y almohadas? No tiene productos.`)).toBeVisible();
   await dialog.getByRole("button", { name: "Sí, borrar" }).click();
@@ -75,7 +82,7 @@ test("borrar: la vacía directo, la que tiene productos los pasa a otra, y al fi
   expect(await db.productCategory.count({ where: { name: { startsWith: SUB_VACIA } } })).toBe(0);
 
   await nav.getByRole("button", { name: PADRE, exact: true }).click();
-  await page.getByRole("button", { name: `Editar subcategoría ${SUB_LLENA}` }).click();
+  await editCategory(page, `${SUB_LLENA}`);
   await dialog.getByRole("button", { name: "Borrar categoría" }).click();
   await expect(dialog.getByRole("button", { name: "Sí, borrar" })).toBeDisabled();
   await dialog.getByLabel("Tiene 1 producto. ¿A qué categoría pasa?").selectOption({ label: DESTINO });
@@ -86,7 +93,7 @@ test("borrar: la vacía directo, la que tiene productos los pasa a otra, y al fi
   expect(await db.productCategory.count({ where: { name: SUB_LLENA } })).toBe(0);
 
   // Ya sin subcategorías, la principal se borra.
-  await nav.getByRole("button", { name: `Editar categoría ${PADRE}` }).click();
+  await editCategory(page, PADRE);
   await dialog.getByRole("button", { name: "Borrar categoría" }).click();
   await dialog.getByRole("button", { name: "Sí, borrar" }).click();
   await expect(page.getByText(`Categoría ${PADRE} borrada.`)).toBeVisible();

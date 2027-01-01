@@ -18,6 +18,8 @@ import {
 } from "./transfer-lines-editor";
 import { withActionErrors } from "@/lib/action-result";
 import { useToast } from "@/components/ui/toast";
+import { sectionContentClass } from "@/components/layout/module-classes";
+import { cn } from "@/lib/utils";
 
 // Ver lib/action-result.ts: convierte {__actionError} de vuelta en Error.
 const createTransferManifest = withActionErrors(createTransferManifestAction);
@@ -67,8 +69,8 @@ export function NewTransferForm({
   }
 
   return (
-    <div className="flex max-w-3xl flex-col gap-4 p-4 md:px-6">
-      <h2 className="text-lg font-semibold">Nueva transferencia</h2>
+    <div className={cn(sectionContentClass, "max-w-4xl")}>
+      <h2 className="text-xl font-semibold">Nueva transferencia</h2>
 
       <Card>
         <CardHeader>

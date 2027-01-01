@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Employee } from "@prisma/client";
 import { getCustomers, getCustomerTagCounts } from "@/lib/customers";
-import { pluralize } from "@/lib/utils";
+import { initials, pluralize } from "@/lib/utils";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { filterPillClass } from "@/components/layout/module-classes";
 import { PanelLink, RoutedSplit, UrlSearch } from "@/components/layout/routed-split";
@@ -10,11 +10,6 @@ import { ClientesHeader } from "./clientes-layout";
 import { CustomerPanel } from "./customer-panel";
 
 export type CustomersSearchParams = { q?: string; page?: string; etiqueta?: string };
-
-function initials(name: string) {
-  const words = name.trim().split(/\s+/);
-  return `${words[0]?.charAt(0) ?? ""}${words[1]?.charAt(0) ?? ""}`.toUpperCase();
-}
 
 // Clientes con la ficha del elegido al lado. La usan /clientes (?cliente=…) y
 // /clientes/[id], que es la dirección a la que llevan los demás módulos.

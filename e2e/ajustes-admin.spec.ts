@@ -49,17 +49,50 @@ test.describe.serial("Ajustes de administración", () => {
     }
   });
 
-  test("Empleados se ven por tipo", async ({ page }) => {
-    await loginAdmin(page);
-    await page.goto("/empleados");
-    const nav = page.getByRole("navigation", { name: "Tipos de empleado" });
-    await expect(nav.getByRole("link", { name: /^Administradores/ })).toHaveAttribute("aria-current", "page");
-    const list = page.locator("#contenido");
-    await expect(list.getByRole("link", { name: /^Ana\b/ })).toBeVisible();
-    await expect(list.getByRole("link", { name: /^Luis\b/ })).toHaveCount(0);
-    await nav.getByRole("link", { name: /^Baristas/ }).click();
-    await expect(list.getByRole("link", { name: /^Luis\b/ })).toBeVisible();
-    await expect(list.getByRole("link", { name: /^Ana\b/ })).toHaveCount(0);
+  test("Empleados: los activos juntos con su puesto, los inactivos aparte y Atrás cierra el panel", async ({ page }) => {
+    const inactive = await db.employee.create({ data: { name: `Baja ${Date.now() % 100000}`, isActive: false } });
+    try {
+      await loginAdmin(page);
+      await page.goto("/empleados");
+      const list = page.getByRole("list", { name: "Empleados" });
+      await expect(list.getByRole("link", { name: /Ana\b.*Administrador · Cobra en caja · Entra a administración/ })).toBeVisible();
+      await expect(list.getByRole("link", { name: /Luis\b.*Barista/ })).toBeVisible();
+      await expect(list.getByRole("link", { name: inactive.name })).toHaveCount(0);
+
+      await list.getByRole("link", { name: /Luis\b/ }).click();
+      await page.waitForURL(/empleado=emp-luis/);
+      const panel = page.getByRole("complementary", { name: "Empleado" });
+      await expect(panel.getByRole("heading", { name: "Luis" })).toBeVisible();
+      await expect(panel.getByRole("region", { name: "Puede" })).toContainText("Entrar a administraciónNo");
+      await expect(panel.getByRole("link", { name: "Editar empleado" })).toHaveAttribute("href", "/empleados/emp-luis");
+      await page.goBack();
+      await page.waitForURL(/\/empleados$/);
+
+      await page.getByRole("navigation", { name: "Filtrar empleados" }).getByRole("link", { name: /^Inactivos/ }).click();
+      await expect(list.getByRole("link", { name: inactive.name })).toBeVisible();
+      await expect(list.getByRole("link", { name: /Ana\b/ })).toHaveCount(0);
+    } finally {
+      await db.employee.delete({ where: { id: inactive.id } });
+    }
+  });
+
+  test("la tarjeta de un empleado se hace y se quita desde su panel", async ({ page }) => {
+    const employee = await db.employee.create({ data: { name: `Con tarjeta ${Date.now() % 100000}` } });
+    try {
+      await loginAdmin(page);
+      await page.goto(`/empleados?empleado=${employee.id}`);
+      const card = page.getByRole("region", { name: "Tarjeta de empleado" });
+      await expect(card).toContainText("Sin tarjeta");
+      await card.getByRole("button", { name: "Hacer su tarjeta" }).click();
+      await expect(card.getByRole("link", { name: "Imprimir tarjeta" })).toHaveAttribute("href", `/empleados/${employee.id}/tarjeta`);
+      expect((await db.employee.findUniqueOrThrow({ where: { id: employee.id } })).badgeCode).toBeTruthy();
+      await card.getByRole("button", { name: "Quitar tarjeta" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Quitar tarjeta" }).click();
+      await expect(card).toContainText("Sin tarjeta");
+      expect((await db.employee.findUniqueOrThrow({ where: { id: employee.id } })).badgeCode).toBeNull();
+    } finally {
+      await db.employee.update({ where: { id: employee.id }, data: { isActive: false } });
+    }
   });
 
   test("las variantes de un producto se ven juntas y su precio se cambia ahí", async ({ page }) => {

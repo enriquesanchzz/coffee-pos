@@ -180,7 +180,6 @@ test.describe("celular", () => {
 test.describe("administración", () => {
   async function openPetProduct(page: Page, name: string) {
     await page.goto("/productos");
-    await page.getByRole("button", { name: "Pet Shop", exact: true }).click();
     await page.getByLabel("Buscar producto").fill(name);
     await page.getByText(name).first().click();
     await expect(page.getByRole("heading", { name })).toBeVisible();

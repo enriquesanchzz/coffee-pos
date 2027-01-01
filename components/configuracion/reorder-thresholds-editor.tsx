@@ -76,7 +76,7 @@ export function ReorderThresholdsEditor({ rows }: { rows: ThresholdRow[] }) {
       <CardHeader>
         <CardTitle>Mínimos de stock</CardTitle>
         <p className="text-sm text-muted-foreground">
-          Al llegar al mínimo, el insumo se marca como &quot;stock bajo&quot; en Inventario y en el Dashboard. Vacío =
+          Al llegar al mínimo, el insumo pasa a &quot;Por resurtir&quot; en Inventario y se avisa en Resumen. Vacío =
           solo se avisa cuando se acaba.
         </p>
       </CardHeader>

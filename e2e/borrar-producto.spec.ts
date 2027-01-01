@@ -16,8 +16,12 @@ async function petCategory() {
 
 async function openPetProduct(page: Page, name: string, inactive = false) {
   await page.goto("/productos");
-  if (inactive) await page.getByLabel("Mostrar inactivos").check();
-  await page.getByRole("button", { name: "Pet Shop", exact: true }).click();
+  if (inactive) {
+    await page.getByRole("button", { name: "Más opciones" }).click();
+    await page.getByRole("switch", { name: "Mostrar inactivos" }).click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "Con inactivos" })).toBeVisible();
+  }
   await page.getByLabel("Buscar producto").fill(name);
   await page.getByText(name).first().click();
   await expect(page.getByRole("heading", { name })).toBeVisible();

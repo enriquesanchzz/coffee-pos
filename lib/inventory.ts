@@ -1,5 +1,6 @@
 import { prisma } from "./prisma";
 import { DEFAULT_STOCK_LOCATION_ID } from "./constants";
+import { movementLabel } from "./inventory-movements";
 
 export type IngredientCategoryOption = {
   id: string;
@@ -85,4 +86,22 @@ export async function getInventoryOverview(
       isOut: quantity <= 0,
     };
   });
+}
+
+const RECENT_MOVEMENTS = 5;
+
+// Últimos movimientos de un insumo en la ubicación de la tienda.
+export async function getRecentMovements(ingredientId: string) {
+  const movements = await prisma.inventoryMovement.findMany({
+    where: { ingredientId, stockLocationId: DEFAULT_STOCK_LOCATION_ID },
+    orderBy: { createdAt: "desc" },
+    take: RECENT_MOVEMENTS,
+    select: { id: true, type: true, quantity: true, notes: true, createdAt: true },
+  });
+  return movements.map((m) => ({
+    id: m.id,
+    ...movementLabel(m.type, m.notes),
+    quantity: m.quantity.toNumber(),
+    createdAt: m.createdAt,
+  }));
 }

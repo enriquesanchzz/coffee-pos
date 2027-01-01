@@ -14,14 +14,13 @@ import { ProductosWorkspace } from "@/components/productos/productos-workspace";
 
 export const metadata: Metadata = { title: "Productos" };
 
-export default async function ProductosPage({ searchParams }: { searchParams: Promise<{ producto?: string }> }) {
+export default async function ProductosPage() {
   const employee = await requireAdminPage("/productos");
   // Crea el inventario de las variantes de Pet Shop que aún no lo tengan
   // (idempotente; también cubre los productos de antes de este cambio).
   await ensurePetStockItems();
 
-  const { producto } = await searchParams;
-  const [products, categories, ingredientOptions, targetFoodCostPercent, suppliers, qualityIssues] = await Promise.all([
+  const [products, categories, ingredientOptions, targetFoodCostPercent, suppliers, quality] = await Promise.all([
     getRecipeOverview(),
     getProductCategories(),
     getIngredientPickerOptions(),
@@ -40,9 +39,7 @@ export default async function ProductosPage({ searchParams }: { searchParams: Pr
         targetFoodCostPercent={targetFoodCostPercent}
         suppliers={suppliers}
         employeeId={employee.id}
-        // Enlace directo (desde Calidad del catálogo): /productos?producto=<id>.
-        initialProductId={products.some((p) => p.id === producto) ? producto : undefined}
-        qualityIssues={qualityIssues}
+        quality={quality}
       />
     </AuthenticatedShell>
   );

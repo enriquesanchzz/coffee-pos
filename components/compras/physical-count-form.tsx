@@ -10,6 +10,8 @@ import { createPhysicalCount as createPhysicalCountAction } from "@/actions/coun
 import { unitLabels } from "./enum-labels";
 import { withActionErrors } from "@/lib/action-result";
 import { useToast } from "@/components/ui/toast";
+import { sectionContentClass } from "@/components/layout/module-classes";
+import { cn } from "@/lib/utils";
 
 // Ver lib/action-result.ts: convierte {__actionError} de vuelta en Error.
 const createPhysicalCount = withActionErrors(createPhysicalCountAction);
@@ -49,8 +51,8 @@ export function PhysicalCountForm({
   }
 
   return (
-    <div className="flex max-w-3xl flex-col gap-4 p-4 md:px-6">
-      <h2 className="text-lg font-semibold">Nuevo conteo físico</h2>
+    <div className={cn(sectionContentClass, "max-w-4xl")}>
+      <h2 className="text-xl font-semibold">Nuevo conteo físico</h2>
       <p className="text-sm text-muted-foreground">
         Captura la cantidad real de cada ingrediente. Lo que cambies contra el stock teórico se
         aplicará solo si un segundo empleado aprueba el conteo.

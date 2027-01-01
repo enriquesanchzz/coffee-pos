@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { hasPermission } from "@/lib/permissions";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
@@ -7,10 +6,10 @@ import { requireAdminPage } from "@/lib/admin-page";
 import { getPhysicalCounts } from "@/lib/counts";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { ComprasLayout } from "@/components/compras/compras-layout";
-import { PageHeader } from "@/components/layout/page-header";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { NewLink, SectionList, SectionRow } from "@/components/compras/section-list";
 import { physicalCountStatusLabels } from "@/components/compras/enum-labels";
-import { formatDate } from "@/lib/time";
+import { formatShortDateWithYear } from "@/lib/time";
+import { pluralize } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Conteos físicos" };
 
@@ -26,38 +25,21 @@ export default async function ConteosPage() {
 
   return (
     <AuthenticatedShell isAdmin employeeName={employee.name} contentClassName="overflow-hidden">
-      <ComprasLayout>
-        <div className="flex max-w-5xl flex-col gap-4 p-4 md:px-6">
-          <PageHeader level={2} title="Conteos físicos" action={{ href: "/compras/conteos/nuevo", label: "+ Nuevo conteo" }} />
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Conteos</CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-2">
-              {counts.length === 0 && (
-                <p className="text-sm text-muted-foreground">Todavía no hay conteos.</p>
-              )}
-              {counts.map((count) => (
-                <Link
-                  key={count.id}
-                  href={`/compras/conteos/${count.id}`}
-                  className="-mx-2 flex items-center justify-between rounded-md px-2 py-2 text-sm hover:bg-muted"
-                >
-                  <div>
-                    <p>{count.performedByName}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {physicalCountStatusLabels[count.status as keyof typeof physicalCountStatusLabels] ??
-                        count.status}{" "}
-                      · {count.lineCount} ingrediente{count.lineCount === 1 ? "" : "s"} ·{" "}
-                      {formatDate(count.startedAt)}
-                    </p>
-                  </div>
-                </Link>
-              ))}
-            </CardContent>
-          </Card>
-        </div>
+      <ComprasLayout action={<NewLink href="/compras/conteos/nuevo" label="+ Nuevo conteo" short="+ Nuevo" />}>
+        <SectionList label="Conteos físicos" empty="Todavía no hay conteos.">
+          {counts.map((count) => (
+            <SectionRow
+              key={count.id}
+              href={`/compras/conteos/${count.id}`}
+              title={count.performedByName}
+              detail={`${formatShortDateWithYear(count.startedAt)} · ${pluralize(count.lineCount, "insumo")}`}
+              status={{
+                label: physicalCountStatusLabels[count.status as keyof typeof physicalCountStatusLabels] ?? count.status,
+                tone: count.status === "APROBADO" ? "ok" : count.status === "RECHAZADO" ? "plain" : "honey",
+              }}
+            />
+          ))}
+        </SectionList>
       </ComprasLayout>
     </AuthenticatedShell>
   );
