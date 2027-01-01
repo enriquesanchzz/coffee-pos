@@ -54,9 +54,7 @@ function Chip({
 }
 
 // Catálogo del POS: buscador, Cafetería / Pet Shop, categorías (y sus
-// subcategorías en una segunda fila) y la rejilla de productos. Productos,
-// Compras e Inventario usan otro navegador
-// (components/catalog/category-drilldown.tsx).
+// subcategorías en una segunda fila) y la rejilla de productos.
 export function CatalogBrowser({
   catalog,
   topSellerIds = [],

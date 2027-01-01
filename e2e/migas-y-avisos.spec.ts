@@ -115,8 +115,9 @@ test.describe("Migas de pan en Administración", () => {
       await loginAdmin(page);
 
       await page.goto(`/compras/${order.id}`);
-      await expect(crumbs(page).locator('[aria-current="page"]')).toContainText(`Orden de Proveedor Migas ${STAMP}`);
-      await expect(crumbs(page).getByRole("link", { name: "Compras", exact: true })).toBeVisible();
+      // La orden se abre junto a su lista: el panel dice de quién es.
+      await expect(page.getByRole("complementary", { name: "Orden de compra" }).getByRole("heading", { name: `Proveedor Migas ${STAMP}` })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Compras", level: 1 })).toBeVisible();
 
       await page.goto(`/compras/conteos/${count.id}`);
       await expect(crumbs(page).locator('[aria-current="page"]')).toHaveText(/^Conteo del /);

@@ -3,7 +3,6 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { PurchaseOrderDetail } from "@/lib/purchases";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -29,9 +28,11 @@ type LineState = {
 export function ReceiveOrderForm({
   employeeId,
   order,
+  onReceived,
 }: {
   employeeId: string;
   order: PurchaseOrderDetail;
+  onReceived: () => void;
 }) {
   const router = useRouter();
   const [lines, setLines] = useState<LineState[]>(
@@ -73,6 +74,7 @@ export function ReceiveOrderForm({
         });
         router.refresh();
         notify("Recepción registrada.");
+        onReceived();
       } catch (err) {
         setError(err instanceof Error ? err.message : "No se pudo registrar la recepción.");
       }
@@ -80,92 +82,87 @@ export function ReceiveOrderForm({
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Recibir orden</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {order.items.map((item) => {
-          const line = lines.find((l) => l.purchaseOrderItemId === item.id)!;
-          const size = item.unitsPerPresentation ?? 1;
-          const unitLabel = item.presentationName ?? unitLabels[item.unit as keyof typeof unitLabels] ?? item.unit;
-          const isFullyReceived = item.pendingQuantity <= 0;
-          return (
-            <div key={item.id} className="flex flex-col gap-2 border-b border-border pb-3 last:border-0">
-              <p className="text-sm font-medium">
-                {item.ingredientName} — pedido: {roundQty(item.orderedQuantity / size)} {unitLabel}
-                {(item.receivedQuantity ?? 0) > 0 &&
-                  ` · recibido hasta ahora: ${roundQty((item.receivedQuantity ?? 0) / size)} ${unitLabel}`}
-                {" · "}pendiente: {roundQty(item.pendingQuantity / size)} {unitLabel} · costo estimado{" "}
-                {formatUnitCost(item.estimatedUnitCost * size)} por {unitLabel} (≈{" "}
-                {formatCurrency(item.estimatedUnitCost * item.orderedQuantity)})
-              </p>
-              {isFullyReceived ? (
-                <p className="text-xs text-muted-foreground">Ya se recibió por completo.</p>
-              ) : (
-                <div className="flex flex-wrap items-end gap-2">
-                  <div className="flex flex-col gap-1">
-                    <Label htmlFor={`qty-${item.id}`}>Cantidad recibida (esta pasada)</Label>
-                    <Input
-                      id={`qty-${item.id}`}
-                      type="number"
-                      min="0"
-                      max={roundQty(item.pendingQuantity / size)}
-                      step="0.01"
-                      className="w-28"
-                      value={line.receivedQuantity}
-                      onChange={(e) => updateLine(item.id, { receivedQuantity: e.target.value })}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <Label htmlFor={`cost-${item.id}`}>Costo real por {unitLabel}</Label>
-                    <Input
-                      id={`cost-${item.id}`}
-                      type="number"
-                      min="0"
-                      step="0.0001"
-                      className="w-28"
-                      value={line.actualUnitCost}
-                      onChange={(e) => updateLine(item.id, { actualUnitCost: e.target.value })}
-                    />
-                  </div>
-                  {item.tracksExpiration && (
-                    <div className="flex flex-col gap-1">
-                      <Label htmlFor={`exp-${item.id}`}>Caducidad (opcional)</Label>
-                      <Input
-                        id={`exp-${item.id}`}
-                        type="date"
-                        className="w-40"
-                        value={line.expirationDate}
-                        onChange={(e) => updateLine(item.id, { expirationDate: e.target.value })}
-                      />
-                    </div>
-                  )}
-                  {item.tracksExpiration && (
-                    <div className="flex flex-col gap-1">
-                      <Label htmlFor={`lot-${item.id}`}>Lote (opcional)</Label>
-                      <Input
-                        id={`lot-${item.id}`}
-                        className="w-36"
-                        maxLength={LOT_NUMBER_MAX}
-                        autoComplete="off"
-                        value={line.lotNumber}
-                        onChange={(e) => updateLine(item.id, { lotNumber: e.target.value })}
-                      />
-                    </div>
-                  )}
+    <div className="flex flex-col gap-4">
+      {order.items.map((item) => {
+        const line = lines.find((l) => l.purchaseOrderItemId === item.id)!;
+        const size = item.unitsPerPresentation ?? 1;
+        const unitLabel = item.presentationName ?? unitLabels[item.unit as keyof typeof unitLabels] ?? item.unit;
+        const isFullyReceived = item.pendingQuantity <= 0;
+        return (
+          <div key={item.id} className="flex flex-col gap-2 border-b border-border pb-3 last:border-0">
+            <p className="text-base font-medium">
+              {item.ingredientName} — pedido: {roundQty(item.orderedQuantity / size)} {unitLabel}
+              {(item.receivedQuantity ?? 0) > 0 &&
+                ` · recibido hasta ahora: ${roundQty((item.receivedQuantity ?? 0) / size)} ${unitLabel}`}
+              {" · "}pendiente: {roundQty(item.pendingQuantity / size)} {unitLabel} · costo estimado{" "}
+              {formatUnitCost(item.estimatedUnitCost * size)} por {unitLabel} (≈{" "}
+              {formatCurrency(item.estimatedUnitCost * item.orderedQuantity)})
+            </p>
+            {isFullyReceived ? (
+              <p className="text-xs text-muted-foreground">Ya se recibió por completo.</p>
+            ) : (
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor={`qty-${item.id}`}>Cantidad recibida (esta pasada)</Label>
+                  <Input
+                    id={`qty-${item.id}`}
+                    type="number"
+                    min="0"
+                    max={roundQty(item.pendingQuantity / size)}
+                    step="0.01"
+                    className="w-28"
+                    value={line.receivedQuantity}
+                    onChange={(e) => updateLine(item.id, { receivedQuantity: e.target.value })}
+                  />
                 </div>
-              )}
-            </div>
-          );
-        })}
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor={`cost-${item.id}`}>Costo real por {unitLabel}</Label>
+                  <Input
+                    id={`cost-${item.id}`}
+                    type="number"
+                    min="0"
+                    step="0.0001"
+                    className="w-28"
+                    value={line.actualUnitCost}
+                    onChange={(e) => updateLine(item.id, { actualUnitCost: e.target.value })}
+                  />
+                </div>
+                {item.tracksExpiration && (
+                  <div className="flex flex-col gap-1">
+                    <Label htmlFor={`exp-${item.id}`}>Caducidad (opcional)</Label>
+                    <Input
+                      id={`exp-${item.id}`}
+                      type="date"
+                      className="w-40"
+                      value={line.expirationDate}
+                      onChange={(e) => updateLine(item.id, { expirationDate: e.target.value })}
+                    />
+                  </div>
+                )}
+                {item.tracksExpiration && (
+                  <div className="flex flex-col gap-1">
+                    <Label htmlFor={`lot-${item.id}`}>Lote (opcional)</Label>
+                    <Input
+                      id={`lot-${item.id}`}
+                      className="w-36"
+                      maxLength={LOT_NUMBER_MAX}
+                      autoComplete="off"
+                      value={line.lotNumber}
+                      onChange={(e) => updateLine(item.id, { lotNumber: e.target.value })}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })}
 
-        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
-        <Button onClick={handleSubmit} disabled={isPending}>
-          {isPending ? "Registrando..." : "Registrar recepción"}
-        </Button>
-      </CardContent>
-    </Card>
+      <Button onClick={handleSubmit} disabled={isPending} className="min-h-14 rounded-2xl text-base font-semibold">
+        {isPending ? "Registrando..." : "Registrar recepción"}
+      </Button>
+    </div>
   );
 }

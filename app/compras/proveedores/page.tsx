@@ -1,16 +1,13 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { hasPermission } from "@/lib/permissions";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { requireAdminPage } from "@/lib/admin-page";
 import { getSuppliers } from "@/lib/purchases";
+import { pluralize } from "@/lib/utils";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { ComprasLayout } from "@/components/compras/compras-layout";
-import { PageHeader } from "@/components/layout/page-header";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
+import { NewLink, SectionList, SectionRow } from "@/components/compras/section-list";
 
 export const metadata: Metadata = { title: "Proveedores" };
 
@@ -26,45 +23,18 @@ export default async function ProveedoresPage() {
 
   return (
     <AuthenticatedShell isAdmin employeeName={employee.name} contentClassName="overflow-hidden">
-      <ComprasLayout>
-        <div className="flex max-w-5xl flex-col gap-4 p-4 md:px-6">
-          <PageHeader level={2} title="Proveedores" action={{ href: "/compras/proveedores/nuevo", label: "+ Nuevo proveedor" }} />
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Proveedores</CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-2">
-              {suppliers.length === 0 && (
-                <p className="text-sm text-muted-foreground">Todavía no hay proveedores.</p>
-              )}
-              {suppliers.map((supplier) => (
-                <div key={supplier.id} className="flex items-center justify-between text-sm">
-                  <div>
-                    <p className="flex items-center gap-2">
-                      {supplier.name}
-                      {!supplier.isActive && (
-                        <Badge variant="outline" className="text-[10px]">
-                          inactivo
-                        </Badge>
-                      )}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {supplier.ingredientCount} ingrediente{supplier.ingredientCount === 1 ? "" : "s"}
-                      {supplier.phone && ` · ${supplier.phone}`}
-                    </p>
-                  </div>
-                  <Link
-                    href={`/compras/proveedores/${supplier.id}`}
-                    className={buttonVariants({ variant: "outline", size: "sm", className: "h-9" })}
-                  >
-                    Editar
-                  </Link>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-        </div>
+      <ComprasLayout action={<NewLink href="/compras/proveedores/nuevo" label="+ Nuevo proveedor" short="+ Nuevo" />}>
+        <SectionList label="Proveedores" empty="Todavía no hay proveedores.">
+          {suppliers.map((supplier) => (
+            <SectionRow
+              key={supplier.id}
+              href={`/compras/proveedores/${supplier.id}`}
+              title={supplier.name}
+              detail={[pluralize(supplier.ingredientCount, "insumo"), supplier.phone].filter(Boolean).join(" · ")}
+              status={supplier.isActive ? undefined : { label: "Inactivo", tone: "plain" }}
+            />
+          ))}
+        </SectionList>
       </ComprasLayout>
     </AuthenticatedShell>
   );

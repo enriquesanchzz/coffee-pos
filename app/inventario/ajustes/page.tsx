@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { requireAdminPage } from "@/lib/admin-page";
 import { getBusinessSettings } from "@/lib/settings";
 import { getInventoryOverview } from "@/lib/inventory";
-import { unitLabel } from "@/lib/utils";
+import { cn, unitLabel } from "@/lib/utils";
+import { sectionContentClass } from "@/components/layout/module-classes";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
-import { PageHeader } from "@/components/layout/page-header";
 import { InventorySettingsForm } from "@/components/configuracion/inventory-settings-form";
 import { ReorderThresholdsEditor } from "@/components/configuracion/reorder-thresholds-editor";
 
@@ -20,11 +19,8 @@ export default async function InventarioAjustesPage() {
 
   return (
     <AuthenticatedShell isAdmin employeeName={actor.name}>
-      <div className="mx-auto flex max-w-3xl flex-col gap-4 p-6">
-        <Link href="/inventario" className="text-sm text-muted-foreground hover:underline">
-          ← Inventario
-        </Link>
-        <PageHeader title="Ajustes de inventario" description="Venta con faltantes y alertas de stock bajo." />
+      <div className={cn(sectionContentClass, "max-w-4xl pt-4")}>
+        <h1 className="text-2xl font-semibold leading-8">Ajustes de inventario</h1>
         <InventorySettingsForm initial={settings} />
         <ReorderThresholdsEditor
           rows={items.map((i) => ({

@@ -271,8 +271,7 @@ test("foto y costo obligatorios; oculto en la tienda, alerta de stock bajo y ubi
 
   // Se cambian desde la variante del producto; vacío quita la alerta.
   await page.goto("/productos");
-  await page.getByRole("group", { name: "Negocio" }).getByRole("button", { name: "Pet Shop", exact: true }).click();
-  await page.getByRole("navigation", { name: "Categorías" }).getByRole("button", { name: LIMPIEZA, exact: true }).click();
+  await page.getByRole("navigation", { name: "Categorías", exact: true }).getByRole("button", { name: LIMPIEZA, exact: true }).click();
   await page.getByText(name, { exact: true }).click();
   await page.getByRole("button", { name: /Única/ }).first().click();
   await expect(page.getByLabel("Avisar cuando queden", { exact: true })).toHaveValue("3");
@@ -322,7 +321,6 @@ test("propiedades libres: aroma y tamaño, sin repetir; se editan y se agregan v
 
   // Agregar otra variante al producto: pide aroma y tamaño, no talla ni color.
   await page.goto("/productos");
-  await page.getByRole("group", { name: "Negocio" }).getByRole("button", { name: "Pet Shop", exact: true }).click();
   await page.getByLabel("Buscar producto").fill(name);
   await page.getByText(name, { exact: true }).first().click();
   await page.getByRole("button", { name: "Agregar variante", exact: true }).click();
@@ -357,7 +355,6 @@ test("producto ya creado: se cambian sus propiedades y los nombres se arman solo
   });
   await loginAdmin(page);
   await page.goto("/productos");
-  await page.getByRole("group", { name: "Negocio" }).getByRole("button", { name: "Pet Shop", exact: true }).click();
   await page.getByLabel("Buscar producto").fill(name);
   await page.getByText(name, { exact: true }).first().click();
   await expect(page.getByText("Sin propiedades: cada variante lleva un nombre libre.")).toBeVisible();
@@ -431,8 +428,9 @@ test("Talla, Medidas de ropa y Tamaño son casillas separadas", async ({ page })
 
   // En la categoría son 3 casillas.
   await page.goto("/productos");
-  await page.getByRole("group", { name: "Negocio" }).getByRole("button", { name: "Pet Shop", exact: true }).click();
-  await page.getByRole("navigation", { name: "Categorías" }).getByRole("button", { name: `Editar categoría ${CAMAS}` }).click();
+  await page.getByRole("button", { name: "Más opciones" }).click();
+  await page.getByRole("button", { name: "Editar categorías" }).click();
+  await page.getByRole("button", { name: `Editar categoría ${CAMAS}` }).click();
   const dialog = page.getByRole("dialog", { name: "Editar categoría" });
   await expect(dialog.getByRole("checkbox", { name: /^Talla/ })).not.toBeChecked();
   await expect(dialog.getByRole("checkbox", { name: /^Medidas de ropa/ })).not.toBeChecked();

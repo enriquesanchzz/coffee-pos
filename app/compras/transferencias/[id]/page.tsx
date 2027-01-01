@@ -6,6 +6,7 @@ import { requireAdminPage } from "@/lib/admin-page";
 import { getTransferManifestDetail } from "@/lib/transfers";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { ComprasLayout } from "@/components/compras/compras-layout";
+import { sectionContentClass } from "@/components/layout/module-classes";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { TransferStatusActions } from "@/components/compras/transfer-status-actions";
 import { ReceiveTransferForm } from "@/components/compras/receive-transfer-form";
@@ -40,9 +41,9 @@ export default async function DetalleTransferenciaPage({
       crumb={`${manifest.fromName} → ${manifest.toName}`}
     >
       <ComprasLayout>
-        <div className="flex max-w-5xl flex-col gap-4 p-4 md:px-6">
+        <div className={sectionContentClass}>
           <div>
-            <h2 className="text-lg font-semibold">
+            <h2 className="text-xl font-semibold">
               {manifest.fromName} → {manifest.toName}
             </h2>
             <p className="text-sm text-muted-foreground">

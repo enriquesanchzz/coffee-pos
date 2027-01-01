@@ -30,7 +30,7 @@ test("S10: acepta el +52 1 de los celulares", () => {
 });
 
 test("S6: etiqueta de existencia como en Inventario", () => {
-  assert.equal(stockStatusLabel(-3), "negativo");
-  assert.equal(stockStatusLabel(0), "sin stock");
-  assert.equal(stockStatusLabel(2), "stock bajo");
+  assert.equal(stockStatusLabel(-3), "Negativo");
+  assert.equal(stockStatusLabel(0), "Sin existencias");
+  assert.equal(stockStatusLabel(2), "Queda poco");
 });

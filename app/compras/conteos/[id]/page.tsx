@@ -6,6 +6,7 @@ import { requireAdminPage } from "@/lib/admin-page";
 import { getPhysicalCountDetail } from "@/lib/counts";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { ComprasLayout } from "@/components/compras/compras-layout";
+import { sectionContentClass } from "@/components/layout/module-classes";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApproveCountForm } from "@/components/compras/approve-count-form";
 import { physicalCountStatusLabels, unitLabels } from "@/components/compras/enum-labels";
@@ -39,9 +40,9 @@ export default async function DetalleConteoPage({
       crumb={`Conteo del ${formatDate(count.startedAt)}`}
     >
       <ComprasLayout>
-        <div className="flex max-w-5xl flex-col gap-4 p-4 md:px-6">
+        <div className={sectionContentClass}>
           <div>
-            <h2 className="text-lg font-semibold">Conteo — {count.performedByName}</h2>
+            <h2 className="text-xl font-semibold">Conteo — {count.performedByName}</h2>
             <p className="text-sm text-muted-foreground">
               {statusLabel} · {formatDateTime(count.startedAt)}
               {count.approvedByName && ` · resuelto por ${count.approvedByName}`}

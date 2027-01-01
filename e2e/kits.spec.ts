@@ -61,7 +61,7 @@ test.afterAll(async () => {
 test("arma un kit con piezas que ya se venden", async ({ page }) => {
   await loginAdmin(page);
   await page.goto("/productos");
-  await page.getByRole("button", { name: "Pet Shop" }).click();
+  await page.getByRole("button", { name: "Más opciones" }).click();
   await page.getByRole("link", { name: "Kits" }).click();
   await expect(page.getByRole("heading", { name: "Kits" })).toBeVisible();
 

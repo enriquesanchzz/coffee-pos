@@ -27,10 +27,18 @@ test.describe.serial("Pet Shop: códigos, existencias y caducidad", () => {
     variantId = product.variants[0].id;
   });
 
-  test("Productos separa Cafetería y Pet Shop; la variante genera su código, es comestible y recibe existencias con caducidad", async ({ page }) => {
+  test("Productos abre en Todos y separa Cafetería; la variante genera su código, es comestible y recibe existencias con caducidad", async ({ page }) => {
     await loginAdmin(page);
     await page.goto("/productos");
-    await page.getByRole("button", { name: "Pet Shop", exact: true }).click();
+    const filters = page.getByRole("navigation", { name: "Categorías", exact: true });
+    await expect(filters.getByRole("button", { name: "Todos" })).toHaveAttribute("aria-pressed", "true");
+    const card = page.getByTestId("tarjeta-admin").filter({ hasText: productName });
+    await expect(card).toContainText("Agotado");
+    await expect(card).toContainText("$85.00");
+    await filters.getByRole("button", { name: "Cafetería" }).click();
+    await expect(page.getByTestId("tarjeta-admin").filter({ hasText: "Latte" }).first()).toContainText("Con receta");
+    await expect(card).toHaveCount(0);
+    await filters.getByRole("button", { name: "Todos" }).click();
     await page.getByLabel("Buscar producto").fill(productName);
     await page.getByText(productName).first().click();
 
@@ -64,7 +72,6 @@ test.describe.serial("Pet Shop: códigos, existencias y caducidad", () => {
     await loginAdmin(page);
     // A demanda: el botón de la variante imprime una sola.
     await page.goto("/productos");
-    await page.getByRole("button", { name: "Pet Shop", exact: true }).click();
     await page.getByLabel("Buscar producto").fill(productName);
     await page.getByText(productName).first().click();
     await page.getByRole("button", { name: "Abrir Bolsa 100 g" }).click();

@@ -141,6 +141,7 @@ test.describe("D6 compras por presentación", () => {
     await numbers.nth(1).fill("30");
     await page.getByRole("button", { name: "Crear orden" }).click();
     await page.waitForURL(/\/compras\/c/);
+    await page.getByRole("button", { name: "Recibir orden" }).click();
     await expect(page.getByText("pedido: 2 L")).toBeVisible();
 
     const item = await db.purchaseOrderItem.findFirstOrThrow({
@@ -153,7 +154,7 @@ test.describe("D6 compras por presentación", () => {
     await page.getByLabel("Caducidad (opcional)").fill("2027-01-20");
     await page.getByLabel("Lote (opcional)").fill("LCH-0112");
     await page.getByRole("button", { name: "Registrar recepción" }).click();
-    await expect(page.getByText("recibido 2 L")).toBeVisible();
+    await expect(page.getByRole("complementary", { name: "Orden de compra" })).toContainText("2 L · 2 recibido");
     expect(await stockOf("ing-leche")).toBe(milkBefore + 2000);
     const batch = await db.ingredientBatch.findFirstOrThrow({ where: { purchaseOrderItemId: item.id } });
     expect([batch.lotNumber, batch.expirationDate?.toISOString().slice(0, 10)]).toEqual(["LCH-0112", "2027-01-20"]);

@@ -41,14 +41,13 @@ test.describe("S6 stock bajo", () => {
   });
 
   for (const path of ["/compras"]) {
-    test(`${path}: unidad, "negativo", 12 px y Pedir con el insumo elegido`, async ({ page }) => {
+    test(`${path}: cuánto falta con su unidad, 12 px y Pedir con el insumo elegido`, async ({ page }) => {
       await loginAdmin(page);
       await page.goto(path);
-      const row = page.getByTestId("stock-bajo").locator("div.flex.items-center.justify-between").filter({ hasText: NAME });
-      await expect(row).toContainText("negativo");
-      await expect(row).toContainText("-2 pza");
+      const row = page.getByTestId("stock-bajo").getByRole("listitem").filter({ hasText: NAME });
+      await expect(row).toContainText("Faltan 2 pza");
       await expect(row).not.toContainText("PIEZA");
-      const badge = row.getByText("negativo");
+      const badge = row.getByText("Faltan 2 pza");
       expect(parseFloat(await badge.evaluate((el) => getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(12);
 
       await row.getByRole("link", { name: `Pedir ${NAME}` }).click();

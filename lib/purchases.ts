@@ -1,3 +1,4 @@
+import type { PurchaseOrderStatus } from "@prisma/client";
 import { prisma } from "./prisma";
 import { resolvePurchasePresentation, type PurchasePresentation } from "./units";
 import { DEFAULT_BRANCH_ID } from "./constants";
@@ -134,10 +135,15 @@ export async function getSupplierCostMap(): Promise<Record<string, Record<string
   return map;
 }
 
+// Todavía falta mercancía por llegar.
+export function isPendingOrder(status: PurchaseOrderStatus) {
+  return status === "CREADA" || status === "PROVEIDA_PARCIALMENTE";
+}
+
 export type PurchaseOrderListItem = {
   id: string;
   supplierName: string;
-  status: string;
+  status: PurchaseOrderStatus;
   createdAt: string;
   itemCount: number;
   estimatedTotal: number;
@@ -182,7 +188,7 @@ export type PurchaseOrderItemDetail = {
 
 export type PurchaseOrderDetail = {
   id: string;
-  status: string;
+  status: PurchaseOrderStatus;
   supplierId: string;
   supplierName: string;
   createdAt: string;

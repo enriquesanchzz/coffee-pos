@@ -25,7 +25,6 @@ test("varias fotos y descripción en la ficha, y la galería en la tienda", asyn
 
   await loginAdmin(page);
   await page.goto("/productos");
-  await page.getByRole("button", { name: "Pet Shop", exact: true }).click();
   await page.getByLabel("Buscar producto").fill(PRODUCT);
   await page.getByText(PRODUCT).first().click();
 

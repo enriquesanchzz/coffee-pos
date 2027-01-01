@@ -180,7 +180,7 @@ test("cerrar las demás sesiones saca a los otros equipos", async ({ browser }) 
 
 test("otro administrador quita la verificación y cierra sus sesiones", async ({ page }) => {
   await loginAdmin(page);
-  await page.goto(`/empleados/${employeeId}`);
+  await page.goto(`/empleados?empleado=${employeeId}`);
   await page.getByRole("button", { name: "Quitar verificación en dos pasos" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Quitar" }).click();
   await expect(page.getByText("Verificación quitada")).toBeVisible();

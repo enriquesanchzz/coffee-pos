@@ -4,6 +4,7 @@ import type {
   TransferStatus,
   PhysicalCountStatus,
 } from "@prisma/client";
+import type { ChipTone } from "@/lib/order-board";
 
 export const unitLabels: Record<UnitOfMeasure, string> = {
   KG: "kg",
@@ -16,11 +17,19 @@ export const unitLabels: Record<UnitOfMeasure, string> = {
   ESPRESSO_SHOT: "shot",
 };
 
+// Cómo se dice en pantalla; el dato guardado no cambia.
 export const purchaseOrderStatusLabels: Record<PurchaseOrderStatus, string> = {
-  CREADA: "Creada",
-  PROVEIDA: "Proveída",
-  PROVEIDA_PARCIALMENTE: "Proveída parcialmente",
+  CREADA: "Por recibir",
+  PROVEIDA: "Recibida",
+  PROVEIDA_PARCIALMENTE: "Recibida en parte",
   CANCELADA: "Cancelada",
+};
+
+export const purchaseOrderStatusTones: Record<PurchaseOrderStatus, ChipTone> = {
+  CREADA: "honey",
+  PROVEIDA: "ok",
+  PROVEIDA_PARCIALMENTE: "honey",
+  CANCELADA: "plain",
 };
 
 export const transferStatusLabels: Record<TransferStatus, string> = {
