@@ -44,7 +44,9 @@ test.beforeAll(async () => {
   await db.productVariant.update({ where: { id: product.variants[0].id }, data: { stockItemId: item.id } });
   await db.inventoryStock.create({ data: { ingredientId: item.id, stockLocationId: LOCATION, quantity: 3 } });
 
-  const lastYearDay = `${Number(today.slice(0, 4)) - 1}${addDaysToKey(today, -1).slice(4)}`;
+  // El año sale de ayer, no de hoy: el 1 de enero son distintos.
+  const yesterday = addDaysToKey(today, -1);
+  const lastYearDay = `${Number(yesterday.slice(0, 4)) - 1}${yesterday.slice(4)}`;
   const at = new Date(zonedStartOfDay(lastYearDay).getTime() + 12 * 3600 * 1000);
   const employee = await db.employee.findFirstOrThrow({ where: { isActive: true } });
   const shift = await db.shift.create({
