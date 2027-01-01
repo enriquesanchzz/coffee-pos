@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Request } from "@playwright/test";
 import { db, loginAdmin } from "./helpers";
 
 // Inventario con el conteo a la mano y Compras con lo que falta por recibir
@@ -228,5 +228,51 @@ test("Productos: el abierto va en la dirección, Atrás regresa con los filtros 
   if (variant) {
     await labels.getByLabel("Buscar etiqueta").fill(variant.barcode!);
     await expect(labels.getByRole("link")).toHaveAttribute("href", new RegExp(variant.id));
+  }
+});
+
+test("Productos: si la página se vuelve a pedir al abrir un producto, no se pierde lo que se escribe", async ({ page }) => {
+  const category = await db.productCategory.create({ data: { name: `Categoría F11 ${STAMP}`, businessUnit: "PET_SHOP" } });
+  const name = `Correa F11 ${STAMP}`;
+  const product = await db.product.create({
+    data: {
+      name,
+      categoryId: category.id,
+      type: "REVENTA_DIRECTA",
+      variants: { create: [{ name: "Chica", price: 120 }, { name: "Grande", price: 150 }] },
+      branchProducts: { create: { branchId: "branch-principal" } },
+    },
+  });
+  try {
+    await loginAdmin(page);
+    // El contador de pedidos sigue preguntando al abrir el producto: por eso
+    // Next vuelve a pedir la página, que aquí llega cuando ya se escribió.
+    let release = () => {};
+    const ready = new Promise<void>((resolve) => (release = resolve));
+    const isReload = (r: Request) => !!r.headers()["rsc"] && !r.headers()["next-router-prefetch"] && r.url().includes(product.id);
+    await page.route("**/productos*", async (route) => {
+      if (route.request().headers()["next-action"] || isReload(route.request())) await ready;
+      await route.continue();
+    });
+    const again = page.waitForResponse((r) => isReload(r.request()));
+    const action = page.waitForRequest((r) => r.url().endsWith("/productos") && !!r.headers()["next-action"]);
+    await page.goto("/productos");
+    await action;
+    await page.getByLabel("Buscar producto").fill(name);
+    await page.getByText(name, { exact: true }).first().click();
+    await page.getByRole("button", { name: "Cambiar propiedades" }).click();
+    await page.getByRole("group", { name: "Propiedades del producto" }).getByRole("button", { name: "Talla", exact: true }).click();
+    await page.getByLabel("Talla de Chica").fill("S");
+
+    release();
+    await (await again).finished();
+    // Lo que tarda en pintarse la respuesta.
+    await page.waitForTimeout(1000);
+    await expect(page.getByLabel("Talla de Chica")).toHaveValue("S");
+  } finally {
+    await db.productVariant.deleteMany({ where: { productId: product.id } });
+    await db.branchProduct.deleteMany({ where: { productId: product.id } });
+    await db.product.delete({ where: { id: product.id } });
+    await db.productCategory.delete({ where: { id: category.id } });
   }
 });

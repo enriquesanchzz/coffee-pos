@@ -48,12 +48,31 @@ const fetchVariantRecipeDetail = withActionErrors(fetchVariantRecipeDetailAction
 type ProductView = "product-variants" | "add-variant" | "edit-variant";
 type OpenDialog = { kind: "menu" | "labels" | "new-category" | "categories" } | { kind: "edit-category"; category: ProductCategoryOption } | null;
 
+// Cambiar la dirección mientras corre una acción (el contador de pedidos
+// pregunta cada pocos segundos) hace que Next vuelva a pedir la página. Un
+// producto que llega igual conserva su objeto: sus tarjetas se reinician
+// cuando cambia y se perdería lo que se está escribiendo.
+function useUnchangedProducts(products: RecipeOverviewProduct[]) {
+  const seen = useRef(new Map<string, { json: string; product: RecipeOverviewProduct }>());
+  return useMemo(
+    () =>
+      products.map((product) => {
+        const json = JSON.stringify(product);
+        const before = seen.current.get(product.id);
+        if (before?.json === json) return before.product;
+        seen.current.set(product.id, { json, product });
+        return product;
+      }),
+    [products]
+  );
+}
+
 // Vista única de /productos: todos los productos con sus filtros y, al tocar
 // uno, su ficha. El abierto va en la dirección (?producto=…), así que "Atrás"
 // regresa a la lista; crear un producto o editar una variante es un panel de
 // esta misma vista.
 export function ProductosWorkspace({
-  products,
+  products: loadedProducts,
   categories,
   ingredientOptions,
   targetFoodCostPercent,
@@ -74,6 +93,7 @@ export function ProductosWorkspace({
   suppliers: { id: string; name: string }[];
   employeeId: string;
 }) {
+  const products = useUnchangedProducts(loadedProducts);
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
