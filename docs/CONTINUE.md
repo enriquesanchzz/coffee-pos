@@ -3893,3 +3893,16 @@ Fase 9 del rediseño. Solo presentación: sin migraciones, variables, rutas púb
 - **Bitácora** (`components/administracion/audit-board.tsx`): filtros y entrada abierta (`?entrada=`) en la dirección. `auditDetail` (`lib/audit-shared.ts`) ordena el antes y después.
 - Los atajos de teclado del POS están en el menú del empleado.
 - Pruebas: `e2e/navegacion.spec.ts`, `e2e/resumen.spec.ts`, `e2e/ajustes-admin.spec.ts`, `e2e/bitacora.spec.ts` y `tests/unit/navigation-audit.test.ts`.
+
+## Ventas, Clientes y Descuentos (01/01/2027)
+
+Fase 10 del rediseño. Sin migraciones, variables, rutas públicas ni pasos manuales. Ninguna dirección cambió.
+
+- **Lista con detalle en la dirección** (`components/layout/routed-split.tsx`): `RoutedSplit` + `PanelLink` + `RoutedPanel`. `/ventas?venta=ID` y `/clientes?cliente=ID` conservan filtros y desplazamiento; `/ventas/ID` y `/clientes/ID` muestran la misma pantalla. Pasar de un renglón a otro no suma historial: "Atrás" regresa a la lista.
+- **Filtros:** `UrlSearch` si la lista la arma el servidor; `useUrlFilters` si ya está completa en el navegador.
+- **Ventas** (`components/ventas/`): `sales-screen`, `sale-filters` y `sale-panel`. Devoluciones, vales y cuentas en espera solo se muestran si no están en cero. El filtro "Vale" ahora sí filtra.
+- **Clientes** (`components/clientes/`): `customers-screen` y `customer-panel`. El total de puntos es guía: la ficha siempre desglosa Cafetería y Pet Shop. Lo de menos uso va plegado (`PanelDetails`).
+- **Mensajes:** `message-card.tsx` enseña el texto que se manda; los contadores de las pestañas salen de `lib/customer-messages.ts`. Los ajustes de recordatorios se abren con "Editar mensajes" (`#ajustes-recordatorios`).
+- **Promociones:** resumen en `lib/promo-summary.ts`. El interruptor usa `updateCombo`/`updatePromotion`, que reescriben todo el registro: hay que mandar los demás datos igual. Un paquete que ya no conviene se puede apagar, pero no encender.
+- **Códigos:** de campaña, de empleados (categoría Empleado) y de clientes (se crean solos).
+- Pruebas: `e2e/ventas-clientes-descuentos.spec.ts` y `tests/unit/promo-summary.test.ts`.

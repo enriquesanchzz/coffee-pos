@@ -526,28 +526,35 @@ export type LoyaltyProgramSummary = {
 };
 
 export async function getLoyaltySummary(db: Db, customerId: string): Promise<LoyaltyProgramSummary[]> {
+  return (await getLoyaltySummaries(db, [customerId])).get(customerId)!;
+}
+
+// El de varios clientes a la vez (lista de Clientes).
+export async function getLoyaltySummaries(db: Db, customerIds: string[]): Promise<Map<string, LoyaltyProgramSummary[]>> {
   const config = await loadLoyaltyConfig(db);
   const programs = activePrograms(config.mode);
   const [balances, tiers] = await Promise.all([
-    db.loyaltyBalance.findMany({ where: { customerId, program: { in: programs } } }),
+    db.loyaltyBalance.findMany({ where: { customerId: { in: customerIds }, program: { in: programs } } }),
     db.loyaltyTier.findMany({ where: { program: { in: programs } }, orderBy: { pointsRequired: "asc" } }),
   ]);
-  return programs.map((program) => {
-    const balance = balances.find((b) => b.program === program);
-    const points = Math.max(0, balance?.points ?? 0);
-    const programTiers = tiers.filter((t) => t.program === program);
-    const reached = programTiers.filter((t) => t.pointsRequired <= points);
-    const tier = reached[reached.length - 1] ?? null;
-    const next = programTiers.find((t) => t.pointsRequired > points) ?? null;
-    return {
-      program,
-      label: PROGRAM_LABELS[program],
-      points,
-      lifetimePoints: balance?.lifetimePoints ?? 0,
-      tier: tier ? { name: tier.name, benefits: tier.benefits } : null,
-      nextTier: next ? { name: next.name, pointsRequired: next.pointsRequired, missing: next.pointsRequired - points } : null,
-    };
-  });
+  const summaryOf = (customerId: string) =>
+    programs.map((program) => {
+      const balance = balances.find((b) => b.customerId === customerId && b.program === program);
+      const points = Math.max(0, balance?.points ?? 0);
+      const programTiers = tiers.filter((t) => t.program === program);
+      const reached = programTiers.filter((t) => t.pointsRequired <= points);
+      const tier = reached[reached.length - 1] ?? null;
+      const next = programTiers.find((t) => t.pointsRequired > points) ?? null;
+      return {
+        program,
+        label: PROGRAM_LABELS[program],
+        points,
+        lifetimePoints: balance?.lifetimePoints ?? 0,
+        tier: tier ? { name: tier.name, benefits: tier.benefits } : null,
+        nextTier: next ? { name: next.name, pointsRequired: next.pointsRequired, missing: next.pointsRequired - points } : null,
+      };
+    });
+  return new Map(customerIds.map((id) => [id, summaryOf(id)]));
 }
 
 // Para el ticket: puntos que dio esta venta por programa (netos de una

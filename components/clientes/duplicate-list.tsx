@@ -77,7 +77,7 @@ function PairCard({ pair }: { pair: DuplicatePairView }) {
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border p-3" data-testid="duplicate-pair">
+    <div className="flex flex-col gap-2 rounded-2xl border border-border p-4" data-testid="duplicate-pair">
       <p className="text-xs font-medium text-muted-foreground">{pair.reasons.map((r) => DUPLICATE_REASON_LABELS[r]).join(" · ")}</p>
       <div className="flex flex-col gap-2 sm:flex-row">
         <Side side={pair.a} keep={keepId === pair.a.id} onPick={() => setKeepId(pair.a.id)} />
@@ -85,10 +85,10 @@ function PairCard({ pair }: { pair: DuplicatePairView }) {
       </div>
       {error ? <Alert variant="error">{error}</Alert> : null}
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" onClick={() => setConfirm(true)} disabled={isPending}>
+        <Button className="min-h-11" onClick={() => setConfirm(true)} disabled={isPending}>
           Fusionar
         </Button>
-        <Button size="sm" variant="outline" onClick={dismiss} disabled={isPending}>
+        <Button className="min-h-11" variant="outline" onClick={dismiss} disabled={isPending}>
           No son la misma persona
         </Button>
       </div>

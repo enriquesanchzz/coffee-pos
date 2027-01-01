@@ -108,10 +108,11 @@ test("en caja: 4 piezas a precio normal, 5 a precio de mayoreo", async ({ page }
 test("un cliente mayorista paga mayoreo aunque lleve una pieza", async ({ page }) => {
   await loginAdmin(page);
   await page.goto(`/clientes/${customerId}`);
+  await page.getByText("Etiquetas y mayoreo", { exact: true }).click();
   await page.getByLabel("Cliente mayorista").check();
   await expect(page.getByText("Ahora es cliente mayorista.")).toBeVisible();
   await expect.poll(async () => (await db.customer.findUniqueOrThrow({ where: { id: customerId } })).isWholesale).toBe(true);
-  await expect(page.getByRole("heading", { name: CLIENT })).toContainText("Mayorista");
+  await expect(page.getByRole("complementary", { name: "Ficha del cliente" }).getByText(/· Mayorista$|^Mayorista$/)).toBeVisible();
 
   await freshPos(page);
   await page.getByRole("button", { name: "Para llevar" }).click();

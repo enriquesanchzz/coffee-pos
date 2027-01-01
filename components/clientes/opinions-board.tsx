@@ -93,7 +93,7 @@ export function SurveyFollowUpList({ surveys }: { surveys: Survey[] }) {
                   <Stars value={s.rating} /> {s.name}
                   <span className="font-normal text-muted-foreground">· {s.phone}</span>
                 </p>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-sm text-muted-foreground">
                   Pedido {s.folio} · {formatDate(s.createdAt)}
                 </p>
               </div>
@@ -102,25 +102,25 @@ export function SurveyFollowUpList({ surveys }: { surveys: Survey[] }) {
                   href={`https://wa.me/${wa}?text=${encodeURIComponent(text)}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                  className={buttonVariants({ variant: "outline", className: "min-h-11" })}
                 >
                   Escribir por WhatsApp
                 </a>
               )}
             </div>
-            {s.comment && <p className="rounded-md bg-muted px-3 py-2">“{s.comment}”</p>}
+            {s.comment && <p className="break-words rounded-2xl rounded-tl-sm bg-muted px-4 py-3 text-base">“{s.comment}”</p>}
             <div className="flex flex-wrap items-center gap-2">
               <label className="sr-only" htmlFor={`nota-${s.id}`}>
                 Qué se hizo (pedido {s.folio})
               </label>
               <Input
                 id={`nota-${s.id}`}
-                className="h-9 max-w-sm flex-1"
+                className="h-11 max-w-sm flex-1"
                 placeholder="Qué se hizo (opcional)"
                 value={notes[s.id] ?? ""}
                 onChange={(e) => setNotes((prev) => ({ ...prev, [s.id]: e.target.value }))}
               />
-              <Button type="button" size="sm" className="h-9" onClick={() => done(s)}>
+              <Button type="button" className="min-h-11" onClick={() => done(s)}>
                 Marcar atendida
               </Button>
             </div>
@@ -169,25 +169,25 @@ export function ReviewList({ reviews, emptyText }: { reviews: Review[]; emptyTex
                   {r.productName}
                 </Link>
               </p>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-sm text-muted-foreground">
                 {r.authorName} · pedido {r.folio} · {formatDate(r.createdAt)}
                 {r.status !== "PENDIENTE" && ` · ${r.status === "PUBLICADA" ? "publicada" : "oculta"}`}
               </p>
             </div>
             <div className="flex shrink-0 gap-2">
               {r.status !== "OCULTA" && (
-                <Button type="button" variant="ghost" size="sm" className="h-9" onClick={() => act(r, "OCULTA")}>
+                <Button type="button" variant="ghost" className="min-h-11" onClick={() => act(r, "OCULTA")}>
                   Ocultar
                 </Button>
               )}
               {r.status !== "PUBLICADA" && (
-                <Button type="button" size="sm" className="h-9" onClick={() => act(r, "PUBLICADA")}>
+                <Button type="button" className="min-h-11" onClick={() => act(r, "PUBLICADA")}>
                   Publicar
                 </Button>
               )}
             </div>
           </div>
-          {r.comment && <p className="rounded-md bg-muted px-3 py-2">“{r.comment}”</p>}
+          {r.comment && <p className="break-words rounded-2xl rounded-tl-sm bg-muted px-4 py-3 text-base">“{r.comment}”</p>}
         </div>
       ))}
     </div>

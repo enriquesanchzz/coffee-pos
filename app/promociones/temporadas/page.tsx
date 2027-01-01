@@ -6,6 +6,7 @@ import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { listSeasons } from "@/lib/seasons";
 import { SEASONS_HREF } from "@/lib/seasons-shared";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
+import { sectionContentClass } from "@/components/layout/module-classes";
 import { DescuentosLayout } from "@/components/promociones/descuentos-layout";
 import { SeasonsBoard } from "@/components/promociones/seasons-board";
 
@@ -21,13 +22,13 @@ export default async function TemporadasPage() {
   return (
     <AuthenticatedShell isAdmin employeeName={employee.name} contentClassName="overflow-hidden">
       <DescuentosLayout>
-      <div className="flex max-w-4xl flex-col gap-4 p-4 md:px-6">
-        <div>
-            <h2 className="text-lg font-semibold">Temporadas</h2>
-            <p className="text-sm text-muted-foreground">
+      <div className={sectionContentClass}>
+        <div className="px-1">
+          <h2 className="sr-only">Temporadas</h2>
+          <p className="text-sm text-muted-foreground">
               Las fechas fuertes del año. Unos días antes aparecen en el Resumen de Administración con lo que se vendió el año pasado
               y lo que hay hoy, para surtir y preparar promociones a tiempo.
-            </p>
+          </p>
         </div>
         <SeasonsBoard seasons={seasons} employeeId={employee.id} />
       </div>

@@ -101,7 +101,7 @@ export function parseSalesParams(params: SalesSearchParams): {
 } {
   const { from, to, fromStr, toStr, swapped } = resolveDateRange(params.from, params.to);
   const status = pick(params.status, ["COMPLETADA", "CANCELADA", "ABIERTA"] as const);
-  const method = pick(params.method, ["EFECTIVO", "TARJETA", "TRANSFERENCIA"] as const);
+  const method = pick(params.method, ["EFECTIVO", "TARJETA", "TRANSFERENCIA", "VALE"] as const);
   const orderType = pick(params.orderType, ["CONSUMO_LOCAL", "PARA_LLEVAR", "DOMICILIO"] as const);
   const employeeId = params.employee || undefined;
   const q = params.q?.trim() || undefined;
@@ -273,6 +273,10 @@ export async function getSalesEmployees() {
     select: { id: true, name: true },
     orderBy: { name: "asc" },
   });
+}
+
+export async function saleExists(saleId: string) {
+  return (await prisma.sale.count({ where: { id: saleId, branchId: DEFAULT_BRANCH_ID } })) > 0;
 }
 
 // Lo que el detalle agrega a getSaleReceiptDetail (lib/receipt.ts): quién

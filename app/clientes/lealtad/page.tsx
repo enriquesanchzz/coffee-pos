@@ -6,7 +6,7 @@ import { getBusinessSettings } from "@/lib/settings";
 import { activePrograms, PROGRAM_LABELS } from "@/lib/loyalty-points";
 import { variantLabel } from "@/lib/coupon-label";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
-import { PageHeader } from "@/components/layout/page-header";
+import { sectionContentClass } from "@/components/layout/module-classes";
 import { ClientesLayout } from "@/components/clientes/clientes-layout";
 import { LoyaltySettingsForm } from "@/components/configuracion/loyalty-settings-form";
 import { RedeemSettingsForm } from "@/components/configuracion/redeem-settings-form";
@@ -62,11 +62,7 @@ export default async function ClientesLealtadPage() {
   return (
     <AuthenticatedShell isAdmin employeeName={actor.name} contentClassName="overflow-hidden">
       <ClientesLayout>
-      <div className="flex max-w-3xl flex-col gap-4 p-4 md:px-6">
-        <PageHeader level={2}
-          title="Lealtad"
-          description="Puntos por compra, niveles con recompensa, cupón de bienvenida y cupones de cumpleaños."
-        />
+      <div className={sectionContentClass}>
         <LoyaltySettingsForm initial={settings} />
         <RedeemSettingsForm initial={settings} />
         <LoyaltyExclusionsCard
@@ -105,7 +101,7 @@ export default async function ClientesLealtadPage() {
           }))}
         />
         <BirthdaySettingsForm initial={settings} />
-    <LoyaltyBudgetForm initial={settings} />
+        <LoyaltyBudgetForm initial={settings} />
       </div>
       </ClientesLayout>
     </AuthenticatedShell>

@@ -125,6 +125,7 @@ test("importar un CSV con vista previa y filtrar por etiqueta", async ({ page })
 test("etiquetas desde la ficha del cliente", async ({ page }) => {
   await loginAdmin(page);
   await page.goto(`/clientes/${keepId}`);
+  await page.getByText("Etiquetas y mayoreo", { exact: true }).click();
   const tags = page.getByTestId("customer-tags");
   await expect(tags).toContainText("vecina");
   await page.getByLabel("Nueva etiqueta").fill("Mayoreo");

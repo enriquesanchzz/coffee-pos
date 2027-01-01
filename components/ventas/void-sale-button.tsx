@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { textActionClass } from "@/components/layout/module-classes";
 import { CancelSaleDialog } from "@/components/caja/cancel-sale-dialog";
 import type { ShiftSaleRow } from "@/lib/shift";
 
@@ -22,9 +22,9 @@ export function VoidSaleButton({
   const isOpenTab = sale.status === "ABIERTA";
   return (
     <>
-      <Button variant="destructive" onClick={() => setOpen(true)}>
+      <button type="button" onClick={() => setOpen(true)} className={textActionClass}>
         {isOpenTab ? "Cancelar cuenta" : "Anular venta"}
-      </Button>
+      </button>
       <CancelSaleDialog
         sale={open ? sale : null}
         onOpenChange={setOpen}

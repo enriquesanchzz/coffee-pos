@@ -44,10 +44,20 @@ export function formatWeekdayDate(date: DateInput) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+// "29 dic".
+export function formatShortDate(date: DateInput) {
+  return new Date(date).toLocaleDateString("es-MX", { timeZone: appTimeZone, day: "numeric", month: "short" });
+}
+
+// "9 ene", o con el año si no es el de hoy: "9 ene 2028".
+export function formatShortDateWithYear(date: DateInput, now = new Date()) {
+  const year = zonedDateKey(new Date(date)).slice(0, 4);
+  return year === zonedDateKey(now).slice(0, 4) ? formatShortDate(date) : `${formatShortDate(date)} ${year}`;
+}
+
 // "29 dic, 11:06 p.m.", para listas.
 export function formatShortDateTime(date: DateInput) {
-  const day = new Date(date).toLocaleDateString("es-MX", { timeZone: appTimeZone, day: "numeric", month: "short" });
-  return `${day}, ${formatTime(date, { hour: "numeric", minute: "2-digit" })}`;
+  return `${formatShortDate(date)}, ${formatTime(date, { hour: "numeric", minute: "2-digit" })}`;
 }
 
 export function formatTime(date: DateInput, options?: Intl.DateTimeFormatOptions) {
@@ -119,6 +129,15 @@ export function zonedEndOfDay(dateKey: string) {
 export function addDaysToKey(dateKey: string, days: number) {
   const [year, month, day] = dateKey.split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
+}
+
+// Título de un día en una lista: "Hoy", "Ayer", "16 de diciembre" o con año.
+export function formatDayHeading(date: DateInput, now: DateInput = new Date()) {
+  const day = zonedDateKey(date);
+  const today = zonedDateKey(now);
+  if (day === today) return "Hoy";
+  if (day === addDaysToKey(today, -1)) return "Ayer";
+  return day.slice(0, 4) === today.slice(0, 4) ? formatDayMonth(date) : formatLongDate(date);
 }
 
 // "Turno abierto desde": la hora si abrió hoy; si no, también la fecha

@@ -7,17 +7,6 @@ import { cn } from "@/lib/utils";
 import { filterPillClass } from "./module-classes";
 import { activeChildHref, flatSections, type NavChild } from "@/lib/navigation";
 
-// Columna de categorías a la izquierda (Promociones, Códigos): mismo esquema
-// que las de Inventario y Productos (CategoryDrilldown).
-export const sectionColumnClass = "flex w-36 flex-shrink-0 flex-col gap-1 overflow-y-auto p-2 sm:w-48 sm:p-3";
-
-export function sectionPillClass(active: boolean) {
-  return cn(
-    "flex w-full items-center gap-2 rounded-full px-3 py-2 text-left text-sm font-medium transition-colors",
-    active ? "bg-primary text-primary-foreground" : "text-foreground hover:bg-muted"
-  );
-}
-
 const tabFocus = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary";
 
 // Fila que se desliza: la pestaña activa siempre queda a la vista.
@@ -37,9 +26,12 @@ export function SectionLinksNav({
   label,
   sections,
   active,
+  counts = {},
 }: {
   label: string;
   sections: NavChild[];
+  // Pendientes por dirección; una pestaña que junta varias los suma.
+  counts?: Record<string, number>;
   // Si no se da, se deduce de la URL (prefijo más largo).
   active?: string;
 }) {
@@ -47,6 +39,10 @@ export function SectionLinksNav({
   const searchParams = useSearchParams();
   const current = active ?? activeChildHref(pathname, searchParams, flatSections(sections));
   const group = sections.find((s) => s.children?.some((c) => c.href === current));
+  const countText = (s: NavChild) => {
+    const count = s.children ? s.children.reduce((sum, c) => sum + (counts[c.href] ?? 0), 0) : (counts[s.href] ?? 0);
+    return count > 0 ? <span className="whitespace-pre tabular-nums"> · {count}</span> : null;
+  };
   const rowRef = useActiveInView(current);
   const groupRef = useActiveInView(current);
   return (
@@ -66,6 +62,7 @@ export function SectionLinksNav({
               )}
             >
               {s.label}
+              {countText(s)}
             </Link>
           );
         })}
@@ -75,6 +72,7 @@ export function SectionLinksNav({
           {group.children.map((s) => (
             <Link key={s.href} href={s.href} aria-current={current === s.href ? "page" : undefined} className={cn(filterPillClass(current === s.href), tabFocus)}>
               {s.label}
+              {countText(s)}
             </Link>
           ))}
         </nav>
@@ -83,28 +81,46 @@ export function SectionLinksNav({
   );
 }
 
-// Módulo con pestañas: título, acción principal, pestañas y el contenido con
-// su propio desplazamiento, a toda la altura (requiere AuthenticatedShell con
-// contentClassName "overflow-hidden").
+// Título, acción principal y pestañas de un módulo; `children` va debajo
+// (buscador y filtros).
+export function SectionHeader({ title, action, nav, children }: { title: string; action?: React.ReactNode; nav: React.ReactNode; children?: React.ReactNode }) {
+  return (
+    <header className="flex flex-shrink-0 flex-col">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 pb-1 pt-4 md:px-6">
+        <h1 className="text-2xl font-semibold leading-8">{title}</h1>
+        {action}
+      </div>
+      {nav}
+      {children && <div className="flex flex-col gap-2 px-4 pb-2 pt-3 md:px-6">{children}</div>}
+    </header>
+  );
+}
+
+// Módulo con pestañas y el contenido con su propio desplazamiento, a toda la
+// altura (requiere AuthenticatedShell con contentClassName "overflow-hidden").
 export function SectionLayout({
   title,
   action,
   nav,
+  header,
   children,
 }: {
   title: string;
   action?: React.ReactNode;
   nav: React.ReactNode;
+  // Buscador y filtros: se quedan arriba al desplazar el contenido.
+  header?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <div className="flex h-full flex-col">
-      <div className="flex flex-shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 pb-1 pt-4 md:px-6">
-        <h1 className="text-2xl font-semibold leading-8">{title}</h1>
-        {action}
+      <SectionHeader title={title} action={action} nav={nav}>
+        {header}
+      </SectionHeader>
+      {/* Con el teclado también se recorre cuando adentro no hay botones. */}
+      <div tabIndex={0} className="min-h-0 min-w-0 flex-1 overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary">
+        {children}
       </div>
-      {nav}
-      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">{children}</div>
     </div>
   );
 }

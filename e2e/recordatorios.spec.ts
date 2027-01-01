@@ -214,6 +214,7 @@ test.describe.serial("Recordatorios (pantalla)", () => {
 
     await loginAdmin(page);
     await page.goto("/clientes/recordatorios");
+    await page.getByRole("button", { name: "Editar mensajes" }).click();
     await page.getByLabel("Mensaje", { exact: true }).fill("Hola {cliente}, te extrañamos en {negocio}");
     await page.getByRole("button", { name: "Guardar" }).click();
     await expect

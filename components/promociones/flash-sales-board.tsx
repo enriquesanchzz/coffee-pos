@@ -232,7 +232,7 @@ export function FlashSaleList({ sales }: { sales: FlashSaleView[] }) {
                 </p>
               </div>
               {(s.state === "activa" || s.state === "programada") && (
-                <Button variant="outline" size="sm" onClick={() => setConfirming(s)}>
+                <Button variant="outline" className="min-h-11" onClick={() => setConfirming(s)}>
                   Cancelar oferta
                 </Button>
               )}

@@ -71,6 +71,7 @@ test("cliente de caja: link de un solo uso para crear su contraseña", async ({ 
 
   await loginAdmin(page);
   await page.goto(`/clientes/${cajaId}`);
+  await page.getByText("Cuenta y contacto", { exact: true }).click();
   await expect(page.getByText("sin contraseña")).toBeVisible();
   await page.getByRole("button", { name: "Link para crear contraseña" }).click();
   const whatsapp = page.getByRole("link", { name: "Enviar link por WhatsApp" });
@@ -101,6 +102,7 @@ test("cliente de caja: link de un solo uso para crear su contraseña", async ({ 
 
   // Caja ve que ya tiene cuenta.
   await page.reload();
+  await page.getByText("Cuenta y contacto", { exact: true }).click();
   await expect(page.getByText(/con contraseña desde/)).toBeVisible();
 });
 

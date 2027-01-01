@@ -3,7 +3,7 @@ import { requireAdminPage } from "@/lib/admin-page";
 import { getAuditActors, getAuditLog, isAuditCategory } from "@/lib/audit-log";
 import { AUDIT_CATEGORIES, auditActionLabel, auditCategory, auditDetail } from "@/lib/audit-shared";
 import { isDateKey } from "@/lib/expense-shared";
-import { addDaysToKey, formatDateTime, formatDayMonth, formatLongDate, formatTime, zonedDateKey } from "@/lib/time";
+import { formatDateTime, formatDayHeading, formatTime, zonedDateKey } from "@/lib/time";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { AuditBoard, type AuditEntry } from "@/components/administracion/audit-board";
 
@@ -27,16 +27,13 @@ export default async function BitacoraPage({ searchParams }: { searchParams: Pro
     getAuditLog({ category, actorId: params.empleado || undefined, from, to, q, page }),
   ]);
 
-  const today = zonedDateKey(new Date());
-  const yesterday = addDaysToKey(today, -1);
+  const now = new Date();
   const entries: AuditEntry[] = log.rows.map((row) => {
-    const day = zonedDateKey(row.createdAt);
     const cat = auditCategory(row.action);
     return {
       id: row.id,
-      day,
-      dayLabel:
-        day === today ? "Hoy" : day === yesterday ? "Ayer" : day.slice(0, 4) === today.slice(0, 4) ? formatDayMonth(row.createdAt) : formatLongDate(row.createdAt),
+      day: zonedDateKey(row.createdAt),
+      dayLabel: formatDayHeading(row.createdAt, now),
       time: formatTime(row.createdAt, { hour: "numeric", minute: "2-digit" }),
       dateTime: formatDateTime(row.createdAt),
       action: auditActionLabel(row.action),

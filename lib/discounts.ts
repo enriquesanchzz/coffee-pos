@@ -1,5 +1,5 @@
 import { prisma } from "./prisma";
-import { couponLabel, COUPON_LABEL_INCLUDE } from "./coupon-label";
+import { couponCard, couponLabel, COUPON_LABEL_INCLUDE } from "./coupon-label";
 import type { DiscountCodeCategory } from "@prisma/client";
 
 // Estado real del código (QA-008): antes solo se veía isActive, y un cupón
@@ -17,11 +17,20 @@ export type DiscountCodeListItem = {
   category: DiscountCodeCategory | null;
   // Cupón personal (ej. bienvenida): a quién pertenece.
   customerName: string | null;
+  // "10%", "$20", "Gratis", y de qué es: "Regalo de cumpleaños de Coco, en
+  // compras desde $400" (null si no hay más que decir).
+  amount: string;
+  detail: string | null;
   // Recompensas de lealtad: su alcance ("10% en Cafetería") y que no se
   // edita como un código normal (ver updateDiscountCode).
   loyaltyLabel: string | null;
   lock: "NIVEL" | "RECOMPENSA" | null;
 };
+
+function codeCard(code: Parameters<typeof couponCard>[0]) {
+  const { amount, detail } = couponCard(code);
+  return { amount, detail: detail === "De descuento" ? null : detail };
+}
 
 export async function getDiscountCodes(): Promise<DiscountCodeListItem[]> {
   const codes = await prisma.discountCode.findMany({
@@ -30,6 +39,7 @@ export async function getDiscountCodes(): Promise<DiscountCodeListItem[]> {
   });
   const now = new Date();
   return codes.map((discountCode) => ({
+    ...codeCard(discountCode),
     id: discountCode.id,
     code: discountCode.code,
     type: discountCode.type,

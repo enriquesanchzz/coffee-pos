@@ -222,8 +222,10 @@ const SECTION_PATHS = new Set([
   ...NAV_MODULES.flatMap((mod) => flatSections(mod.children).map((s) => splitHref(s.href).path)),
   SETTINGS_HREF,
 ]);
+// Ventas y Clientes: el detalle se abre junto a su lista, sin migas.
+const LIST_DETAIL = /^\/(ventas|clientes)\/(?!nuevo$)[^/]+$/;
 export function isSectionPage(pathname: string | null) {
-  return !!pathname && SECTION_PATHS.has(pathname);
+  return !!pathname && (SECTION_PATHS.has(pathname) || LIST_DETAIL.test(pathname));
 }
 
 function splitHref(href: string) {

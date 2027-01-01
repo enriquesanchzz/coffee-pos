@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { useBusinessSettings } from "@/components/layout/business-settings-context";
 import { welcomeCouponPhrase } from "@/lib/settings-shared";
+import { secondaryActionClass } from "@/components/layout/module-classes";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { withActionErrors } from "@/lib/action-result";
@@ -34,7 +35,8 @@ export function SendCardWhatsApp({
   welcomeCouponCode: string | null;
   initialResult?: CardSendResult;
   className?: string;
-  size?: "sm" | "default";
+  // "panel": botón ancho, para el pie de la ficha.
+  size?: "sm" | "default" | "panel";
 }) {
   const settings = useBusinessSettings();
   const { publicSiteName, whatsappAutoCards } = settings;
@@ -62,7 +64,8 @@ export function SendCardWhatsApp({
   useEffect(() => setResult(initialResult), [customerId, initialResult]);
 
   if (!manualHref) return null;
-  const height = size === "sm" ? "h-9" : "h-10";
+  const height = size === "panel" ? secondaryActionClass : "min-h-11";
+  const sendLabel = size === "panel" ? "Mandar su tarjeta por WhatsApp" : "Enviar tarjeta por WhatsApp";
   const sent = result && result.status !== "FALLIDO";
   const failure = error ?? (result?.status === "FALLIDO" ? result.error : null);
 
@@ -77,7 +80,7 @@ export function SendCardWhatsApp({
     </a>
   );
 
-  if (!whatsappAutoCards) return manualLink("Enviar tarjeta por WhatsApp");
+  if (!whatsappAutoCards) return manualLink(sendLabel);
 
   if (sent) {
     return (
@@ -89,7 +92,7 @@ export function SendCardWhatsApp({
   }
 
   return (
-    <span className={cn("inline-flex flex-wrap items-center gap-2", className)}>
+    <span className={cn("inline-flex flex-wrap items-center gap-2", size === "panel" && "w-full", className)}>
       <Button
         type="button"
         variant="outline"
@@ -109,7 +112,7 @@ export function SendCardWhatsApp({
           });
         }}
       >
-        {isPending ? "Enviando…" : "Enviar tarjeta por WhatsApp"}
+        {isPending ? "Enviando…" : sendLabel}
       </Button>
       {failure && (
         <>

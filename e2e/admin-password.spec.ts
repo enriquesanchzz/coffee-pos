@@ -34,7 +34,7 @@ test.describe("Administración con password", () => {
     await page.waitForURL("**/inventario/ajustes");
     await page.goto("/configuracion/recordatorios");
     await page.waitForURL(/\/clientes\/recordatorios/);
-    await expect(page.getByRole("heading", { name: "Ajustes" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Editar mensajes" })).toBeVisible();
 
     await page.goto("/administracion/ajustes");
     const nav = page.locator("#contenido");

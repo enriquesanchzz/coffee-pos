@@ -120,7 +120,8 @@ function describeUpdateCombo(i: UpdateComboInput) {
 export const updateCombo = safeAction(audited("descuentos.promocion", describeUpdateCombo, async function updateCombo(input: UpdateComboInput) {
   await assertActor(input.employeeId);
   validateComboInput(input);
-  await assertComboIsCheaper(input.price, input.items);
+  // Apagarlo siempre se puede, aunque sus productos hayan bajado de precio.
+  if (input.isActive) await assertComboIsCheaper(input.price, input.items);
 
   await prisma.$transaction(async (tx) => {
     await tx.combo.update({

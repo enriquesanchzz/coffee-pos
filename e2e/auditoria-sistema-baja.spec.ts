@@ -116,8 +116,8 @@ test("S13 Promociones con la misma mayúscula que Descuentos", async ({ page }) 
   try {
     await loginAdmin(page);
     await page.goto("/promociones");
-    const card = page.locator(".rounded-2xl").filter({ hasText: promo.name });
-    await expect(card.getByText("Activa", { exact: true })).toBeVisible();
+    const active = page.getByRole("region", { name: "Se aplican solas al cobrar" });
+    await expect(active.getByRole("switch", { name: `Aplicar ${promo.name}` })).toBeChecked();
     await expect(page.getByText("activo", { exact: true })).toHaveCount(0);
   } finally {
     await db.promotion.delete({ where: { id: promo.id } });

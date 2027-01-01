@@ -23,7 +23,7 @@ async function points(customerId: string) {
 
 async function openSale(page: Page) {
   await page.goto(`/ventas/${saleId}`);
-  await expect(page.getByRole("heading", { name: "Corregir la venta" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Corregir la venta" })).toBeVisible();
 }
 
 test.beforeAll(async () => {

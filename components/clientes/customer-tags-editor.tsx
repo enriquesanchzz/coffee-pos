@@ -35,13 +35,13 @@ export function CustomerTagsEditor({ customerId, initial, known }: { customerId:
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap gap-1" data-testid="customer-tags">
-        {tags.length === 0 ? <span className="text-sm text-muted-foreground">Sin etiquetas.</span> : null}
+        {tags.length === 0 ? <span className="text-base text-muted-foreground">Sin etiquetas.</span> : null}
         {tags.map((tag) => (
-          <span key={tag} className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs">
+          <span key={tag} className="inline-flex items-center rounded-full bg-muted pl-3 text-base">
             {tag}
             <button
               type="button"
-              className="text-muted-foreground hover:text-foreground"
+              className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               aria-label={`Quitar etiqueta ${tag}`}
               disabled={isPending}
               onClick={() => save(tags.filter((t) => t !== tag))}
@@ -52,22 +52,22 @@ export function CustomerTagsEditor({ customerId, initial, known }: { customerId:
         ))}
       </div>
       <form
-        className="flex gap-2"
+        className="flex flex-wrap gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           if (draft.trim()) save([...tags, ...draft.split(",")]);
         }}
       >
-        <Input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="ej. mayoreo, vecino" aria-label="Nueva etiqueta" />
-        <Button type="submit" variant="outline" disabled={isPending || !draft.trim()}>
+        <Input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="ej. mayoreo, vecino" aria-label="Nueva etiqueta" className="h-11 min-w-40 flex-1" />
+        <Button type="submit" variant="outline" className="min-h-11" disabled={isPending || !draft.trim()}>
           Agregar etiqueta
         </Button>
       </form>
       {suggestions.length > 0 ? (
-        <div className="flex flex-wrap gap-1 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-muted-foreground">Usadas:</span>
           {suggestions.map((tag) => (
-            <button key={tag} type="button" className="rounded-full border px-2 py-0.5 hover:bg-muted" disabled={isPending} onClick={() => save([...tags, tag])}>
+            <button key={tag} type="button" className="min-h-11 rounded-full border border-border px-4 hover:bg-muted" disabled={isPending} onClick={() => save([...tags, tag])}>
               + {tag}
             </button>
           ))}

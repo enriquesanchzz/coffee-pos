@@ -437,6 +437,6 @@ test("desconectado, todo vuelve a los links manuales", async ({ page }) => {
   const before = sent.length;
   const customer = await db.customer.findFirstOrThrow({ where: { phone: phone("4444") } });
   await page.goto(`/clientes/${customer.id}`);
-  await expect(page.getByRole("link", { name: "Enviar tarjeta por WhatsApp" })).toHaveAttribute("href", /^https:\/\/wa\.me\//);
+  await expect(page.getByRole("link", { name: "Mandar su tarjeta por WhatsApp" })).toHaveAttribute("href", /^https:\/\/wa\.me\//);
   expect(sent.length).toBe(before);
 });

@@ -66,13 +66,13 @@ export function ComboItemsEditor({
             value={item.quantity}
             onChange={(e) => updateItem(item.key, { quantity: e.target.value })}
           />
-          <Button type="button" variant="ghost" size="sm" onClick={() => removeItem(item.key)}>
+          <Button type="button" variant="ghost" className="min-h-11" onClick={() => removeItem(item.key)}>
             Quitar
           </Button>
         </div>
       ))}
 
-      <Button type="button" variant="outline" size="sm" onClick={() => onChange([...items, emptyComboItem()])}>
+      <Button type="button" variant="outline" className="min-h-11" onClick={() => onChange([...items, emptyComboItem()])}>
         + Agregar producto
       </Button>
       <p className="text-xs text-muted-foreground">
