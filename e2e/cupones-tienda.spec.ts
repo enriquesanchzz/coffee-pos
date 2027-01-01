@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { db, expectSaleRegistered, hashPassword, loginAdmin, loginPin, onlyDeliveryZone, payExactCash, PIN, addFromProduct } from "./helpers";
+import { db, expectSaleRegistered, hashPassword, loginAdmin, loginPin, onlyDeliveryZone, payExactCash, PIN, addFromProduct, openOrder } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Cupones en la tienda en línea (lib/discount-rules.ts, lib/online-store.ts)
@@ -125,7 +125,7 @@ async function openInPos(page: Page, folio: string) {
   await loginPin(page, PIN.ana);
   await page.evaluate(() => localStorage.clear());
   await page.goto("/pedidos");
-  await page.getByRole("listitem").filter({ hasText: folio }).first().getByRole("link", { name: "Cobrar en caja" }).click();
+  await (await openOrder(page, folio)).getByRole("link", { name: "Cobrar y entregar" }).click();
   await page.waitForURL(/\/pos$/);
   await expect(page.getByText(`Pedido ${folio}`).first()).toBeVisible();
 }
@@ -254,7 +254,7 @@ test("dos pedidos a la vez no usan el mismo cupón, y cancelar lo libera", async
 
   await loginPin(page, PIN.luis);
   await page.goto("/pedidos");
-  const card = page.getByRole("listitem").filter({ hasText: folio }).first();
+  const card = await openOrder(page, folio);
   await expect(card.getByTestId("pedido-descuento")).toContainText("−$20.00");
   await expect(card).toContainText("$180.00");
   await card.getByRole("button", { name: "Cancelar pedido" }).click();

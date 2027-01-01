@@ -6,6 +6,8 @@ import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { getTodayChecklists } from "@/lib/checklists";
 import { CHECKLISTS_ADMIN_HREF } from "@/lib/checklists-shared";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
+import { ModuleHeader } from "@/components/layout/module-screen";
+import { buttonVariants } from "@/components/ui/button";
 import { ChecklistBoard } from "@/components/checklists/checklist-board";
 
 export const metadata: Metadata = { title: "Checklists" };
@@ -21,21 +23,21 @@ export default async function ChecklistsPage() {
 
   return (
     <AuthenticatedShell isAdmin={isAdmin} employeeName={employee.name}>
-      <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 p-4 sm:p-6">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="text-xl font-semibold">Checklists</h1>
-            <p className="text-sm text-muted-foreground">
-              Marca cada punto al hacerlo. Queda quién lo hizo y a qué hora; las listas se reinician solas cada día o cada
-              semana.
-            </p>
-          </div>
-          {isAdmin && (
-            <Link href={CHECKLISTS_ADMIN_HREF} className="inline-flex min-h-11 items-center text-sm underline underline-offset-2">
-              Editar listas e historial
+      <ModuleHeader
+        title="Checklists"
+        description="Queda quién hizo cada punto y a qué hora."
+        action={
+          isAdmin && (
+            <Link
+              href={CHECKLISTS_ADMIN_HREF}
+              className={buttonVariants({ variant: "outline", className: "h-12 rounded-2xl bg-card px-5 text-base" })}
+            >
+              Editar listas
             </Link>
-          )}
-        </div>
+          )
+        }
+      />
+      <div className="px-4 pb-6 md:px-6">
         <ChecklistBoard employeeId={employee.id} lists={lists} />
       </div>
     </AuthenticatedShell>

@@ -21,18 +21,18 @@ Cada zona de envío puede tener **días de reparto**. Cuando los tiene, el clien
 
 ## Pedidos en línea (quien vende)
 
-- **Cada tarjeta muestra "Entregar el …".** Si la fecha ya pasó y el pedido sigue abierto, se ve en rojo con "(ya pasó)".
+- **Cada pedido muestra qué día se entrega.** Si la fecha ya pasó y sigue abierto, dice "Atrasado" y sube en la lista; primero van los que no se pudieron entregar.
 - **No se pudo entregar:** solo en pedidos con envío que ya están listos.
   - Se elige un motivo frecuente (no había nadie, no contestó, no se encontró la dirección, pidió cambiar el día) o se escribe otro.
   - El pedido sigue abierto con sus piezas apartadas y se cuenta el intento.
   - El botón de WhatsApp cambia a "Acordar otro día por WhatsApp", con el mensaje ya escrito.
-- **Reprogramar entrega** (o **Programar entrega** si no tenía fecha): cualquier día de hoy a 14 días. Se usa la fecha acordada con el cliente, aunque no sea día de reparto de la zona.
+- **Cambiar día** (**Elegir otro día** si no se pudo entregar): cualquier día de hoy a 14 días. Se usa la fecha acordada con el cliente, aunque no sea día de reparto de la zona.
   - Reprogramar quita el aviso de "no se pudo entregar". Los intentos fallidos siguen a la vista.
 - **Permiso:** las tres acciones usan el permiso de vender (VENTA_REALIZAR), como marcar listo.
 
 ## Hoja de ruta (`/pedidos/ruta`)
 
-- Se abre con el enlace "Hoja de ruta" en el menú de Pedidos en línea.
+- Se abre con el botón "Hoja de ruta", arriba en Pedidos en línea.
 - **Contenido:** los pedidos con envío abiertos del día, agrupados por zona. Cada parada trae folio, nombre, dirección, teléfono, piezas, notas y cuánto cobrar. Cada zona tiene su total.
 - **Navegación:** día anterior, hoy y día siguiente, hasta 14 días adelante. Botón **Imprimir** para el repartidor.
 - **Solo en la hoja de hoy,** y sin imprimirse, aparecen también:

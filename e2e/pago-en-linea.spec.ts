@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { db, expectSaleRegistered, hashPassword, loginAdmin, loginPin, PIN, stockOf, addFromProduct, openFold } from "./helpers";
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import { db, expectSaleRegistered, hashPassword, loginAdmin, loginPin, PIN, stockOf, addFromProduct, openFold, openOrder } from "./helpers";
 import { CLIP_MOCK_PORT, PUBLIC_PORT } from "../playwright.config";
 
 // Pago en línea con Clip (lib/online-payments.ts) contra un simulador local
@@ -144,7 +144,6 @@ async function available(request: APIRequestContext) {
   return variants[0].available as number;
 }
 
-const card = (page: Page, folio: string) => page.getByRole("listitem").filter({ hasText: folio }).first();
 
 test("apagado, la tienda sigue cobrando al recibir y rechaza pagos en línea", async ({ request, page }) => {
   const res = await request.post(`${PUBLIC}/api/tienda/pedido`, { data: orderData() });
@@ -243,9 +242,10 @@ test("comprar pagando en línea: va a Clip, regresa pagado y en caja no se cobra
   await loginPin(page, PIN.ana);
   await page.evaluate(() => localStorage.clear());
   await page.goto("/pedidos");
-  await expect(card(page, order.folio)).toContainText("Pagado en línea");
+  await expect(await openOrder(page, order.folio)).toContainText("Ya pagó en línea");
   const before = await stockOf(stockId);
-  await card(page, order.folio).getByRole("link", { name: "Entregar en caja" }).click();
+  await (await openOrder(page, order.folio)).getByRole("link", { name: "Entregar" }).click();
+  await page.waitForURL(/\/pos$/);
   await expect(page.getByText(`Pedido ${order.folio} cargado: ya está pagado en línea.`)).toBeVisible();
   await page.getByRole("button", { name: "Cobrar" }).click();
   const vale = page.getByTestId("vale-checkout");
@@ -260,7 +260,8 @@ test("comprar pagando en línea: va a Clip, regresa pagado y en caja no se cobra
 
   await page.evaluate(() => localStorage.clear());
   await page.goto("/pedidos");
-  await card(page, order.folio).getByRole("link", { name: "Entregar en caja" }).click();
+  await (await openOrder(page, order.folio)).getByRole("link", { name: "Entregar" }).click();
+  await page.waitForURL(/\/pos$/);
   await page.getByRole("button", { name: "Cobrar" }).click();
   await expect(vale).toContainText("paga $349.50");
   await page.getByRole("button", { name: /^Cobrar \$/ }).last().click();
@@ -306,7 +307,7 @@ test("si no paga a tiempo se cancela solo y la pieza vuelve a la tienda", async 
   await page.goto("/pedidos");
   await expect(page.getByText(folio)).toHaveCount(0);
   await page.goto("/pedidos?estado=pagos");
-  await expect(card(page, folio)).toContainText("No lo prepares todavía");
+  await expect(await openOrder(page, folio)).toContainText("No lo prepares todavía");
 
   checkout.status = "CHECKOUT_EXPIRED";
   await page.goto(`${PUBLIC}/tienda/pedido/${token}`);
@@ -352,7 +353,8 @@ test("con cupón: Clip cobra el total con descuento, vencer lo libera y en caja 
   await loginPin(page, PIN.ana);
   await page.evaluate(() => localStorage.clear());
   await page.goto("/pedidos");
-  await card(page, folio).getByRole("link", { name: "Entregar en caja" }).click();
+  await (await openOrder(page, folio)).getByRole("link", { name: "Entregar" }).click();
+  await page.waitForURL(/\/pos$/);
   await page.getByRole("button", { name: "Cobrar" }).click();
   await expect(page.getByTestId("vale-checkout")).toContainText("paga $314.55");
   await page.getByRole("button", { name: /^Cobrar \$/ }).last().click();
@@ -406,8 +408,8 @@ test("un pago que llega con el pedido ya cancelado queda por reembolsar", async 
 
   await loginAdmin(page);
   await page.goto("/pedidos?estado=pagos");
-  await expect(card(page, folio)).toContainText("Falta reembolsar");
-  await card(page, folio).getByRole("button", { name: "Reembolsar $349.50" }).click();
+  await expect(await openOrder(page, folio)).toContainText("Falta reembolsar");
+  await (await openOrder(page, folio)).getByRole("button", { name: "Reembolsar $349.50" }).click();
   await expect(page.getByText(`${folio}: reembolso hecho.`)).toBeVisible();
   expect(refunds.at(-1)).toMatchObject({ reference: { type: "receipt", id: "RTARDE1" }, amount: 349.5 });
   expect(await orderOf(folio)).toMatchObject({ onlinePayment: { status: "REEMBOLSADO" } });
@@ -421,7 +423,7 @@ test("cancelar un pedido pagado: pide permiso, reembolsa, y si Clip falla se pue
   await request.get(`${PUBLIC}/tienda/pedido/${token}`);
   expect((await orderOf(folio)).status).toBe("NUEVO");
   const cancel = async () => {
-    await card(page, folio).getByRole("button", { name: "Cancelar pedido" }).click();
+    await (await openOrder(page, folio)).getByRole("button", { name: "Cancelar pedido" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText("se le reembolsan $349.50");
     await dialog.getByLabel("Motivo").fill("Se maltrató la pieza");
@@ -453,7 +455,7 @@ test("cancelar un pedido pagado: pide permiso, reembolsa, y si Clip falla se pue
   // Sin respuesta: no se sabe si se hizo, y el doble clic no lo repite.
   await page.goto("/pedidos?estado=pagos");
   refundMode = "caido";
-  const button = card(page, folio).getByRole("button", { name: "Reembolsar $349.50" });
+  const button = (await openOrder(page, folio)).getByRole("button", { name: "Reembolsar $349.50" });
   await button.click();
   await expect(page.getByText(/No sabemos si Clip hizo el reembolso/).first()).toBeVisible();
   expect((await orderOf(folio)).onlinePayment!.status).toBe("REEMBOLSANDO");

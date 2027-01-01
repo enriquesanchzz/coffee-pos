@@ -5,8 +5,9 @@ import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
 import { listLayaways } from "@/lib/layaways";
+import { getPhotosByVariant } from "@/lib/pet-stock";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
-import { SectionLayout, SectionLinksNav } from "@/components/layout/section-nav";
+import { ModuleHeader, ModuleTabs } from "@/components/layout/module-screen";
 import { LayawayBoard } from "@/components/apartados/layaway-board";
 
 export const metadata: Metadata = { title: "Apartados" };
@@ -29,26 +30,37 @@ export default async function ApartadosPage({ searchParams }: { searchParams: Pr
     prisma.shift.findFirst({ where: { branchId: DEFAULT_BRANCH_ID, status: "ABIERTO" }, select: { id: true } }),
     hasPermission(employee.id, DEFAULT_BRANCH_ID, "VENTA_CANCELAR"),
   ]);
-  const overdue = current.key === "activos" ? layaways.filter((l) => l.daysLeft !== null && l.daysLeft < 0).length : 0;
-  const sections = SECTIONS.map((s) => ({ href: `/apartados?estado=${s.key}`, label: s.label }));
+  const [photos, activeCount] = await Promise.all([
+    getPhotosByVariant(layaways.flatMap((l) => l.items.map((i) => i.productVariantId))),
+    current.key === "activos"
+      ? layaways.length
+      : prisma.onlineOrder.count({ where: { kind: "APARTADO", status: { in: ["NUEVO", "LISTO"] } } }),
+  ]);
 
   return (
-    <AuthenticatedShell isAdmin={isAdmin} employeeName={employee.name}>
-      <SectionLayout
-        title="Apartados"
-        description={`Se hacen en el Punto de Venta con "Apartar". Las piezas quedan reservadas hasta que se entregan o se cancela el apartado.${
-          overdue > 0 ? ` ${overdue} ${overdue === 1 ? "ya venció" : "ya vencieron"}: llama al cliente o cancélalo.` : ""
-        }`}
-        nav={<SectionLinksNav label="Estado de los apartados" sections={sections} active={`/apartados?estado=${current.key}`} />}
-      >
-        <LayawayBoard
-          employeeId={employee.id}
-          layaways={layaways}
-          hasOpenShift={!!openShift}
-          canCancel={canCancel}
-          emptyText={current.key === "activos" ? "No hay apartados activos." : "Todavía no hay apartados cerrados."}
-        />
-      </SectionLayout>
+    <AuthenticatedShell isAdmin={isAdmin} employeeName={employee.name} contentClassName="overflow-hidden">
+      <LayawayBoard
+        key={current.key}
+        header={
+          <ModuleHeader title="Apartados">
+            <ModuleTabs
+              label="Estado de los apartados"
+              active={`/apartados?estado=${current.key}`}
+              tabs={SECTIONS.map((s) => ({
+                href: `/apartados?estado=${s.key}`,
+                label: s.label,
+                count: s.key === "activos" ? activeCount : undefined,
+              }))}
+            />
+          </ModuleHeader>
+        }
+        employeeId={employee.id}
+        layaways={layaways}
+        photos={photos}
+        isActiveList={current.key === "activos"}
+        hasOpenShift={!!openShift}
+        canCancel={canCancel}
+      />
     </AuthenticatedShell>
   );
 }

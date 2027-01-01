@@ -83,6 +83,17 @@ export async function getStorageLocationsByVariant(variantIds: string[]): Promis
   return Object.fromEntries(variants.flatMap((v) => (v.stockItem?.storageLocation ? [[v.id, v.stockItem.storageLocation]] : [])));
 }
 
+// Foto del producto por variante (solo las que tienen una), para reconocer
+// los artículos en Pedidos en línea y Apartados.
+export async function getPhotosByVariant(variantIds: string[]): Promise<Record<string, string>> {
+  if (variantIds.length === 0) return {};
+  const variants = await prisma.productVariant.findMany({
+    where: { id: { in: [...new Set(variantIds)] }, product: { imageUrl: { not: null } } },
+    select: { id: true, product: { select: { imageUrl: true } } },
+  });
+  return Object.fromEntries(variants.flatMap((v) => (v.product.imageUrl ? [[v.id, v.product.imageUrl]] : [])));
+}
+
 export async function getVariantStockInfo(stockItemIds: string[]): Promise<Map<string, VariantStockInfo>> {
   const result = new Map<string, VariantStockInfo>();
   if (stockItemIds.length === 0) return result;

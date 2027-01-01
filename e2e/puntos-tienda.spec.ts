@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { db, expectSaleRegistered, hashPassword, loginAdmin, loginPin, PIN, addFromProduct } from "./helpers";
+import { db, expectSaleRegistered, hashPassword, loginAdmin, loginPin, PIN, addFromProduct, openOrder } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Puntos del saldo en la tienda en línea (lib/online-order-points.ts): los
@@ -150,7 +150,7 @@ async function openInPos(page: Page, folio: string) {
   await loginPin(page, PIN.ana);
   await page.evaluate(() => localStorage.clear());
   await page.goto("/pedidos");
-  await page.getByRole("listitem").filter({ hasText: folio }).first().getByRole("link", { name: "Cobrar en caja" }).click();
+  await (await openOrder(page, folio)).getByRole("link", { name: "Cobrar y entregar" }).click();
   await page.waitForURL(/\/pos$/);
   await expect(page.getByText(`Pedido ${folio}`).first()).toBeVisible();
 }
@@ -376,7 +376,7 @@ test("dos pedidos a la vez no gastan el mismo saldo, y cancelar los regresa una 
 
   await loginPin(page, PIN.luis);
   await page.goto("/pedidos");
-  const card = page.getByRole("listitem").filter({ hasText: folio }).first();
+  const card = await openOrder(page, folio);
   await expect(card.getByTestId("pedido-descuento")).toContainText("−$20.00");
   await card.getByRole("button", { name: "Cancelar pedido" }).click();
   await page.getByLabel("Motivo").fill("No pasó");

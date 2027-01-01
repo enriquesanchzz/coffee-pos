@@ -116,7 +116,7 @@ type CartState = {
   activeTabId: string | null;
   setActiveTabId: (activeTabId: string | null) => void;
   // Pedido de la tienda en línea que se está cobrando (Pedidos en línea →
-  // "Cobrar en caja"): createSale lo marca entregado. Se suelta al limpiar.
+  // "Cobrar y entregar"): createSale lo marca entregado. Se suelta al limpiar.
   // prepaid: el vale con lo ya pagado (apartado o pago en línea).
   onlineOrder: OnlineOrderInCart | null;
   setOnlineOrder: (onlineOrder: OnlineOrderInCart | null) => void;

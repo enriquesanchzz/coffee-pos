@@ -3,268 +3,330 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import type { LayawayView } from "@/lib/layaways";
-import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { useBusinessSettings } from "@/components/layout/business-settings-context";
+import { primaryActionClass, secondaryActionClass, textActionClass } from "@/components/layout/module-classes";
+import {
+  BigAmount,
+  Chip,
+  EmptyState,
+  Fact,
+  Facts,
+  ListCard,
+  PanelLayout,
+  ProductPhoto,
+  SplitScreen,
+  usePanelSelection,
+} from "@/components/layout/module-screen";
+import { Alert } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Alert } from "@/components/ui/alert";
-import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useToast } from "@/components/ui/toast";
+import { cancelLayawayAction as cancelRaw } from "@/actions/layaways";
 import { withActionErrors } from "@/lib/action-result";
+import type { LayawayView } from "@/lib/layaways";
+import { dueText } from "@/lib/layaways-shared";
+import type { OrderChip } from "@/lib/order-board";
+import { layawayReminderHref } from "@/lib/sale-whatsapp";
+import { formatDayMonth, formatLongDate, formatShortDateTime } from "@/lib/time";
 import { formatCurrency } from "@/lib/utils";
-import { formatDate, formatDateTime } from "@/lib/time";
-import type { LayawayMethod } from "@/lib/layaways-shared";
-import {
-  addLayawayPaymentAction as addPaymentRaw,
-  cancelLayawayAction as cancelRaw,
-} from "@/actions/layaways";
+import { LayawayPaymentDialog } from "./layaway-payment-dialog";
 
-const addPayment = withActionErrors(addPaymentRaw);
 const cancelLayaway = withActionErrors(cancelRaw);
 
 const METHOD_LABELS: Record<string, string> = { EFECTIVO: "Efectivo", TARJETA: "Tarjeta", TRANSFERENCIA: "Transferencia", VALE: "Vale" };
-const METHOD_OPTIONS = [
-  { value: "EFECTIVO", label: "Efectivo" },
-  { value: "TARJETA", label: "Tarjeta" },
-  { value: "TRANSFERENCIA", label: "Transferencia" },
-] as const;
+
+function chipOf(l: LayawayView): OrderChip | null {
+  if (l.status === "ENTREGADO") return { label: "Entregado", tone: "ok" };
+  if (l.status === "CANCELADO") return { label: "Cancelado", tone: "plain" };
+  if (l.remaining === 0) return { label: "Liquidado", tone: "ok" };
+  if (l.daysLeft === null || !l.dueAt) return null;
+  return {
+    label: dueText(l.daysLeft) ?? `Vence el ${formatDayMonth(l.dueAt)}`,
+    tone: l.daysLeft < 0 ? "alert" : l.daysLeft <= 3 ? "honey" : "plain",
+  };
+}
 
 export function LayawayBoard({
+  header,
   employeeId,
   layaways,
+  photos,
+  isActiveList,
   hasOpenShift,
   canCancel,
-  emptyText,
 }: {
+  header: React.ReactNode;
   employeeId: string;
+  // Ya vienen por vencimiento: primero los vencidos (lib/layaways.ts).
   layaways: LayawayView[];
+  photos: Record<string, string>;
+  isActiveList: boolean;
   hasOpenShift: boolean;
   canCancel: boolean;
-  emptyText: string;
 }) {
-  if (layaways.length === 0) return <p className="text-sm text-muted-foreground">{emptyText}</p>;
+  const { selected, panelOpen, open, close } = usePanelSelection(layaways);
   return (
-    <ul className="grid gap-3 lg:grid-cols-2" data-testid="apartados">
-      {layaways.map((l) => (
-        <li key={l.id}>
-          <LayawayCard layaway={l} employeeId={employeeId} hasOpenShift={hasOpenShift} canCancel={canCancel} />
-        </li>
-      ))}
-    </ul>
+    <SplitScreen
+      header={header}
+      panelLabel="Apartado"
+      panelOpen={panelOpen}
+      onPanelClose={close}
+      panel={
+        selected && (
+          <LayawayPanel
+            key={selected.id}
+            layaway={selected}
+            photos={photos}
+            employeeId={employeeId}
+            hasOpenShift={hasOpenShift}
+            canCancel={canCancel}
+            onBack={close}
+          />
+        )
+      }
+    >
+      {layaways.length === 0 ? (
+        isActiveList ? (
+          <EmptyState title="Sin apartados activos" text="Para hacer uno, agrega el producto en Vender y toca Apartar.">
+            <Link href="/pos" className={buttonVariants({ className: "mt-2 h-14 rounded-2xl px-6 text-base" })}>
+              Ir a vender
+            </Link>
+          </EmptyState>
+        ) : (
+          <EmptyState title="Todavía no hay apartados cerrados" />
+        )
+      ) : (
+        <ul className="flex flex-col gap-3" data-testid="apartados">
+          {layaways.map((l) => {
+            const chip = chipOf(l);
+            const others = l.items.length - 1;
+            return (
+              <li key={l.id} data-testid={`apartado-${l.folio}`}>
+                <ListCard
+                  selected={l.id === selected?.id}
+                  onClick={() => open(l.id)}
+                  photo={photos[l.items[0]?.productVariantId]}
+                  title={l.customer.name}
+                  detail={`${l.folio} · ${l.items[0]?.label ?? ""}${others > 0 ? ` y ${others} más` : ""}`}
+                  amount={formatCurrency(l.status === "ACTIVO" ? l.remaining : l.total)}
+                  amountNote={l.status === "ACTIVO" ? "por pagar" : "total"}
+                >
+                  {(l.status === "ACTIVO" || chip) && (
+                    <span className="flex w-full flex-wrap items-center gap-x-3 gap-y-2">
+                      {l.status === "ACTIVO" && (
+                        <span aria-hidden="true" className="h-2 min-w-24 flex-1 overflow-hidden rounded-full bg-muted">
+                          <span
+                            className="block h-full rounded-full bg-nav-active"
+                            style={{ width: `${l.total > 0 ? Math.round((l.paid / l.total) * 100) : 0}%` }}
+                          />
+                        </span>
+                      )}
+                      {chip && <Chip tone={chip.tone}>{chip.label}</Chip>}
+                    </span>
+                  )}
+                </ListCard>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </SplitScreen>
   );
 }
 
-function dueBadge(l: LayawayView) {
-  if (l.status === "ENTREGADO") return <Badge variant="success">Entregado</Badge>;
-  if (l.status === "CANCELADO") return <Badge variant="outline">Cancelado</Badge>;
-  if (l.daysLeft === null) return null;
-  if (l.daysLeft < 0) return <Badge variant="destructive">Venció hace {-l.daysLeft} {-l.daysLeft === 1 ? "día" : "días"}</Badge>;
-  if (l.daysLeft <= 3) return <Badge variant="warning">Vence en {l.daysLeft} {l.daysLeft === 1 ? "día" : "días"}</Badge>;
-  return <Badge variant="secondary">Vence el {l.dueAt ? formatDate(l.dueAt) : ""}</Badge>;
-}
-
-function LayawayCard({
+function LayawayPanel({
   layaway: l,
+  photos,
   employeeId,
   hasOpenShift,
   canCancel,
+  onBack,
 }: {
   layaway: LayawayView;
+  photos: Record<string, string>;
   employeeId: string;
   hasOpenShift: boolean;
   canCancel: boolean;
+  onBack: () => void;
 }) {
   const router = useRouter();
   const notify = useToast();
+  const { publicSiteName } = useBusinessSettings();
   const [payOpen, setPayOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
-  const [amount, setAmount] = useState("");
-  const [method, setMethod] = useState<LayawayMethod>("EFECTIVO");
-  const [note, setNote] = useState("");
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const active = l.status === "ACTIVO";
+  const overdue = active && l.daysLeft !== null && l.daysLeft < 0;
+  const whatsAppHref = active
+    ? layawayReminderHref({
+        phone: l.customer.phone,
+        name: l.customer.name,
+        businessName: publicSiteName,
+        folio: l.folio,
+        items: l.items.map((i) => ({ name: i.label, quantity: i.quantity })),
+        remaining: l.remaining,
+        dueAt: l.dueAt,
+      })
+    : null;
+  const deliverHref = `/pos?pedido=${l.id}`;
 
-  function run(task: () => Promise<string>) {
+  function handleCancel() {
     setError(null);
     startTransition(async () => {
       try {
-        notify(await task());
-        setPayOpen(false);
+        const r = await cancelLayaway({ employeeId, orderId: l.id, reason });
+        notify(
+          r.voucherCode
+            ? `Apartado cancelado. ${formatCurrency(r.credit)} quedan como saldo a favor en el vale ${r.voucherCode}.`
+            : "Apartado cancelado."
+        );
         setCancelOpen(false);
-        setAmount("");
-        setReason("");
-        setNote("");
         router.refresh();
       } catch (err) {
-        setError(err instanceof Error ? err.message : "No se pudo guardar.");
+        setError(err instanceof Error ? err.message : "No se pudo cancelar.");
       }
     });
   }
 
-  return (
-    <Card data-testid={`apartado-${l.folio}`}>
-      <CardContent className="flex flex-col gap-3 pt-4">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <p className="flex flex-wrap items-center gap-2 font-semibold">
-              {l.folio}
-              {dueBadge(l)}
-            </p>
-            <p className="text-sm">
-              {l.customer.name}
-              {l.customer.phone && <span className="text-muted-foreground"> · {l.customer.phone}</span>}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {formatDateTime(l.createdAt)}
-              {l.createdBy && ` · lo hizo ${l.createdBy}`}
-            </p>
-          </div>
-          <dl className="grid grid-cols-3 gap-3 text-right text-sm">
-            <div>
-              <dt className="text-muted-foreground">Total</dt>
-              <dd className="font-semibold tabular-nums">{formatCurrency(l.total)}</dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Abonado</dt>
-              <dd className="font-semibold tabular-nums">{formatCurrency(l.paid)}</dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Resta</dt>
-              <dd className="font-semibold tabular-nums" data-testid="resta">
-                {formatCurrency(l.remaining)}
-              </dd>
-            </div>
-          </dl>
-        </div>
+  const actions = !active ? null : l.remaining > 0 ? (
+    <>
+      {!hasOpenShift && (
+        <p className="text-base">
+          Para recibir abonos,{" "}
+          <Link href="/caja" className="underline underline-offset-4">
+            abre un turno en Caja
+          </Link>
+          .
+        </p>
+      )}
+      <Link href={deliverHref} className={buttonVariants({ variant: "outline", className: secondaryActionClass })}>
+        Liquidar y entregar
+      </Link>
+      <Button className={primaryActionClass} onClick={() => setPayOpen(true)} disabled={!hasOpenShift}>
+        Abonar
+      </Button>
+    </>
+  ) : (
+    <Link href={deliverHref} className={buttonVariants({ className: primaryActionClass })}>
+      Entregar
+    </Link>
+  );
 
-        <ul className="text-sm">
-          {l.items.map((i, k) => (
-            <li key={k}>
-              {i.quantity} × {i.label} <span className="text-muted-foreground">({formatCurrency(i.unitPrice)} c/u)</span>
+  return (
+    <PanelLayout title={l.customer.name} folio={l.folio} onBack={onBack} actions={actions}>
+      {overdue && (
+        <p className="rounded-2xl bg-destructive/10 px-4 py-3 text-base">
+          Venció el {formatDayMonth(l.dueAt!)}. Llámale{canCancel ? " o cancélalo" : ""}.
+        </p>
+      )}
+      {active ? (
+        <BigAmount
+          testId="resta"
+          label={l.remaining > 0 ? "Le queda por pagar" : "Liquidado"}
+          value={formatCurrency(l.remaining)}
+          note={`Lleva ${formatCurrency(l.paid)} de ${formatCurrency(l.total)}`}
+          tone={l.remaining > 0 ? "honey" : "ok"}
+        />
+      ) : (
+        <BigAmount label={l.status === "ENTREGADO" ? "Entregado" : "Cancelado"} value={formatCurrency(l.total)} tone="plain" />
+      )}
+      {l.status === "CANCELADO" && l.credit > 0 && l.voucherCode && (
+        <p className="rounded-2xl bg-warning-muted px-4 py-3 text-base">
+          Saldo a favor de {formatCurrency(l.credit)} en el vale <span className="font-mono">{l.voucherCode}</span>.
+        </p>
+      )}
+
+      <Facts>
+        {active && l.dueAt && <Fact label={overdue ? "Venció" : "Vence"}>{formatLongDate(l.dueAt)}</Fact>}
+        {l.customer.phone && <Fact label="WhatsApp">{l.customer.phone}</Fact>}
+        <Fact label="Apartó">
+          {formatShortDateTime(l.createdAt)}
+          {l.createdBy && ` · ${l.createdBy}`}
+        </Fact>
+        {l.cancelReason && <Fact label="Motivo">{l.cancelReason}</Fact>}
+      </Facts>
+
+      <ul aria-label="Artículos" className="flex flex-col divide-y divide-border border-y border-border">
+        {l.items.map((i, k) => (
+          <li key={k} className="flex items-center gap-3 py-2.5 text-base">
+            <ProductPhoto url={photos[i.productVariantId]} />
+            <span className="min-w-0 flex-1 break-words font-medium">
+              {i.quantity} × {i.label}
+            </span>
+            <span className="tabular-nums">{formatCurrency(i.unitPrice * i.quantity)}</span>
+          </li>
+        ))}
+      </ul>
+
+      <section aria-labelledby="abonos">
+        <h3 id="abonos" className="text-base font-semibold">
+          Abonos
+        </h3>
+        <ul className="divide-y divide-border">
+          {l.payments.map((p) => (
+            <li key={p.id} className="flex justify-between gap-3 py-2 text-base">
+              <span className="min-w-0 break-words">
+                {METHOD_LABELS[p.method]}
+                {p.note && ` · ${p.note}`}
+                <span className="block text-sm text-muted-foreground">
+                  {formatShortDateTime(p.createdAt)} · {p.employee}
+                </span>
+              </span>
+              <span className="tabular-nums">{formatCurrency(p.amount)}</span>
             </li>
           ))}
         </ul>
+      </section>
 
-        <details className="text-sm">
-          <summary className="cursor-pointer text-muted-foreground">
-            {l.payments.length} {l.payments.length === 1 ? "abono" : "abonos"}
-          </summary>
-          <ul className="mt-1 flex flex-col gap-0.5">
-            {l.payments.map((p) => (
-              <li key={p.id} className="flex justify-between gap-2">
-                <span>
-                  {formatDateTime(p.createdAt)} · {METHOD_LABELS[p.method]}
-                  {p.note && ` (${p.note})`} · {p.employee}
-                </span>
-                <span className="tabular-nums">{formatCurrency(p.amount)}</span>
-              </li>
-            ))}
-          </ul>
-        </details>
-
-        {l.status === "CANCELADO" && (
-          <p className="text-sm text-muted-foreground">
-            Motivo: {l.cancelReason}.{" "}
-            {l.credit > 0 && l.voucherCode && (
-              <>
-                Saldo a favor de {formatCurrency(l.credit)} en el vale <span className="font-mono">{l.voucherCode}</span>.
-              </>
-            )}
-          </p>
-        )}
-
-        {active && (
-          <div className="flex flex-wrap gap-2">
-            <Button className="h-11" onClick={() => setPayOpen(true)} disabled={!hasOpenShift} title={hasOpenShift ? undefined : "Abre un turno en Caja"}>
-              Abonar
-            </Button>
-            <Link href={`/pos?pedido=${l.id}`} className={buttonVariants({ variant: "outline", className: "h-11" })}>
-              {l.remaining > 0 ? "Liquidar y entregar" : "Entregar"}
-            </Link>
-            {canCancel && (
-              <Button variant="ghost" className="h-11" onClick={() => setCancelOpen(true)}>
-                Cancelar
-              </Button>
-            )}
-          </div>
-        )}
-        {active && !hasOpenShift && <p className="text-xs text-muted-foreground">Para recibir abonos, abre un turno en Caja.</p>}
-      </CardContent>
-
-      <Dialog open={payOpen} onOpenChange={setPayOpen} title={`Abono a ${l.folio}`}>
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            run(async () => {
-              const r = await addPayment({
-                employeeId,
-                orderId: l.id,
-                payment: { method, amount: Number(amount), note: method === "TRANSFERENCIA" ? note : undefined },
-              });
-              return r.remaining > 0 ? `Abono guardado. Resta ${formatCurrency(r.remaining)}.` : "Abono guardado. Ya está liquidado: entrégalo en caja.";
-            });
-          }}
-        >
-          <p className="text-sm">
-            Resta <span className="font-semibold">{formatCurrency(l.remaining)}</span>.{" "}
-            <button type="button" className="underline" onClick={() => setAmount(l.remaining.toFixed(2))}>
-              Liquidar todo
-            </button>
-          </p>
-          <div className="flex flex-col gap-1">
-            <Label htmlFor={`abono-${l.id}`}>Monto del abono</Label>
-            <Input id={`abono-${l.id}`} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className="h-11" required />
-          </div>
-          <div className="flex flex-col gap-1">
-            <span className="text-sm font-medium">Forma de pago</span>
-            <SegmentedControl label="Forma de pago del abono" options={METHOD_OPTIONS} value={method} onChange={setMethod} />
-          </div>
-          {method === "TRANSFERENCIA" && (
-            <div className="flex flex-col gap-1">
-              <Label htmlFor={`abono-ref-${l.id}`}>Banco o referencia (opcional)</Label>
-              <Input id={`abono-ref-${l.id}`} value={note} onChange={(e) => setNote(e.target.value)} className="h-11" maxLength={120} />
-            </div>
+      {active && (whatsAppHref || canCancel) && (
+        <div className="flex flex-wrap gap-x-5">
+          {whatsAppHref && (
+            <a href={whatsAppHref} target="_blank" rel="noopener noreferrer" className={textActionClass}>
+              Escribirle por WhatsApp
+            </a>
           )}
-          {error && <Alert variant="error">{error}</Alert>}
-          <Button type="submit" className="h-11" disabled={isPending}>
-            {isPending ? "Guardando…" : "Guardar abono"}
-          </Button>
-        </form>
-      </Dialog>
+          {canCancel && (
+            <button type="button" className={textActionClass} onClick={() => setCancelOpen(true)}>
+              Cancelar apartado
+            </button>
+          )}
+        </div>
+      )}
+
+      <LayawayPaymentDialog layaway={l} employeeId={employeeId} open={payOpen} onOpenChange={setPayOpen} />
 
       <Dialog open={cancelOpen} onOpenChange={setCancelOpen} title={`Cancelar ${l.folio}`}>
         <form
           className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
-            run(async () => {
-              const r = await cancelLayaway({ employeeId, orderId: l.id, reason });
-              return r.voucherCode
-                ? `Apartado cancelado. ${formatCurrency(r.credit)} quedan como saldo a favor en el vale ${r.voucherCode}.`
-                : "Apartado cancelado.";
-            });
+            handleCancel();
           }}
         >
-          <p className="text-sm">
-            Las piezas vuelven a la venta. Lo abonado ({formatCurrency(l.paid)}) queda como saldo a favor del cliente en un vale que se
-            cobra en caja.
+          <p className="text-base">
+            Las piezas vuelven a la venta. Lo abonado ({formatCurrency(l.paid)}) queda como saldo a favor en un vale.
           </p>
           <div className="flex flex-col gap-1">
             <Label htmlFor={`cancelar-${l.id}`}>Motivo</Label>
-            <Input id={`cancelar-${l.id}`} value={reason} onChange={(e) => setReason(e.target.value)} className="h-11" maxLength={200} required />
+            <Input
+              id={`cancelar-${l.id}`}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              className="h-12 rounded-2xl text-base"
+              maxLength={200}
+              required
+            />
           </div>
           {error && <Alert variant="error">{error}</Alert>}
-          <Button type="submit" variant="destructive" className="h-11" disabled={isPending}>
+          <Button type="submit" variant="destructive" className="h-12 rounded-2xl text-base" disabled={isPending || !reason.trim()}>
             {isPending ? "Cancelando…" : "Cancelar apartado"}
           </Button>
         </form>
       </Dialog>
-    </Card>
+    </PanelLayout>
   );
 }

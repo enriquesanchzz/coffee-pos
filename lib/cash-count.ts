@@ -54,3 +54,8 @@ export function countedCashTotal(pieces: Record<string, string>): number {
 export function isLongShift(hoursOpen: number, warnHours: number): boolean {
   return warnHours > 0 && hoursOpen >= warnHours;
 }
+
+// "26 horas", "14 días": cuánto lleva abierta la caja.
+export function openForText(hoursOpen: number): string {
+  return hoursOpen >= 48 ? `${Math.floor(hoursOpen / 24)} días` : `${hoursOpen} ${hoursOpen === 1 ? "hora" : "horas"}`;
+}

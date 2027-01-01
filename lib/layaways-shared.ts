@@ -58,6 +58,13 @@ export function daysLeft(dueAt: Date, now: Date = new Date()) {
   return Math.ceil((dueAt.getTime() - now.getTime()) / (24 * 60 * 60 * 1000));
 }
 
+// "Venció hace 2 días", "Vence en 3 días"; null si falta más (va la fecha).
+export function dueText(days: number): string | null {
+  if (days < 0) return `Venció hace ${-days} ${days === -1 ? "día" : "días"}`;
+  if (days > 3) return null;
+  return days < 1 ? "Vence hoy" : `Vence en ${days} ${days === 1 ? "día" : "días"}`;
+}
+
 function formatMx(n: number) {
   return `$${n.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }

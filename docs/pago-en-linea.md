@@ -18,7 +18,7 @@ Las claves se guardan cifradas con `SESSION_SECRET`. Si esa variable cambia, hay
 
 - **30 minutos para pagar.** Mientras tanto sus piezas quedan apartadas. Si no paga, el pedido se cancela solo, no se le cobra y las piezas vuelven a la tienda.
 - **No lo prepares hasta que diga "Pagado en línea".** Los que esperan pago están en *Pedidos en línea → Pagos en línea*, no en *Por atender*. El WhatsApp, el Slack y el aviso en el POS salen cuando el pago se confirma.
-- **Al entregar:** *Entregar en caja* carga el pedido con su pago ya aplicado. La venta queda registrada con un vale por lo pagado y no se cobra de nuevo; si alguien quita ese pago, la caja no deja cobrar.
+- **Al entregar:** *Entregar* carga el pedido con su pago ya aplicado. La venta queda registrada con un vale por lo pagado y no se cobra de nuevo; si alguien quita ese pago, la caja no deja cobrar.
 - **Hoja de ruta:** en vez de "Cobrar $…" dice "Ya pagó en línea".
 - **Solo tarjeta.** Sin OXXO ni efectivo: tardan en confirmarse y no se pueden reembolsar por aquí.
 

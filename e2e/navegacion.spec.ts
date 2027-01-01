@@ -96,7 +96,7 @@ test("menú de Caja en el POS: movimiento, ticket de apertura y corte", async ({
   await movement.getByRole("button", { name: "Ingreso" }).click();
   await movement.getByLabel("Monto").fill("5");
   await movement.getByLabel("Motivo").fill("Prueba del menú de caja");
-  await movement.getByRole("button", { name: "Registrar movimiento" }).click();
+  await movement.getByRole("button", { name: /^Registrar ingreso de/ }).click();
   await expect(page.getByText("Ingreso registrado.")).toBeVisible();
   expect(await db.cashMovement.count()).toBe(before + 1);
 

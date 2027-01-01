@@ -48,7 +48,7 @@ test("el cajero marca los puntos; quedan su nombre, la hora y el periodo", async
   await page.getByRole("navigation").getByRole("link", { name: "Checklists" }).first().click();
   await expect(page.getByRole("heading", { name: "Checklists", level: 1 })).toBeVisible();
   // Luis no es administrador: no ve el editor.
-  await expect(page.getByRole("link", { name: "Editar listas e historial" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Editar listas" })).toHaveCount(0);
 
   const card = page.getByTestId(`checklist-${dailyId}`);
   await expect(card).toContainText(/Hoy, /);
@@ -70,7 +70,7 @@ test("el cajero marca los puntos; quedan su nombre, la hora y el periodo", async
   const weeklyCard = page.getByTestId(`checklist-${weeklyId}`);
   await expect(weeklyCard).toContainText("Esta semana");
   await weeklyCard.getByLabel("Revisar caducidades").check();
-  await expect(weeklyCard.getByTestId("checklist-avance")).toHaveText("1 de 1");
+  await expect(weeklyCard.getByTestId("checklist-avance")).toHaveText("Completa");
 
   const today = zonedDateKey(new Date());
   await expect.poll(savedChecks).toEqual(
