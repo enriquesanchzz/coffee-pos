@@ -11,7 +11,7 @@ const variantClasses: Record<Variant, string> = {
   default: "bg-primary text-primary-foreground",
   secondary: "bg-secondary text-secondary-foreground",
   outline: "border border-border text-foreground",
-  destructive: "bg-destructive text-destructive-foreground",
+  destructive: "bg-destructive-solid text-destructive-foreground",
   success: "bg-success text-success-foreground",
   warning: "bg-warning-muted text-warning ring-1 ring-inset ring-warning/40",
 };

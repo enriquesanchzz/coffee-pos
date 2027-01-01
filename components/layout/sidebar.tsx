@@ -96,7 +96,7 @@ export function Sidebar({
             <span
               data-testid="pedidos-nuevos"
               aria-hidden="true"
-              className="absolute -right-3.5 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-xs font-semibold tabular-nums text-destructive-foreground"
+              className="absolute -right-3.5 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive-solid px-1 text-xs font-semibold tabular-nums text-destructive-foreground"
             >
               {newOrders}
             </span>
