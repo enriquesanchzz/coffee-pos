@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { db, loginAdmin } from "./helpers";
 import { monthRange, shiftMonth } from "../lib/expense-shared";
 import { MIN_SALES_FOR_STAFFING } from "../lib/peak-hours-shared";
@@ -7,9 +7,6 @@ import { addDaysToKey, zonedDateKey, zonedStartOfDay } from "../lib/time";
 
 // Reportes: periodo en pastillas, la resta de Utilidad y el aviso de Horas
 // pico con pocas ventas.
-const money = (text: string) => Number(text.replace("−", "-").replace(/[$,]/g, ""));
-const amount = async (page: Page, testId: string) => money(await page.getByTestId(testId).innerText());
-
 const PAGES = [
   "/reportes?view=utilidad",
   "/reportes?view=estadisticas",
@@ -50,42 +47,68 @@ test("el periodo se elige con un toque y queda en la dirección", async ({ page 
 });
 
 test("Utilidad resta paso a paso hasta la utilidad neta", async ({ page }) => {
-  await loginAdmin(page);
-  const today = zonedDateKey(new Date());
-  // Una venta sin costo registrado, para que salga su renglón.
-  const shift = await db.shift.findFirstOrThrow();
+  // Un día de 2002 que ninguna otra prueba usa: hay pruebas que registran
+  // ventas de hoy sin productos, y esas no cuadran con sus renglones.
+  const stamp = Date.now();
+  const day = addDaysToKey("2002-01-01", stamp % 300);
+  const at = new Date(zonedStartOfDay(day).getTime() + 12 * 3_600_000);
+  const { branchId, cashierId } = await db.shift.findFirstOrThrow();
   const category = await db.productCategory.findFirstOrThrow();
-  const product = await db.product.create({
-    data: { name: `Sin costo ${Date.now()}`, categoryId: category.id, type: "REVENTA_DIRECTA", variants: { create: { name: "Única", price: 75 } } },
-    include: { variants: true },
-  });
-  const sale = await db.sale.create({
+  const stockCategory = await db.ingredientCategory.findFirstOrThrow();
+  const supplier = await db.supplier.create({ data: { name: `Proveedor utilidad ${stamp}` } });
+  const item = await db.ingredient.create({
     data: {
-      branchId: shift.branchId,
-      shiftId: shift.id,
-      employeeId: shift.cashierId,
-      subtotal: 75,
-      total: 75,
-      items: { create: { productVariantId: product.variants[0].id, quantity: 1, unitPrice: 75, lineTotal: 75 } },
+      name: `Con costo ${stamp}`,
+      categoryId: stockCategory.id,
+      kind: "ATOMICO",
+      baseUnit: "PIEZA",
+      purchaseUnit: "PIEZA",
+      suppliers: { create: { supplierId: supplier.id, cost: 40, costUnit: "PIEZA", isSelected: true } },
     },
   });
+  const product = (name: string, price: number, stockItemId?: string) =>
+    db.product.create({
+      data: { name: `${name} ${stamp}`, categoryId: category.id, type: "REVENTA_DIRECTA", isActive: false, variants: { create: { name: "Única", price, stockItemId } } },
+      include: { variants: true },
+    });
+  const costed = await product("Con costo", 100, item.id);
+  const uncosted = await product("Sin costo", 75);
+  const shift = await db.shift.create({ data: { branchId, cashierId, type: "MATUTINO", status: "CERRADO", openedAt: at, closedAt: at } });
+  const sale = await db.sale.create({
+    data: {
+      branchId,
+      shiftId: shift.id,
+      employeeId: cashierId,
+      subtotal: 175,
+      total: 175,
+      createdAt: at,
+      items: {
+        create: [
+          { productVariantId: costed.variants[0].id, quantity: 1, unitPrice: 100, lineTotal: 100 },
+          { productVariantId: uncosted.variants[0].id, quantity: 1, unitPrice: 75, lineTotal: 75 },
+        ],
+      },
+    },
+  });
+  const expense = await db.expense.create({
+    data: { branchId, date: new Date(`${day}T00:00:00Z`), category: "SERVICIOS", description: `Luz ${stamp}`, amount: 10, paymentMethod: "TRANSFERENCIA", createdById: cashierId },
+  });
   try {
-    await page.goto(`/reportes?view=utilidad&from=${today}&to=${today}`);
-    const sold = await amount(page, "utilidad-ingresos");
-    const uncosted = await amount(page, "utilidad-sin-costo");
-    const cost = await amount(page, "utilidad-costo");
-    const margin = await amount(page, "utilidad-margen");
-    const expenses = await amount(page, "utilidad-gastos");
-    const net = await amount(page, "utilidad-neta-monto");
-    expect(uncosted).toBeLessThanOrEqual(-75);
-    // Cada renglón ya viene redondeado a centavos.
-    expect(Math.abs(sold + uncosted + cost - margin)).toBeLessThan(0.03);
-    expect(Math.abs(margin + expenses - net)).toBeLessThan(0.02);
+    await loginAdmin(page);
+    await page.goto(`/reportes?view=utilidad&from=${day}&to=${day}`);
+    await expect(page.getByTestId("utilidad-ingresos")).toHaveText("$175.00");
+    await expect(page.getByTestId("utilidad-sin-costo")).toHaveText("−$75.00");
+    await expect(page.getByTestId("utilidad-costo")).toHaveText("−$40.00");
+    await expect(page.getByTestId("utilidad-margen")).toHaveText("$60.00");
+    await expect(page.getByTestId("utilidad-margen-pct")).toHaveText("60.0%");
+    await expect(page.getByTestId("utilidad-gastos")).toHaveText("−$10.00");
+    await expect(page.getByTestId("utilidad-neta-monto")).toHaveText("$50.00");
+    await expect(page.getByTestId("aviso-sin-costo")).toContainText("Falta el costo de 1 producto");
   } finally {
+    await db.expense.delete({ where: { id: expense.id } });
     await db.saleItem.deleteMany({ where: { saleId: sale.id } });
     await db.sale.delete({ where: { id: sale.id } });
-    await db.productVariant.deleteMany({ where: { productId: product.id } });
-    await db.product.delete({ where: { id: product.id } });
+    await db.shift.delete({ where: { id: shift.id } });
   }
 });
 
