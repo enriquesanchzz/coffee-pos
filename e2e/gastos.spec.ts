@@ -53,7 +53,7 @@ test("registrar un gasto fijo y verlo restado en la utilidad neta", async ({ pag
   await expect(card.getByTestId("utilidad-gastos")).toHaveText(
     `−${upToToday.toLocaleString("es-MX", { style: "currency", currency: "MXN" })}`
   );
-  await expect(card.getByText("Renta:")).toBeVisible();
+  await expect(card.getByText(/Renta: \$/)).toBeVisible();
 });
 
 test("copiar los gastos fijos del mes anterior una sola vez", async ({ page }) => {

@@ -1,26 +1,30 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireAdminPage } from "@/lib/admin-page";
 import { hasPermission } from "@/lib/permissions";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { visibleReportSections } from "@/lib/navigation";
 import { getPeakHours } from "@/lib/peak-hours";
-import { PEAK_HOURS_HREF, PEAK_PERIODS, WEEKDAYS, WEEKDAY_NAMES, hourLabel, slotLabel, type HeatCell } from "@/lib/peak-hours-shared";
+import { MIN_SALES_FOR_STAFFING, PEAK_HOURS_HREF, PEAK_PERIODS, WEEKDAYS, WEEKDAY_NAMES, hourLabel, slotLabel, type HeatCell } from "@/lib/peak-hours-shared";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { SectionLayout, SectionLinksNav } from "@/components/layout/section-nav";
-import { StatCard } from "@/components/ui/stat-card";
-import { cn, formatCurrency } from "@/lib/utils";
+import { ModuleTabs } from "@/components/layout/module-screen";
+import { sectionContentClass } from "@/components/layout/module-classes";
+import { BarList } from "@/components/reportes/charts";
+import { ReportCard, ReportNotice, ReportStat, ReportStats, ScrollArea, reportListClass, reportRowClass } from "@/components/reportes/report-parts";
+import { cn, formatCurrency, pluralize } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Horas pico · Reportes" };
 
+// De miel claro a la tinta de la barra; en oscuro, de menos a más miel.
 const LEVEL_CLASS: Record<HeatCell["level"], string> = {
-  0: "bg-muted/40 text-muted-foreground",
-  1: "bg-primary/15",
-  2: "bg-primary/35",
-  3: "bg-primary/60 text-primary-foreground",
-  4: "bg-primary text-primary-foreground",
+  0: "bg-muted/60 text-muted-foreground",
+  1: "bg-warning-muted dark:bg-nav-active/20",
+  2: "bg-nav-active text-nav-active-foreground dark:bg-nav-active/40 dark:text-foreground",
+  3: "bg-primary/75 text-primary-foreground dark:bg-nav-active/80 dark:text-nav-active-foreground",
+  4: "bg-primary text-primary-foreground dark:bg-nav-active dark:text-nav-active-foreground",
 };
+const EMPTY = "Todavía no hay ventas en este periodo.";
 
 const num = (n: number) => n.toLocaleString("es-MX", { maximumFractionDigits: 1 });
 
@@ -38,6 +42,8 @@ export default async function HorasPicoPage({ searchParams }: { searchParams: Pr
   const { dias } = await searchParams;
   const days = (PEAK_PERIODS as readonly number[]).includes(Number(dias)) ? Number(dias) : 28;
   const data = await getPeakHours(days);
+  const weeks = days / 7;
+  const reliable = data.totalSales >= MIN_SALES_FOR_STAFFING;
   const hours = Array.from({ length: data.lastHour - data.firstHour + 1 }, (_, i) => data.firstHour + i);
   const cell = (weekday: number, hour: number) => data.cells.find((c) => c.weekday === weekday && c.hour === hour)!;
 
@@ -52,169 +58,177 @@ export default async function HorasPicoPage({ searchParams }: { searchParams: Pr
             active={PEAK_HOURS_HREF}
           />
         }
+        header={
+          <ModuleTabs
+            label="Periodo"
+            active={`${PEAK_HOURS_HREF}?dias=${days}`}
+            tabs={PEAK_PERIODS.map((d) => ({ href: `${PEAK_HOURS_HREF}?dias=${d}`, label: `${d / 7} semanas` }))}
+          />
+        }
       >
-        <div className="flex max-w-6xl flex-col gap-6 p-4 md:px-6">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-semibold">Horas pico</h2>
-              <p className="text-sm text-muted-foreground">
-                Ventas promedio por semana en cada día y hora, y cómo rinde cada cajero. Para acomodar turnos donde hay más gente.
-              </p>
-            </div>
-            <nav aria-label="Periodo" className="flex gap-1">
-              {PEAK_PERIODS.map((d) => (
-                <Link
-                  key={d}
-                  href={`${PEAK_HOURS_HREF}?dias=${d}`}
-                  aria-current={d === days ? "page" : undefined}
-                  className={cn(
-                    "inline-flex min-h-11 items-center rounded-md border px-3 text-sm",
-                    d === days ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-muted"
-                  )}
-                >
-                  {d / 7} semanas
-                </Link>
-              ))}
-            </nav>
-          </div>
+        <div className={sectionContentClass}>
+          <h2 className="sr-only">Horas pico</h2>
+          {data.totalSales > 0 && !reliable && (
+            <ReportNotice testId="horas-aviso">
+              {data.totalSales === 1 ? "Es 1 venta" : `Son ${data.totalSales} ventas`} en {weeks} semanas: todavía muy pocas para acomodar turnos.
+            </ReportNotice>
+          )}
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="horas-resumen">
-            <StatCard label="Ventas por semana" value={num(data.salesPerWeek)} hint={`${data.totalSales} en ${days / 7} semanas`} />
-            <StatCard
-              label="Día más fuerte"
-              value={data.bestDay ? WEEKDAY_NAMES[data.bestDay.weekday] : "—"}
-              hint={data.bestDay ? `${num(data.bestDay.sales)} ventas por semana` : undefined}
+          <ReportStats testId="horas-resumen" className={reliable ? "md:grid-cols-[3fr_2fr_2fr_2fr]" : "md:grid-cols-[3fr_2fr_2fr]"}>
+            <ReportStat
+              main
+              label="Día con más ventas"
+              value={<span className="inline-block first-letter:uppercase">{data.bestDay ? WEEKDAY_NAMES[data.bestDay.weekday] : "—"}</span>}
+              note={data.bestDay ? pluralize(data.bestDay.sales, "venta") : undefined}
             />
-            <StatCard
-              label="Hora más fuerte"
-              value={data.bestHour ? `${hourLabel(data.bestHour.hour)}–${hourLabel(data.bestHour.hour + 1)}` : "—"}
-              hint={data.bestHour ? `${num(data.bestHour.sales)} ventas por semana` : undefined}
+            <ReportStat
+              label="Hora con más ventas"
+              value={data.bestHour ? hourLabel(data.bestHour.hour) : "—"}
+              note={data.bestHour ? pluralize(data.bestHour.sales, "venta") : undefined}
             />
-            <StatCard
-              label="Para reforzar"
-              value={String(data.reinforce.length)}
-              hint="Horas fuertes con una sola persona cobrando"
-            />
-          </div>
-
-          <section className="flex flex-col gap-2">
-            <h3 className="text-base font-semibold">Mapa de calor</h3>
-            {data.totalSales === 0 ? (
-              <p className="text-sm text-muted-foreground">Todavía no hay ventas en este periodo.</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="border-separate border-spacing-0.5 text-xs" aria-label="Ventas por día y hora">
-                  <thead>
-                    <tr>
-                      <th className="sr-only">Día</th>
-                      {hours.map((h) => (
-                        <th key={h} scope="col" className="px-1 font-normal text-muted-foreground">
-                          {h}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {WEEKDAYS.map((label, weekday) => (
-                      <tr key={label}>
-                        <th scope="row" className="pr-2 text-left font-medium">
-                          {label}
-                        </th>
-                        {hours.map((h) => {
-                          const c = cell(weekday, h);
-                          const title = `${slotLabel(weekday, h)}: ${num(c.sales)} ventas por semana, ${formatCurrency(c.revenue)}${c.cashiers ? `, ${num(c.cashiers)} cajero(s)` : ""}`;
-                          return (
-                            <td
-                              key={h}
-                              title={title}
-                              aria-label={title}
-                              data-level={c.level}
-                              className={cn("h-8 min-w-9 rounded text-center tabular-nums", LEVEL_CLASS[c.level])}
-                            >
-                              {c.sales > 0 ? num(c.sales) : ""}
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+            <ReportStat label="Por semana" value={num(data.salesPerWeek)} note={`ventas · ${data.totalSales} en total`} />
+            {reliable && (
+              <ReportStat className="max-md:col-span-2" label="Para reforzar" value={data.reinforce.length} note="Horas fuertes con una sola persona cobrando" />
             )}
-            <p className="text-xs text-muted-foreground">Cada cuadro: ventas promedio por semana. Más oscuro, más ventas. Pasa el dedo o el cursor para ver el importe.</p>
-          </section>
+          </ReportStats>
+
+          <ReportCard title="Ventas por día y hora">
+            {data.totalSales === 0 ? (
+              <p className="text-base text-muted-foreground">{EMPTY}</p>
+            ) : (
+              <>
+                <p id="horas-descripcion" hidden>
+                  {data.bestDay && `Día con más ventas: ${WEEKDAY_NAMES[data.bestDay.weekday]}, ${pluralize(data.bestDay.sales, "venta")}. `}
+                  {data.bestHour && `Hora con más ventas: ${hourLabel(data.bestHour.hour)}, ${pluralize(data.bestHour.sales, "venta")}.`}
+                </p>
+                <ScrollArea label="Mapa de ventas por día y hora">
+                  <table className="w-full border-separate border-spacing-1 text-sm" aria-label="Ventas por día y hora" aria-describedby="horas-descripcion">
+                    <thead>
+                      <tr>
+                        <th scope="col" className="sticky left-0 z-10 bg-card">
+                          <span className="sr-only">Día</span>
+                        </th>
+                        {hours.map((h) => (
+                          <th key={h} scope="col" className="px-1 font-normal text-muted-foreground">
+                            {h}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {WEEKDAYS.map((label, weekday) => (
+                        <tr key={label}>
+                          <th scope="row" className="sticky left-0 z-10 bg-card pr-2 text-left font-medium">
+                            {label}
+                          </th>
+                          {hours.map((h) => {
+                            const c = cell(weekday, h);
+                            const title = `${slotLabel(weekday, h)}: ${pluralize(c.sales, "venta")}, ${formatCurrency(c.revenue)}${c.cashiers ? `, ${num(c.cashiers)} cajero(s)` : ""}`;
+                            return (
+                              <td
+                                key={h}
+                                title={title}
+                                aria-label={title}
+                                data-level={c.level}
+                                className={cn("h-10 min-w-10 rounded-lg text-center font-semibold tabular-nums", LEVEL_CLASS[c.level])}
+                              >
+                                {c.sales || ""}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </ScrollArea>
+              </>
+            )}
+          </ReportCard>
 
           {data.peaks.length > 0 && (
-            <section className="grid gap-4 sm:grid-cols-2">
-              <div className="flex flex-col gap-2">
-                <h3 className="text-base font-semibold">Horas más fuertes</h3>
-                <ol className="flex flex-col gap-1 text-sm" aria-label="Horas más fuertes">
+            <div className={cn("grid gap-4", reliable && "lg:grid-cols-2")}>
+              <ReportCard title="Horas más fuertes">
+                <ol className={reportListClass} aria-label="Horas más fuertes">
                   {data.peaks.map((p) => (
-                    <li key={`${p.weekday}-${p.hour}`} className="flex justify-between gap-3">
+                    <li key={`${p.weekday}-${p.hour}`} className={reportRowClass}>
                       <span className="first-letter:uppercase">{slotLabel(p.weekday, p.hour)}</span>
-                      <span className="tabular-nums text-muted-foreground">{num(p.sales)} ventas</span>
+                      <span className="flex-shrink-0 font-semibold tabular-nums">{pluralize(p.sales, "venta")}</span>
                     </li>
                   ))}
                 </ol>
-              </div>
-              <div className="flex flex-col gap-2" data-testid="horas-reforzar">
-                <h3 className="text-base font-semibold">Para reforzar</h3>
-                {data.reinforce.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">En las horas fuertes normalmente cobra más de una persona.</p>
-                ) : (
-                  <ul className="flex flex-col gap-1 text-sm">
-                    {data.reinforce.slice(0, 6).map((c) => (
-                      <li key={`${c.weekday}-${c.hour}`}>
-                        <span className="first-letter:uppercase">{slotLabel(c.weekday, c.hour)}</span>
-                        <span className="text-muted-foreground"> · {num(c.sales)} ventas con {num(c.cashiers)} persona cobrando</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </section>
+              </ReportCard>
+              {reliable && (
+                <ReportCard title="Para reforzar" testId="horas-reforzar">
+                  {data.reinforce.length === 0 ? (
+                    <p className="text-base text-muted-foreground">En las horas fuertes normalmente cobra más de una persona.</p>
+                  ) : (
+                    <ul className={reportListClass}>
+                      {data.reinforce.slice(0, 6).map((c) => (
+                        <li key={`${c.weekday}-${c.hour}`} className={reportRowClass}>
+                          <span className="first-letter:uppercase">{slotLabel(c.weekday, c.hour)}</span>
+                          <span className="text-right text-sm text-muted-foreground">
+                            {pluralize(c.sales, "venta")} con {num(c.cashiers)} persona cobrando
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </ReportCard>
+              )}
+            </div>
           )}
 
-          <section className="flex flex-col gap-2">
-            <h3 className="text-base font-semibold">Por cajero</h3>
-            {data.cashiers.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Todavía no hay ventas en este periodo.</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm" aria-label="Ventas por cajero">
-                  <thead className="text-left text-xs text-muted-foreground">
-                    <tr>
-                      <th className="py-1 font-normal">Cajero</th>
-                      <th className="py-1 text-right font-normal">Ventas</th>
-                      <th className="py-1 text-right font-normal">Importe</th>
-                      <th className="py-1 text-right font-normal">Ticket prom.</th>
-                      <th className="py-1 text-right font-normal">Horas con ventas</th>
-                      <th className="py-1 text-right font-normal">Ventas por hora</th>
-                      <th className="py-1 text-right font-normal">En horas pico</th>
-                      <th className="py-1 pl-3 font-normal">Sus horas fuertes</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.cashiers.map((c) => (
-                      <tr key={c.employeeId ?? c.name} className="border-t border-border">
-                        <td className="py-1.5 font-medium">{c.name}</td>
-                        <td className="py-1.5 text-right tabular-nums">{c.sales}</td>
-                        <td className="py-1.5 text-right tabular-nums">{formatCurrency(c.revenue)}</td>
-                        <td className="py-1.5 text-right tabular-nums">{formatCurrency(c.averageTicket)}</td>
-                        <td className="py-1.5 text-right tabular-nums">{c.activeHours}</td>
-                        <td className="py-1.5 text-right tabular-nums">{num(c.salesPerHour)}</td>
-                        <td className="py-1.5 text-right tabular-nums">{c.peakShare}%</td>
-                        <td className="py-1.5 pl-3 text-muted-foreground">{c.topHours.map((h) => hourLabel(h)).join(", ")}</td>
+          <ReportCard title="Por persona" note="Las ventas canceladas no cuentan.">
+            <BarList
+              label="Ventas por persona"
+              emptyText={EMPTY}
+              items={data.cashiers.map((c) => ({
+                key: c.employeeId ?? c.name,
+                name: c.name,
+                value: c.sales,
+                figure: pluralize(c.sales, "venta"),
+                detail: `${formatCurrency(c.revenue)} · promedio ${formatCurrency(c.averageTicket)}`,
+              }))}
+            />
+            {data.cashiers.length > 0 && (
+              <details>
+                <summary className="inline-flex min-h-11 cursor-pointer items-center text-base text-muted-foreground hover:text-foreground">
+                  Ver cómo rinde cada quien
+                </summary>
+                <ScrollArea label="Ventas por cajero en tabla">
+                  <table className="w-full text-base" aria-label="Ventas por cajero">
+                    <thead className="text-left text-sm text-muted-foreground">
+                      <tr>
+                        <th className="py-2 pr-3 font-medium">Cajero</th>
+                        <th className="px-3 py-2 text-right font-medium">Ventas</th>
+                        <th className="px-3 py-2 text-right font-medium">Importe</th>
+                        <th className="px-3 py-2 text-right font-medium">Promedio</th>
+                        <th className="px-3 py-2 text-right font-medium">Horas con ventas</th>
+                        <th className="px-3 py-2 text-right font-medium">Ventas por hora</th>
+                        <th className="px-3 py-2 text-right font-medium">En horas pico</th>
+                        <th className="py-2 pl-3 font-medium">Sus horas fuertes</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {data.cashiers.map((c) => (
+                        <tr key={c.employeeId ?? c.name} className="border-t border-border">
+                          <td className="py-2 pr-3 font-medium">{c.name}</td>
+                          <td className="px-3 py-2 text-right tabular-nums">{c.sales}</td>
+                          <td className="px-3 py-2 text-right tabular-nums">{formatCurrency(c.revenue)}</td>
+                          <td className="px-3 py-2 text-right tabular-nums">{formatCurrency(c.averageTicket)}</td>
+                          <td className="px-3 py-2 text-right tabular-nums">{c.activeHours}</td>
+                          <td className="px-3 py-2 text-right tabular-nums">{num(c.salesPerHour)}</td>
+                          <td className="px-3 py-2 text-right tabular-nums">{c.peakShare}%</td>
+                          <td className="whitespace-nowrap py-2 pl-3 text-muted-foreground">{c.topHours.map((h) => hourLabel(h)).join(", ")}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </ScrollArea>
+                <p className="pt-2 text-sm text-muted-foreground">Horas con ventas: cuántas horas distintas cobró al menos una.</p>
+              </details>
             )}
-            <p className="text-xs text-muted-foreground">
-              Horas con ventas: cuántas horas distintas cobró al menos una venta. Ventas canceladas no cuentan.
-            </p>
-          </section>
+          </ReportCard>
         </div>
       </SectionLayout>
     </AuthenticatedShell>

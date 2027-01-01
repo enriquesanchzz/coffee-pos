@@ -1,204 +1,129 @@
 import Link from "next/link";
 import type { ProfitReport } from "@/lib/reports";
 import type { ExpenseTotals } from "@/lib/expenses";
-import { EXPENSE_CATEGORY_LABELS, monthRange, netProfit, shiftMonth } from "@/lib/expense-shared";
-import { zonedDateKey } from "@/lib/time";
-import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { DateRangePicker } from "./date-range-picker";
-import { TriangleAlert } from "lucide-react";
-import { formatCurrency, pluralize } from "@/lib/utils";
+import { EXPENSE_CATEGORY_LABELS, netProfit } from "@/lib/expense-shared";
+import { cn, formatCurrency, pluralize } from "@/lib/utils";
+import { BarList } from "./charts";
+import { ReportCard, ReportNotice, ReportStat, ReportStats, reportLinkClass, reportListClass, reportRowClass } from "./report-parts";
 
-export function UtilidadReport({
-  report,
-  expenses,
-  fromStr,
-  toStr,
-}: {
-  report: ProfitReport;
-  expenses: ExpenseTotals;
-  fromStr: string;
-  toStr: string;
-}) {
+// Los costos se registran con el proveedor del insumo o del artículo.
+const COSTS_HREF = "/compras/proveedores";
+
+const inlineLink = "text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground";
+
+export function UtilidadReport({ report, expenses }: { report: ProfitReport; expenses: ExpenseTotals }) {
   // Utilidad neta = margen de lo vendido con costo − gastos de operación.
   const net = netProfit({ revenue: report.costedRevenue, cogs: report.cogs, expenses: expenses.total });
-  // Los gastos son mensuales (renta, sueldos): atajos a meses completos.
-  const today = zonedDateKey(new Date());
-  const thisMonth = monthRange(today.slice(0, 7));
-  const lastMonth = monthRange(shiftMonth(today.slice(0, 7), -1));
-  const shortcuts = [
-    { label: "Este mes", from: thisMonth.from, to: today },
-    { label: "Mes pasado", from: lastMonth.from, to: lastMonth.to },
-  ];
+  const missing = report.uncosted.length;
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">Utilidad</h2>
-        <div className="flex flex-wrap items-end gap-2">
-          {shortcuts.map((r) => (
-            <Link
-              key={r.label}
-              href={`/reportes?view=utilidad&from=${r.from}&to=${r.to}`}
-              aria-current={r.from === fromStr && r.to === toStr ? "page" : undefined}
-              className={buttonVariants({
-                variant: r.from === fromStr && r.to === toStr ? "default" : "outline",
-                size: "sm",
-              })}
-            >
-              {r.label}
+    <>
+      <h2 className="sr-only">Utilidad</h2>
+      {missing > 0 && (
+        <ReportNotice
+          testId="aviso-sin-costo"
+          action={
+            <Link href={COSTS_HREF} className={reportLinkClass}>
+              Registrar costos
             </Link>
-          ))}
-          <DateRangePicker key={`${fromStr}-${toStr}`} from={fromStr} to={toStr} view="utilidad" />
-        </div>
-      </div>
-
-      <Card>
-        <CardContent className="grid grid-cols-2 gap-4 pt-4 text-sm sm:grid-cols-4">
-          <div>
-            <p className="text-muted-foreground">Ingresos sin IVA</p>
-            <p className="text-lg font-semibold" data-testid="utilidad-ingresos">{formatCurrency(report.revenue)}</p>
-            {report.taxTotal > 0 && (
-              <p className="text-xs text-muted-foreground">IVA aparte: {formatCurrency(report.taxTotal)}</p>
-            )}
-          </div>
-          <div>
-            <p className="text-muted-foreground">Costo (COGS)</p>
-            <p className="text-lg font-semibold">{formatCurrency(report.cogs)}</p>
-          </div>
-          <div>
-            <p className="text-muted-foreground">Margen</p>
-            <p className="text-lg font-semibold" data-testid="utilidad-margen">{formatCurrency(report.margin)}</p>
-          </div>
-          <div>
-            <p className="text-muted-foreground">Margen %</p>
-            <p className="text-lg font-semibold" data-testid="utilidad-margen-pct">{report.marginPct.toFixed(1)}%</p>
-            {report.uncosted.length > 0 && (
-              <p className="text-xs text-muted-foreground">sobre {formatCurrency(report.costedRevenue)} con costo</p>
-            )}
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card data-testid="utilidad-neta">
-        <CardHeader>
-          <CardTitle as="h3">Utilidad neta</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3 text-sm">
-          <dl className="flex flex-col gap-1">
-            <div className="flex justify-between">
-              <dt>Margen de lo vendido</dt>
-              <dd className="tabular-nums">{formatCurrency(net.grossProfit)}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt>
-                Gastos de operación{" "}
-                <Link href="/compras/gastos" className="text-xs text-primary underline underline-offset-2">
-                  (ver gastos)
-                </Link>
-              </dt>
-              <dd className="tabular-nums" data-testid="utilidad-gastos">
-                −{formatCurrency(expenses.total)}
-              </dd>
-            </div>
-            <div className="flex justify-between border-t border-border pt-1 text-base font-semibold">
-              <dt>Utilidad neta</dt>
-              <dd className={net.netProfit < 0 ? "text-destructive tabular-nums" : "tabular-nums"} data-testid="utilidad-neta-monto">
-                {formatCurrency(net.netProfit)}
-              </dd>
-            </div>
-          </dl>
-          {report.costedRevenue > 0 && (
-            <p className="-mt-2 text-right text-xs text-muted-foreground">{net.netMarginPct.toFixed(1)}% de los ingresos con costo</p>
-          )}
-          {expenses.byCategory.length > 0 ? (
-            <div className="flex flex-wrap gap-2 text-xs">
-              {expenses.byCategory.map((c) => (
-                <span key={c.category} className="rounded-md bg-muted px-2 py-1">
-                  {EXPENSE_CATEGORY_LABELS[c.category]}: {formatCurrency(c.total)}
-                </span>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              Sin gastos en este periodo. Regístralos en{" "}
-              <Link href="/compras/gastos" className="text-primary underline underline-offset-2">
-                Compras → Gastos
-              </Link>{" "}
-              (renta, sueldos, servicios…).
-            </p>
-          )}
-        </CardContent>
-      </Card>
-
-      {report.uncosted.length > 0 && (
-        <div
-          role="note"
-          data-testid="aviso-sin-costo"
-          className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
+          }
         >
-          <TriangleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 flex-shrink-0" />
-          <p>
-            {pluralize(report.uncosted.length, "producto")} sin costo registrado ({formatCurrency(report.uncostedRevenue)} de
-            ingresos) no {report.uncosted.length === 1 ? "entra" : "entran"} en el margen. Registra su costo en Compras
-            (proveedor del insumo o del artículo) para incluirlos.
-          </p>
-        </div>
+          {missing === 1 ? "Falta el costo de 1 producto" : `Faltan costos de ${missing} productos`}. La utilidad real puede ser mayor.
+        </ReportNotice>
       )}
 
-      <Card data-testid="con-costo">
-        <CardHeader>
-          <CardTitle as="h3">Por producto</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-2">
-          {report.lines.length === 0 && <p className="text-sm text-muted-foreground">No hay ventas en este periodo.</p>}
-          {report.lines.map((line) => (
-            <div
-              key={line.productVariantId}
-              className="flex items-center justify-between border-b border-border pb-2 text-sm last:border-0"
-            >
-              <div>
-                <p>
-                  {line.productName} {line.variantName}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {pluralize(line.quantitySold, "vendido")} · ingresos {formatCurrency(line.revenue)} · costo {formatCurrency(line.cogs)}
-                </p>
-              </div>
-              <div className="text-right">
-                <p>{formatCurrency(line.margin)}</p>
-                <p className="text-xs text-muted-foreground">{line.marginPct.toFixed(1)}% margen</p>
-              </div>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
+      <ReportStats className="md:grid-cols-[3fr_2fr]">
+        <ReportStat
+          main
+          label="Utilidad neta"
+          value={formatCurrency(net.netProfit)}
+          note={report.costedRevenue > 0 ? `${net.netMarginPct.toFixed(1)}% de lo vendido con costo` : undefined}
+        />
+        <ReportStat
+          className="max-md:col-span-2"
+          label="Vendido sin IVA"
+          testId="utilidad-ingresos"
+          value={formatCurrency(report.revenue)}
+          note={report.taxTotal > 0 ? `IVA ${formatCurrency(report.taxTotal)}` : undefined}
+        />
+      </ReportStats>
 
-      {report.uncosted.length > 0 && (
-        <Card data-testid="sin-costo">
-          <CardHeader>
-            <CardTitle as="h3">Sin costo registrado</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-2">
+      <ReportCard title="De la venta a la utilidad" testId="utilidad-neta">
+        <dl className={cn("-mt-1", reportListClass)}>
+          <Step label="Vendido sin IVA" value={formatCurrency(report.revenue)} />
+          {missing > 0 && <Step label="Vendido sin costo registrado" value={`−${formatCurrency(report.uncostedRevenue)}`} testId="utilidad-sin-costo" />}
+          <Step label="Costo de lo vendido" value={`−${formatCurrency(report.cogs)}`} testId="utilidad-costo" />
+          <Step
+            label={
+              <>
+                Margen{" "}
+                <span className="text-sm text-muted-foreground" data-testid="utilidad-margen-pct">
+                  {report.marginPct.toFixed(1)}%
+                </span>
+              </>
+            }
+            value={formatCurrency(report.margin)}
+            testId="utilidad-margen"
+            strong
+          />
+          <Step
+            label={
+              <>
+                Gastos{" "}
+                <Link href="/compras/gastos" className={inlineLink}>
+                  {expenses.total > 0 ? "Ver gastos" : "Registrar gastos"}
+                </Link>
+                {expenses.byCategory.length > 0 && (
+                  <span className="block text-sm text-muted-foreground">
+                    {expenses.byCategory.map((c) => `${EXPENSE_CATEGORY_LABELS[c.category]}: ${formatCurrency(c.total)}`).join(" · ")}
+                  </span>
+                )}
+              </>
+            }
+            value={`−${formatCurrency(expenses.total)}`}
+            testId="utilidad-gastos"
+          />
+          <Step label="Utilidad neta" value={formatCurrency(net.netProfit)} testId="utilidad-neta-monto" strong />
+        </dl>
+      </ReportCard>
+
+      <ReportCard title="Ganancia por producto" testId="con-costo">
+        <BarList
+          label="Ganancia por producto"
+          emptyText={missing > 0 ? "Ningún producto vendido tiene costo registrado." : "No hay ventas en este periodo."}
+          items={report.lines.map((line) => ({
+            key: line.productVariantId,
+            name: `${line.productName} ${line.variantName}`,
+            value: line.margin,
+            detail: `${line.marginPct.toFixed(1)}% de margen · ${pluralize(line.quantitySold, "vendido")} · ingresos ${formatCurrency(line.revenue)} · costo ${formatCurrency(line.cogs)}`,
+          }))}
+        />
+      </ReportCard>
+
+      {missing > 0 && (
+        <ReportCard title="Sin costo registrado" note="Lo que dejaron, sin IVA. No entra en la utilidad." testId="sin-costo">
+          <ul className={reportListClass}>
             {report.uncosted.map((line) => (
-              <div
-                key={line.productVariantId}
-                className="flex items-center justify-between border-b border-border pb-2 text-sm last:border-0"
-              >
-                <div>
-                  <p>
-                    {line.productName} {line.variantName}
-                  </p>
-                  <p className="text-xs text-muted-foreground">{pluralize(line.quantitySold, "vendido")}</p>
-                </div>
-                <div className="text-right">
-                  <p>{formatCurrency(line.revenue)}</p>
-                  <p className="text-xs text-muted-foreground">ingresos sin IVA</p>
-                </div>
-              </div>
+              <li key={line.productVariantId} className={reportRowClass}>
+                <span className="min-w-0 break-words">
+                  {line.productName} {line.variantName} <span className="text-sm text-muted-foreground">{pluralize(line.quantitySold, "vendido")}</span>
+                </span>
+                <span className="font-semibold tabular-nums">{formatCurrency(line.revenue)}</span>
+              </li>
             ))}
-          </CardContent>
-        </Card>
+          </ul>
+        </ReportCard>
       )}
+    </>
+  );
+}
+
+function Step({ label, value, strong = false, testId }: { label: React.ReactNode; value: string; strong?: boolean; testId?: string }) {
+  return (
+    <div className={cn(reportRowClass, strong && "font-semibold")}>
+      <dt className="min-w-0">{label}</dt>
+      <dd className="flex-shrink-0 tabular-nums" data-testid={testId}>
+        {value}
+      </dd>
     </div>
   );
 }

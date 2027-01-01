@@ -3917,3 +3917,14 @@ Fase 11 del rediseño. Sin migraciones, variables, rutas públicas ni pasos manu
 - **Compras** (`components/compras/`): `orders-screen` sirve a `/compras?orden=ID` y a `/compras/ID`. Las etiquetas "Por recibir", "Recibida" y "Recibida en parte" son solo texto (`enum-labels.ts`); los estados guardados no cambian.
 - **Empleados:** lista y panel en `/empleados?empleado=ID`; `/empleados/ID` sigue siendo el formulario. La tarjeta, las sesiones y la verificación en dos pasos están en el panel.
 - Pruebas: `e2e/inventario-compras.spec.ts`, `e2e/ajustes-admin.spec.ts` y `tests/unit/productos-inventario.test.ts`.
+
+## Reportes (01/01/2027)
+
+Fase 12 del rediseño. Solo presentación: sin migraciones, variables, rutas públicas ni pasos manuales. Ninguna dirección cambió.
+
+- **Piezas** (`components/reportes/report-parts.tsx`): `ReportStat` (una sola `main` en miel), `ReportCard`, `ReportNotice` y `ScrollArea`, para lo que se desliza dentro de una tarjeta.
+- **Periodo** (`lib/report-periods.ts` y `period-filter.tsx`): "30 días" es la dirección sin fechas, el mismo rango de `resolveDateRange`.
+- **Utilidad:** vendido − sin costo registrado − costo = margen; margen − gastos = utilidad neta. "Registrar costos" abre Compras → Proveedores.
+- **Horas pico** (`lib/peak-hours-shared.ts`): cada cuadro cuenta ventas del periodo; solo "Por semana" es promedio. Con menos de `MIN_SALES_FOR_STAFFING` (30) avisa y no dice dónde reforzar.
+- **Gráficas** (`charts.tsx`): `description` es lo que oye un lector de pantalla; el mismo dato va en texto arriba.
+- Pruebas: `e2e/reportes-pantallas.spec.ts` (periodo, resta, aviso, mapa en celular y accesibilidad de las nueve pantallas) y `tests/unit/report-periods.test.ts`.

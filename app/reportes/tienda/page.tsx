@@ -7,12 +7,14 @@ import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { visibleReportSections } from "@/lib/navigation";
 import { getStoreAnalytics } from "@/lib/store-analytics";
 import { ANALYTICS_PERIODS } from "@/lib/store-analytics-shared";
-import { formatDateTime } from "@/lib/time";
+import { formatShortDateTime } from "@/lib/time";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { SectionLayout, SectionLinksNav } from "@/components/layout/section-nav";
-import { StatCard } from "@/components/ui/stat-card";
+import { ModuleTabs } from "@/components/layout/module-screen";
+import { sectionContentClass } from "@/components/layout/module-classes";
 import { BarList, ColumnChart } from "@/components/reportes/charts";
-import { cn } from "@/lib/utils";
+import { ReportCard, ReportStat, ReportStats, ScrollArea, reportListClass, reportRowClass } from "@/components/reportes/report-parts";
+import { pluralize } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Tienda en línea · Reportes" };
 
@@ -28,7 +30,7 @@ function dayLabel(key: string) {
   const [y, m, d] = key.split("-").map(Number);
   const date = new Date(Date.UTC(y, m - 1, d));
   return {
-    label: date.toLocaleDateString("es-MX", { day: "2-digit", month: "short", timeZone: "UTC" }),
+    label: date.toLocaleDateString("es-MX", { day: "2-digit", month: "short", timeZone: "UTC" }).replace("-", " "),
     title: date.toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }),
   };
 }
@@ -48,6 +50,9 @@ export default async function TiendaReportPage({ searchParams }: { searchParams:
   const { dias } = await searchParams;
   const days = (ANALYTICS_PERIODS as readonly number[]).includes(Number(dias)) ? Number(dias) : 30;
   const data = await getStoreAnalytics(days);
+  const points = data.dailyVisits.map((d) => ({ key: d.date, ...dayLabel(d.date), value: d.visits }));
+  const best = points.reduce((max, p) => (p.value > max.value ? p : max), points[0]);
+  const bestText = best?.value > 0 ? `Mejor día: ${best.label}, ${pluralize(best.value, "visita")}` : undefined;
 
   return (
     <AuthenticatedShell isAdmin employeeName={employee.name} contentClassName="overflow-hidden">
@@ -60,56 +65,36 @@ export default async function TiendaReportPage({ searchParams }: { searchParams:
             active={HREF}
           />
         }
+        header={
+          <ModuleTabs
+            label="Periodo"
+            active={`${HREF}?dias=${days}`}
+            tabs={ANALYTICS_PERIODS.map((d) => ({ href: `${HREF}?dias=${d}`, label: `${d} días` }))}
+          />
+        }
       >
-        <div className="flex max-w-6xl flex-col gap-6 p-4 md:px-6">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-semibold">Tienda en línea</h2>
-              <p className="text-sm text-muted-foreground">
-                Quién visita la tienda, de dónde llega, qué productos ven y no compran, y qué buscan sin encontrar.
-                Anónimo: no guarda IP ni datos del cliente.
-              </p>
-            </div>
-            <nav aria-label="Periodo" className="flex gap-1">
-              {ANALYTICS_PERIODS.map((d) => (
-                <Link
-                  key={d}
-                  href={`${HREF}?dias=${d}`}
-                  aria-current={d === days ? "page" : undefined}
-                  className={cn(
-                    "inline-flex min-h-11 items-center rounded-md border px-3 text-sm",
-                    d === days ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-muted"
-                  )}
-                >
-                  {d} días
-                </Link>
-              ))}
-            </nav>
-          </div>
+        <div className={sectionContentClass}>
+          <h2 className="sr-only">Tienda en línea</h2>
+          <ReportStats testId="analitica-resumen" className="md:grid-cols-[3fr_2fr_2fr]">
+            <ReportStat main label="Pedidos" value={data.orders.toLocaleString("es-MX")} note={`${pct(data.conversion)} de las visitas · sin cancelados`} />
+            <ReportStat label="Visitas" value={data.visits.toLocaleString("es-MX")} />
+            <ReportStat label="Visitantes" value={data.visitors.toLocaleString("es-MX")} note="Navegadores distintos" />
+          </ReportStats>
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="analitica-resumen">
-            <StatCard label="Visitas" value={data.visits.toLocaleString("es-MX")} />
-            <StatCard label="Visitantes" value={data.visitors.toLocaleString("es-MX")} hint="Navegadores distintos" />
-            <StatCard label="Pedidos" value={data.orders.toLocaleString("es-MX")} hint="Sin cancelados" />
-            <StatCard label="Conversión" value={pct(data.conversion)} hint="Visitas que terminaron en pedido" />
-          </div>
+          <ReportCard title="Visitas por día" aside={bestText}>
+            <ColumnChart className="pt-5" unit="count" label="Visitas por día" description={bestText} emptyText="Todavía no hay visitas en este periodo." points={points} />
+          </ReportCard>
 
-          <section className="flex flex-col gap-2">
-            <h3 className="text-base font-semibold">Visitas por día</h3>
-            <ColumnChart
-              unit="count"
-              label="Visitas por día"
-              emptyText="Todavía no hay visitas en este periodo."
-              points={data.dailyVisits.map((d) => ({ key: d.date, ...dayLabel(d.date), value: d.visits }))}
-            />
-          </section>
-
-          <section className="flex flex-col gap-2" data-testid="analitica-fuentes">
-            <h3 className="text-base font-semibold">De dónde llegan</h3>
-            <p className="text-sm text-muted-foreground">
-              Para saber qué link compartido funciona, agrégale <code>?utm_source=nombre</code> (p. ej.{" "}
-              <code>/tienda?utm_source=volante</code>).
-            </p>
+          <ReportCard
+            title="De dónde llegan"
+            testId="analitica-fuentes"
+            note={
+              <>
+                Para saber qué link funciona, agrégale <code className="whitespace-nowrap">?utm_source=nombre</code> (p. ej.{" "}
+                <code className="whitespace-nowrap">/tienda?utm_source=volante</code>).
+              </>
+            }
+          >
             <BarList
               label="Visitas por fuente"
               emptyText="Todavía no hay visitas en este periodo."
@@ -117,97 +102,90 @@ export default async function TiendaReportPage({ searchParams }: { searchParams:
                 key: s.source,
                 name: s.source,
                 value: s.visits,
-                figure: `${s.visits.toLocaleString("es-MX")} visitas`,
-                detail: `${s.orders} pedido${s.orders === 1 ? "" : "s"} · ${pct(s.conversion)}`,
+                figure: pluralize(s.visits, "visita"),
+                detail: `${pluralize(s.orders, "pedido")} · ${pct(s.conversion)}`,
               }))}
             />
-          </section>
+          </ReportCard>
 
-          <section className="flex flex-col gap-2">
-            <h3 className="text-base font-semibold">Embudo por producto</h3>
-            <p className="text-sm text-muted-foreground">
-              Visitas que vieron el producto, lo agregaron al carrito y pedidos que lo incluyen.
-            </p>
+          <ReportCard title="Embudo por producto" note="Visitas que lo vieron, lo agregaron al carrito y pedidos que lo incluyen.">
             {data.funnel.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Todavía no hay vistas de productos en este periodo.</p>
+              <p className="text-base text-muted-foreground">Todavía no hay vistas de productos en este periodo.</p>
             ) : (
-              <div className="overflow-x-auto rounded-md border border-border">
-                <table className="w-full text-sm" data-testid="analitica-embudo">
-                  <thead className="bg-muted/40 text-left text-muted-foreground">
+              <ScrollArea label="Embudo por producto">
+                <table className="w-full text-base" data-testid="analitica-embudo">
+                  <thead className="text-left text-sm text-muted-foreground">
                     <tr>
-                      <th className="px-3 py-2 font-medium">Producto</th>
+                      <th className="py-2 pr-3 font-medium">Producto</th>
                       <th className="px-3 py-2 text-right font-medium">Vistas</th>
                       <th className="px-3 py-2 text-right font-medium">Carrito</th>
                       <th className="px-3 py-2 text-right font-medium">Pedidos</th>
-                      <th className="px-3 py-2 font-medium">Nota</th>
+                      <th className="py-2 pl-3 font-medium">Qué revisar</th>
                     </tr>
                   </thead>
                   <tbody>
                     {data.funnel.map((r) => (
                       <tr key={r.productId} className="border-t border-border" data-testid={`embudo-${r.productId}`}>
-                        <td className="px-3 py-2">
-                          <Link href={`/tienda/producto/${r.productId}`} className="hover:underline">
+                        <td className="min-w-40 py-1 pr-3">
+                          <Link href={`/tienda/producto/${r.productId}`} className="inline-flex min-h-11 items-center font-medium hover:underline">
                             {r.name}
                           </Link>
                         </td>
-                        <td className="px-3 py-2 text-right tabular-nums">{r.views}</td>
-                        <td className="px-3 py-2 text-right tabular-nums">
-                          {r.carts} <span className="text-muted-foreground">({ratio(r.cartRate)})</span>
+                        <td className="px-3 py-1 text-right tabular-nums">{r.views}</td>
+                        <td className="whitespace-nowrap px-3 py-1 text-right tabular-nums">
+                          {r.carts} <span className="text-sm text-muted-foreground">({ratio(r.cartRate)})</span>
                         </td>
-                        <td className="px-3 py-2 text-right tabular-nums">
-                          {r.orders} <span className="text-muted-foreground">({ratio(r.orderRate)})</span>
+                        <td className="whitespace-nowrap px-3 py-1 text-right tabular-nums">
+                          {r.orders} <span className="text-sm text-muted-foreground">({ratio(r.orderRate)})</span>
                         </td>
-                        <td className="px-3 py-2 text-muted-foreground">
+                        <td className="min-w-52 py-1 pl-3 text-sm text-muted-foreground">
                           {r.flag === "no-se-agrega"
-                            ? "Lo ven y no lo agregan: revisa precio, fotos o descripción"
+                            ? "Lo ven y no lo agregan: precio, fotos o descripción"
                             : r.flag === "no-convierte"
-                              ? "Lo agregan y no lo piden: revisa envío o existencias"
+                              ? "Lo agregan y no lo piden: envío o existencias"
                               : ""}
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </ScrollArea>
             )}
-          </section>
+          </ReportCard>
 
-          <section className="flex flex-col gap-2">
-            <h3 className="text-base font-semibold">Búsquedas sin resultado</h3>
-            <p className="text-sm text-muted-foreground">
-              Lo que la gente buscó y la tienda no encontró: productos que faltan o nombres que se escriben distinto.
-            </p>
+          <ReportCard title="Búsquedas sin resultado" note="Productos que faltan o nombres que se escriben distinto.">
             {data.emptySearches.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Ninguna búsqueda sin resultado en este periodo.</p>
+              <p className="text-base text-muted-foreground">Ninguna en este periodo.</p>
             ) : (
-              <ul className="divide-y divide-border rounded-md border border-border text-sm" data-testid="analitica-sin-resultado">
+              <ul className={reportListClass} data-testid="analitica-sin-resultado">
                 {data.emptySearches.map((s) => (
-                  <li key={s.query} className="flex items-center justify-between gap-3 px-3 py-2">
-                    <span className="font-medium">“{s.query}”</span>
-                    <span className="text-right text-muted-foreground tabular-nums">
-                      {s.empty} vez{s.empty === 1 ? "" : "es"} sin resultado · última {formatDateTime(s.last)}
+                  <li key={s.query} className={reportRowClass}>
+                    <span className="min-w-0 break-words font-medium">“{s.query}”</span>
+                    <span className="text-right">
+                      <span className="block font-semibold tabular-nums">{pluralize(s.empty, "vez", "veces")}</span>
+                      <span className="block text-sm text-muted-foreground">última {formatShortDateTime(s.last)}</span>
                     </span>
                   </li>
                 ))}
               </ul>
             )}
-          </section>
+          </ReportCard>
 
           {data.topSearches.length > 0 && (
-            <section className="flex flex-col gap-2">
-              <h3 className="text-base font-semibold">Lo más buscado</h3>
+            <ReportCard title="Lo más buscado">
               <BarList
                 label="Búsquedas"
                 items={data.topSearches.map((s) => ({
                   key: s.query,
                   name: s.query,
                   value: s.searches,
-                  figure: `${s.searches}`,
+                  figure: pluralize(s.searches, "vez", "veces"),
                   detail: s.empty > 0 ? `${s.empty} sin resultado` : undefined,
                 }))}
               />
-            </section>
+            </ReportCard>
           )}
+          <p className="px-1 text-sm text-muted-foreground">Anónimo: no guarda IP ni datos del cliente.</p>
         </div>
       </SectionLayout>
     </AuthenticatedShell>

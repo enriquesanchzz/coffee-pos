@@ -1,22 +1,24 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { RecipeCostReportItem } from "@/lib/reports";
-import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { SearchField } from "@/components/layout/search-field";
+import { useUrlFilters } from "@/components/layout/use-url-filters";
 import { temperatureLabels } from "@/components/productos/enum-labels";
 import { cn, formatCurrency } from "@/lib/utils";
 import { formatDateTime } from "@/lib/time";
 import { matchesSearch } from "@/lib/search";
+import { ScrollArea } from "./report-parts";
 
-type SortKey = "nombre" | "margenAsc" | "margenDesc" | "costoDesc";
+// Por debajo de este margen, la receta se marca.
+const LOW_MARGIN_PERCENT = 50;
 
 // Antes eran 100+ tarjetas en una sola columna sin forma de buscar ni
 // ordenar (QA-026). Tabla con búsqueda y orden; el historial de costo de
 // cada receta se despliega en su renglón.
 export function RecetasTable({ items }: { items: RecipeCostReportItem[] }) {
-  const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<SortKey>("nombre");
+  const [{ q: query, orden: sort }, setFilters] = useUrlFilters({ q: "", orden: "" });
 
   const rows = useMemo(() => {
     const filtered = items.filter((item) =>
@@ -30,29 +32,28 @@ export function RecetasTable({ items }: { items: RecipeCostReportItem[] }) {
   }, [items, query, sort]);
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap gap-2">
-        <Input
-          className="max-w-xs"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Buscar receta…"
-          aria-label="Buscar receta"
-        />
-        <Select className="w-56" value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Ordenar por">
-          <option value="nombre">Ordenar por nombre</option>
+    <>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <SearchField className="sm:flex-1" label="Buscar receta" placeholder="Nombre o categoría" value={query} onChange={(q) => setFilters({ q })} />
+        <Select
+          className="h-12 rounded-2xl bg-card px-4 text-base sm:w-64"
+          value={sort}
+          onChange={(e) => setFilters({ orden: e.target.value })}
+          aria-label="Ordenar por"
+        >
+          <option value="">Ordenar por nombre</option>
           <option value="margenAsc">Menor margen primero</option>
           <option value="margenDesc">Mayor margen primero</option>
           <option value="costoDesc">Mayor costo primero</option>
         </Select>
       </div>
 
-      <div className="overflow-x-auto rounded-lg border border-border">
-        <table className="w-full text-sm">
+      <ScrollArea label="Costo y margen de cada receta" className="rounded-2xl bg-card">
+        <table className="w-full text-base">
           <caption className="sr-only">Costo y margen de cada receta</caption>
-          <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+          <thead className="text-left text-sm text-muted-foreground">
             <tr>
-              <th scope="col" className="px-3 py-2 font-medium">Receta</th>
+              <th scope="col" className="px-4 py-3 font-medium">Receta</th>
               <th scope="col" className="px-3 py-2 text-right font-medium">Precio</th>
               <th scope="col" className="px-3 py-2 text-right font-medium">Costo</th>
               <th scope="col" className="px-3 py-2 text-right font-medium">Margen</th>
@@ -69,15 +70,15 @@ export function RecetasTable({ items }: { items: RecipeCostReportItem[] }) {
             )}
             {rows.map((item) => (
               <tr key={item.variantId} className="border-t border-border align-top">
-                <th scope="row" className="px-3 py-2 text-left font-normal">
+                <th scope="row" className="min-w-40 px-4 py-3 text-left font-normal">
                   <p className="font-medium">
                     {item.productName} {item.variantName}
                     {item.temperature && ` · ${temperatureLabels[item.temperature]}`}
                   </p>
-                  <p className="text-xs text-muted-foreground">{item.categoryName}</p>
+                  <p className="text-sm text-muted-foreground">{item.categoryName}</p>
                   {item.history.length > 0 && (
-                    <details className="mt-1 text-xs">
-                      <summary className="cursor-pointer text-muted-foreground">
+                    <details className="text-sm">
+                      <summary className="inline-flex min-h-11 cursor-pointer items-center text-muted-foreground hover:text-foreground">
                         Historial de costo ({item.history.length})
                       </summary>
                       <ul className="mt-1 flex flex-col gap-0.5">
@@ -92,17 +93,17 @@ export function RecetasTable({ items }: { items: RecipeCostReportItem[] }) {
                     </details>
                   )}
                 </th>
-                <td className="px-3 py-2 text-right">{formatCurrency(item.price)}</td>
-                <td className="px-3 py-2 text-right">{formatCurrency(item.currentCost)}</td>
-                <td className="px-3 py-2 text-right">{formatCurrency(item.margin)}</td>
-                <td className={cn("px-3 py-2 text-right font-medium", item.marginPct < 50 && "text-destructive")}>
+                <td className="px-3 py-3 text-right tabular-nums">{formatCurrency(item.price)}</td>
+                <td className="px-3 py-3 text-right tabular-nums">{formatCurrency(item.currentCost)}</td>
+                <td className="px-3 py-3 text-right tabular-nums">{formatCurrency(item.margin)}</td>
+                <td className={cn("px-3 py-3 text-right font-semibold tabular-nums", item.marginPct < LOW_MARGIN_PERCENT && "text-destructive")}>
                   {item.marginPct.toFixed(1)}%
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
-    </div>
+      </ScrollArea>
+    </>
   );
 }
