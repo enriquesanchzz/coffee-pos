@@ -17,6 +17,8 @@
     --secondary: 30 15% 90%;
     --secondary-foreground: 24 10% 12%;
     --destructive: 0 72% 45%;
+    /* Fondo rojo con texto claro encima; en oscuro va más profundo (AA). */
+    --destructive-solid: 0 72% 45%;
     --destructive-foreground: 30 20% 98%;
     --border: 24 10% 85%;
     /* Semánticos (auditoría UI/UX MF-1): `success`/`warning` son color de
@@ -80,6 +82,7 @@
     --secondary: 24 12% 20%;
     --secondary-foreground: 30 15% 94%;
     --destructive: 0 62% 55%;
+    --destructive-solid: 0 62% 47%;
     --destructive-foreground: 30 15% 94%;
     --border: 24 12% 22%;
     --success: 152 45% 58%;

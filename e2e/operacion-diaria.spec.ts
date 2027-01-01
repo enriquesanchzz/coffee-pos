@@ -274,6 +274,11 @@ test("checklists: una lista a la vez en celular, todas en tablet", async ({ page
 });
 
 test("modo oscuro: las cuatro pantallas se leen", async ({ page }) => {
+  // axe no mide el contraste de un solo carácter: el contador de pedidos
+  // nuevos necesita dos dígitos.
+  for (let n = 20; n < 30; n++) {
+    await db.onlineOrder.create({ data: { folio: folio(n), name: `Cliente ${n} ${STAMP}`, phone: `56${STAMP}`, fulfillment: "RECOGER", subtotal: 100 } });
+  }
   const branch = await db.branch.findFirstOrThrow();
   await db.branch.updateMany({ data: { themeMode: "oscuro", themeBackgroundColor: null } });
   try {
@@ -282,6 +287,7 @@ test("modo oscuro: las cuatro pantallas se leen", async ({ page }) => {
     for (const path of ["/caja", "/pedidos", "/pedidos/ruta", "/apartados", "/checklists"]) {
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(page.getByTestId("pedidos-nuevos")).toHaveText(/^\d{2,}$/);
       await noViolations(page);
     }
     await page.goto("/pedidos");

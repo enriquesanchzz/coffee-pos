@@ -30,7 +30,7 @@ function durationOf(t: Toast) {
 // translúcido se ve ilegible.
 const TOAST_VARIANTS: Record<ToastVariant, string> = {
   success: "border-success bg-success text-success-foreground",
-  error: "border-destructive bg-destructive text-destructive-foreground",
+  error: "border-destructive bg-destructive-solid text-destructive-foreground",
   info: "border-neutral-700 bg-neutral-800 text-white",
 };
 
