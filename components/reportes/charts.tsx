@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { cn } from "@/lib/utils";
+import { ScrollArea } from "./report-parts";
 
 // Gráficas de Reportes, hechas con HTML/CSS y los tokens del tema (claro y
 // oscuro, acento de Apariencia). Una sola serie por gráfica: sin leyenda, el
@@ -48,22 +49,28 @@ function axisMoney(value: number, max: number) {
 export function ColumnChart({
   points,
   label,
+  description,
   highlightKey,
   highlightLabel,
   emptyText = "No hay ventas en este periodo.",
   unit = "money",
+  className,
 }: {
   points: ColumnPoint[];
   // "count": cantidades (visitas) en vez de pesos.
   unit?: "money" | "count";
   // Nombre accesible de la gráfica.
   label: string;
+  // Lo que dice la gráfica, para lector de pantalla.
+  description?: string;
   // Énfasis: esta columna en el acento y las demás en gris (p. ej. la hora pico).
   highlightKey?: string;
   // Rótulo directo sobre la columna resaltada ("Pico").
   highlightLabel?: string;
   emptyText?: string;
+  className?: string;
 }) {
+  const descriptionId = useId();
   const [active, setActive] = useState<number | null>(null);
   const max = Math.max(0, ...points.map((p) => p.value));
   const full = (v: number) => (unit === "count" ? v.toLocaleString("es-MX") : fullCurrency.format(v));
@@ -78,7 +85,7 @@ export function ColumnChart({
   const activePoint = active !== null ? points[active] : null;
 
   return (
-    <div className="flex flex-col gap-2 pt-2">
+    <div className={cn("flex flex-col gap-2 pt-2", className)}>
       <div className="flex gap-2">
         {/* Eje Y */}
         <div className="relative h-48 w-14 flex-shrink-0 text-right text-[11px] tabular-nums text-muted-foreground" aria-hidden="true">
@@ -98,7 +105,12 @@ export function ColumnChart({
             ))}
           </div>
 
-          <div role="list" aria-label={label} className="relative flex h-48 items-end gap-[2px]" onMouseLeave={() => setActive(null)}>
+          {description && (
+            <p id={descriptionId} hidden>
+              {description}
+            </p>
+          )}
+          <div role="list" aria-label={label} aria-describedby={description ? descriptionId : undefined} className="relative flex h-48 items-end gap-[2px]" onMouseLeave={() => setActive(null)}>
             {points.map((p, i) => {
               const emphasized = highlightKey === undefined || highlightKey === p.key;
               const height = (p.value / top) * 100;
@@ -169,7 +181,8 @@ export function ColumnChart({
       </div>
 
       <DataTable
-        headers={["", unit === "count" ? "Visitas" : "Ingresos", ""]}
+        label={label}
+        headers={["", unit === "count" ? "Visitas" : "Vendido", ""]}
         rows={points.map((p) => [p.title, full(p.value), p.detail ?? ""])}
       />
     </div>
@@ -180,33 +193,32 @@ export type BarItem = {
   key: string;
   name: string;
   value: number;
-  // Cifra principal al final de la barra (si no, el valor en pesos).
+  // Cifra principal del renglón (si no, el valor en pesos).
   figure?: string;
-  // Texto secundario bajo la cifra ("12 ventas · 34%").
+  // Texto secundario bajo el nombre ("12 ventas · 34%").
   detail?: string;
 };
 
 // Barras horizontales ordenadas, de mayor a menor, un solo tono: comparar
-// partes (productos, canales, métodos de pago). Columnas de ancho fijo para
-// que todas las barras compartan escala visual. Cada fila trae su cifra, así
-// que no hace falta tooltip; en pantallas angostas la barra baja bajo el nombre.
+// partes (productos, canales, métodos de pago). Cada renglón trae su cifra,
+// así que no hace falta tooltip; la barra va debajo y es solo apoyo visual.
 export function BarList({ items, label, emptyText = "No hay ventas en este periodo." }: { items: BarItem[]; label: string; emptyText?: string }) {
   const max = Math.max(0, ...items.map((i) => i.value));
-  if (items.length === 0 || max === 0) return <p className="text-sm text-muted-foreground">{emptyText}</p>;
+  if (items.every((i) => i.value === 0)) return <p className="text-base text-muted-foreground">{emptyText}</p>;
   return (
     <ul aria-label={label} className="flex flex-col gap-3">
       {items.map((item) => (
-        <li key={item.key} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 text-sm sm:grid-cols-[minmax(0,32%)_1fr_7.5rem]">
-          <span className="min-w-0 break-words">{item.name}</span>
-          <span className="col-span-2 row-start-2 h-4 sm:col-span-1 sm:row-start-auto" aria-hidden="true">
-            <span
-              className="block h-full rounded-r-[4px] bg-primary dark:bg-nav-active"
-              style={{ width: `${Math.max((item.value / max) * 100, item.value > 0 ? 1 : 0)}%` }}
-            />
+        <li key={item.key} className="flex flex-col gap-1 text-base">
+          <span className="flex items-baseline justify-between gap-3">
+            <span className="min-w-0 break-words font-medium">{item.name}</span>
+            <span className="flex-shrink-0 font-semibold tabular-nums">{item.figure ?? fullCurrency.format(item.value)}</span>
           </span>
-          <span className="text-right">
-            <span className="block font-semibold tabular-nums">{item.figure ?? fullCurrency.format(item.value)}</span>
-            {item.detail && <span className="block text-xs text-muted-foreground">{item.detail}</span>}
+          {item.detail && <span className="text-sm text-muted-foreground">{item.detail}</span>}
+          <span className="block h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+            <span
+              className="block h-full rounded-full bg-primary dark:bg-nav-active"
+              style={{ width: `${item.value > 0 ? Math.max((item.value / max) * 100, 1) : 0}%` }}
+            />
           </span>
         </li>
       ))}
@@ -215,13 +227,13 @@ export function BarList({ items, label, emptyText = "No hay ventas en este perio
 }
 
 // Los mismos datos como tabla (accesible y para leer cifras exactas).
-function DataTable({ headers, rows }: { headers: string[]; rows: string[][] }) {
+function DataTable({ label, headers, rows }: { label: string; headers: string[]; rows: string[][] }) {
   return (
     <details className="text-sm">
       <summary className="inline-flex min-h-11 cursor-pointer items-center text-muted-foreground hover:text-foreground">
         Ver como tabla
       </summary>
-      <div className="max-h-72 overflow-y-auto">
+      <ScrollArea label={`${label} en tabla`} className="max-h-72">
         <table className="w-full text-left">
           <thead>
             <tr className="border-b border-border text-xs text-muted-foreground">
@@ -244,7 +256,7 @@ function DataTable({ headers, rows }: { headers: string[]; rows: string[][] }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollArea>
     </details>
   );
 }

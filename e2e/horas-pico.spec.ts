@@ -30,11 +30,13 @@ test("mapa de calor, horas fuertes y tabla por cajero", async ({ page }) => {
   await page.getByRole("link", { name: "Horas pico" }).click();
   await expect(page.getByRole("heading", { name: "Horas pico" })).toBeVisible();
 
-  // 8 ventas en 4 semanas: 2 por semana en ese día a las 5.
+  // Ventas contadas, no promedios: 8 en ese día a las 5.
   const slot = `${WEEKDAY_NAMES[weekday]} de 5:00 a 6:00`;
-  const cell = page.getByRole("table", { name: "Ventas por día y hora" }).getByRole("cell", { name: new RegExp(`^${slot}: 2 ventas por semana, \\$100\\.00, 1 cajero`) });
-  await expect(cell).toHaveText("2");
+  const cell = page.getByRole("table", { name: "Ventas por día y hora" }).getByRole("cell", { name: new RegExp(`^${slot}: 8 ventas, \\$400\\.00, 1 cajero`) });
+  await expect(cell).toHaveText("8");
 
+  await expect(page.getByRole("list", { name: "Ventas por persona" }).getByRole("listitem").filter({ hasText: `Cajera Pico ${STAMP}` })).toContainText("8 ventas");
+  await page.getByText("Ver cómo rinde cada quien").click();
   const row = page.getByRole("table", { name: "Ventas por cajero" }).getByRole("row").filter({ hasText: `Cajera Pico ${STAMP}` });
   // Ventas, importe, ticket, horas con ventas, ventas por hora, sus horas.
   await expect(row).toContainText("8");
@@ -42,10 +44,13 @@ test("mapa de calor, horas fuertes y tabla por cajero", async ({ page }) => {
   await expect(row).toContainText("$50.00");
   await expect(row).toContainText("5:00");
 
-  // A 8 semanas el promedio baja a la mitad.
+  // A 8 semanas son las mismas ventas; lo que baja es el promedio por semana.
+  const perWeek = page.getByTestId("horas-resumen").getByText("Por semana", { exact: true }).locator("..").locator("p").nth(1);
+  const before = Number(await perWeek.innerText());
   await page.getByRole("link", { name: "8 semanas" }).click();
   await expect(page).toHaveURL(/dias=56/);
   await expect(
-    page.getByRole("table", { name: "Ventas por día y hora" }).getByRole("cell", { name: new RegExp(`^${slot}: 1 ventas por semana`) })
-  ).toHaveText("1");
+    page.getByRole("table", { name: "Ventas por día y hora" }).getByRole("cell", { name: new RegExp(`^${slot}: 8 ventas`) })
+  ).toHaveText("8");
+  expect(Number(await perWeek.innerText())).toBeLessThan(before);
 });

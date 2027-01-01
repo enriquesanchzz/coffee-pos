@@ -4,8 +4,8 @@
 export const STORE_EVENT_TYPES = ["VISITA", "VISTA_PRODUCTO", "AGREGAR_CARRITO", "BUSQUEDA", "PEDIDO"] as const;
 export type StoreEventKind = (typeof STORE_EVENT_TYPES)[number];
 
-// Periodos del reporte, en días.
-export const ANALYTICS_PERIODS = [7, 30, 90] as const;
+// Periodos del reporte, en días; primero el que se abre.
+export const ANALYTICS_PERIODS = [30, 7, 90] as const;
 // Se borran solos pasado este tiempo.
 export const STORE_EVENT_KEEP_DAYS = 400;
 

@@ -16,7 +16,7 @@ test("weekdayOf empieza en lunes", () => {
   assert.equal(slotLabel(5, 13), "sábado de 13:00 a 14:00");
 });
 
-test("mapa de calor: promedio por semana, nivel y hora pico", () => {
+test("mapa de calor: ventas contadas, nivel y hora pico", () => {
   // 2 semanas (14 días). Sábados 13h: 6 ventas por sábado, una sola cajera.
   const sales: PeakSale[] = [];
   for (const day of ["2026-12-12", "2026-12-19"]) for (let i = 0; i < 6; i++) sales.push(sale(day, 13, "a"));
@@ -29,9 +29,9 @@ test("mapa de calor: promedio por semana, nivel y hora pico", () => {
   assert.equal(r.firstHour, 9);
   assert.equal(r.lastHour, 13);
   const sat13 = r.cells.find((c) => c.weekday === 5 && c.hour === 13)!;
-  assert.deepEqual([sat13.sales, sat13.revenue, sat13.cashiers, sat13.level], [6, 600, 1, 4]);
+  assert.deepEqual([sat13.sales, sat13.revenue, sat13.cashiers, sat13.level], [12, 1200, 1, 4]);
   const mon9 = r.cells.find((c) => c.weekday === 0 && c.hour === 9)!;
-  assert.deepEqual([mon9.sales, mon9.cashiers, mon9.level], [1.5, 1.5, 1]);
+  assert.deepEqual([mon9.sales, mon9.cashiers, mon9.level], [3, 1.5, 1]);
   assert.equal(r.cells.find((c) => c.weekday === 2 && c.hour === 11)!.level, 0);
 
   assert.deepEqual(r.peaks.map((p) => [p.weekday, p.hour]), [
@@ -42,6 +42,14 @@ test("mapa de calor: promedio por semana, nivel y hora pico", () => {
   assert.deepEqual(r.reinforce.map((c) => [c.weekday, c.hour]), [[5, 13]]);
   assert.equal(r.bestDay?.weekday, 5);
   assert.equal(r.bestHour?.hour, 13);
+});
+
+test("con 13 semanas gana el día con más ventas aunque el promedio se redondee igual", () => {
+  // 6/13 y 7/13 se redondeaban a 0.5: ganaba el lunes.
+  const sales = [...Array(6)].map(() => sale("2026-12-21", 9, "a")).concat([...Array(7)].map(() => sale("2026-12-25", 11, "a")));
+  const r = analyzePeakHours(sales, 91);
+  assert.deepEqual([r.bestDay?.weekday, r.bestDay?.sales], [4, 7]);
+  assert.deepEqual([r.bestHour?.hour, r.bestHour?.sales], [11, 7]);
 });
 
 test("por cajero: ventas, ticket, horas activas y parte en horas pico", () => {

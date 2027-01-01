@@ -17,7 +17,13 @@ import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { SectionLayout, SectionLinksNav } from "@/components/layout/section-nav";
 import { visibleReportSections } from "@/lib/navigation";
 import { UtilidadReport } from "@/components/reportes/utilidad-report";
-import { RecetasReport } from "@/components/reportes/recetas-report";
+import { RecetasTable } from "@/components/reportes/recetas-table";
+import { RecipeReportFilters } from "@/components/reportes/recipe-report-filters";
+import { PeriodFilter } from "@/components/reportes/period-filter";
+import { ReportNotice } from "@/components/reportes/report-parts";
+import { sectionContentClass } from "@/components/layout/module-classes";
+import { reportPeriods } from "@/lib/report-periods";
+import { zonedDateKey } from "@/lib/time";
 import { InventarioReport } from "@/components/reportes/inventario-report";
 import { EstadisticasReport } from "@/components/reportes/estadisticas-report";
 import { ClientesReport } from "@/components/reportes/clientes-report";
@@ -31,6 +37,8 @@ export const metadata: Metadata = { title: "Reportes" };
 type ReportesView = "utilidad" | "recetas" | "inventario" | "estadisticas" | "clientes" | "lealtad";
 
 const VALID_VIEWS = new Set<ReportesView>(["utilidad", "recetas", "inventario", "estadisticas", "clientes", "lealtad"]);
+// Las que muestran un periodo; Clientes y Recetas son de hoy.
+const PERIOD_VIEWS = new Set<ReportesView>(["utilidad", "inventario", "estadisticas", "lealtad"]);
 const VALID_TEMPERATURES = new Set(["CALIENTE", "FRIO", "FRAPPE"]);
 
 // Consolida las 4 rutas sueltas de Reportes (+ Estadísticas de Clientes,
@@ -69,6 +77,15 @@ export default async function ReportesPage({
   }
 
   const { from, to, fromStr, toStr, swapped } = resolveDateRange(params.from, params.to);
+  const categoryId = params.category ?? "";
+  const temperature = VALID_TEMPERATURES.has(params.temperature ?? "") ? (params.temperature as VariantTemperature) : "";
+  const period = reportPeriods({
+    view: requestedView,
+    today: zonedDateKey(new Date()),
+    from: fromStr,
+    to: toStr,
+    explicit: Boolean(params.from || params.to),
+  });
 
   return (
     <AuthenticatedShell isAdmin employeeName={employee.name} contentClassName="overflow-hidden">
@@ -81,42 +98,25 @@ export default async function ReportesPage({
             active={`/reportes?view=${requestedView}`}
           />
         }
+        header={
+          PERIOD_VIEWS.has(requestedView) ? (
+            <PeriodFilter view={requestedView} {...period} from={fromStr} to={toStr} />
+          ) : requestedView === "recetas" ? (
+            <RecipeReportFilters categories={await getProductCategories({ systemToo: true })} categoryId={categoryId} temperature={temperature} />
+          ) : undefined
+        }
       >
-        <div className="max-w-6xl p-4 md:px-6">
-          {swapped && (
-            <p className="mb-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
-              La fecha “Desde” era posterior a “Hasta” — se intercambiaron para mostrar el rango.
-            </p>
-          )}
+        <div className={sectionContentClass}>
+          {swapped && <ReportNotice>“Desde” era posterior a “Hasta”: se intercambiaron.</ReportNotice>}
           {requestedView === "utilidad" && (
-            <UtilidadReport
-              report={await getProfitReport(from, to)}
-              expenses={(await getExpenses(fromStr, toStr)).totals}
-              fromStr={fromStr}
-              toStr={toStr}
-            />
+            <UtilidadReport report={await getProfitReport(from, to)} expenses={(await getExpenses(fromStr, toStr)).totals} />
           )}
-
-          {requestedView === "recetas" && (
-            <RecetasReportSection categoryParam={params.category} temperatureParam={params.temperature} />
-          )}
-
-          {requestedView === "inventario" && (
-            <InventarioReport report={await getInventoryReport(from, to)} fromStr={fromStr} toStr={toStr} />
-          )}
-
-          {requestedView === "estadisticas" && (
-            <EstadisticasReport report={await getStatsReport(from, to)} fromStr={fromStr} toStr={toStr} />
-          )}
-
+          {requestedView === "recetas" && <RecetasReportSection categoryId={categoryId} temperature={temperature} />}
+          {requestedView === "inventario" && <InventarioReport report={await getInventoryReport(from, to)} />}
+          {requestedView === "estadisticas" && <EstadisticasReport report={await getStatsReport(from, to)} fromStr={fromStr} toStr={toStr} />}
           {requestedView === "clientes" && <ClientesReport demographics={await getCustomerDemographics()} />}
-
           {requestedView === "lealtad" && (
-            <LealtadReport
-              report={await getLoyaltyReport(from, to, (await getBusinessSettings()).loyaltyBudget)}
-              fromStr={fromStr}
-              toStr={toStr}
-            />
+            <LealtadReport report={await getLoyaltyReport(from, to, (await getBusinessSettings()).loyaltyBudget)} />
           )}
         </div>
       </SectionLayout>
@@ -124,22 +124,17 @@ export default async function ReportesPage({
   );
 }
 
-async function RecetasReportSection({
-  categoryParam,
-  temperatureParam,
-}: {
-  categoryParam?: string;
-  temperatureParam?: string;
-}) {
-  const categoryId = categoryParam ?? "";
-  const temperature = VALID_TEMPERATURES.has(temperatureParam ?? "")
-    ? (temperatureParam as VariantTemperature)
-    : undefined;
-
-  const [items, categories] = await Promise.all([
-    getRecipeCostReport({ categoryId: categoryId || undefined, temperature }),
-    getProductCategories({ systemToo: true }),
-  ]);
-
-  return <RecetasReport items={items} categories={categories} categoryId={categoryId} temperature={temperatureParam ?? ""} />;
+async function RecetasReportSection({ categoryId, temperature }: { categoryId: string; temperature: VariantTemperature | "" }) {
+  const items = await getRecipeCostReport({ categoryId: categoryId || undefined, temperature: temperature || undefined });
+  return (
+    <>
+      <h2 className="sr-only">Costo de recetas</h2>
+      {items.length === 0 ? (
+        <p className="rounded-2xl bg-card px-4 py-5 text-base font-medium">No hay recetas activas con estos filtros.</p>
+      ) : (
+        <RecetasTable items={items} />
+      )}
+      <p className="px-1 text-sm text-muted-foreground">Costo de hoy, con lo cotizado de cada ingrediente en Compras.</p>
+    </>
+  );
 }

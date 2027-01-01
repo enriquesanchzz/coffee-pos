@@ -1,11 +1,9 @@
 import type { StatsReport } from "@/lib/reports";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { StatCard } from "@/components/ui/stat-card";
-import { DateRangePicker } from "./date-range-picker";
 import { BarList, ColumnChart, type ColumnPoint } from "./charts";
+import { ReportCard, ReportStat, ReportStats, ScrollArea, reportListClass, reportRowClass } from "./report-parts";
 import { BUSINESS_UNIT_LABELS } from "@/lib/business-unit";
 import { PAYMENT_METHOD_LABELS } from "@/lib/settings-shared";
-import { formatCurrency, pluralize } from "@/lib/utils";
+import { cn, formatCurrency, pluralize } from "@/lib/utils";
 import { addDaysToKey, formatDateTime } from "@/lib/time";
 
 // Mismas etiquetas que components/pos/cart-panel.tsx (no exportadas desde
@@ -43,7 +41,7 @@ export function dailyPoints(report: StatsReport, fromStr: string, toStr: string)
         const d = byDay.get(key);
         return {
           key,
-          label: shortDay.format(keyToDate(key)).replace(".", ""),
+          label: shortDay.format(keyToDate(key)).replace(".", "").replace("-", " "),
           title: longDay.format(keyToDate(key)),
           value: d?.revenue ?? 0,
           detail: salesText(d?.salesCount ?? 0),
@@ -65,7 +63,7 @@ export function dailyPoints(report: StatsReport, fromStr: string, toStr: string)
     weekly: true,
     points: Array.from(weeks.entries()).map(([key, w]) => ({
       key,
-      label: shortDay.format(keyToDate(key)).replace(".", ""),
+      label: shortDay.format(keyToDate(key)).replace(".", "").replace("-", " "),
       title: `Semana del ${longDay.format(keyToDate(key))}`,
       value: w.revenue,
       detail: salesText(w.salesCount),
@@ -98,166 +96,130 @@ function share(part: number, total: number) {
   return total > 0 ? `${Math.round((part / total) * 100)}%` : "—";
 }
 
-export function EstadisticasReport({
-  report,
-  fromStr,
-  toStr,
-}: {
-  report: StatsReport;
-  fromStr: string;
-  toStr: string;
-}) {
+export function EstadisticasReport({ report, fromStr, toStr }: { report: StatsReport; fromStr: string; toStr: string }) {
   const peakHour = report.hourlySales.reduce<(typeof report.hourlySales)[number] | null>(
     (max, h) => (!max || h.revenue > max.revenue ? h : max),
     null
   );
+  const peakLabel = peakHour ? `${String(peakHour.hour).padStart(2, "0")}:00` : null;
   const daily = dailyPoints(report, fromStr, toStr);
   const empty = report.totalSales === 0;
-  const dailyTitle = daily.weekly ? "Ingresos por semana" : "Ingresos por día";
+  const dailyTitle = daily.weekly ? "Ventas por semana" : "Ventas por día";
+  const best = daily.points.reduce((max, p) => (p.value > max.value ? p : max), daily.points[0]);
+  const bestText = best?.value > 0 ? `${daily.weekly ? "Mejor semana" : "Mejor día"}: ${best.label}, ${formatCurrency(best.value)}` : undefined;
+  const peakText = peakHour ? `${formatCurrency(peakHour.revenue)} a las ${peakLabel}` : undefined;
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">Estadísticas</h2>
-        <DateRangePicker from={fromStr} to={toStr} view="estadisticas" />
-      </div>
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Ingresos" value={formatCurrency(report.totalRevenue)} hint="sin propinas" />
-        <StatCard label="Transacciones" value={report.totalSales} />
-        <StatCard label="Ticket promedio" value={formatCurrency(report.averageTicket)} />
-        <StatCard
+    <>
+      <h2 className="sr-only">Estadísticas</h2>
+      <ReportStats className="md:grid-cols-[3fr_2fr_2fr_2fr]">
+        <ReportStat main label="Vendido" value={formatCurrency(report.totalRevenue)} note="Sin propinas" />
+        <ReportStat label="Ventas" value={report.totalSales} />
+        <ReportStat label="Promedio" value={formatCurrency(report.averageTicket)} note="por venta" />
+        <ReportStat
+          className="max-md:col-span-2"
           label="Hora pico"
-          value={peakHour ? `${String(peakHour.hour).padStart(2, "0")}:00` : "—"}
-          hint={peakHour ? `${formatCurrency(peakHour.revenue)} · ${salesText(peakHour.salesCount)}` : undefined}
+          value={peakLabel ?? "—"}
+          note={peakHour ? `${formatCurrency(peakHour.revenue)} · ${salesText(peakHour.salesCount)}` : undefined}
         />
-      </div>
+      </ReportStats>
 
-      <Card>
-        <CardHeader>
-          <CardTitle as="h3">{dailyTitle}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ColumnChart points={empty ? [] : daily.points} label={dailyTitle} />
-        </CardContent>
-      </Card>
+      <ReportCard title={dailyTitle} aside={bestText}>
+        <ColumnChart className="pt-5" points={empty ? [] : daily.points} label={dailyTitle} description={bestText} />
+      </ReportCard>
 
-      <Card>
-        <CardHeader>
-          <CardTitle as="h3">Ingresos por hora del día</CardTitle>
-          <p className="text-sm text-muted-foreground">Suma de todos los días del periodo; la hora pico, resaltada.</p>
-        </CardHeader>
-        <CardContent>
-          <ColumnChart
-            points={hourlyPoints(report)}
-            label="Ingresos por hora del día"
-            highlightKey={peakHour ? String(peakHour.hour) : undefined}
-            highlightLabel="Pico"
-          />
-        </CardContent>
-      </Card>
+      <ReportCard title="Ventas por hora" aside={peakText} note="Suma de todos los días del periodo.">
+        <ColumnChart
+          className="pt-5"
+          points={hourlyPoints(report)}
+          label="Ventas por hora"
+          description={peakText && `Hora pico: ${peakText}`}
+          highlightKey={peakHour ? String(peakHour.hour) : undefined}
+          highlightLabel="Pico"
+        />
+      </ReportCard>
+
+      <ReportCard title="Productos más vendidos" note="Por piezas vendidas.">
+        <BarList
+          label="Productos más vendidos"
+          items={report.topProducts.map((p) => ({
+            key: p.productVariantId,
+            name: `${p.productName} ${p.variantName}`,
+            value: p.quantitySold,
+            figure: pluralize(p.quantitySold, "vendido"),
+            detail: formatCurrency(p.revenue),
+          }))}
+        />
+      </ReportCard>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle as="h3">Productos más vendidos</CardTitle>
-            <p className="text-sm text-muted-foreground">Por piezas vendidas.</p>
-          </CardHeader>
-          <CardContent>
-            <BarList
-              label="Productos más vendidos"
-              items={report.topProducts.map((p) => ({
-                key: p.productVariantId,
-                name: `${p.productName} ${p.variantName}`,
-                value: p.quantitySold,
-                figure: pluralize(p.quantitySold, "vendido"),
-                detail: formatCurrency(p.revenue),
-              }))}
-            />
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle as="h3">Ingresos por canal</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <BarList
-              label="Ingresos por canal"
-              items={report.channelSales.map((c) => ({
-                key: c.orderType,
-                name: orderTypeLabels[c.orderType] ?? c.orderType,
-                value: c.revenue,
-                detail: `${salesText(c.salesCount)} · ${share(c.revenue, report.totalRevenue)}`,
-              }))}
-            />
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle as="h3">Ingresos por método de pago</CardTitle>
-            <p className="text-sm text-muted-foreground">Sin propinas; un pago dividido cuenta en cada método.</p>
-          </CardHeader>
-          <CardContent>
-            <BarList
-              label="Ingresos por método de pago"
-              items={report.paymentMethodSales.map((m) => ({
-                key: m.method,
-                name: PAYMENT_METHOD_LABELS[m.method],
-                value: m.revenue,
-                detail: `${pluralize(m.payments, "pago")} · ${share(m.revenue, report.totalRevenue)}`,
-              }))}
-            />
-          </CardContent>
-        </Card>
-
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle as="h3">Ingresos por negocio</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            <BarList
-              label="Ingresos por negocio"
-              items={
-                empty
-                  ? []
-                  : report.businessUnitSales.map((u) => ({
-                      key: u.unit,
-                      name: BUSINESS_UNIT_LABELS[u.unit],
-                      value: u.revenue,
-                      detail: `${pluralize(u.tickets, "ticket")} · ${share(u.revenue, report.totalRevenue)}`,
-                    }))
-              }
-            />
-            {!empty && (
-              <p className="border-t border-border pt-3 text-sm">
-                Venta cruzada: <span className="font-semibold">{share(report.mixedTickets, report.totalSales)}</span>{" "}
-                <span className="text-muted-foreground">
-                  de los tickets incluyen Cafetería y Pet Shop ({report.mixedTickets} de {report.totalSales})
-                </span>
-              </p>
-            )}
-          </CardContent>
-        </Card>
+        <ReportCard title="Por canal">
+          <BarList
+            label="Ventas por canal"
+            items={report.channelSales.map((c) => ({
+              key: c.orderType,
+              name: orderTypeLabels[c.orderType] ?? c.orderType,
+              value: c.revenue,
+              detail: `${salesText(c.salesCount)} · ${share(c.revenue, report.totalRevenue)}`,
+            }))}
+          />
+        </ReportCard>
+        <ReportCard title="Por forma de pago" note="Un pago dividido cuenta en cada una.">
+          <BarList
+            label="Ventas por forma de pago"
+            items={report.paymentMethodSales.map((m) => ({
+              key: m.method,
+              name: PAYMENT_METHOD_LABELS[m.method],
+              value: m.revenue,
+              detail: `${pluralize(m.payments, "pago")} · ${share(m.revenue, report.totalRevenue)}`,
+            }))}
+          />
+        </ReportCard>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle as="h3">Detalle de ventas</CardTitle>
-        </CardHeader>
-        <CardContent className="flex max-h-96 flex-col gap-2 overflow-y-auto">
-          {report.sales.length === 0 && <p className="text-sm text-muted-foreground">No hay ventas en este periodo.</p>}
-          {report.sales.map((sale) => (
-            <div key={sale.id} className="flex items-center justify-between text-sm">
-              <p>{formatDateTime(sale.createdAt)}</p>
-              <p className="text-xs text-muted-foreground">
-                {orderTypeLabels[sale.orderType] ?? sale.orderType} · {formatCurrency(sale.total)}
-              </p>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
-    </div>
+      <ReportCard title="Por negocio">
+        <BarList
+          label="Ventas por negocio"
+          items={
+            empty
+              ? []
+              : report.businessUnitSales.map((u) => ({
+                  key: u.unit,
+                  name: BUSINESS_UNIT_LABELS[u.unit],
+                  value: u.revenue,
+                  detail: `${pluralize(u.tickets, "ticket")} · ${share(u.revenue, report.totalRevenue)}`,
+                }))
+          }
+        />
+        {!empty && (
+          <p className="border-t border-border pt-3 text-base">
+            Venta cruzada: <span className="font-semibold">{share(report.mixedTickets, report.totalSales)}</span>{" "}
+            <span className="text-muted-foreground">
+              de los tickets incluyen Cafetería y Pet Shop ({report.mixedTickets} de {report.totalSales})
+            </span>
+          </p>
+        )}
+      </ReportCard>
+
+      <ReportCard title="Detalle de ventas">
+        {report.sales.length === 0 ? (
+          <p className="text-base text-muted-foreground">No hay ventas en este periodo.</p>
+        ) : (
+          <ScrollArea label="Detalle de ventas" className="max-h-96">
+            <ul className={cn(reportListClass, "pr-2")}>
+              {report.sales.map((sale) => (
+                <li key={sale.id} className={reportRowClass}>
+                  <span>
+                    {formatDateTime(sale.createdAt)}{" "}
+                    <span className="text-sm text-muted-foreground">{orderTypeLabels[sale.orderType] ?? sale.orderType}</span>
+                  </span>
+                  <span className="font-semibold tabular-nums">{formatCurrency(sale.total)}</span>
+                </li>
+              ))}
+            </ul>
+          </ScrollArea>
+        )}
+      </ReportCard>
+    </>
   );
 }

@@ -43,12 +43,12 @@ test.describe("S1 Utilidad", () => {
   test("ingresos sin IVA y productos sin costo en un grupo aparte", async ({ page }) => {
     await loginAdmin(page);
     await page.goto("/reportes?view=utilidad");
-    await expect(page.getByText("Ingresos sin IVA", { exact: true })).toBeVisible();
-    await expect(page.getByText(/IVA aparte: \$/)).toBeVisible();
-    await expect(page.getByTestId("aviso-sin-costo")).toContainText("sin costo registrado");
+    await expect(page.getByTestId("utilidad-ingresos").locator("..")).toContainText(/Vendido sin IVA.*IVA \$/);
+    await expect(page.getByTestId("aviso-sin-costo")).toContainText(/Falta(n costos| el costo) de \d+ producto/);
+    await expect(page.getByTestId("aviso-sin-costo").getByRole("link", { name: "Registrar costos" })).toHaveAttribute("href", "/compras/proveedores");
     const group = page.getByTestId("sin-costo");
     await expect(group.getByRole("heading", { name: "Sin costo registrado" })).toBeVisible();
-    const row = group.locator("div.flex").filter({ hasText: PRODUCT }).last();
+    const row = group.getByRole("listitem").filter({ hasText: PRODUCT });
     await expect(row).toContainText("$100.00");
     // No aparece en la lista con margen.
     await expect(page.getByTestId("con-costo").getByText(new RegExp(PRODUCT))).toHaveCount(0);

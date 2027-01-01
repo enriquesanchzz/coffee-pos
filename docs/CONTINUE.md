@@ -3906,3 +3906,14 @@ Fase 10 del rediseño. Sin migraciones, variables, rutas públicas ni pasos manu
 - **Promociones:** resumen en `lib/promo-summary.ts`. El interruptor usa `updateCombo`/`updatePromotion`, que reescriben todo el registro: hay que mandar los demás datos igual. Un paquete que ya no conviene se puede apagar, pero no encender.
 - **Códigos:** de campaña, de empleados (categoría Empleado) y de clientes (se crean solos).
 - Pruebas: `e2e/ventas-clientes-descuentos.spec.ts` y `tests/unit/promo-summary.test.ts`.
+
+## Reportes (01/01/2027)
+
+Fase 12 del rediseño. Solo presentación: sin migraciones, variables, rutas públicas ni pasos manuales. Ninguna dirección cambió.
+
+- **Piezas** (`components/reportes/report-parts.tsx`): `ReportStat` (una sola `main` en miel), `ReportCard`, `ReportNotice` y `ScrollArea`, para lo que se desliza dentro de una tarjeta.
+- **Periodo** (`lib/report-periods.ts` y `period-filter.tsx`): "30 días" es la dirección sin fechas, el mismo rango de `resolveDateRange`.
+- **Utilidad:** vendido − sin costo registrado − costo = margen; margen − gastos = utilidad neta. "Registrar costos" abre Compras → Proveedores.
+- **Horas pico** (`lib/peak-hours-shared.ts`): cada cuadro cuenta ventas del periodo; solo "Por semana" es promedio. Con menos de `MIN_SALES_FOR_STAFFING` (30) avisa y no dice dónde reforzar.
+- **Gráficas** (`charts.tsx`): `description` es lo que oye un lector de pantalla; el mismo dato va en texto arriba.
+- Pruebas: `e2e/reportes-pantallas.spec.ts` (periodo, resta, aviso, mapa en celular y accesibilidad de las nueve pantallas) y `tests/unit/report-periods.test.ts`.

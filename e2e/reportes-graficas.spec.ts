@@ -14,11 +14,15 @@ test("Estadísticas muestra las ventas del día como gráficas con su tabla", as
   const today = zonedDateKey(new Date());
   await page.goto(`/reportes?view=estadisticas&from=${today}&to=${today}`);
 
-  const daily = page.getByRole("list", { name: "Ingresos por día" });
+  const daily = page.getByRole("list", { name: "Ventas por día" });
   await expect(daily.getByRole("listitem")).toHaveCount(1);
-  const hourly = page.getByRole("list", { name: "Ingresos por hora del día" });
+  const hourly = page.getByRole("list", { name: "Ventas por hora" });
   await expect(hourly.getByRole("listitem").first()).toBeVisible();
   await expect(page.getByText("Pico", { exact: true })).toBeVisible();
+
+  // El mejor día va en texto y también lo dice la gráfica.
+  await expect(page.getByText(/^Mejor día: \d{2} \S+, \$/)).toBeVisible();
+  await expect(daily).toHaveAccessibleDescription(/^Mejor día: /);
 
   // Tooltip con el valor al pasar el cursor.
   await daily.getByRole("listitem").first().hover();
@@ -28,6 +32,6 @@ test("Estadísticas muestra las ventas del día como gráficas con su tabla", as
   await page.getByText("Ver como tabla").first().click();
   await expect(page.locator("details[open] table tbody tr")).toHaveCount(1);
 
-  await expect(page.getByRole("list", { name: "Ingresos por método de pago" })).toContainText("Efectivo");
-  await expect(page.getByRole("list", { name: "Ingresos por canal" })).toContainText("Para llevar");
+  await expect(page.getByRole("list", { name: "Ventas por forma de pago" })).toContainText("Efectivo");
+  await expect(page.getByRole("list", { name: "Ventas por canal" })).toContainText("Para llevar");
 });

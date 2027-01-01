@@ -4,6 +4,9 @@
 export const PEAK_HOURS_HREF = "/reportes/horas";
 // Semanas completas: cada día de la semana cuenta las mismas veces.
 export const PEAK_PERIODS = [28, 56, 91] as const;
+// Con menos ventas en el periodo, los patrones todavía no son confiables
+// para acomodar turnos.
+export const MIN_SALES_FOR_STAFFING = 30;
 export const WEEKDAYS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"] as const;
 export const WEEKDAY_NAMES = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"] as const;
 
@@ -26,7 +29,7 @@ export function slotLabel(weekday: number, hour: number) {
 export type HeatCell = {
   weekday: number;
   hour: number;
-  // Promedio por semana.
+  // Ventas contadas en el periodo.
   sales: number;
   revenue: number;
   // Cajeros distintos que cobraron, en promedio, cuando hubo ventas.
@@ -92,8 +95,8 @@ export function analyzePeakHours(sales: PeakSale[], days: number) {
       raw.push({
         weekday,
         hour,
-        sales: round1(c.sales / weeks),
-        revenue: round2(c.revenue / weeks),
+        sales: c.sales,
+        revenue: round2(c.revenue),
         cashiers: counts.length ? round1(counts.reduce((a, b) => a + b, 0) / counts.length) : 0,
       });
     }
@@ -101,7 +104,7 @@ export function analyzePeakHours(sales: PeakSale[], days: number) {
   const max = Math.max(0, ...raw.map((c) => c.sales));
   const cells: HeatCell[] = raw.map((c) => ({ ...c, level: levelOf(c.sales, max) }));
 
-  // Horas pico: las 5 franjas con más ventas por semana.
+  // Horas pico: las 5 franjas con más ventas.
   const peaks = cells
     .filter((c) => c.sales > 0)
     .sort((a, b) => b.sales - a.sales || a.weekday - b.weekday || a.hour - b.hour)
@@ -114,12 +117,12 @@ export function analyzePeakHours(sales: PeakSale[], days: number) {
 
   const byDay = WEEKDAYS.map((_, weekday) => ({
     weekday,
-    sales: round1(cells.filter((c) => c.weekday === weekday).reduce((a, c) => a + c.sales, 0)),
+    sales: cells.filter((c) => c.weekday === weekday).reduce((a, c) => a + c.sales, 0),
     revenue: round2(cells.filter((c) => c.weekday === weekday).reduce((a, c) => a + c.revenue, 0)),
   }));
   const byHour: { hour: number; sales: number }[] = [];
   for (let hour = firstHour; hour <= lastHour; hour++) {
-    byHour.push({ hour, sales: round1(cells.filter((c) => c.hour === hour).reduce((a, c) => a + c.sales, 0)) });
+    byHour.push({ hour, sales: cells.filter((c) => c.hour === hour).reduce((a, c) => a + c.sales, 0) });
   }
   const best = <T extends { sales: number }>(list: T[]) => list.reduce<T | null>((b, x) => (x.sales > 0 && (!b || x.sales > b.sales) ? x : b), null);
 

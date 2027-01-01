@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { redirect } from "next/navigation";
 import { requireAdminPage } from "@/lib/admin-page";
 import { hasPermission } from "@/lib/permissions";
@@ -12,7 +13,7 @@ import { formatDateTime, zonedDateKey } from "@/lib/time";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { SectionLayout, SectionLinksNav } from "@/components/layout/section-nav";
 import { ReconciliationManager } from "@/components/reportes/reconciliation-manager";
-import { buttonVariants } from "@/components/ui/button";
+import { roundButtonClass, sectionContentClass } from "@/components/layout/module-classes";
 
 export const metadata: Metadata = { title: "Conciliación de pagos" };
 
@@ -51,32 +52,27 @@ export default async function ConciliacionPage({ searchParams }: { searchParams:
             active={CONCILIACION_HREF}
           />
         }
-      >
-        <div className="flex max-w-6xl flex-col gap-4 p-4 md:px-6">
-          <div>
-            <h2 className="text-lg font-semibold">Conciliación de pagos</h2>
-            <p className="text-sm text-muted-foreground">
-              Compara lo cobrado con tarjeta y transferencia contra lo que reporta la terminal o llegó al banco, y
-              confirma cada transferencia en tu banca en línea. El efectivo se cuadra en el corte de caja.
-            </p>
-          </div>
-
-          <nav aria-label="Mes" className="flex items-center justify-between gap-2">
-            <Link href={`${CONCILIACION_HREF}?mes=${previous}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
-              ← {monthName(previous)}
+        header={
+          <nav aria-label="Mes" className="flex items-center gap-2">
+            <Link href={`${CONCILIACION_HREF}?mes=${previous}`} aria-label={`Ver ${monthName(previous)}`} className={roundButtonClass}>
+              <ChevronLeft className="h-5 w-5" aria-hidden="true" />
             </Link>
-            <h3 className="text-base font-semibold capitalize" data-testid="conciliacion-mes">
+            <p className="min-w-44 text-center text-lg font-semibold first-letter:uppercase" data-testid="conciliacion-mes">
               {monthName(month)}
-            </h3>
-            {month < currentMonth ? (
-              <Link href={`${CONCILIACION_HREF}?mes=${next}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
-                {monthName(next)} →
+            </p>
+            {month < currentMonth && (
+              <Link href={`${CONCILIACION_HREF}?mes=${next}`} aria-label={`Ver ${monthName(next)}`} className={roundButtonClass}>
+                <ChevronRight className="h-5 w-5" aria-hidden="true" />
               </Link>
-            ) : (
-              <span aria-hidden="true" />
             )}
           </nav>
-
+        }
+      >
+        <div className={sectionContentClass}>
+          <h2 className="sr-only">Conciliación de pagos</h2>
+          <p className="px-1 text-sm text-muted-foreground">
+            Compara lo cobrado contra lo que reporta la terminal o llegó al banco. El efectivo se cuadra en el corte de caja.
+          </p>
           <ReconciliationManager
             key={month}
             employeeId={employee.id}
