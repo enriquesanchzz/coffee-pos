@@ -21,7 +21,7 @@ test("Estadísticas muestra las ventas del día como gráficas con su tabla", as
   await expect(page.getByText("Pico", { exact: true })).toBeVisible();
 
   // El mejor día va en texto y también lo dice la gráfica.
-  await expect(page.getByText(/^Mejor día: \d{2} \S+, \$/)).toBeVisible();
+  await expect(page.getByText(/^Mejor día: \d{2} \S+, \$/).first()).toBeVisible();
   await expect(daily).toHaveAccessibleDescription(/^Mejor día: /);
 
   // Tooltip con el valor al pasar el cursor.
