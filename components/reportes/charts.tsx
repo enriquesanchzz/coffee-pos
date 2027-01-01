@@ -125,7 +125,7 @@ export function ColumnChart({
                   <div
                     className={cn(
                       "w-full max-w-6 rounded-t-[4px] transition-opacity",
-                      emphasized ? "bg-primary" : "bg-muted-foreground/35",
+                      emphasized ? "bg-primary dark:bg-nav-active" : "bg-muted-foreground/35",
                       active !== null && active !== i && "opacity-60"
                     )}
                     style={{ height: `${Math.max(height, p.value > 0 ? 1 : 0)}%` }}
@@ -200,7 +200,7 @@ export function BarList({ items, label, emptyText = "No hay ventas en este perio
           <span className="min-w-0 break-words">{item.name}</span>
           <span className="col-span-2 row-start-2 h-4 sm:col-span-1 sm:row-start-auto" aria-hidden="true">
             <span
-              className="block h-full rounded-r-[4px] bg-primary"
+              className="block h-full rounded-r-[4px] bg-primary dark:bg-nav-active"
               style={{ width: `${Math.max((item.value / max) * 100, item.value > 0 ? 1 : 0)}%` }}
             />
           </span>

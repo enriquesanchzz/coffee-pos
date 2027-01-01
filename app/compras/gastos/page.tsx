@@ -44,7 +44,7 @@ export default async function GastosPage({ searchParams }: { searchParams: Promi
   return (
     <AuthenticatedShell isAdmin employeeName={employee.name} contentClassName="overflow-hidden">
       <ComprasLayout>
-        <div className="mx-auto flex max-w-3xl flex-col gap-4 p-6">
+        <div className="flex max-w-5xl flex-col gap-4 p-4 md:px-6">
           <PageHeader level={2} title="Gastos" />
           <p className="text-sm text-muted-foreground">
             Renta, sueldos, servicios y demás gastos de operación. Las compras de mercancía e insumos no van aquí: ya

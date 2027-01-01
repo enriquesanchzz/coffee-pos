@@ -19,7 +19,7 @@ export default async function ConfiguracionAparienciaPage() {
     >
       <Card>
         <CardHeader>
-          <CardTitle as="h3">Tema</CardTitle>
+          <CardTitle>Tema</CardTitle>
         </CardHeader>
         <CardContent>
           <AppearanceForm initial={themeSettings} />

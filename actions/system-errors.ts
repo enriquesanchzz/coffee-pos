@@ -53,7 +53,7 @@ export const deleteResolvedSystemErrors = safeAction(async function deleteResolv
 // registro funciona después de actualizar.
 export const testSystemErrorLog = safeAction(async function testSystemErrorLog() {
   await requireActor();
-  throw new TypeError("Prueba del registro de errores (provocada desde Administración → Errores)");
+  throw new TypeError("Prueba del registro de errores (provocada desde Ajustes → Errores)");
 });
 
 // Errores del navegador (app/error.tsx). Solo de empleados con sesión:

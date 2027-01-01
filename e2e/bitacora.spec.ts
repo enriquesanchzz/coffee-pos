@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { db, loginAdmin, loginPin, PIN } from "./helpers";
 
@@ -78,8 +79,10 @@ test("un cambio de configuración muestra qué campo cambió", async ({ page }) 
 
     await page.goto("/administracion/bitacora?categoria=configuracion");
     const row = page.getByTestId("bitacora").getByRole("listitem").first();
-    await row.getByText("Detalle").click();
-    await expect(row.getByRole("table")).toContainText("3312345678");
+    await row.getByRole("button").click();
+    const panel = page.getByRole("complementary", { name: "Detalle" });
+    await expect(panel.getByRole("region", { name: "Qué cambió" })).toContainText("3312345678");
+    await expect(panel.getByRole("region", { name: "Registro" })).toContainText("Ana");
   } finally {
     await db.branch.update({ where: { id: branch.id }, data: { phone: branch.phone } });
   }
@@ -105,6 +108,42 @@ test("cambiar el PIN de un empleado se registra sin el PIN", async ({ page }) =>
   const entry = await latestAudit("empleados.editar", since);
   expect(JSON.stringify(entry)).not.toContain(pin);
   expect((entry?.details as { cambios: Record<string, unknown> }).cambios.pin).toEqual({ antes: "(oculto)", despues: "(oculto)" });
+});
+
+test("los filtros se aplican al tocarlos, siguen en la dirección y Atrás cierra el detalle", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await loginAdmin(page);
+  await page.goto("/administracion/bitacora");
+  const filters = page.getByRole("group", { name: "Filtros" });
+  await filters.getByRole("button", { name: "Accesos" }).click();
+  await page.waitForURL(/categoria=sesion/);
+  await expect(filters.getByRole("button", { name: "Accesos" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByLabel("Buscar en la bitácora").fill(`nadie-${STAMP}`);
+  await page.waitForURL(/q=nadie/);
+  await expect(page.getByTestId("bitacora-total")).toHaveText("1 movimiento");
+  await expect(page.getByTestId("bitacora").getByRole("heading", { name: "Hoy" })).toBeVisible();
+
+  await filters.getByRole("button", { name: /^Más filtros/ }).click();
+  await page.getByLabel("Quién").selectOption({ label: "Ana" });
+  await page.waitForURL(/empleado=/);
+  await expect(page.getByTestId("bitacora-total")).toHaveText("Sin movimientos con estos filtros.");
+  await page.reload();
+  await expect(page.getByLabel("Quién")).not.toHaveValue("");
+  await page.getByRole("button", { name: "Quitar filtros" }).click();
+  await page.waitForURL((url) => url.search === "");
+  await expect(page.getByLabel("Buscar en la bitácora")).toHaveValue("");
+
+  await page.getByTestId("bitacora").getByRole("button").first().click();
+  const panel = page.getByRole("complementary", { name: "Detalle" });
+  await expect(panel).toBeVisible();
+  await expect(page).toHaveURL(/entrada=/);
+  const axe = await new AxeBuilder({ page }).analyze();
+  expect(axe.violations).toEqual([]);
+  await page.goBack();
+  await expect(panel).toBeHidden();
+  await expect(page.getByTestId("bitacora")).toBeVisible();
+  // Solo se consulta: no hay con qué editar ni borrar.
+  await expect(page.locator("#contenido").getByRole("button", { name: /Borrar|Editar|Eliminar/ })).toHaveCount(0);
 });
 
 test("un barista no entra a la bitácora", async ({ page }) => {

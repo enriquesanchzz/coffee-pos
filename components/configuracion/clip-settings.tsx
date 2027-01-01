@@ -107,7 +107,7 @@ export function ClipSettings({ state }: { state: ClipAdminState }) {
 
       <Card>
         <CardHeader>
-          <CardTitle as="h3">Cómo activarlo</CardTitle>
+          <CardTitle>Cómo activarlo</CardTitle>
         </CardHeader>
         <CardContent>
           <ol className="flex list-decimal flex-col gap-2 pl-5 text-sm">

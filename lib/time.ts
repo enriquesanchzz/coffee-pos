@@ -38,6 +38,12 @@ export function formatDayMonth(date: DateInput) {
   return new Date(date).toLocaleDateString("es-MX", { timeZone: appTimeZone, day: "numeric", month: "long" });
 }
 
+// "Miércoles 30 de diciembre".
+export function formatWeekdayDate(date: DateInput) {
+  const text = new Date(date).toLocaleDateString("es-MX", { timeZone: appTimeZone, weekday: "long", day: "numeric", month: "long" }).replace(",", "");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 // "29 dic, 11:06 p.m.", para listas.
 export function formatShortDateTime(date: DateInput) {
   const day = new Date(date).toLocaleDateString("es-MX", { timeZone: appTimeZone, day: "numeric", month: "short" });

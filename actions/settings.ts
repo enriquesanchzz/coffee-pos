@@ -642,7 +642,7 @@ export const updateSecuritySettings = safeAction(auditSettings("Seguridad", asyn
   // Encenderla sin tenerla activada dejaría a quien la enciende fuera de
   // Administración hasta activarla: se pide activarla primero.
   if (input.requireAdminMfa === true && !actor.totpEnabledAt) {
-    throw new Error("Activa primero tu propia verificación en dos pasos en Administración → Mi cuenta.");
+    throw new Error("Activa primero tu propia verificación en dos pasos en Ajustes → Mi cuenta.");
   }
   await prisma.branch.update({
     where: { id: DEFAULT_BRANCH_ID },

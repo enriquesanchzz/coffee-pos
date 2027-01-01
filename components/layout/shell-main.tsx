@@ -4,10 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { buildCrumbs } from "@/lib/breadcrumbs";
+import { isSectionPage } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 
-// Contenido de AuthenticatedShell. En pantallas internas (2+ niveles) pone
-// arriba las migas de pan, fijas, y el contenido se desplaza debajo.
+// Contenido de AuthenticatedShell. En pantallas internas (2+ niveles) que no
+// son una pestaña ni una sección de Ajustes pone arriba las migas, fijas, y el contenido se desplaza debajo.
 export function ShellMain({
   contentClassName,
   srTitle,
@@ -20,7 +21,8 @@ export function ShellMain({
   crumb?: string | null;
   children: React.ReactNode;
 }) {
-  const crumbs = buildCrumbs(usePathname(), crumb);
+  const pathname = usePathname();
+  const crumbs = isSectionPage(pathname) ? null : buildCrumbs(pathname, crumb);
   const title = srTitle && <h1 className="sr-only">{srTitle}</h1>;
 
   if (!crumbs) {

@@ -217,7 +217,7 @@ export function SaleReturnForm({
         </Button>
       </form>
       <p className="-mt-2 text-xs text-muted-foreground">
-        Cambios dentro de {returnDays} {returnDays === 1 ? "día" : "días"} (Configuración → Sitio público). La ropa de segunda
+        Cambios dentro de {returnDays} {returnDays === 1 ? "día" : "días"} (Ajustes → Sitio web). La ropa de segunda
         mano no tiene cambios.
       </p>
 

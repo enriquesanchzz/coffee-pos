@@ -40,7 +40,7 @@ export default async function DetalleTransferenciaPage({
       crumb={`${manifest.fromName} → ${manifest.toName}`}
     >
       <ComprasLayout>
-        <div className="mx-auto flex max-w-3xl flex-col gap-4 p-6">
+        <div className="flex max-w-5xl flex-col gap-4 p-4 md:px-6">
           <div>
             <h2 className="text-lg font-semibold">
               {manifest.fromName} → {manifest.toName}

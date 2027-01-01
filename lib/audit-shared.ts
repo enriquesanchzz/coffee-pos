@@ -127,3 +127,59 @@ export function diffFields(
 export function hasChanges(changes: AuditChanges) {
   return Object.keys(changes).length > 0;
 }
+
+// Lo que trae `details`, ordenado para mostrarlo: campos con antes y después
+// (también los que vienen dentro de otro, como el precio de cada variante) y
+// los datos sueltos.
+export type AuditDetail = {
+  changes: { field: string; before: string; after: string }[];
+  extra: { label: string; value: string }[];
+};
+
+function auditText(value: unknown): string {
+  if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "boolean") return value ? "Sí" : "No";
+  return typeof value === "object" ? JSON.stringify(value) : String(value);
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+function collectChanges(field: string, value: unknown, changes: AuditDetail["changes"]): boolean {
+  if (!isRecord(value)) return false;
+  if ("antes" in value || "despues" in value) {
+    const { antes, despues } = value;
+    if (isRecord(antes) || isRecord(despues)) {
+      const before = isRecord(antes) ? antes : {};
+      const after = isRecord(despues) ? despues : {};
+      for (const key of Array.from(new Set([...Object.keys(before), ...Object.keys(after)]))) {
+        if (auditText(before[key]) === auditText(after[key])) continue;
+        changes.push({ field: field ? `${field} · ${key}` : key, before: auditText(before[key]), after: auditText(after[key]) });
+      }
+    } else {
+      changes.push({ field, before: auditText(antes), after: auditText(despues) });
+    }
+    return true;
+  }
+  const inner: AuditDetail["changes"] = [];
+  const entries = Object.entries(value);
+  if (entries.length === 0 || !entries.every(([key, v]) => collectChanges(field ? `${field} · ${key}` : key, v, inner))) return false;
+  changes.push(...inner);
+  return true;
+}
+
+export function auditDetail(details: unknown): AuditDetail {
+  const result: AuditDetail = { changes: [], extra: [] };
+  if (!isRecord(details)) return result;
+  const { antes, despues, ...rest } = details;
+  if (antes !== undefined || despues !== undefined) collectChanges("", { antes, despues }, result.changes);
+  for (const [key, value] of Object.entries(rest)) {
+    if (key === "cambios" && isRecord(value)) {
+      for (const [field, change] of Object.entries(value)) {
+        if (!collectChanges(field, change, result.changes)) result.extra.push({ label: field, value: auditText(change) });
+      }
+    } else if (!collectChanges(key, value, result.changes)) {
+      result.extra.push({ label: key, value: auditText(value) });
+    }
+  }
+  return result;
+}

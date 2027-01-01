@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { SETTINGS_SECTIONS } from "../lib/navigation";
 import { addProduct, db, loginAdmin, loginPin, payExactCash, PIN, expectSaleRegistered } from "./helpers";
 
 // Barrido axe de todas las rutas (A11Y): no se aceptan violaciones
@@ -18,6 +19,8 @@ async function routes() {
     "/pos",
     "/caja",
     "/administracion",
+    "/administracion/ajustes",
+    ...SETTINGS_SECTIONS.map((s) => s.href),
     "/clientes",
     "/clientes/nuevo",
     customer && `/clientes/${customer.id}`,
@@ -32,24 +35,14 @@ async function routes() {
     count && `/compras/conteos/${count.id}`,
     "/compras/transferencias",
     "/compras/gastos",
-    "/administracion/bitacora",
-    "/administracion/mi-cuenta",
     "/reportes/conciliacion",
     "/compras/transferencias/nueva",
     transfer && `/compras/transferencias/${transfer.id}`,
-    "/configuracion",
-    "/configuracion/cobro",
-    "/configuracion/caja",
-    "/configuracion/impuestos",
-    "/configuracion/descuentos",
     "/clientes/lealtad",
     "/clientes/recordatorios",
     "/clientes/avisame",
     "/clientes/carritos",
     "/inventario/ajustes",
-    "/configuracion/costos",
-    "/configuracion/seguridad",
-    "/configuracion/apariencia",
     "/descuentos",
     "/empleados",
     "/empleados/nuevo",

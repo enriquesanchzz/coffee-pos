@@ -173,7 +173,7 @@ export function EditRecipeForm({
             <fieldset className="flex flex-col gap-3 rounded-md border border-border p-3">
               <legend className="px-1 text-sm font-medium">Recordatorio por WhatsApp (opcional)</legend>
               <p className="text-xs text-muted-foreground">
-                Vacío = el general de Configuración → Recordatorios. Aplica a todas las variantes.
+                Vacío = el general de Clientes → Mensajes. Aplica a todas las variantes.
               </p>
               <div className="flex max-w-xs flex-col gap-1">
                 <Label htmlFor="product-reminder-days">Días después de la compra</Label>

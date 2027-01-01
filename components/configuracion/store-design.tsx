@@ -92,7 +92,7 @@ function BannersCard({ banners, today }: { banners: StoreBannerAdmin[]; today: s
   return (
     <Card>
       <CardHeader>
-        <CardTitle as="h3">Banners</CardTitle>
+        <CardTitle>Banners</CardTitle>
         <p className="text-sm text-muted-foreground">
           Imagen horizontal (de preferencia 1200 × 600 px, sin texto pequeño: en celular se ve angosta). Hasta {BANNERS_MAX}.
         </p>

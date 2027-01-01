@@ -92,7 +92,7 @@ function ZonesCard({ zones }: { zones: DeliveryZoneAdmin[] }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle as="h3">Zonas</CardTitle>
+        <CardTitle>Zonas</CardTitle>
         <p className="text-sm text-muted-foreground">
           El cliente elige su zona al pedir con envío; con una sola zona activa se elige sola. Apaga una zona para dejar de
           entregar ahí sin perder los pedidos que ya tiene.

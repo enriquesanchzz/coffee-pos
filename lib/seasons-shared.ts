@@ -84,6 +84,13 @@ export function statusPhrase(s: { status: SeasonStatus; daysUntil: number; daysL
   return `Empieza en ${s.daysUntil} días`;
 }
 
+// "Día de Reyes empieza en 3 días", para el Resumen.
+export function seasonSentence(s: { name: string; status: SeasonStatus; daysUntil: number; daysLeft: number }) {
+  const inDays = (n: number) => (n === 1 ? "mañana" : `en ${n} días`);
+  if (s.status === "EN_CURSO") return s.daysLeft === 0 ? `${s.name} termina hoy` : `${s.name} termina ${inDays(s.daysLeft)}`;
+  return `${s.name} empieza ${inDays(s.daysUntil)}`;
+}
+
 export type SeasonInput = SeasonDates & { name: string; leadDays: number; notes: string };
 
 export function parseSeasonInput(raw: Partial<Record<keyof SeasonInput, unknown>>): SeasonInput {

@@ -130,7 +130,7 @@ export function WhatsAppSettings({ state }: { state: WhatsAppAdminState }) {
             value={whatsappPhone}
             onChange={(e) => setWhatsappPhone(e.target.value)}
           />
-          <p className="text-xs text-muted-foreground">Vacío = el teléfono de Configuración → Negocio.</p>
+          <p className="text-xs text-muted-foreground">Vacío = el teléfono de Ajustes → Datos del negocio.</p>
         </div>
       </SettingsCard>
 
@@ -345,7 +345,7 @@ function TestCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle as="h3">Probar</CardTitle>
+        <CardTitle>Probar</CardTitle>
         <p className="text-sm text-muted-foreground">
           La prueba usa la plantilla “hello_world” que Meta crea en toda cuenta nueva (en inglés).
         </p>
@@ -404,7 +404,7 @@ function TemplatesCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle as="h3">Plantillas para Meta</CardTitle>
+        <CardTitle>Plantillas para Meta</CardTitle>
         <p className="text-sm text-muted-foreground">
           Meta solo deja iniciar una conversación con plantillas aprobadas. Créalas en el Administrador de WhatsApp →
           Plantillas de mensajes con este nombre, idioma <span className="font-medium">Spanish (MEX)</span> y categoría. El
@@ -435,7 +435,7 @@ function MessagesCard({ messages }: { messages: WhatsAppAdminState["messages"] }
   return (
     <Card>
       <CardHeader>
-        <CardTitle as="h3">Últimos mensajes</CardTitle>
+        <CardTitle>Últimos mensajes</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-2">
         {messages.length === 0 && <p className="text-sm text-muted-foreground">Todavía no sale ningún WhatsApp automático.</p>}

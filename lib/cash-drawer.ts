@@ -34,7 +34,7 @@ export type CashDrawerResult = { ok: true } | { ok: false; error: string };
 // Manda el pulso y deja registro del resultado.
 export async function openCashDrawer(config?: CashDrawerConfig): Promise<CashDrawerResult> {
   const c = config ?? (await getCashDrawerConfig());
-  if (!isCashDrawerMode(c.mode) || c.mode === "APAGADO") return { ok: false, error: "No hay un cajón configurado (Configuración → Caja y turnos)." };
+  if (!isCashDrawerMode(c.mode) || c.mode === "APAGADO") return { ok: false, error: "No hay un cajón configurado (Ajustes → Caja y turnos)." };
   const pulse = drawerPulse(c.pin === 1 ? 1 : 0);
   let error: string | null = null;
   try {

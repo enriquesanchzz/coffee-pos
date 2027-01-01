@@ -1,11 +1,12 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { DEFAULT_BRANCH_ID as BRANCH } from "../lib/constants";
-import { NAV_MODULES } from "../lib/navigation";
+import { ADMIN_MODULES, flatSections, NAV_MODULES, SETTINGS_SECTIONS } from "../lib/navigation";
 import { addProduct, db, loginAdmin, loginPin, openMore, PIN } from "./helpers";
 
-// Rediseño, fase 7: barra de módulos (izquierda desde 768 px, abajo en
-// celular), "Más" con lo demás, el menú de Caja y el cambio de empleado.
+// Rediseño, fases 7 y 9: barra de módulos (izquierda desde 768 px, abajo en
+// celular) con sus dos modos (vender y administración), el menú de Caja y
+// el cambio de empleado.
 
 const nav = (page: Page) => page.getByRole("navigation", { name: "Módulos" });
 const cash = (page: Page) => page.getByRole("dialog", { name: "Caja" });
@@ -24,11 +25,13 @@ test("tablet: barra de 92 px con los cinco módulos, Más y el empleado", async 
   await page.setViewportSize({ width: 1180, height: 820 });
   await loginPin(page, PIN.luis);
   expect(await nav(page).boundingBox()).toEqual({ x: 0, y: 0, width: 92, height: 820 });
-  for (const name of ["Vender", "Caja", "Pedidos", "Apartados", "Checklists", "Más"]) {
+  for (const name of ["Vender", "Caja", "Pedidos", "Apartados", "Checklists"]) {
     const item = nav(page).getByText(name, { exact: true });
     await expect(item).toBeInViewport();
     expect((await item.locator("xpath=ancestor::*[self::a or self::button][1]").boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
+  // Nada de administración, ni el botón para entrar.
+  await expect(nav(page).getByText("Más", { exact: true }).filter({ visible: true })).toHaveCount(0);
   await expect(nav(page).getByRole("button", { name: /^Atiende Luis.*Cambiar de empleado$/ })).toBeInViewport();
   await expect(nav(page).getByRole("link", { name: "Vender" })).toHaveAttribute("aria-current", "page");
   // Fuera del POS, Caja y Pedidos llevan a su pantalla.
@@ -57,30 +60,109 @@ test("celular: cinco botones abajo; Checklists y el empleado van en Más", async
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
+// Entra a administración desde la venta, como lo haría una persona.
+async function enterAdmin(page: Page) {
+  await page.goto("/apartados");
+  if ((page.viewportSize()?.width ?? 0) >= 768) await nav(page).getByRole("link", { name: "Más: administración" }).click();
+  else await (await openMore(page)).getByRole("link", { name: "Administración" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Resumen" })).toBeVisible();
+}
+
 for (const [width, height] of [
   [1180, 820],
   [390, 844],
 ] as const) {
-  test(`${width} px: el administrador llega a todos los módulos y secciones`, async ({ page }) => {
+  // Resumen → módulo → pestaña (o sección de Ajustes) → pantalla: cada
+  // enlace existe y está a la vista en la pantalla anterior.
+  test(`${width} px: el administrador llega a todas las secciones en tres toques`, async ({ page }) => {
+    test.slow();
     await page.setViewportSize({ width, height });
     await loginAdmin(page);
-    const more = await openMore(page);
-    for (const mod of NAV_MODULES.filter((m) => m.adminOnly)) {
-      await expect(more.locator(`a[href="${mod.href}"]`).first()).toHaveText(mod.label);
-      if (!mod.children) continue;
-      const toggle = more.getByRole("button", { name: `Secciones de ${mod.label}` });
-      if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
-      for (const child of mod.children) {
-        await expect(more.getByRole("link", { name: child.label, exact: true }).and(more.locator(`[href="${child.href}"]`)).first()).toBeVisible();
+    await enterAdmin(page);
+    const start = width >= 768 ? nav(page) : page.getByRole("region", { name: "Administrar" });
+    for (const mod of ADMIN_MODULES.filter((m) => !m.exact)) {
+      await expect(start.getByRole("link", { name: mod.label, exact: true })).toHaveAttribute("href", mod.href);
+    }
+    for (const mod of ADMIN_MODULES.filter((m) => m.children)) {
+      await page.goto(mod.href);
+      for (const section of mod.children!) {
+        // El enlace está en su lista; en celular las pestañas se deslizan.
+        const link = page.locator("#contenido").locator(`a[href="${section.href}"]`).first();
+        await link.scrollIntoViewIfNeeded();
+        await expect(link, section.href).toBeInViewport();
+      }
+      for (const group of mod.children!.filter((s) => s.children)) {
+        await page.goto(group.href);
+        const links = page.getByRole("navigation", { name: group.label, exact: true });
+        for (const child of group.children!) await expect(links.getByRole("link", { name: child.label, exact: true })).toHaveAttribute("href", child.href);
       }
     }
-    const axe = await new AxeBuilder({ page }).include('[role="dialog"]').include('nav[aria-label="Módulos"]').analyze();
-    expect(axe.violations).toEqual([]);
-    await more.getByRole("link", { name: "Proveedores" }).click();
-    await page.waitForURL("**/compras/proveedores");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 }
+
+test("tablet: Más cambia la barra a administración y Vender regresa con la cuenta", async ({ page }) => {
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await loginAdmin(page);
+  await page.goto("/pos");
+  await addProduct(page, "Latte", ["Chico", "Caliente"]);
+  await nav(page).getByRole("link", { name: "Más: administración" }).click();
+  await page.waitForURL("**/administracion");
+  await expect(nav(page).getByRole("link")).toHaveText([/Vender$/, ...ADMIN_MODULES.map((m) => m.label)]);
+  await expect(nav(page).getByRole("link", { name: "Resumen" })).toHaveAttribute("aria-current", "page");
+  for (const link of await nav(page).getByRole("link").all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
+  // Una pantalla de Ajustes marca Ajustes, no Resumen.
+  await page.goto("/administracion/papelera");
+  await expect(nav(page).locator('[aria-current="page"]')).toHaveText("Ajustes");
+  await page.goto("/descuentos");
+  await expect(nav(page).locator('[aria-current="page"]')).toHaveText("Descuentos");
+
+  await nav(page).getByRole("link", { name: /^Vender/ }).click();
+  await page.waitForURL("**/pos");
+  await expect(page.getByTestId("linea-cuenta")).toHaveCount(1);
+  await expect(nav(page).getByRole("link", { name: "Checklists" })).toBeVisible();
+});
+
+test("en una tablet baja la barra se desplaza y el módulo abierto queda a la vista", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 600 });
+  await loginAdmin(page);
+  await page.goto("/administracion/ajustes");
+  await expect(nav(page).getByRole("link", { name: "Ajustes" })).toBeInViewport({ ratio: 1 });
+  await nav(page).getByRole("link", { name: /^Vender/ }).scrollIntoViewIfNeeded();
+  await expect(nav(page).getByRole("link", { name: /^Vender/ })).toBeInViewport({ ratio: 1 });
+});
+
+test("celular: en administración la barra lleva cinco y lo demás sale de Resumen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await loginAdmin(page);
+  await enterAdmin(page);
+  await expect(nav(page).locator("a:visible, button:visible")).toHaveText([/Vender$/, "Resumen", "Ventas", "Productos", "Reportes"]);
+  await page.getByRole("region", { name: "Administrar" }).getByRole("link", { name: "Ajustes" }).click();
+  await page.waitForURL("**/administracion/ajustes");
+
+  // La pestaña activa queda a la vista aunque sea de las últimas.
+  await page.goto("/reportes/conciliacion");
+  await expect(page.getByRole("navigation", { name: "Reportes" }).getByRole("link", { name: "Conciliación" })).toBeInViewport({ ratio: 1 });
+});
+
+test("un cajero no ve ni abre nada de administración", async ({ page }) => {
+  test.slow();
+  await loginPin(page, PIN.luis);
+  await page.goto("/apartados");
+  for (const [width, height] of [
+    [1180, 820],
+    [390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    if (width < 768) await openMore(page);
+    for (const mod of ADMIN_MODULES) await expect(page.locator(`a[href="${mod.href}"]`), mod.label).toHaveCount(0);
+  }
+  for (const href of [...ADMIN_MODULES.map((m) => m.href), ...SETTINGS_SECTIONS.map((s) => s.href)]) {
+    const response = await page.request.get(href, { maxRedirects: 0 });
+    expect(response.status(), href).toBeGreaterThanOrEqual(300);
+    expect(response.status(), href).toBeLessThan(400);
+  }
+});
 
 test("menú de Caja en el POS: movimiento, ticket de apertura y corte", async ({ page }) => {
   await page.setViewportSize({ width: 1180, height: 820 });
@@ -183,7 +265,7 @@ function cutOff() {
   return Array.from(found);
 }
 
-const ROUTES = Array.from(new Set(NAV_MODULES.flatMap((mod) => [mod.href, ...(mod.children ?? []).map((child) => child.href)])));
+const ROUTES = Array.from(new Set(NAV_MODULES.flatMap((mod) => [mod.href, ...flatSections(mod.children).map((child) => child.href)])));
 const PARTS = 4;
 for (let part = 0; part < PARTS; part++) {
   test(`ninguna pantalla del menú queda cortada (${part + 1} de ${PARTS})`, async ({ page }) => {

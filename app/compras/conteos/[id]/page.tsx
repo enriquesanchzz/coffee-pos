@@ -39,7 +39,7 @@ export default async function DetalleConteoPage({
       crumb={`Conteo del ${formatDate(count.startedAt)}`}
     >
       <ComprasLayout>
-        <div className="mx-auto flex max-w-3xl flex-col gap-4 p-6">
+        <div className="flex max-w-5xl flex-col gap-4 p-4 md:px-6">
           <div>
             <h2 className="text-lg font-semibold">Conteo — {count.performedByName}</h2>
             <p className="text-sm text-muted-foreground">

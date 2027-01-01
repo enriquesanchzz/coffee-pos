@@ -10,6 +10,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { DiscountCodeCard } from "./discount-code-card";
 import { DiscountCodeFormDialog } from "./discount-code-form-dialog";
 import { discountCategoryLabels } from "./enum-labels";
+import { DescuentosLayout } from "@/components/promociones/descuentos-layout";
 import { sectionColumnClass, sectionPillClass } from "@/components/layout/section-nav";
 import { matchesSearch } from "@/lib/search";
 
@@ -55,18 +56,14 @@ export function DiscountCodesWorkspace({ codes, employeeId }: { codes: DiscountC
   // Mismo esquema que Inventario/Productos/POS: encabezado arriba, columna
   // de categorías a la izquierda y contenido a la derecha.
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3">
-        <div className="min-w-0">
-          <h1 className="text-lg font-semibold">Códigos de descuento</h1>
-          <p className="text-sm text-muted-foreground">Para clientes específicos, campañas o empleados.</p>
-        </div>
-        <Button size="sm" onClick={openCreate}>
+    <DescuentosLayout
+      action={
+        <Button size="sm" className="min-h-11" onClick={openCreate}>
           + Nuevo código
         </Button>
-      </div>
-
-      <div className="flex min-h-0 flex-1">
+      }
+    >
+      <div className="flex h-full">
         <nav aria-label="Categorías de código" className={sectionColumnClass}>
           {categoryEntries.map((entry) => (
             <button
@@ -145,6 +142,6 @@ export function DiscountCodesWorkspace({ codes, employeeId }: { codes: DiscountC
         onOpenChange={setDialogOpen}
         onSaved={() => router.refresh()}
       />
-    </div>
+    </DescuentosLayout>
   );
 }

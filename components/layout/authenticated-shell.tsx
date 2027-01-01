@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import { Sidebar } from "./sidebar";
 import { getSessionAuthLevel, getSessionEmployeeId } from "@/lib/session";
 import { hasPermission } from "@/lib/permissions";
@@ -53,16 +52,13 @@ export async function AuthenticatedShell({
       >
         Saltar al contenido
       </a>
-      {/* "Más" lee ?view= (useSearchParams). */}
-      <Suspense>
-        <Sidebar
-          employeeId={employeeId}
-          employeeName={employeeName}
-          isAdmin={isAdmin}
-          passwordSession={passwordSession}
-          shift={navShift}
-        />
-      </Suspense>
+      <Sidebar
+        employeeId={employeeId}
+        employeeName={employeeName}
+        isAdmin={isAdmin}
+        passwordSession={passwordSession}
+        shift={navShift}
+      />
       <ShellMain contentClassName={contentClassName} srTitle={srTitle} crumb={crumb}>
         {children}
       </ShellMain>

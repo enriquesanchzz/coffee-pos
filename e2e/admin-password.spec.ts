@@ -36,8 +36,9 @@ test.describe("Administración con password", () => {
     await page.waitForURL(/\/clientes\/recordatorios/);
     await expect(page.getByRole("heading", { name: "Ajustes" })).toBeVisible();
 
-    await page.goto("/configuracion");
-    const nav = page.getByRole("navigation", { name: /Administración/ });
+    await page.goto("/administracion/ajustes");
+    const nav = page.locator("#contenido");
+    await expect(nav.getByRole("link", { name: "Cobro" })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Lealtad" })).toHaveCount(0);
     await expect(nav.getByRole("link", { name: "Inventario" })).toHaveCount(0);
   });

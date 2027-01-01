@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import { db, ensureShotExtra, loginPin, openMore, PIN } from "./helpers";
+import { db, ensureShotExtra, loginPin, PIN } from "./helpers";
 import { DEFAULT_BRANCH_ID as BRANCH } from "../lib/constants";
 
 // Rediseño UX del POS, fase 1 (auditoría 11/12/2026): espacio garantizado
@@ -194,7 +194,8 @@ test("opciones: pie en una fila y ejemplo de nota según el producto", async ({ 
 
 test("atajos: / busca, Enter agrega el único resultado, F2 cobra y Esc regresa", async ({ page }) => {
   await loginPin(page, PIN.ana);
-  await expect((await openMore(page)).getByTestId("atajos-pos")).toContainText("F2");
+  await page.getByRole("button", { name: /Cambiar de empleado$/ }).click();
+  await expect(page.getByRole("dialog").getByTestId("atajos-pos")).toContainText("F2");
   await page.keyboard.press("Escape");
   await page.locator("body").click({ position: { x: 100, y: 300 } });
   await page.keyboard.press("/");

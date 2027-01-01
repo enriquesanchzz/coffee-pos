@@ -2,7 +2,7 @@
 // pantalla interna se queda sin forma de regresar. La última miga puede
 // llevar un nombre (cliente, empleado, proveedor) que pasa la página. Los
 // nombres salen del menú (lib/navigation.ts) para que digan lo mismo.
-import { NAV_MODULES } from "./navigation";
+import { flatSections, NAV_MODULES, SETTINGS_HREF } from "./navigation";
 
 export type Crumb = { label: string; href: string | null };
 
@@ -32,7 +32,7 @@ const ID_LABELS: Record<string, string> = {
 // Nombres del menú por ruta. Los módulos van al final para ganarle a su
 // propia sección "Resumen"/"Órdenes" (la raíz del módulo se llama como él).
 const NAV_LABELS = new Map<string, string>([
-  ...NAV_MODULES.flatMap((m) => (m.children ?? []).map((c) => [c.href, c.label] as [string, string])),
+  ...NAV_MODULES.flatMap((m) => flatSections(m.children).map((c) => [c.href, c.label] as [string, string])),
   ...NAV_MODULES.map((m) => [m.href, m.label] as [string, string]),
 ]);
 
@@ -46,9 +46,9 @@ const NEW_LABELS: Record<string, string> = {
   transferencias: "Nueva transferencia",
 };
 
-// Configuración vive dentro del módulo "Administración" (su resumen está
-// en /administracion); /configuracion es "Negocio".
-const ADMIN_ROOT: Crumb = { label: "Administración", href: "/administracion" };
+// Todo /configuracion y lo demás de /administracion son secciones de
+// Ajustes.
+const SETTINGS_ROOT: Crumb = { label: "Ajustes", href: SETTINGS_HREF };
 
 // Rutas intermedias que no son una página (no se enlazan).
 const NOT_PAGES = [/^\/caja\/turno$/, /^\/caja\/turno\/[^/]+$/];
@@ -57,10 +57,11 @@ const NOT_PAGES = [/^\/caja\/turno$/, /^\/caja\/turno\/[^/]+$/];
 // muestra) y el POS.
 export function buildCrumbs(pathname: string, current?: string | null): Crumb[] | null {
   const parts = pathname.split("/").filter(Boolean);
-  if (parts[0] === "configuracion") {
+  if (pathname === SETTINGS_HREF) return null;
+  if (parts[0] === "configuracion" || (parts[0] === "administracion" && parts.length > 1)) {
     const segment = parts[parts.length - 1];
     const label = current || NAV_LABELS.get(`/${parts.join("/")}`) || LABELS[segment] || safeDecode(segment);
-    return [ADMIN_ROOT, { label, href: null }];
+    return [SETTINGS_ROOT, { label, href: null }];
   }
   if (parts.length < 2 || parts[0] === "pos") return null;
   return parts.map((segment, i) => {

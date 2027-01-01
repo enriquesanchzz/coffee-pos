@@ -31,19 +31,20 @@ export default async function MiCuentaPage({ searchParams }: { searchParams: Pro
 
   return (
     <AuthenticatedShell isAdmin employeeName={employee.name} contentClassName="overflow-hidden">
-      <ConfiguracionLayout>
-        <div>
-          <h2 className="text-lg font-semibold">Mi cuenta</h2>
-          <p className="text-sm text-muted-foreground">
+      <ConfiguracionLayout
+        title="Mi cuenta"
+        description={
+          <>
             {employee.name}
             {employee.email ? ` · ${employee.email}` : ""}. Protege tu acceso a Administración y revisa dónde está abierta
             tu sesión.
-          </p>
-        </div>
+          </>
+        }
+      >
         {(mustSetup || activar) && !employee.totpEnabledAt && (
           <Alert variant="warning">
             {mustSetup
-              ? "Configuración → Seguridad exige verificación en dos pasos. Actívala para seguir usando Administración."
+              ? "Ajustes → Seguridad exige verificación en dos pasos. Actívala para seguir usando Administración."
               : "Activa la verificación en dos pasos para proteger tu cuenta."}
           </Alert>
         )}

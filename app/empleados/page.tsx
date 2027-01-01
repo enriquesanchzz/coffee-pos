@@ -41,10 +41,9 @@ export default async function EmpleadosPage({ searchParams }: { searchParams: Pr
     <AuthenticatedShell isAdmin employeeName={actor.name} contentClassName="overflow-hidden">
       <SectionLayout
         title="Empleados"
-        description="Roles y acceso."
         nav={<SectionLinksNav label="Tipos de empleado" sections={sections} active={`/empleados?rol=${current.key}`} />}
       >
-      <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4 sm:p-6">
+      <div className="flex max-w-5xl flex-col gap-4 p-4 md:px-6">
         <PageHeader level={2} title={current.label} action={{ href: "/empleados/nuevo", label: "+ Nuevo empleado" }} />
 
         <Card>

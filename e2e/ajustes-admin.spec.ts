@@ -1,20 +1,33 @@
 import { expect, test } from "@playwright/test";
-import { addProduct, db, loginAdmin, loginPin, openMore, payExactCash, PIN } from "./helpers";
+import { SETTINGS_GROUPS } from "../lib/navigation";
+import { addProduct, db, loginAdmin, loginPin, payExactCash, PIN } from "./helpers";
 
 // Ajustes de Administración y POS (dic 2026): Administración + Configuración
 // en un menú, Clientes con Mascotas, Empleados por tipo, variantes en tabla y
 // el PIN por venta como popup.
 test.describe.serial("Ajustes de administración", () => {
-  test("Administración y Configuración son un solo menú con submenú", async ({ page }) => {
+  test("Ajustes junta todas las secciones, se busca y se regresa", async ({ page }) => {
     await loginAdmin(page);
-    await page.goto("/administracion");
-    await expect((await openMore(page)).getByRole("link", { name: /Configuración/ })).toHaveCount(0);
-    await page.keyboard.press("Escape");
-    const nav = page.getByRole("navigation", { name: "Secciones de Administración" });
-    await expect(nav.getByRole("link", { name: "Resumen" })).toHaveAttribute("aria-current", "page");
-    await nav.getByRole("link", { name: "Cobro" }).click();
+    const modules = page.getByRole("navigation", { name: "Módulos" });
+    await expect(modules.getByRole("link", { name: /Configuración/ })).toHaveCount(0);
+    await modules.getByRole("link", { name: "Ajustes" }).click();
+    await page.waitForURL("**/administracion/ajustes");
+    for (const group of SETTINGS_GROUPS) {
+      const region = page.getByRole("region", { name: group.label, exact: true });
+      await expect(region.getByRole("link")).toHaveText(group.sections.map((s) => s.label));
+    }
+    // Encuentra por lo que hay dentro, sin acentos.
+    await page.getByLabel("Buscar un ajuste").fill("verificacion en dos pasos");
+    await expect(page.locator("#contenido").getByRole("link")).toHaveText(["Mi cuenta"]);
+    await page.getByLabel("Buscar un ajuste").fill("propina");
+    await page.locator("#contenido").getByRole("link", { name: "Cobro" }).click();
     await page.waitForURL("**/configuracion/cobro");
-    await expect((await openMore(page)).getByRole("link", { name: "Administración" })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("heading", { level: 1, name: "Cobro" })).toBeVisible();
+    await expect(modules.getByRole("link", { name: "Ajustes" })).toHaveAttribute("aria-current", "page");
+    await page.getByRole("link", { name: "Volver a Ajustes" }).click();
+    await page.waitForURL("**/administracion/ajustes");
+    await page.getByLabel("Buscar un ajuste").fill("xilófono");
+    await expect(page.getByText("Ningún ajuste coincide.")).toBeVisible();
   });
 
   test("Clientes lista todas las mascotas y se buscan sin acentos", async ({ page }) => {

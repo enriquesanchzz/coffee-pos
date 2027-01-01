@@ -1,11 +1,30 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Globe, ListChecks, Menu, PackageCheck, ShoppingBag, Wallet, type LucideIcon } from "lucide-react";
+import {
+  BarChart3,
+  Globe,
+  Home,
+  LayoutGrid,
+  ListChecks,
+  Lock,
+  Menu,
+  Package,
+  PackageCheck,
+  ReceiptText,
+  ShoppingBag,
+  SlidersHorizontal,
+  Tag,
+  Truck,
+  User,
+  Users,
+  Wallet,
+  type LucideIcon,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
-import { BAR_MODULES, isInModule, type NavIconName, type NavModule } from "@/lib/navigation";
+import { ADMIN_MODULES, BAR_MODULES, isAdminArea, isInModule, type NavIconName, type NavModule } from "@/lib/navigation";
 import { newOrdersLabel } from "@/lib/online-orders-alert";
 import { CashMovementDialog } from "@/components/caja/cash-movement-dialog";
 import { OnlineOrdersPanel } from "@/components/pos/online-orders-panel";
@@ -15,12 +34,22 @@ import { useOnlineOrders } from "./online-orders-context";
 import { CashMenu, EmployeeAvatar, EmployeeMenu, MoreMenu, type NavShift } from "./nav-menus";
 import { WebSignups } from "./web-signups";
 
-const ICONS: Partial<Record<NavIconName, LucideIcon>> = {
+export const MODULE_ICONS: Record<NavIconName, LucideIcon> = {
   pos: ShoppingBag,
   caja: Wallet,
   pedidos: Globe,
   apartados: PackageCheck,
   checklists: ListChecks,
+  resumen: Home,
+  ventas: ReceiptText,
+  clientes: Users,
+  productos: LayoutGrid,
+  inventario: Package,
+  compras: Truck,
+  descuentos: Tag,
+  reportes: BarChart3,
+  empleados: User,
+  ajustes: SlidersHorizontal,
 };
 
 type OpenMenu = "caja" | "mas" | "empleado" | null;
@@ -42,9 +71,23 @@ function tileClass(active: boolean, open: boolean, className?: string) {
   );
 }
 
-// Navegación de toda la app (rediseño, fase 7): barra de 92 px a la
-// izquierda desde md; en celular, cinco botones abajo. Es un solo <nav>: lo
-// que cambia es el acomodo. Lo demás de lib/navigation.ts está en "Más".
+function NewOrdersBadge({ count }: { count: number }) {
+  if (count === 0) return null;
+  return (
+    <span
+      data-testid="pedidos-nuevos"
+      aria-hidden="true"
+      className="absolute -right-3.5 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive-solid px-1 text-xs font-semibold tabular-nums text-destructive-foreground"
+    >
+      {count}
+    </span>
+  );
+}
+
+// Navegación de toda la app: barra de 92 px a la izquierda desde md; en
+// celular, cinco botones abajo. Es un solo <nav>: lo que cambia es el
+// acomodo. Tiene dos modos: al vender (BAR_MODULES) y en administración
+// (ADMIN_MODULES). "Más" entra al segundo y "Vender" regresa.
 export function Sidebar({
   employeeId,
   employeeName,
@@ -78,11 +121,16 @@ export function Sidebar({
   // En el POS con la caja abierta, Caja y Pedidos se resuelven sin salir de
   // la venta: Caja abre su menú y Pedidos, el panel rápido.
   const selling = pathname === "/pos" && shift !== null;
-  const inBar = BAR_MODULES.some((mod) => isInModule(pathname, mod));
+  const managing = isAdmin && isAdminArea(pathname);
+  const navRef = useRef<HTMLElement>(null);
+  // En pantallas bajas la barra se desplaza: el módulo abierto queda a la vista.
+  useEffect(() => {
+    navRef.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
+  }, [pathname]);
   const inChecklists = isInModule(pathname, BAR_MODULES.find((mod) => mod.icon === "checklists")!);
 
   function renderModule(mod: NavModule) {
-    const Icon = ICONS[mod.icon] ?? Menu;
+    const Icon = MODULE_ICONS[mod.icon];
     const active = isInModule(pathname, mod);
     const label = mod.shortLabel ?? mod.label;
     const isOrders = mod.icon === "pedidos";
@@ -92,15 +140,7 @@ export function Sidebar({
       <>
         <span className="relative">
           <Icon className="h-6 w-6" aria-hidden="true" />
-          {isOrders && newOrders > 0 && (
-            <span
-              data-testid="pedidos-nuevos"
-              aria-hidden="true"
-              className="absolute -right-3.5 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive-solid px-1 text-xs font-semibold tabular-nums text-destructive-foreground"
-            >
-              {newOrders}
-            </span>
-          )}
+          {isOrders && <NewOrdersBadge count={newOrders} />}
           {overdue && (
             <span
               data-testid="caja-vencida"
@@ -149,13 +189,59 @@ export function Sidebar({
     );
   }
 
+  // "Vender" conserva el contador de pedidos nuevos: en administración no hay
+  // botón de Pedidos.
+  function renderAdminModules() {
+    const inMobileBar = ADMIN_MODULES.some((mod) => mod.inMobileBar && isInModule(pathname, mod));
+    return (
+      <>
+        <Link
+          href="/pos"
+          aria-label={`Vender${newOrders > 0 ? ` (${newOrdersLabel(newOrders)})` : ""}`}
+          className={tileClass(false, false, "md:mb-1 md:h-[60px] md:border md:border-primary-foreground/30")}
+        >
+          <span className="relative">
+            <ShoppingBag className="h-6 w-6" aria-hidden="true" />
+            <NewOrdersBadge count={newOrders} />
+          </span>
+          <span className="leading-tight">Vender</span>
+        </Link>
+        {ADMIN_MODULES.map((mod) => {
+          const Icon = MODULE_ICONS[mod.icon];
+          const active = isInModule(pathname, mod);
+          return (
+            <Link
+              key={mod.href}
+              href={mod.href}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                tileClass(active, false, cn("md:h-[58px] md:gap-0.5 md:tracking-tight", !mod.inMobileBar && "hidden md:flex")),
+                // En celular, los módulos que no están en la barra salen de Resumen.
+                mod.exact && !inMobileBar && "max-md:bg-warning-muted max-md:font-semibold"
+              )}
+            >
+              <Icon className="h-6 w-6" aria-hidden="true" />
+              <span className="max-w-full truncate leading-tight">{mod.label}</span>
+            </Link>
+          );
+        })}
+      </>
+    );
+  }
+
   return (
     <>
       <nav
+        ref={navRef}
         aria-label="Módulos"
         className="flex flex-shrink-0 flex-col border-t border-border bg-card pb-[env(safe-area-inset-bottom)] text-foreground md:w-[92px] md:items-center md:gap-1.5 md:overflow-y-auto md:border-0 md:bg-primary md:px-1.5 md:py-4 md:text-primary-foreground print:hidden"
       >
-        <div className="hidden h-14 w-14 flex-shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-background text-2xl font-semibold text-foreground md:mb-1.5 md:flex">
+        <div
+          className={cn(
+            "hidden h-14 w-14 flex-shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-background text-2xl font-semibold text-foreground md:mb-1.5",
+            !managing && "md:flex"
+          )}
+        >
           {publicLogoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element -- URL libre de Configuración, sin dominio fijo que optimizar.
             <img src={publicLogoUrl} alt={businessName} className="h-full w-full object-contain" />
@@ -165,19 +251,38 @@ export function Sidebar({
             </span>
           )}
         </div>
-        <div className="order-last grid grid-cols-5 gap-1 px-2 py-1.5 md:order-none md:flex md:w-full md:flex-col md:gap-1.5 md:p-0">
-          {BAR_MODULES.map(renderModule)}
-          <button
-            type="button"
-            aria-haspopup="dialog"
-            aria-expanded={menu === "mas"}
-            onClick={() => toggle("mas")}
-            // En celular, Checklists también vive en "Más".
-            className={cn(tileClass(!inBar, menu === "mas"), inChecklists && "max-md:bg-warning-muted max-md:font-semibold")}
-          >
-            <Menu className="h-6 w-6" aria-hidden="true" />
-            <span className="leading-tight">Más</span>
-          </button>
+        <div className={cn("order-last grid grid-cols-5 gap-1 px-2 py-1.5 md:order-none md:flex md:w-full md:flex-col md:p-0", managing ? "md:gap-1" : "md:gap-1.5")}>
+          {managing ? (
+            renderAdminModules()
+          ) : (
+            <>
+              {BAR_MODULES.map(renderModule)}
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                aria-expanded={menu === "mas"}
+                onClick={() => toggle("mas")}
+                // Solo en celular: ahí están también Checklists y el empleado.
+                className={cn(tileClass(false, menu === "mas", "md:hidden"), inChecklists && "max-md:bg-warning-muted max-md:font-semibold")}
+              >
+                <Menu className="h-6 w-6" aria-hidden="true" />
+                <span className="leading-tight">Más</span>
+              </button>
+              {isAdmin && (
+                <Link
+                  href="/administracion"
+                  aria-label={passwordSession ? "Más: administración" : "Más: administración, pide contraseña"}
+                  className={tileClass(false, false, "hidden md:flex")}
+                >
+                  <span className="relative">
+                    <Menu className="h-6 w-6" aria-hidden="true" />
+                    {!passwordSession && <Lock className="absolute -right-4 -top-1 h-3.5 w-3.5" aria-hidden="true" />}
+                  </span>
+                  <span className="leading-tight">Más</span>
+                </Link>
+              )}
+            </>
+          )}
         </div>
         {/* Avisos y empleado, hasta abajo de la barra. */}
         <div aria-hidden="true" className="hidden md:block md:flex-1" />

@@ -21,7 +21,7 @@ test.describe("QA-003 stock insuficiente", () => {
       expect(await stockOf("ing-leche")).toBe(-180);
 
       await loginAdmin(page);
-      await expect(page.getByText("sin stock o por debajo del mínimo")).toBeVisible();
+      await expect(page.getByTestId("stock-resumen")).toContainText("por resurtir");
     } finally {
       await db.inventoryStock.update({
         where: { ingredientId_stockLocationId: MILK },

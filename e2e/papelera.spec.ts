@@ -65,7 +65,7 @@ test("una mascota borrada vuelve a la ficha del cliente", async ({ page }) => {
   await row.getByRole("button", { name: "Restaurar" }).click();
   // El aviso sigue después de actualizarse la lista, aunque quede vacía.
   await expect(row).toHaveCount(0);
-  await page.getByRole("link", { name: "Ver" }).click();
+  await page.getByRole("link", { name: "Ver", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/clientes/${customer.id}$`));
   await expect(page.getByText(`Toby${STAMP}`).first()).toBeVisible();
   expect((await db.pet.findUniqueOrThrow({ where: { id: pet.id } })).allergies).toEqual(["pollo"]);

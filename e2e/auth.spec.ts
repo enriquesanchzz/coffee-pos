@@ -16,6 +16,6 @@ test.describe("Acceso", () => {
 
   test("Administración con email y password", async ({ page }) => {
     await loginAdmin(page);
-    await expect(page.getByRole("heading", { level: 1, name: "Administración" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Resumen" })).toBeVisible();
   });
 });

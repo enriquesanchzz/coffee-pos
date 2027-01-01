@@ -6,7 +6,7 @@ import { ChevronLeft, Package } from "lucide-react";
 import type { ChipTone } from "@/lib/order-board";
 import { cn } from "@/lib/utils";
 import { useBusinessSettings } from "./business-settings-context";
-import { roundButtonClass } from "./module-classes";
+import { filterPillClass, roundButtonClass } from "./module-classes";
 
 // Pantallas de la operación diaria (Caja, Pedidos, Apartados, Checklists):
 // contenido a la izquierda y panel blanco a la derecha con la acción
@@ -23,10 +23,7 @@ export function ModuleTabs({ label, tabs, active }: { label: string; tabs: Modul
           key={tab.href}
           href={tab.href}
           aria-current={tab.href === active ? "page" : undefined}
-          className={cn(
-            "flex min-h-11 flex-shrink-0 items-center whitespace-nowrap rounded-full border px-4 text-base font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
-            tab.href === active ? "border-primary bg-primary text-primary-foreground dark:border-foreground" : "border-border bg-card hover:bg-muted"
-          )}
+          className={filterPillClass(tab.href === active)}
         >
           {tab.label}
           {tab.count ? <span className="whitespace-pre tabular-nums"> · {tab.count}</span> : null}
@@ -189,14 +186,14 @@ export function BigAmount({
   label: string;
   value: string;
   note?: React.ReactNode;
-  tone?: "honey" | "ok" | "alert" | "plain";
+  tone?: "main" | "honey" | "ok" | "alert" | "plain";
   testId?: string;
 }) {
   return (
     <div
       className={cn(
         "flex min-w-0 flex-shrink-0 flex-col justify-center rounded-2xl px-4 py-3",
-        { honey: "bg-warning-muted", ok: "bg-success-muted", alert: "bg-destructive/10", plain: "border border-border bg-card" }[tone]
+        { main: "bg-nav-active text-nav-active-foreground", honey: "bg-warning-muted", ok: "bg-success-muted", alert: "bg-destructive/10", plain: "border border-border bg-card" }[tone]
       )}
     >
       <span className="text-base font-medium">{label}</span>
