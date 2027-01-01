@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { expect, test } from "@playwright/test";
-import { db, loginAdmin, loginPin, PIN } from "./helpers";
+import { db, loginAdmin, loginPin, PIN, openOrder } from "./helpers";
 import { PUBLIC_PORT, WHATSAPP_MOCK_PORT } from "../playwright.config";
 import { zonedDateKey } from "../lib/time";
 
@@ -155,11 +155,11 @@ test("pedido en línea: recibido y listo salen solos; el cliente escribe al núm
 
   await loginPin(page, PIN.luis);
   await page.goto("/pedidos");
-  const card = page.locator("li").filter({ hasText: folio });
+  const card = await openOrder(page, folio);
   await expect(card.getByText(/Pedido en línea recibido.*enviado/)).toBeVisible();
   // Ya salió solo: el botón manual queda como "Escribirle".
   await expect(card.getByRole("link", { name: "Escribirle por WhatsApp" })).toBeVisible();
-  await card.getByRole("button", { name: "Marcar listo para recoger" }).click();
+  await card.getByRole("button", { name: "Marcar como listo" }).click();
   await expect.poll(() => sentTo(phone("2222"), "pedido_listo").length).toBe(1);
   await expect(card.getByText(/Pedido listo para recoger.*enviado/)).toBeVisible();
   // Doble aviso no: marcar listo otra vez no es posible y no repite.
@@ -216,7 +216,7 @@ test("número sin WhatsApp: queda fallido y el pedido ofrece avisar a mano", asy
     .toBe("FALLIDO");
   await loginPin(page, PIN.luis);
   await page.goto("/pedidos");
-  const card = page.locator("li").filter({ hasText: folio });
+  const card = await openOrder(page, folio);
   await expect(card.getByText(/no tiene WhatsApp/)).toBeVisible();
   await expect(card.getByRole("link", { name: "Avisar que lo recibimos" })).toBeVisible();
 

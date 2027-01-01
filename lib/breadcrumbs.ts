@@ -11,6 +11,7 @@ const LABELS: Record<string, string> = {
   ajustes: "Ajustes",
   etiquetas: "Etiquetas",
   lealtad: "Lealtad",
+  ruta: "Hoja de ruta",
   ticket: "Ticket",
   turno: "Turno",
 };

@@ -274,7 +274,7 @@ export type LayawayView = {
   credit: number;
   cancelReason: string | null;
   createdBy: string | null;
-  items: { label: string; quantity: number; unitPrice: number }[];
+  items: { productVariantId: string; label: string; quantity: number; unitPrice: number }[];
   payments: { id: string; method: PaymentMethod; amount: number; note: string | null; createdAt: Date; employee: string }[];
 };
 
@@ -306,7 +306,12 @@ function toView(o: LayawayRow, now: Date): LayawayView {
     credit: o.status === "CANCELADO" ? (o.voucher?.balance.toNumber() ?? 0) : 0,
     cancelReason: o.cancelReason,
     createdBy: o.createdBy?.name ?? null,
-    items: o.items.map((i) => ({ label: variantLabel(i.productName, i.variantName), quantity: i.quantity, unitPrice: i.unitPrice.toNumber() })),
+    items: o.items.map((i) => ({
+      productVariantId: i.productVariantId,
+      label: variantLabel(i.productName, i.variantName),
+      quantity: i.quantity,
+      unitPrice: i.unitPrice.toNumber(),
+    })),
     payments: o.layawayPayments.map((p) => ({
       id: p.id,
       method: p.method,

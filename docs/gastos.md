@@ -27,7 +27,7 @@ con sesión de Administración.
    siempre de hoy y en efectivo. Después no se puede cambiar el monto, la
    fecha ni la forma de pago, porque ya están en el corte.
 
-En **Caja → Registrar retiro/ingreso**, un retiro se puede marcar como
+En **Caja → Movimiento de caja**, un retiro se puede marcar como
 **"Es un gasto del negocio"** (hielo, garrafón…) con su categoría. Queda en
 Gastos con la etiqueta "de la caja". Un retiro sin marcar (guardar o
 depositar dinero) no es gasto.

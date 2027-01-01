@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { db, loginAdmin, loginPin, onlyDeliveryZone, payExactCash, PIN, addFromProduct, openFold } from "./helpers";
+import { db, loginAdmin, loginPin, onlyDeliveryZone, payExactCash, PIN, addFromProduct, openFold, openOrder } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Tienda en línea (Pet Shop) por la puerta pública: configuración, pedido
@@ -169,13 +169,13 @@ test("en caja: marcar listo, cobrar y queda entregado", async ({ page }) => {
   const order = await db.onlineOrder.findFirstOrThrow({ where: { phone: PHONE } });
   await loginPin(page, PIN.luis);
   await page.goto("/pedidos");
-  const card = page.locator("li").filter({ hasText: order.folio });
-  await card.getByRole("button", { name: "Marcar listo para enviar" }).click();
+  const card = await openOrder(page, order.folio);
+  await card.getByRole("button", { name: "Marcar como listo" }).click();
   await expect.poll(async () => (await db.onlineOrder.findUniqueOrThrow({ where: { id: order.id } })).status).toBe("LISTO");
   const whatsapp = card.getByRole("link", { name: "Avisar que está listo" });
   await expect.poll(async () => decodeURIComponent((await whatsapp.getAttribute("href")) ?? "")).toContain(`va en camino`);
 
-  await card.getByRole("link", { name: "Cobrar en caja" }).click();
+  await card.getByRole("link", { name: "Cobrar y entregar" }).click();
   await page.waitForURL(/\/pos$/);
   await expect(page.getByText(`Pedido ${order.folio}`).first()).toBeVisible();
   await expect(page.getByText(PRODUCT).first()).toBeVisible();
@@ -208,7 +208,7 @@ test("cancelar un pedido libera las piezas y el cliente ve el motivo", async ({ 
 
   await loginPin(page, PIN.luis);
   await page.goto("/pedidos");
-  const card = page.locator("li").filter({ hasText: folio });
+  const card = await openOrder(page, folio);
   await card.getByRole("button", { name: "Cancelar pedido" }).click();
   await page.getByLabel("Motivo").fill("No pasó a recogerlo");
   await page.getByRole("dialog").getByRole("button", { name: "Cancelar pedido" }).click();

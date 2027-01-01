@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { db, loginAdmin, onlyDeliveryZone } from "./helpers";
+import { db, loginAdmin, onlyDeliveryZone, openOrder } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Entregas programadas (lib/delivery-schedule-shared.ts): la zona tiene días
@@ -157,13 +157,13 @@ test("la tienda marca que no se pudo entregar y lo reprograma", async ({ page })
   const newDate = addDays(order.deliveryDate!, 1);
   await loginAdmin(page);
   await page.goto("/pedidos");
-  const card = page.getByRole("listitem").filter({ hasText: order.folio });
-  await expect(card.getByTestId("pedido-fecha")).toContainText("Entregar el mañana, ");
-  await card.getByRole("button", { name: "Marcar listo para enviar" }).click();
+  const card = await openOrder(page, order.folio);
+  await expect(card.getByTestId("pedido-fecha")).toContainText("Mañana, ");
+  await card.getByRole("button", { name: "Marcar como listo" }).click();
   await expect(page.getByText(`${order.folio} listo.`)).toBeVisible();
 
   await card.getByRole("button", { name: "No se pudo entregar" }).click();
-  const fail = page.getByRole("dialog", { name: `No se pudo entregar ${order.folio}` });
+  const fail = page.getByRole("dialog", { name: "¿Qué pasó?" });
   await fail.getByRole("button", { name: "No había nadie para recibirlo" }).click();
   await expect(fail.getByRole("textbox", { name: "Motivo" })).toHaveValue("No había nadie para recibirlo");
   await fail.getByRole("button", { name: "Guardar" }).click();
@@ -179,7 +179,7 @@ test("la tienda marca que no se pudo entregar y lo reprograma", async ({ page })
   await expect(customer.getByTestId("pedido-no-entregado")).toContainText("No pudimos entregar tu pedido: No había nadie para recibirlo");
   await customer.close();
 
-  await card.getByRole("button", { name: "Reprogramar entrega" }).click();
+  await card.getByRole("button", { name: "Elegir otro día" }).click();
   const reschedule = page.getByRole("dialog", { name: `Entrega de ${order.folio}` });
   await reschedule.getByLabel("Fecha de entrega").fill(newDate);
   await reschedule.getByRole("button", { name: "Guardar fecha" }).click();
@@ -202,6 +202,6 @@ test("la hoja de ruta del día agrupa por zona con lo que hay que cobrar", async
   await expect(stop).toContainText("Calle Ruta 9");
   await expect(stop).toContainText(`Cobrar $${order.subtotal.plus(order.deliveryFee).toFixed(2)}`);
   await expect(stop).toContainText(`Tel. ${PHONE}`);
-  await page.getByRole("link", { name: "← Día anterior" }).click();
+  await page.getByRole("link", { name: "Día anterior" }).click();
   await expect(page.getByTestId("ruta-parada").filter({ hasText: order.folio })).toHaveCount(0);
 });

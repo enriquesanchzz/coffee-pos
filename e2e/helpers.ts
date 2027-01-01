@@ -35,6 +35,22 @@ export async function openMore(page: Page) {
   return more;
 }
 
+// Abre un pedido de la lista de Pedidos en línea y devuelve su panel.
+export async function openOrder(page: Page, folio: string) {
+  const panel = page.getByRole("complementary", { name: "Pedido", exact: true }).filter({ hasText: folio });
+  await page.getByTestId("pedidos").getByRole("button").filter({ hasText: folio }).click();
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
+// Lo mismo en Apartados.
+export async function openLayaway(page: Page, folio: string) {
+  const panel = page.getByRole("complementary", { name: "Apartado", exact: true }).filter({ hasText: folio });
+  await page.getByTestId(`apartado-${folio}`).getByRole("button").click();
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
 // Pasos 1 y 2 de la página de registro (portada antes de abrir y
 // /registro). Al terminar, la cuenta ya existe y sigue el paso de la mascota.
 export async function fillSignup(page: Page, { name, phone, password }: { name: string; phone: string; password: string }) {

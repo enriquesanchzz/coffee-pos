@@ -361,7 +361,7 @@ export function PosWorkspace({
 
   // Pedidos en línea (lib/online-store.ts): el contador vive en el shell
   // (OnlineOrdersProvider, en toda la app) y "Pedidos", en la barra de
-  // módulos, abre el panel rápido con "Listo" y "Cobrar". "Cobrar en caja" desde /pedidos o desde
+  // módulos, abre el panel rápido con "Listo" y "Cobrar". "Cobrar y entregar" desde /pedidos o desde
   // el panel abre /pos?pedido=<id>, que carga el pedido en la comanda con
   // su cliente.
   const router = useRouter();

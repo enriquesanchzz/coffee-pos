@@ -94,13 +94,13 @@ test("un retiro de caja marcado como gasto queda en Gastos", async ({ page }) =>
 
   await loginPin(page, PIN.ana);
   await page.goto("/caja");
-  await page.getByRole("button", { name: "Registrar retiro/ingreso" }).click();
+  await page.getByRole("button", { name: "Movimiento de caja" }).click();
   await page.fill("#amount", "85");
   await page.fill("#reason", `Hielo ${STAMP}`);
   await page.getByLabel(/Es un gasto del negocio/).check();
   await page.selectOption("#expense-category", "OPERACION");
-  await page.getByRole("button", { name: "Registrar movimiento" }).click();
-  await expect(page.getByText(`Retiro — Hielo ${STAMP}`)).toBeVisible();
+  await page.getByRole("button", { name: "Registrar retiro de $85.00" }).click();
+  await expect(page.getByText(`Retiro · Hielo ${STAMP}`)).toBeVisible();
 
   const expense = await db.expense.findFirstOrThrow({ where: { description: `Hielo ${STAMP}` }, include: { cashMovement: true } });
   expect(expense.paymentMethod).toBe("EFECTIVO");

@@ -9,17 +9,20 @@ const keyClass =
 const digitClass = cn(keyClass, "border border-border bg-card hover:bg-muted");
 const editClass = cn(keyClass, "bg-secondary text-secondary-foreground hover:bg-secondary/80");
 
-// Teclado numérico del cobro y del apartado. Qué hace cada tecla con lo
+// Teclado numérico del cobro, los apartados y la caja. Qué hace cada tecla con lo
 // capturado: lib/cash-keypad.ts.
 export function CashKeypad({
   disabled,
   onKey,
   onClear,
+  extra,
   className,
 }: {
   disabled?: boolean;
   onKey: (key: string) => void;
-  onClear: () => void;
+  // La tecla de abajo a la izquierda: "Borrar", o la que se dé en `extra`.
+  onClear?: () => void;
+  extra?: { label: string; ariaLabel?: string; onPress: () => void };
   className?: string;
 }) {
   const digit = (key: string) => (
@@ -30,8 +33,14 @@ export function CashKeypad({
   return (
     <div role="group" aria-label="Teclado numérico" className={cn("grid grid-cols-3 gap-2 lg:gap-2.5", className)}>
       {CASH_KEYS.slice(0, 9).map(digit)}
-      <button type="button" disabled={disabled} onClick={onClear} className={cn(editClass, "text-lg")}>
-        Borrar
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={extra?.onPress ?? onClear}
+        aria-label={extra?.ariaLabel}
+        className={cn(editClass, extra?.label === "." ? undefined : "text-lg max-sm:text-base")}
+      >
+        {extra?.label ?? "Borrar"}
       </button>
       {digit("0")}
       <button

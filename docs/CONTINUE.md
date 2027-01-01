@@ -3867,3 +3867,17 @@ Fase 7 del rediseño. Sin migraciones, variables, rutas públicas ni pasos manua
 - **Módulo activo** (`--nav-active` en `lib/theme.ts`): miel, o la barra invertida si el acento se le parece.
 - **Diálogos** `placement="nav"` (`components/ui/dialog.tsx`): menús pegados a la barra.
 - `e2e/navegacion.spec.ts` recorre todas las rutas del menú a 390, 768 y 1180 px y falla si algo queda cortado.
+
+## Caja, Pedidos, Apartados y Checklists (31/12/2026)
+
+Fase 8 del rediseño. Solo presentación: sin migraciones, variables, rutas públicas, pasos manuales ni cambios en acciones o permisos.
+
+- **Piezas comunes** (`components/layout/module-screen.tsx`): filtros arriba, lista a la izquierda y panel a la derecha; en celular el panel es otra pantalla con "Volver". Las clases viven en `module-classes.ts` para usarlas también en páginas del servidor. Compras y Reportes siguen con `SectionLinksNav`.
+- **Panel abierto** (`usePanelSelection`): se recuerda por id, así la lista se actualiza sola sin cambiarlo ni perder lo que se escribe.
+- **Diálogos** `placement="page"` (`components/ui/dialog.tsx`): conteo, movimiento de caja y abono a pantalla completa con teclado (`CashKeypad`, tecla izquierda configurable con `extra`).
+- **Corte** (`close-shift-dialog.tsx`): contar, resultado y cerrada. `previewShiftClose` se pide solo después de registrar el conteo.
+- **Pedidos** (`lib/order-board.ts`): orden y etiquetas. Una acción principal por estado; las demás son enlaces del panel.
+- **Apartados:** abono en `layaway-payment-dialog.tsx`; recordatorio por WhatsApp en `layawayReminderHref`.
+- **Fotos** de los artículos: `getPhotosByVariant` (`lib/pet-stock.ts`).
+- **Checklists:** todas las listas en tablet; una a la vez en celular.
+- `e2e/operacion-diaria.spec.ts` revisa que el conteo y el abono quepan a 1180×820 y 390×844, el corte ciego y las acciones de cada estado.

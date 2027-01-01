@@ -19,7 +19,7 @@ export default async function CajaPage() {
   const shift = await getOpenShift(DEFAULT_BRANCH_ID);
 
   return (
-    <AuthenticatedShell isAdmin={isAdmin} employeeName={employee.name} contentClassName="overflow-hidden" srTitle="Caja">
+    <AuthenticatedShell isAdmin={isAdmin} employeeName={employee.name} contentClassName="overflow-hidden" srTitle={shift ? undefined : "Caja"}>
       {shift ? (
         <ShiftSummary
           shift={await getShiftDetail(shift.id)}

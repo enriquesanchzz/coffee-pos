@@ -90,15 +90,17 @@ test.describe.serial("Auditoría", () => {
   test("el corte de caja es ciego: el esperado aparece solo después de registrar el conteo", async ({ page }) => {
     await loginPin(page, PIN.ana);
     await page.goto("/caja");
-    await page.getByRole("button", { name: "Cerrar turno" }).click();
-    const dialog = page.getByRole("dialog", { name: "Cerrar turno" });
+    await page.getByRole("button", { name: "Hacer corte de caja" }).click();
+    const dialog = page.getByRole("dialog", { name: /^(Cuenta el efectivo|Corte de caja)$/ });
+    await expect(dialog.getByRole("button", { name: "Registrar conteo" })).toBeDisabled();
+    await dialog.getByRole("button", { name: "Escribir el total" }).click();
     await expect(dialog.locator("#closingCash")).toBeVisible();
-    await expect(dialog.getByText("Efectivo esperado", { exact: true })).toHaveCount(0);
+    await expect(dialog.getByText("Debe haber", { exact: true })).toHaveCount(0);
     await expect(dialog.getByRole("button", { name: "Registrar conteo" })).toBeDisabled();
 
     await dialog.locator("#closingCash").fill("123.45");
     await dialog.getByRole("button", { name: "Registrar conteo" }).click();
-    await expect(dialog.getByText("Efectivo esperado", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("Debe haber", { exact: true })).toBeVisible();
     await expect(dialog.locator("#closingCash")).toHaveCount(0);
     await expect(dialog.getByText("$123.45")).toBeVisible();
     await page.keyboard.press("Escape");

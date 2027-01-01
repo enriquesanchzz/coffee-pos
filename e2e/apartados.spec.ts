@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { addProduct, db, expectSaleRegistered, loginAdmin, loginPin, PIN, stockOf } from "./helpers";
+import { addProduct, db, expectSaleRegistered, loginAdmin, loginPin, PIN, stockOf, openLayaway } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Apartados (lib/layaways.ts): se hacen en la caja con "Apartar", se abonan
@@ -152,13 +152,20 @@ test("apartar desde la caja: anticipo mínimo, piezas reservadas y efectivo a la
 test("abonar en Apartados; Pedidos en línea no lo muestra", async ({ page }) => {
   await loginPin(page, PIN.ana);
   await page.goto("/apartados");
-  const card = page.getByTestId(`apartado-${folio}`);
-  await expect(card).toContainText(COLLAR);
+  await expect(page.getByTestId(`apartado-${folio}`)).toContainText(COLLAR);
+  const card = await openLayaway(page, folio);
   await card.getByRole("button", { name: "Abonar" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Monto del abono").fill("300");
+  // No acepta más de lo que falta.
+  await dialog.getByLabel("Abono", { exact: true }).fill("800.01");
+  await expect(dialog.getByRole("button", { name: "Le faltan $800.00" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Mitad" }).click();
+  await expect(dialog.getByTestId("queda")).toHaveText("$400.00");
+  // La primera tecla reemplaza el monto de "Mitad".
+  for (const key of ["3", "0", "0"]) await dialog.getByRole("button", { name: key, exact: true }).click();
+  await expect(dialog.getByTestId("queda")).toHaveText("$500.00");
   await dialog.getByRole("button", { name: "Tarjeta", exact: true }).click();
-  await dialog.getByRole("button", { name: "Guardar abono" }).click();
+  await dialog.getByRole("button", { name: "Abonar $300.00" }).click();
   await expect(page.getByText("Abono guardado. Resta $500.00.")).toBeVisible();
   await expect(card.getByTestId("resta")).toHaveText("$500.00");
   const payments = await db.layawayPayment.findMany({ where: { order: { folio } }, orderBy: { createdAt: "asc" } });
@@ -176,7 +183,7 @@ test("entregar: lo abonado paga y en caja se cobra lo que falta", async ({ page 
   await page.evaluate(() => localStorage.clear());
   await page.goto("/apartados");
   const before = await stockOf(collar.stockId);
-  await page.getByTestId(`apartado-${folio}`).getByRole("link", { name: "Liquidar y entregar" }).click();
+  await (await openLayaway(page, folio)).getByRole("link", { name: "Liquidar y entregar" }).click();
   await expect(page.getByText(`Apartado ${folio} cargado`)).toBeVisible();
   await page.getByRole("button", { name: "Cobrar" }).click();
   await expect(page.getByTestId("vale-checkout")).toContainText(`Abonos del apartado ${folio}: paga $500.00`);
@@ -207,8 +214,9 @@ test("cancelar: las piezas vuelven a la venta y lo abonado queda como saldo a fa
   });
 
   await page.goto("/apartados");
-  const card = page.getByTestId(`apartado-${order.folio}`);
-  await card.getByRole("button", { name: "Cancelar" }).click();
+  const card = await openLayaway(page, order.folio);
+  await expect(card.getByRole("link", { name: "Escribirle por WhatsApp" })).toHaveAttribute("href", new RegExp(`^https://wa\\.me/52${"55" + STAMP}\\?text=`));
+  await card.getByRole("button", { name: "Cancelar apartado" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Motivo").fill("Ya no lo quiso");
   await dialog.getByRole("button", { name: "Cancelar apartado" }).click();
@@ -219,7 +227,7 @@ test("cancelar: las piezas vuelven a la venta y lo abonado queda como saldo a fa
   expect(after.voucher?.customerId).toBe(customer.id);
 
   await page.goto("/apartados?estado=cerrados");
-  await expect(page.getByTestId(`apartado-${order.folio}`)).toContainText("Saldo a favor de $50.00");
+  await expect(await openLayaway(page, order.folio)).toContainText("Saldo a favor de $50.00");
   expect(await stockOf(correa.stockId)).toBe(1);
 });
 

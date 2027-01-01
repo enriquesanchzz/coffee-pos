@@ -33,6 +33,17 @@ export function formatLongDate(date: DateInput) {
   return new Date(date).toLocaleDateString("es-MX", { timeZone: appTimeZone, day: "numeric", month: "long", year: "numeric" });
 }
 
+// "16 de diciembre".
+export function formatDayMonth(date: DateInput) {
+  return new Date(date).toLocaleDateString("es-MX", { timeZone: appTimeZone, day: "numeric", month: "long" });
+}
+
+// "29 dic, 11:06 p.m.", para listas.
+export function formatShortDateTime(date: DateInput) {
+  const day = new Date(date).toLocaleDateString("es-MX", { timeZone: appTimeZone, day: "numeric", month: "short" });
+  return `${day}, ${formatTime(date, { hour: "numeric", minute: "2-digit" })}`;
+}
+
 export function formatTime(date: DateInput, options?: Intl.DateTimeFormatOptions) {
   return new Date(date).toLocaleTimeString("es-MX", { timeZone: appTimeZone, ...options });
 }
