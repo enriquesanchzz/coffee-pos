@@ -76,17 +76,17 @@ test.describe("Textos y validaciones", () => {
     await expect(reportes.getByRole("link", { name: "Estadísticas" })).toHaveAttribute("aria-current", "page");
   });
 
-  test("Promociones y Descuentos filtran por categoría desde la columna", async ({ page }) => {
+  test("Promociones filtra por tipo y Códigos por estado, con pastillas", async ({ page }) => {
     await loginAdmin(page);
     await page.goto("/promociones");
-    const promo = page.getByRole("navigation", { name: "Categorías de promoción" });
+    const promo = page.getByRole("group", { name: "Tipo de promoción" });
     await expect(promo.getByRole("button", { name: "Todas" })).toHaveAttribute("aria-pressed", "true");
-    await promo.getByRole("button", { name: "2x1" }).click();
-    await expect(promo.getByRole("button", { name: "2x1" })).toHaveAttribute("aria-pressed", "true");
+    await promo.getByRole("button", { name: "2×1" }).click();
+    await expect(promo.getByRole("button", { name: "2×1" })).toHaveAttribute("aria-pressed", "true");
 
     await page.goto("/descuentos");
-    const desc = page.getByRole("navigation", { name: "Categorías de código" });
-    await expect(desc.getByRole("button", { name: "Todas" })).toHaveAttribute("aria-pressed", "true");
+    const desc = page.getByRole("group", { name: "Estado del código" });
+    await expect(desc.getByRole("button", { name: "Todos" })).toHaveAttribute("aria-pressed", "true");
   });
 
   test("Ajustes se divide por tipo y cada sección dice cuál es", async ({ page }) => {

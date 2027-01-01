@@ -35,14 +35,13 @@ export function WholesaleToggle({ customerId, initial }: { customerId: string; i
   }
 
   return (
-    <div className="flex flex-col gap-2 text-sm">
-      <label className="flex items-center gap-2">
-        <input type="checkbox" className="h-5 w-5" checked={checked} disabled={isPending} onChange={(e) => toggle(e.target.checked)} />
+    <div className="flex flex-col gap-1 text-base">
+      <label className="flex min-h-11 items-center gap-3">
+        <input type="checkbox" className="!h-5 !w-5" checked={checked} disabled={isPending} onChange={(e) => toggle(e.target.checked)} />
         <span className="font-medium">Cliente mayorista</span>
       </label>
-      <p className="text-muted-foreground">
-        En caja paga el precio de mayoreo de los productos que lo tengan, lleve las piezas que lleve. No se junta con otras promociones ni
-        descuentos.
+      <p className="text-sm text-muted-foreground">
+        En caja paga el precio de mayoreo de los productos que lo tengan. No se junta con promociones ni descuentos.
       </p>
       {error ? <Alert variant="error">{error}</Alert> : null}
     </div>

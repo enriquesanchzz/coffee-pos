@@ -153,13 +153,13 @@ export function PetsEditor({
 
   return (
     <div className="flex flex-col gap-3">
-      {pets.length === 0 && !draft && <p className="text-sm text-muted-foreground">Sin mascotas registradas.</p>}
+      {pets.length === 0 && !draft && <p className="text-base text-muted-foreground">Sin mascotas registradas.</p>}
 
       <ul className="flex flex-col gap-2">
         {pets.map((pet) =>
           draft?.id === pet.id ? null : (
-            <li key={pet.id} className="flex gap-3 rounded-md border border-border p-3">
-              <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted">
+            <li key={pet.id} className="flex gap-3">
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-muted">
                 {pet.photoUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={pet.photoUrl} alt={pet.name} className="h-full w-full object-cover" />
@@ -167,12 +167,12 @@ export function PetsEditor({
                   <PawPrint className="h-5 w-5 text-muted-foreground" aria-hidden />
                 )}
               </div>
-              <div className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
+              <div className="flex min-w-0 flex-1 flex-col break-words text-base">
                 <p className="font-medium">
                   {pet.name}
                   {todayKey && isBirthdayOn(pet.birthDate, todayKey) && <span> · 🎂 ¡cumple hoy!</span>}
                 </p>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-sm text-muted-foreground">
                   {[
                     SPECIES_LABELS[pet.species],
                     pet.breed,
@@ -183,32 +183,33 @@ export function PetsEditor({
                     .join(" · ")}
                 </p>
                 {pet.allergies.length > 0 && (
-                  <p className="text-xs">
-                    <span className="font-medium text-warning">Alergias:</span> {pet.allergies.join(", ")}
+                  <p className="my-1 w-fit rounded-lg bg-warning-muted px-2 py-0.5 text-sm">
+                    <span className="font-medium">Alergias:</span> {pet.allergies.join(", ")}
                   </p>
                 )}
-                {pet.notes && <p className="break-words text-xs italic text-muted-foreground">{pet.notes}</p>}
+                {pet.notes && <p className="break-words text-sm italic text-muted-foreground">{pet.notes}</p>}
                 {confirmDeleteId === pet.id && (
                   <div className="mt-1 flex flex-wrap items-center gap-2">
-                    <span className="text-xs">¿Eliminar a {pet.name}?</span>
-                    <Button type="button" size="sm" variant="destructive" disabled={isPending} onClick={() => handleDelete(pet)}>
+                    <span className="text-sm">¿Eliminar a {pet.name}?</span>
+                    <Button type="button" size="sm" className="min-h-11" variant="destructive" disabled={isPending} onClick={() => handleDelete(pet)}>
                       Sí, eliminar
                     </Button>
-                    <Button type="button" size="sm" variant="ghost" onClick={() => setConfirmDeleteId(null)}>
+                    <Button type="button" size="sm" className="min-h-11" variant="ghost" onClick={() => setConfirmDeleteId(null)}>
                       No
                     </Button>
                   </div>
                 )}
               </div>
               {confirmDeleteId !== pet.id && (
-                <div className="flex shrink-0 flex-col gap-1">
-                  <Button type="button" size="sm" variant="outline" aria-label={`Editar a ${pet.name}`} onClick={() => open(toDraft(pet))}>
+                <div className="flex shrink-0 gap-1">
+                  <Button type="button" size="sm" variant="ghost" className="h-11 w-11 px-0" aria-label={`Editar a ${pet.name}`} onClick={() => open(toDraft(pet))}>
                     <Pencil className="h-4 w-4" aria-hidden />
                   </Button>
                   <Button
                     type="button"
                     size="sm"
                     variant="ghost"
+                    className="h-11 w-11 px-0"
                     aria-label={`Eliminar a ${pet.name}`}
                     onClick={() => {
                       setDraft(null);
@@ -228,11 +229,11 @@ export function PetsEditor({
         <div className="flex flex-col gap-3 rounded-md border border-border p-3">
           <p className="text-sm font-medium">{draft.id ? `Editar a ${draft.name || "la mascota"}` : "Mascota nueva"}</p>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1 sm:col-span-2">
               <Label htmlFor="pet-name">Nombre</Label>
               <Input id="pet-name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
             </div>
-            <div className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1 sm:col-span-2">
               <Label id="pet-species">Especie</Label>
               <div role="radiogroup" aria-labelledby="pet-species" className="flex gap-2">
                 {SPECIES.map((s) => (
@@ -243,7 +244,7 @@ export function PetsEditor({
                     aria-checked={draft.species === s}
                     onClick={() => setDraft({ ...draft, species: s })}
                     className={cn(
-                      "min-h-10 flex-1 rounded-md border px-2 text-sm",
+                      "min-h-11 flex-1 rounded-md border px-2 text-sm",
                       draft.species === s ? "border-primary bg-primary/10" : "border-input hover:bg-muted"
                     )}
                   >
@@ -311,7 +312,7 @@ export function PetsEditor({
               {error}
             </p>
           )}
-          <Button type="button" variant="outline" onClick={() => open(EMPTY_DRAFT)} className="self-start">
+          <Button type="button" variant="outline" onClick={() => open(EMPTY_DRAFT)} className="min-h-11 self-start">
             <PawPrint className="h-4 w-4" aria-hidden />
             Agregar mascota
           </Button>

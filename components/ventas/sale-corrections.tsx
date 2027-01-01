@@ -11,9 +11,9 @@ import {
   correctSalePayments as correctSalePaymentsAction,
   searchCustomersForCorrection as searchCustomersAction,
 } from "@/actions/sale-corrections";
-import { formatCurrency } from "@/lib/utils";
+import { cn, formatCurrency } from "@/lib/utils";
 import { formatDateTime } from "@/lib/time";
-import { Card, CardContent } from "@/components/ui/card";
+import { textActionClass } from "@/components/layout/module-classes";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -94,43 +94,29 @@ export function SaleCorrections({ saleId, employeeId, view }: { saleId: string; 
   );
 
   return (
-    <Card>
-      <CardContent className="flex flex-col gap-3 pt-4 text-sm">
-        <div>
-          <h2 className="font-medium">Corregir la venta</h2>
-          <p className="text-muted-foreground">
-            Para errores al cobrar, sin anular la venta. Para regresar productos usa Devolución o cambio.
-          </p>
-        </div>
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-          <div className="flex flex-col gap-1">
-            <Button type="button" variant="outline" disabled={!!view.paymentBlock} onClick={() => start("pago")}>
-              Corregir forma de pago
-            </Button>
-            {view.paymentBlock && <span className="max-w-xs text-xs text-muted-foreground">{view.paymentBlock}</span>}
-          </div>
-          <div className="flex flex-col gap-1">
-            <Button type="button" variant="outline" disabled={!!view.customerBlock} onClick={() => start("cliente")}>
-              Corregir cliente
-            </Button>
-            {view.customerBlock && <span className="max-w-xs text-xs text-muted-foreground">{view.customerBlock}</span>}
-          </div>
-        </div>
+    <section aria-label="Corregir la venta" className="flex flex-col">
+      <button type="button" disabled={!!view.paymentBlock} onClick={() => start("pago")} className={cn(textActionClass, "self-start")}>
+        Corregir forma de pago
+      </button>
+      {view.paymentBlock && <span className="text-sm text-muted-foreground">{view.paymentBlock}</span>}
+      <button type="button" disabled={!!view.customerBlock} onClick={() => start("cliente")} className={cn(textActionClass, "self-start")}>
+        Corregir cliente
+      </button>
+      {view.customerBlock && <span className="text-sm text-muted-foreground">{view.customerBlock}</span>}
 
-        {view.history.length > 0 && (
-          <ul className="flex flex-col gap-1 border-t border-border pt-2" aria-label="Correcciones">
-            {view.history.map((h) => (
-              <li key={h.id}>
-                <span className="font-medium">{h.summary}</span>
-                <span className="block text-xs text-muted-foreground">
-                  {formatDateTime(h.createdAt)}
-                  {h.employeeName ? ` · ${h.employeeName}` : ""} · {h.reason}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </CardContent>
+      {view.history.length > 0 && (
+        <ul className="my-2 flex flex-col gap-2 rounded-2xl bg-muted px-4 py-3 text-base" aria-label="Correcciones">
+          {view.history.map((h) => (
+            <li key={h.id}>
+              <span className="font-medium">{h.summary}</span>
+              <span className="block text-sm">
+                {formatDateTime(h.createdAt)}
+                {h.employeeName ? ` · ${h.employeeName}` : ""} · {h.reason}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
 
       <Dialog open={open === "pago"} onOpenChange={(v) => setOpen(v ? "pago" : null)} title="Corregir forma de pago">
         <form
@@ -212,7 +198,7 @@ export function SaleCorrections({ saleId, employeeId, view }: { saleId: string; 
           )}
           {view.customer && (
             <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={removeCustomer} onChange={(e) => setRemoveCustomer(e.target.checked)} />
+              <input type="checkbox" className="!h-5 !w-5" checked={removeCustomer} onChange={(e) => setRemoveCustomer(e.target.checked)} />
               Dejar la venta sin cliente
             </label>
           )}
@@ -227,6 +213,6 @@ export function SaleCorrections({ saleId, employeeId, view }: { saleId: string; 
           </Button>
         </form>
       </Dialog>
-    </Card>
+    </section>
   );
 }

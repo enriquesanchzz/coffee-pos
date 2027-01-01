@@ -31,7 +31,7 @@ export function ReminderSettingsForm({ initial }: { initial: BusinessSettings })
   return (
     <SettingsCard
       title="Recordatorios por WhatsApp"
-      description="Aparecen en Clientes → Recordatorios con el mensaje listo; quien atiende lo manda con un clic (no hay envío automático todavía)."
+      description="Quien atiende los manda con un toque; con WhatsApp automático salen solos."
       onSave={() =>
         updateReminderSettings({
           reminderCafeDays: numberOrNaN(cafeDays),

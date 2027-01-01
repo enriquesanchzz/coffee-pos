@@ -1,15 +1,14 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ReminderAction } from "@prisma/client";
-import { Button, buttonVariants } from "@/components/ui/button";
 import { Alert } from "@/components/ui/alert";
 import { useToast } from "@/components/ui/toast";
 import { recordReminder as recordReminderAction } from "@/actions/reminders";
 import { withActionErrors } from "@/lib/action-result";
 import type { DueReminder } from "@/lib/reminders";
+import { MessageCard, messageListClass } from "./message-card";
 
 const recordReminder = withActionErrors(recordReminderAction);
 
@@ -54,48 +53,31 @@ export function ReminderList({ reminders, emptyText }: { reminders: DueReminder[
   const visible = reminders.filter((r) => !hidden.has(r.key));
 
   return (
-    <div className="flex flex-col divide-y">
+    <>
       {error && <Alert variant="error">{error}</Alert>}
-      {visible.length === 0 && <p className="py-2 text-sm text-muted-foreground">{emptyText}</p>}
-      {visible.map((r) => (
-        <div key={r.key} className="flex flex-col gap-2 py-3 text-sm" data-testid="reminder-row">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0">
-              <p className="font-medium">
-                <Link href={`/clientes/${r.customerId}`} className="hover:underline">
-                  {r.customerName}
-                </Link>
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {r.kind === "CAFE_TE_EXTRANAMOS"
-                  ? `Última compra de Cafetería ${ago(r.daysSince)}`
-                  : r.products
-                      .map((p) => `${p.name} (${ago(p.daysSince)}${p.basis === "personal" ? `; suele comprarlo cada ${p.cadenceDays} días` : ""})`)
-                      .join(" · ")}
-              </p>
-            </div>
-            <div className="flex shrink-0 gap-2">
-              <Button type="button" variant="ghost" size="sm" className="h-9" onClick={() => mark(r, "OMITIDO")}>
-                Omitir
-              </Button>
-              {r.whatsAppHref ? (
-                <a
-                  href={r.whatsAppHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => mark(r, "ENVIADO")}
-                  className={buttonVariants({ variant: "outline", size: "sm", className: "h-9" })}
-                >
-                  Enviar por WhatsApp
-                </a>
-              ) : (
-                <span className="self-center text-xs text-muted-foreground">Sin teléfono</span>
-              )}
-            </div>
-          </div>
-          <p className="whitespace-pre-line rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">{r.message}</p>
-        </div>
-      ))}
-    </div>
+      {visible.length === 0 && <p className="rounded-2xl bg-card p-4 text-base text-muted-foreground">{emptyText}</p>}
+      <ul className={messageListClass}>
+        {visible.map((r) => (
+          <MessageCard
+            key={r.key}
+            testId="reminder-row"
+            name={r.customerName}
+            customerId={r.customerId}
+            reason={
+              r.kind === "CAFE_TE_EXTRANAMOS"
+                ? `No compra desde ${ago(r.daysSince)}`
+                : r.products
+                    .map((p) => `Compró ${p.name} ${ago(p.daysSince)}${p.basis === "personal" ? ` (suele comprarlo cada ${p.cadenceDays} días)` : ""}`)
+                    .join(" · ")
+            }
+            message={r.message}
+            onSkip={() => mark(r, "OMITIDO")}
+            sendLabel="Enviar por WhatsApp"
+            sendHref={r.whatsAppHref}
+            onSend={() => mark(r, "ENVIADO")}
+          />
+        ))}
+      </ul>
+    </>
   );
 }

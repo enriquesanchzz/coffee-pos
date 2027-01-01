@@ -3,6 +3,7 @@
 import { cn } from "@/lib/utils";
 
 const DAY_LABELS = ["D", "L", "M", "M", "J", "V", "S"];
+const DAY_NAMES = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 
 // Selector de días de la semana — vacío significa "todos los días"
 // (ver Combo.daysOfWeek/Promotion.daysOfWeek en el schema), así que no
@@ -24,15 +25,16 @@ export function DaysOfWeekPicker({
 
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex gap-1">
+      <div className="flex flex-wrap gap-1">
         {DAY_LABELS.map((label, day) => (
           <button
+            aria-label={DAY_NAMES[day]}
             aria-pressed={value.includes(day)}
             key={day}
             type="button"
             onClick={() => toggle(day)}
             className={cn(
-              "flex h-8 w-8 items-center justify-center rounded-full border border-border text-xs font-medium transition-colors",
+              "flex h-11 w-11 items-center justify-center rounded-full border border-border text-base font-medium transition-colors",
               value.includes(day) ? "bg-primary text-primary-foreground" : "hover:bg-muted"
             )}
           >

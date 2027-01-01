@@ -105,7 +105,7 @@ export function SeasonsBoard({ seasons, employeeId }: { seasons: SeasonView[]; e
           const restock = s.top.filter((t) => t.active && t.stock !== null && t.stock < t.quantity);
           return (
             <li key={s.id}>
-              <Card className={s.isActive ? "" : "opacity-70"}>
+              <Card className={`rounded-2xl border-0 bg-card shadow-none ${s.isActive ? "" : "opacity-70"}`}>
                 <CardContent className="flex flex-col gap-2 pt-4 text-sm">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="flex flex-col gap-0.5">
@@ -127,13 +127,13 @@ export function SeasonsBoard({ seasons, employeeId }: { seasons: SeasonView[]; e
                       {s.notes && <p className="text-muted-foreground">{s.notes}</p>}
                     </div>
                     <div className="flex shrink-0 gap-1">
-                      <Button type="button" variant="outline" size="sm" onClick={() => open(s)} aria-label={`Editar ${s.name}`}>
+                      <Button type="button" variant="outline" className="min-h-11" onClick={() => open(s)} aria-label={`Editar ${s.name}`}>
                         Editar
                       </Button>
                       <Button
                         type="button"
                         variant="ghost"
-                        size="sm"
+                        className="min-h-11"
                         disabled={isPending}
                         onClick={() =>
                           run(
@@ -144,7 +144,7 @@ export function SeasonsBoard({ seasons, employeeId }: { seasons: SeasonView[]; e
                       >
                         {s.isActive ? "Desactivar" : "Activar"}
                       </Button>
-                      <Button type="button" variant="ghost" size="sm" onClick={() => setRemoving(s)} aria-label={`Borrar ${s.name}`}>
+                      <Button type="button" variant="ghost" className="min-h-11" onClick={() => setRemoving(s)} aria-label={`Borrar ${s.name}`}>
                         Borrar
                       </Button>
                     </div>

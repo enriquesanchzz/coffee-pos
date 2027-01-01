@@ -1,32 +1,38 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import type { ComboListItem, PromotionListItem, VariantOption, ProductOption } from "@/lib/promotions";
-import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { DescuentosLayout } from "./descuentos-layout";
-import { PromoCard, type PromoCardItem } from "./promo-card";
-import { ComboFormDialog } from "./combo-form-dialog";
-import { PromotionFormDialog } from "./promotion-form-dialog";
+import { updateCombo as updateComboAction, updatePromotion as updatePromotionAction } from "@/actions/promotions";
+import { filterPillClass } from "@/components/layout/module-classes";
+import { SearchField } from "@/components/layout/search-field";
+import { useUrlFilters } from "@/components/layout/use-url-filters";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { Switch } from "@/components/ui/switch";
+import { useToast } from "@/components/ui/toast";
+import { withActionErrors } from "@/lib/action-result";
+import { comboSummary, promotionSummary } from "@/lib/promo-summary";
+import type { ComboListItem, ProductOption, PromotionListItem, VariantOption } from "@/lib/promotions";
 import { matchesSearch } from "@/lib/search";
-import { sectionColumnClass, sectionPillClass } from "@/components/layout/section-nav";
+import { ComboFormDialog } from "./combo-form-dialog";
+import { DescuentosLayout } from "./descuentos-layout";
+import { PromotionFormDialog } from "./promotion-form-dialog";
 
-type StatusFilter = "todos" | "activo" | "inactivo";
-type CategoryFilter = "todas" | "PAQUETE" | "DOS_POR_UNO" | "DIA_TEMATICO";
+const updateCombo = withActionErrors(updateComboAction);
+const updatePromotion = withActionErrors(updatePromotionAction);
 
-const CATEGORY_LABELS: Record<Exclude<CategoryFilter, "todas">, string> = {
-  PAQUETE: "Paquetes precio reducido",
-  DOS_POR_UNO: "2x1",
-  DIA_TEMATICO: "Día temático",
-};
+type Kind = "PAQUETE" | "DOS_POR_UNO" | "DIA_TEMATICO";
+type Item = { key: string; kind: Kind; name: string; summary: string; isActive: boolean; combo?: ComboListItem; promotion?: PromotionListItem };
 
-// Mismo patrón de filtros en memoria que DiscountCodesWorkspace — Combo y
-// Promotion son dos modelos distintos en el schema (Paquetes revive
-// Combo/ComboItem, que ya existían; 2x1/Día temático son Promotion,
-// nuevo), pero en esta pantalla se muestran unificados como un solo tipo
-// de tarjeta por categoría.
+const KINDS: { kind: Kind; filter: string; label: string; detail: string }[] = [
+  { kind: "PAQUETE", filter: "Paquetes", label: "Paquete", detail: "Varios productos juntos por un precio menor." },
+  { kind: "DOS_POR_UNO", filter: "2×1", label: "2×1", detail: "Por cada dos iguales se cobra uno." },
+  { kind: "DIA_TEMATICO", filter: "Día temático", label: "Día temático", detail: "Un descuento en ciertos productos, los días que elijas." },
+];
+
+// Combo y Promotion son dos modelos del schema; aquí se ven como una sola
+// lista, primero las encendidas.
 export function PromocionesWorkspace({
   combos,
   promotions,
@@ -41,176 +47,180 @@ export function PromocionesWorkspace({
   employeeId: string;
 }) {
   const router = useRouter();
-  const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("todos");
-  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("todas");
+  const notify = useToast();
+  const [filters, setFilters] = useUrlFilters({ q: "", tipo: "" });
+  const [choosing, setChoosing] = useState(false);
+  // Qué formulario está abierto y con qué (null: uno nuevo).
+  const [comboForm, setComboForm] = useState<{ open: boolean; combo: ComboListItem | null }>({ open: false, combo: null });
+  const [promotionForm, setPromotionForm] = useState<{ open: boolean; promotion: PromotionListItem | null; category: "DOS_POR_UNO" | "DIA_TEMATICO" }>({
+    open: false,
+    promotion: null,
+    category: "DOS_POR_UNO",
+  });
+  // Interruptores tocados que todavía no confirma el servidor.
+  const [pending, setPending] = useState<Record<string, boolean>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [, startTransition] = useTransition();
 
-  const [comboDialogOpen, setComboDialogOpen] = useState(false);
-  const [selectedCombo, setSelectedCombo] = useState<ComboListItem | null>(null);
-
-  const [promotionDialogOpen, setPromotionDialogOpen] = useState(false);
-  const [promotionDialogCategory, setPromotionDialogCategory] = useState<"DOS_POR_UNO" | "DIA_TEMATICO">("DOS_POR_UNO");
-  const [selectedPromotion, setSelectedPromotion] = useState<PromotionListItem | null>(null);
-
-  const items: PromoCardItem[] = useMemo(
-    () => [
-      ...combos.map((combo): PromoCardItem => ({ kind: "combo", combo })),
-      ...promotions.map((promotion): PromoCardItem => ({ kind: "promotion", promotion })),
-    ],
-    [combos, promotions],
+  const items = useMemo<Item[]>(
+    () =>
+      [
+        ...combos.map((combo): Item => ({ key: `combo-${combo.id}`, kind: "PAQUETE", name: combo.name, summary: comboSummary(combo), isActive: combo.isActive, combo })),
+        ...promotions.map(
+          (promotion): Item => ({
+            key: `promo-${promotion.id}`,
+            kind: promotion.category,
+            name: promotion.name,
+            summary: promotionSummary(promotion),
+            isActive: promotion.isActive,
+            promotion,
+          })
+        ),
+      ].sort((a, b) => a.name.localeCompare(b.name, "es")),
+    [combos, promotions]
   );
+  // Lo que ya llegó del servidor deja de estar pendiente.
+  useEffect(() => {
+    setPending((prev) => Object.fromEntries(Object.entries(prev).filter(([key, value]) => items.some((i) => i.key === key && i.isActive !== value))));
+  }, [items]);
+  const query = filters.q.trim();
+  const visible = items.filter((item) => (!filters.tipo || item.kind === filters.tipo) && (!query || matchesSearch(query, item.name)));
 
-  const filtered = useMemo(() => {
-    const trimmedQuery = query.trim().toLowerCase();
-    return items.filter((item) => {
-      const name = item.kind === "combo" ? item.combo.name : item.promotion.name;
-      const isActive = item.kind === "combo" ? item.combo.isActive : item.promotion.isActive;
-      const category: CategoryFilter = item.kind === "combo" ? "PAQUETE" : item.promotion.category;
+  function openItem(item: Item) {
+    if (item.combo) setComboForm({ open: true, combo: item.combo });
+    else if (item.promotion) setPromotionForm({ open: true, promotion: item.promotion, category: item.promotion.category });
+  }
 
-      if (trimmedQuery && !matchesSearch(trimmedQuery, name)) return false;
-      if (statusFilter === "activo" && !isActive) return false;
-      if (statusFilter === "inactivo" && isActive) return false;
-      if (categoryFilter !== "todas" && category !== categoryFilter) return false;
-      return true;
+  function openNew(kind: Kind) {
+    setChoosing(false);
+    if (kind === "PAQUETE") setComboForm({ open: true, combo: null });
+    else setPromotionForm({ open: true, promotion: null, category: kind });
+  }
+
+  function toggle(item: Item, isActive: boolean) {
+    setError(null);
+    setPending((prev) => ({ ...prev, [item.key]: isActive }));
+    startTransition(async () => {
+      try {
+        if (item.combo) {
+          const { id, name, price, items: lines, daysOfWeek, startTime, endTime } = item.combo;
+          await updateCombo({ employeeId, comboId: id, name, price, items: lines.map((l) => ({ productId: l.productId, quantity: l.quantity })), daysOfWeek, startTime, endTime, isActive });
+        } else if (item.promotion) {
+          const { id, name, category, variants: lines, daysOfWeek, startTime, endTime, discountType, discountValue } = item.promotion;
+          await updatePromotion({
+            employeeId,
+            promotionId: id,
+            name,
+            category,
+            variantIds: lines.map((v) => v.productVariantId),
+            daysOfWeek,
+            startTime,
+            endTime,
+            ...(category === "DIA_TEMATICO" ? { discountType: discountType ?? undefined, discountValue: discountValue ?? undefined } : {}),
+            isActive,
+          });
+        }
+        notify(isActive ? `${item.name} ya se aplica al cobrar.` : `${item.name} quedó apagada.`);
+        router.refresh();
+      } catch (err) {
+        setError(`${item.name}: ${err instanceof Error ? err.message : "no se pudo guardar."}`);
+        setPending((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => key !== item.key)));
+      }
     });
-  }, [items, query, statusFilter, categoryFilter]);
-
-  function openItem(item: PromoCardItem) {
-    if (item.kind === "combo") {
-      setSelectedCombo(item.combo);
-      setComboDialogOpen(true);
-    } else {
-      setSelectedPromotion(item.promotion);
-      setPromotionDialogCategory(item.promotion.category as "DOS_POR_UNO" | "DIA_TEMATICO");
-      setPromotionDialogOpen(true);
-    }
   }
 
-  function openNewCombo() {
-    setSelectedCombo(null);
-    setComboDialogOpen(true);
-  }
-
-  function openNewPromotion(category: "DOS_POR_UNO" | "DIA_TEMATICO") {
-    setSelectedPromotion(null);
-    setPromotionDialogCategory(category);
-    setPromotionDialogOpen(true);
-  }
-
-  const categoryEntries: { value: CategoryFilter; label: string }[] = [
-    { value: "todas", label: "Todas" },
-    // Etiqueta corta en la columna; la tarjeta conserva la larga.
-    ...Object.entries(CATEGORY_LABELS).map(([value, label]) => ({
-      value: value as CategoryFilter,
-      label: value === "PAQUETE" ? "Paquetes" : label,
-    })),
-  ];
+  const group = (title: string, rows: Item[]) =>
+    rows.length > 0 && (
+      <section aria-label={title}>
+        <h2 className="px-1 pb-2 text-base font-semibold">{title}</h2>
+        <ul className="divide-y divide-border overflow-hidden rounded-2xl bg-card">
+          {rows.map((item) => (
+            <li key={item.key} className="flex items-center gap-2 pr-3 hover:bg-muted">
+              <button
+                type="button"
+                onClick={() => openItem(item)}
+                className="min-h-16 min-w-0 flex-1 px-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+              >
+                <span className="block break-words text-base font-semibold leading-6">{item.name}</span>
+                <span className="block break-words text-sm text-muted-foreground">{item.summary}</span>
+              </button>
+              <Switch label={`Aplicar ${item.name}`} checked={pending[item.key] ?? item.isActive} disabled={item.key in pending} onChange={(next) => toggle(item, next)} />
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
 
   return (
     <DescuentosLayout
       action={
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" className="min-h-11" onClick={openNewCombo}>
-            + Paquete
-          </Button>
-          <Button variant="outline" size="sm" className="min-h-11" onClick={() => openNewPromotion("DOS_POR_UNO")}>
-            + 2x1
-          </Button>
-          <Button variant="outline" size="sm" className="min-h-11" onClick={() => openNewPromotion("DIA_TEMATICO")}>
-            + Día temático
-          </Button>
-        </div>
+        <Button className="min-h-11" aria-label="+ Nueva promoción" onClick={() => setChoosing(true)}>
+          <span>
+            + Nueva<span className="max-md:hidden"> promoción</span>
+          </span>
+        </Button>
+      }
+      header={
+        <>
+          <SearchField label="Buscar promoción" placeholder="Nombre" value={filters.q} onChange={(q) => setFilters({ q })} />
+          <div role="group" aria-label="Tipo de promoción" className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1 md:-mx-6 md:px-6">
+            {[{ kind: "", filter: "Todas" }, ...KINDS].map((k) => (
+              <button key={k.kind} type="button" aria-pressed={filters.tipo === k.kind} onClick={() => setFilters({ tipo: k.kind })} className={filterPillClass(filters.tipo === k.kind)}>
+                {k.filter}
+              </button>
+            ))}
+          </div>
+        </>
       }
     >
-      <div className="flex h-full">
-        <nav aria-label="Categorías de promoción" className={sectionColumnClass}>
-          {categoryEntries.map((entry) => (
-            <button
-              key={entry.value}
-              type="button"
-              aria-pressed={categoryFilter === entry.value}
-              onClick={() => setCategoryFilter(entry.value)}
-              className={sectionPillClass(categoryFilter === entry.value)}
-            >
-              <span className="min-w-0 break-words leading-snug">{entry.label}</span>
-            </button>
-          ))}
-        </nav>
-
-        <div className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-2 sm:p-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar promoción…"
-              aria-label="Buscar promoción"
-              className="max-w-xs rounded-full"
-            />
-            <Select
-              aria-label="Filtrar por estado"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-              className="w-40"
-            >
-              <option value="todos">Todos</option>
-              <option value="activo">Activos</option>
-              <option value="inactivo">Inactivos</option>
-            </Select>
+      <div className="flex flex-col gap-5 px-4 pb-6 pt-1 md:px-6">
+        {error && <Alert variant="error">{error}</Alert>}
+        {group("Se aplican solas al cobrar", visible.filter((i) => i.isActive))}
+        {group("Apagadas", visible.filter((i) => !i.isActive))}
+        {visible.length === 0 && (
+          <div className="flex flex-col items-start gap-3 rounded-2xl bg-card p-4 text-base">
+            <p>{items.length === 0 ? "Aún no hay promociones." : "Ninguna promoción coincide."}</p>
+            {items.length > 0 && (
+              <Button type="button" variant="outline" className="min-h-11" onClick={() => setFilters({ q: "", tipo: "" })}>
+                Quitar filtros
+              </Button>
+            )}
           </div>
-
-          {/* Empty state: distinguir "no hay ninguna" de "los filtros no
-          encuentran nada" (mejora D6). */}
-          {filtered.length === 0 &&
-            (items.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                Aún no hay promociones. Crea un paquete, un 2x1 o un día temático con los botones de arriba; se aplican
-                solas en el POS.
-              </p>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                Ninguna promoción coincide con los filtros.{" "}
-                <button
-                  type="button"
-                  className={buttonVariants({ variant: "outline", size: "sm", className: "ml-2 h-9" })}
-                  onClick={() => {
-                    setQuery("");
-                    setStatusFilter("todos");
-                    setCategoryFilter("todas");
-                  }}
-                >
-                  Limpiar filtros
-                </button>
-              </p>
-            ))}
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {filtered.map((item) => (
-              <PromoCard
-                key={item.kind === "combo" ? `combo-${item.combo.id}` : `promo-${item.promotion.id}`}
-                item={item}
-                onSelect={() => openItem(item)}
-              />
-            ))}
-          </div>
-        </div>
+        )}
       </div>
 
+      <Dialog open={choosing} onOpenChange={setChoosing} title="Nueva promoción">
+        <div className="flex flex-col gap-2">
+          {KINDS.map((k) => (
+            <button
+              key={k.kind}
+              type="button"
+              onClick={() => openNew(k.kind)}
+              className="flex min-h-16 flex-col justify-center rounded-2xl border border-border bg-card px-4 py-3 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <span className="text-base font-semibold">{k.label}</span>
+              <span className="text-sm text-muted-foreground">{k.detail}</span>
+            </button>
+          ))}
+        </div>
+      </Dialog>
+
       <ComboFormDialog
-        open={comboDialogOpen}
-        combo={selectedCombo}
+        open={comboForm.open}
+        combo={comboForm.combo}
         products={products}
         employeeId={employeeId}
-        onOpenChange={setComboDialogOpen}
+        onOpenChange={(open) => setComboForm((f) => ({ ...f, open }))}
         onSaved={() => router.refresh()}
       />
 
       <PromotionFormDialog
-        open={promotionDialogOpen}
-        promotion={selectedPromotion}
-        category={promotionDialogCategory}
+        open={promotionForm.open}
+        promotion={promotionForm.promotion}
+        category={promotionForm.category}
         variants={variants}
         employeeId={employeeId}
-        onOpenChange={setPromotionDialogOpen}
+        onOpenChange={(open) => setPromotionForm((f) => ({ ...f, open }))}
         onSaved={() => router.refresh()}
       />
     </DescuentosLayout>

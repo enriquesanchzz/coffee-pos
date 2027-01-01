@@ -19,7 +19,7 @@ const createPromotion = withActionErrors(createPromotionAction);
 const updatePromotion = withActionErrors(updatePromotionAction);
 
 const CATEGORY_TITLES: Record<PromotionCategory, string> = {
-  DOS_POR_UNO: "2x1",
+  DOS_POR_UNO: "2×1",
   DIA_TEMATICO: "Día temático",
 };
 
@@ -30,8 +30,7 @@ const discountTypeLabels: Record<DiscountType, string> = {
 };
 
 // Crea o edita una promoción de 2x1 o Día temático — la categoría viene
-// fija por prop (se decide con qué botón se abrió el diálogo, "+ 2x1" o
-// "+ Día temático"), no es un selector dentro del formulario, porque
+// fija por prop (se elige en "+ Nueva promoción"), no es un selector dentro del formulario, porque
 // cada categoría tiene campos distintos (Día temático pide tipo+valor
 // de descuento, 2x1 no). Mismo patrón de resincronización por useEffect
 // que ComboFormDialog/IngredientFormDialog.
@@ -184,15 +183,15 @@ export function PromotionFormDialog({
         )}
 
         {isEdit && (
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
+          <label className="flex min-h-11 items-center gap-3 text-base">
+            <input type="checkbox" className="!h-5 !w-5" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
             Activo
           </label>
         )}
 
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
-        <Button onClick={handleSave} disabled={isPending}>
+        <Button className="min-h-11" onClick={handleSave} disabled={isPending}>
           {isPending ? "Guardando..." : isEdit ? "Guardar cambios" : "Crear promoción"}
         </Button>
       </div>

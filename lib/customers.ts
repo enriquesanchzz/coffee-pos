@@ -1,6 +1,6 @@
 import type { PetSpecies, Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
-import { getLoyaltySummary, PROGRAM_LABELS, type LoyaltyProgramSummary } from "./loyalty-points";
+import { getLoyaltySummaries, getLoyaltySummary, PROGRAM_LABELS, type LoyaltyProgramSummary } from "./loyalty-points";
 import { couponLabel, COUPON_LABEL_INCLUDE } from "./coupon-label";
 import { getWalletSummary, walletEntryLabel, type WalletSummary } from "./loyalty-wallet";
 import { matchesSearch } from "./search";
@@ -12,14 +12,20 @@ export type CustomerListItem = {
   email: string | null;
   tags: string[];
   isWholesale: boolean;
-  // Resumen corto de puntos, ej. "Cafetería 45 pts · Fiel / Pet Shop 3 pts".
-  loyaltyLine: string;
+  // "Fiel", o "Fiel en Cafetería · Oro en Pet Shop" con programas separados.
+  tierLine: string | null;
+  // Puntos para usar de los dos negocios. Solo es guía: cada negocio tiene su
+  // saldo y no se juntan (la ficha los desglosa).
+  points: number;
 };
 
-function loyaltyLine(summary: LoyaltyProgramSummary[]) {
-  return summary
-    .map((p) => `${summary.length > 1 ? `${p.label} ` : ""}${p.points} pts${p.tier ? ` · ${p.tier.name}` : ""}`)
-    .join(" / ");
+export function loyaltyTierLine(summary: LoyaltyProgramSummary[]) {
+  return (
+    summary
+      .filter((p) => p.tier)
+      .map((p) => (summary.length > 1 ? `${p.tier!.name} en ${p.label}` : p.tier!.name))
+      .join(" · ") || null
+  );
 }
 
 // Búsqueda (sin acentos, por nombre/teléfono/email/código de tarjeta) y
@@ -52,21 +58,26 @@ export async function getCustomers(
   const safePage = Math.min(Math.max(1, page), pageCount);
   const items = filtered.slice((safePage - 1) * CUSTOMERS_PAGE_SIZE, safePage * CUSTOMERS_PAGE_SIZE);
 
+  const ids = items.map((c) => c.id);
+  const [loyalty, wallets] = await Promise.all([
+    getLoyaltySummaries(prisma, ids),
+    prisma.loyaltyBalance.findMany({ where: { customerId: { in: ids }, program: { in: ["CAFE", "PET_SHOP"] } }, select: { customerId: true, available: true } }),
+  ]);
+
   return {
     total: filtered.length,
     page: safePage,
     pageCount,
-    items: await Promise.all(
-      items.map(async (customer) => ({
-        id: customer.id,
-        name: customer.name,
-        phone: customer.phone,
-        email: customer.email,
-        tags: customer.tags,
-        isWholesale: customer.isWholesale,
-        loyaltyLine: loyaltyLine(await getLoyaltySummary(prisma, customer.id)),
-      }))
-    ),
+    items: items.map((customer) => ({
+      id: customer.id,
+      name: customer.name,
+      phone: customer.phone,
+      email: customer.email,
+      tags: customer.tags,
+      isWholesale: customer.isWholesale,
+      tierLine: loyaltyTierLine(loyalty.get(customer.id) ?? []),
+      points: wallets.filter((w) => w.customerId === customer.id).reduce((sum, w) => sum + Math.max(0, w.available), 0),
+    })),
   };
 }
 
@@ -74,7 +85,7 @@ export type CustomerSaleHistoryItem = {
   id: string;
   createdAt: string;
   total: number;
-  status: string;
+  itemCount: number;
 };
 
 export type CustomerTopProduct = {
@@ -124,8 +135,6 @@ export type CustomerDetail = {
   gender: string | null;
   tags: string[];
   isWholesale: boolean;
-  // Se fusionó con otro (Clientes → Limpieza): la ficha manda a ese.
-  mergedIntoId: string | null;
   pets: CustomerPet[];
   loyalty: LoyaltyProgramSummary[];
   // Todos los cupones personales (bienvenida, recompensas, cumpleaños).
@@ -154,6 +163,11 @@ export type CustomerDetail = {
   topProducts: CustomerTopProduct[];
 };
 
+// ¿Existe, o se fusionó con otro? (la ficha manda a ese).
+export async function getCustomerRedirect(id: string) {
+  return prisma.customer.findUnique({ where: { id }, select: { mergedIntoId: true } });
+}
+
 export async function getCustomerDetail(id: string): Promise<CustomerDetail> {
   const customer = await prisma.customer.findUniqueOrThrow({
     where: { id },
@@ -163,7 +177,7 @@ export async function getCustomerDetail(id: string): Promise<CustomerDetail> {
       discountCodes: { include: COUPON_LABEL_INCLUDE, orderBy: { id: "desc" } },
       loyaltyEntries: { orderBy: { createdAt: "desc" }, take: 30 },
       walletEntries: { orderBy: { createdAt: "desc" }, take: 30 },
-      sales: { where: { status: "COMPLETADA" }, orderBy: { createdAt: "desc" }, take: 20 },
+      sales: { where: { status: "COMPLETADA" }, orderBy: { createdAt: "desc" }, take: 20, include: { _count: { select: { items: true } } } },
     },
   });
 
@@ -204,7 +218,6 @@ export async function getCustomerDetail(id: string): Promise<CustomerDetail> {
     gender: customer.gender,
     tags: customer.tags,
     isWholesale: customer.isWholesale,
-    mergedIntoId: customer.mergedIntoId,
     pets: customer.pets.map(toCustomerPet),
     loyalty: await getLoyaltySummary(prisma, customer.id),
     coupons: customer.discountCodes.map((c) => ({
@@ -249,7 +262,7 @@ export async function getCustomerDetail(id: string): Promise<CustomerDetail> {
       id: sale.id,
       createdAt: sale.createdAt.toISOString(),
       total: sale.total.toNumber(),
-      status: sale.status,
+      itemCount: sale._count.items,
     })),
     topProducts,
   };

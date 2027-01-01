@@ -71,8 +71,8 @@ test.describe("QA-008 códigos de descuento", () => {
       data: { code: `USADO-${Date.now() % 100000}`, type: "PORCENTAJE", value: 10, customerId: customer.id, usedAt: new Date() },
     });
     await page.reload();
-    await page.locator("main select").first().selectOption("USADO");
-    await expect(page.getByText(`Cupón de: ${customer.name}`)).toBeVisible();
+    await page.getByRole("group", { name: "Estado del código" }).getByRole("button", { name: "Usados" }).click();
+    await expect(page.getByRole("region", { name: "De clientes" }).getByRole("button", { name: new RegExp(`${customer.name}.*Usado`) })).toBeVisible();
   });
 });
 

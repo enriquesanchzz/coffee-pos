@@ -41,9 +41,9 @@ export type FeedbackItem = {
 };
 
 const KIND_CLASS: Record<FeedbackKind, string> = {
-  QUEJA: "bg-red-100 text-red-900",
-  SUGERENCIA: "bg-sky-100 text-sky-900",
-  FELICITACION: "bg-emerald-100 text-emerald-900",
+  QUEJA: "bg-destructive/10 text-foreground",
+  SUGERENCIA: "bg-muted text-foreground",
+  FELICITACION: "bg-success-muted text-foreground",
 };
 
 function FeedbackCard({ item }: { item: FeedbackItem }) {
@@ -68,15 +68,15 @@ function FeedbackCard({ item }: { item: FeedbackItem }) {
 
   const noteId = `buzon-nota-${item.id}`;
   return (
-    <li className="flex flex-col gap-2 py-4 text-sm" data-testid={`buzon-${item.id}`}>
+    <li className="flex flex-col gap-3 rounded-2xl bg-card p-4 text-base" data-testid={`buzon-${item.id}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-2">
-            <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", KIND_CLASS[item.kind])}>{FEEDBACK_KINDS[item.kind]}</span>
+            <span className={cn("rounded-full px-3 py-1 text-sm font-semibold", KIND_CLASS[item.kind])}>{FEEDBACK_KINDS[item.kind]}</span>
             <span className="font-medium">{FEEDBACK_TOPICS[item.topic]}</span>
-            <span className="text-xs text-muted-foreground">· {FEEDBACK_STATUSES[item.status]}</span>
+            <span className="text-sm text-muted-foreground">· {FEEDBACK_STATUSES[item.status]}</span>
           </p>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             {formatDateTime(item.createdAt)} ·{" "}
             {item.customer ? (
               <Link href={`/clientes/${item.customer.id}`} className="underline underline-offset-2">
@@ -90,30 +90,30 @@ function FeedbackCard({ item }: { item: FeedbackItem }) {
           </p>
         </div>
         {item.whatsAppHref && (
-          <a href={item.whatsAppHref} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}>
+          <a href={item.whatsAppHref} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline", className: "min-h-11 text-base" })}>
             Responder por WhatsApp
           </a>
         )}
       </div>
-      <p className="whitespace-pre-line rounded-md bg-muted px-3 py-2">{item.message}</p>
+      <p className="whitespace-pre-line break-words rounded-2xl rounded-tl-sm bg-muted px-4 py-3">{item.message}</p>
       {item.status === "RESUELTO" ? (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           Resuelto{item.resolvedAt ? ` el ${formatDateTime(item.resolvedAt)}` : ""}
           {item.attendedByName ? ` por ${item.attendedByName}` : ""}: {item.internalNote}
         </p>
       ) : (
         <div className="flex flex-col gap-2">
-          <label htmlFor={noteId} className="text-xs font-medium">
+          <label htmlFor={noteId} className="text-sm font-medium">
             Qué se hizo
           </label>
           <Textarea id={noteId} rows={2} maxLength={FEEDBACK_NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} />
           <div className="flex flex-wrap gap-2">
             {item.status === "NUEVO" && (
-              <Button type="button" variant="outline" size="sm" className="h-9" disabled={pending} onClick={() => save("EN_PROCESO")}>
+              <Button type="button" variant="outline" className="min-h-11" disabled={pending} onClick={() => save("EN_PROCESO")}>
                 En proceso
               </Button>
             )}
-            <Button type="button" size="sm" className="h-9" disabled={pending} onClick={() => save("RESUELTO")}>
+            <Button type="button" className="min-h-11" disabled={pending} onClick={() => save("RESUELTO")}>
               Marcar resuelto
             </Button>
           </div>
@@ -121,7 +121,7 @@ function FeedbackCard({ item }: { item: FeedbackItem }) {
       )}
       {item.status === "RESUELTO" && (
         <div>
-          <Button type="button" variant="ghost" size="sm" className="h-9" disabled={pending} onClick={() => save("EN_PROCESO")}>
+          <Button type="button" variant="ghost" className="min-h-11" disabled={pending} onClick={() => save("EN_PROCESO")}>
             Reabrir
           </Button>
         </div>
@@ -132,9 +132,9 @@ function FeedbackCard({ item }: { item: FeedbackItem }) {
 }
 
 export function FeedbackList({ items, emptyText }: { items: FeedbackItem[]; emptyText: string }) {
-  if (items.length === 0) return <p className="text-sm text-muted-foreground">{emptyText}</p>;
+  if (items.length === 0) return <p className="rounded-2xl bg-card p-4 text-base text-muted-foreground">{emptyText}</p>;
   return (
-    <ul className="flex flex-col divide-y" aria-label="Mensajes del buzón">
+    <ul className="grid items-start gap-3 lg:grid-cols-2" aria-label="Mensajes del buzón">
       {items.map((item) => (
         <FeedbackCard key={item.id} item={item} />
       ))}

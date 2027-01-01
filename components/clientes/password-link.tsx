@@ -35,20 +35,20 @@ export function PasswordLink({
     : "";
 
   return (
-    <div className="flex flex-col gap-2 text-sm">
+    <div className="flex flex-col gap-2 text-base">
       <p className="text-muted-foreground">
         Cuenta en línea:{" "}
         {passwordSetAt ? `con contraseña desde ${formatDate(passwordSetAt)}` : "sin contraseña (no puede entrar desde otro celular)"}
       </p>
       {!phone ? (
-        <span className="text-xs text-muted-foreground">Captura un teléfono de 10 dígitos para que pueda crear su cuenta.</span>
+        <span className="text-sm text-muted-foreground">Captura un teléfono de 10 dígitos para que pueda crear su cuenta.</span>
       ) : !link ? (
         <div>
           <Button
             type="button"
             variant="outline"
             size="sm"
-            className="h-9"
+            className="min-h-11"
             disabled={isPending}
             onClick={() => {
               setError(null);
@@ -64,7 +64,7 @@ export function PasswordLink({
           >
             {isPending ? "Creando…" : passwordSetAt ? "Link para cambiar contraseña" : "Link para crear contraseña"}
           </Button>
-          {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
+          {error && <p className="mt-1 text-sm text-destructive">{error}</p>}
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2" role="status">
@@ -73,7 +73,7 @@ export function PasswordLink({
               href={`https://wa.me/${digits}?text=${encodeURIComponent(message)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className={buttonVariants({ variant: "outline", size: "sm", className: "h-9" })}
+              className={buttonVariants({ variant: "outline", size: "sm", className: "min-h-11" })}
             >
               Enviar link por WhatsApp
             </a>
@@ -82,7 +82,7 @@ export function PasswordLink({
             type="button"
             variant="ghost"
             size="sm"
-            className="h-9"
+            className="min-h-11"
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText(link.url);
@@ -94,7 +94,7 @@ export function PasswordLink({
           >
             {copied ? "Link copiado" : "Copiar link"}
           </Button>
-          <span className="text-xs text-muted-foreground">Sirve una vez y vence en {link.days} días. Los links anteriores ya no sirven.</span>
+          <span className="text-sm text-muted-foreground">Sirve una vez y vence en {link.days} días. Los links anteriores ya no sirven.</span>
         </div>
       )}
     </div>

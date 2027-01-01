@@ -133,16 +133,23 @@ test("en una tablet baja la barra se desplaza y el módulo abierto queda a la vi
 });
 
 test("celular: en administración la barra lleva cinco y lo demás sale de Resumen", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await loginAdmin(page);
-  await enterAdmin(page);
-  await expect(nav(page).locator("a:visible, button:visible")).toHaveText([/Vender$/, "Resumen", "Ventas", "Productos", "Reportes"]);
-  await page.getByRole("region", { name: "Administrar" }).getByRole("link", { name: "Ajustes" }).click();
-  await page.waitForURL("**/administracion/ajustes");
+  // Con un registro web pendiente: su aviso llega después y no es un módulo.
+  const signup = await db.customer.create({ data: { name: "Registro barra", phone: "5590000001", source: "WEB" } });
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await loginAdmin(page);
+    await enterAdmin(page);
+    await expect(nav(page).getByTestId("registros-barra")).toBeVisible();
+    await expect(nav(page).locator('a:visible, button:visible:not([data-testid="registros-barra"])')).toHaveText([/Vender$/, "Resumen", "Ventas", "Productos", "Reportes"]);
+    await page.getByRole("region", { name: "Administrar" }).getByRole("link", { name: "Ajustes" }).click();
+    await page.waitForURL("**/administracion/ajustes");
 
-  // La pestaña activa queda a la vista aunque sea de las últimas.
-  await page.goto("/reportes/conciliacion");
-  await expect(page.getByRole("navigation", { name: "Reportes" }).getByRole("link", { name: "Conciliación" })).toBeInViewport({ ratio: 1 });
+    // La pestaña activa queda a la vista aunque sea de las últimas.
+    await page.goto("/reportes/conciliacion");
+    await expect(page.getByRole("navigation", { name: "Reportes" }).getByRole("link", { name: "Conciliación" })).toBeInViewport({ ratio: 1 });
+  } finally {
+    await db.customer.delete({ where: { id: signup.id } });
+  }
 });
 
 test("un cajero no ve ni abre nada de administración", async ({ page }) => {

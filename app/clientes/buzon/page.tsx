@@ -4,9 +4,9 @@ import { requireAdminPage } from "@/lib/admin-page";
 import { listFeedback, type FeedbackFilter } from "@/lib/feedback";
 import { FEEDBACK_HREF, FEEDBACK_PUBLIC_HREF, feedbackCounts, feedbackReplyText, isFeedbackStatus } from "@/lib/feedback-shared";
 import { getBusinessSettings } from "@/lib/settings";
-import { cn, toWhatsAppNumber } from "@/lib/utils";
+import { toWhatsAppNumber } from "@/lib/utils";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
-import { PageHeader } from "@/components/layout/page-header";
+import { filterPillClass, sectionContentClass } from "@/components/layout/module-classes";
 import { ClientesLayout } from "@/components/clientes/clientes-layout";
 import { FeedbackList } from "@/components/clientes/feedback-list";
 
@@ -33,9 +33,9 @@ export default async function BuzonAdminPage({ searchParams }: { searchParams: P
   return (
     <AuthenticatedShell isAdmin employeeName={employee.name} contentClassName="overflow-hidden">
       <ClientesLayout>
-        <div className="flex max-w-5xl flex-col gap-4 p-4 md:px-6">
-          <PageHeader level={2} title="Buzón de quejas y sugerencias" />
-          <p className="-mt-2 text-sm text-muted-foreground">
+        <div className={sectionContentClass}>
+          <h2 className="px-1 text-base font-semibold">Buzón de quejas y sugerencias</h2>
+          <p className="-mt-3 px-1 text-sm text-muted-foreground">
             Lo que los clientes escriben en{" "}
             <Link href={FEEDBACK_PUBLIC_HREF} target="_blank" className="underline underline-offset-2">
               {FEEDBACK_PUBLIC_HREF}
@@ -44,20 +44,17 @@ export default async function BuzonAdminPage({ searchParams }: { searchParams: P
             hizo y márcalo resuelto.
           </p>
           {counts.openComplaints > 0 && (
-            <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="buzon-quejas-abiertas">
+            <p className="rounded-2xl bg-warning-muted px-4 py-3 text-base" data-testid="buzon-quejas-abiertas">
               {counts.openComplaints} queja{counts.openComplaints === 1 ? "" : "s"} sin resolver.
             </p>
           )}
-          <nav aria-label="Estado" className="flex flex-wrap gap-1">
+          <nav aria-label="Estado" className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1 md:-mx-6 md:px-6">
             {FILTERS.map((f) => (
               <Link
                 key={f.key}
                 href={f.key === "ABIERTOS" ? FEEDBACK_HREF : `${FEEDBACK_HREF}?estado=${f.key}`}
                 aria-current={f.key === filter ? "page" : undefined}
-                className={cn(
-                  "inline-flex min-h-11 items-center rounded-md border px-3 text-sm",
-                  f.key === filter ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-muted"
-                )}
+                className={filterPillClass(f.key === filter)}
               >
                 {f.label} ({countOf(f.key)})
               </Link>

@@ -6,6 +6,7 @@ import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { getFlashProductOptions, listFlashSales } from "@/lib/flash-sales";
 import { FLASH_SALES_HREF } from "@/lib/flash-sales-shared";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
+import { sectionContentClass } from "@/components/layout/module-classes";
 import { DescuentosLayout } from "@/components/promociones/descuentos-layout";
 import { FlashSaleForm, FlashSaleList } from "@/components/promociones/flash-sales-board";
 
@@ -21,27 +22,27 @@ export default async function OfertasRelampagoPage() {
   return (
     <AuthenticatedShell isAdmin employeeName={employee.name} contentClassName="overflow-hidden">
       <DescuentosLayout>
-      <div className="flex max-w-4xl flex-col gap-6 p-4 md:px-6">
-        <div>
-            <h2 className="text-lg font-semibold">Ofertas relámpago</h2>
-            <p className="text-sm text-muted-foreground">
+      <div className={sectionContentClass}>
+        <div className="px-1">
+          <h2 className="sr-only">Ofertas relámpago</h2>
+          <p className="text-sm text-muted-foreground">
               Un descuento por tiempo limitado en productos de la tienda en línea, con cuenta regresiva en el catálogo y en la ficha. El
               pedido guarda el precio de oferta y la caja lo respeta al cobrar. No aplica en ventas de mostrador.
-            </p>
+          </p>
         </div>
 
-        <section aria-labelledby="nueva-oferta" className="rounded-lg border p-4">
+        <section aria-labelledby="nueva-oferta" className="rounded-2xl bg-card p-4">
           <h3 id="nueva-oferta" className="mb-3 text-base font-semibold">
             Nueva oferta
           </h3>
           {products.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No hay productos en la tienda en línea.</p>
+          <p className="text-sm text-muted-foreground">No hay productos en la tienda en línea.</p>
           ) : (
             <FlashSaleForm products={products} />
           )}
         </section>
 
-        <section aria-labelledby="ofertas" className="rounded-lg border p-4">
+        <section aria-labelledby="ofertas" className="rounded-2xl bg-card p-4">
           <h3 id="ofertas" className="mb-1 text-base font-semibold">
             Ofertas
           </h3>

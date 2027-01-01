@@ -4,7 +4,7 @@ import { getOpinionsBoard } from "@/lib/reviews";
 import { LOW_RATING, OPINIONES_HREF, starsText } from "@/lib/reviews-shared";
 import { getWhatsAppConfig, isWhatsAppReady } from "@/lib/whatsapp";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
-import { PageHeader } from "@/components/layout/page-header";
+import { sectionContentClass } from "@/components/layout/module-classes";
 import { ClientesLayout } from "@/components/clientes/clientes-layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatCard } from "@/components/ui/stat-card";
@@ -12,6 +12,8 @@ import { ReviewList, SurveyFollowUpList } from "@/components/clientes/opinions-b
 
 export const metadata: Metadata = { title: "Opiniones" };
 export const dynamic = "force-dynamic";
+
+const whiteStat = "rounded-2xl bg-card text-foreground shadow-none";
 
 // Encuesta después de la entrega y opiniones de la tienda (lib/reviews.ts).
 export default async function OpinionesPage() {
@@ -24,9 +26,9 @@ export default async function OpinionesPage() {
   return (
     <AuthenticatedShell isAdmin employeeName={employee.name} contentClassName="overflow-hidden">
       <ClientesLayout>
-        <div className="flex max-w-5xl flex-col gap-4 p-4 md:px-6">
-          <PageHeader level={2} title="Opiniones" />
-          <p className="-mt-2 text-sm text-muted-foreground">
+        <div className={sectionContentClass}>
+          <h2 className="sr-only">Opiniones</h2>
+          <p className="px-1 text-sm text-muted-foreground">
             Al entregar un pedido de la tienda en línea, el cliente puede calificarlo y opinar de sus productos desde la
             página de su pedido.{" "}
             {auto
@@ -36,12 +38,14 @@ export default async function OpinionesPage() {
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3" data-testid="opiniones-resumen">
             <StatCard
+              className="rounded-2xl bg-nav-active text-nav-active-foreground shadow-none max-sm:col-span-2"
               label="Calificación (90 días)"
               value={summary.average === null ? "—" : summary.average.toLocaleString("es-MX", { maximumFractionDigits: 1 })}
               hint={summary.average === null ? "Sin encuestas aún" : starsText(summary.average)}
             />
-            <StatCard label="Encuestas contestadas" value={summary.count.toLocaleString("es-MX")} />
+            <StatCard className={whiteStat} label="Encuestas contestadas" value={summary.count.toLocaleString("es-MX")} />
             <StatCard
+              className={whiteStat}
               label="Respuesta"
               value={responseRate === null ? "—" : `${responseRate}%`}
               hint={`de ${summary.delivered} pedidos entregados`}

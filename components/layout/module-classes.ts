@@ -15,3 +15,7 @@ export function filterPillClass(active: boolean) {
     active ? "border-primary bg-primary text-primary-foreground dark:border-foreground" : "border-border bg-card hover:bg-muted"
   }`;
 }
+// Contenido de una sección a todo el ancho; sus tarjetas directas toman el
+// estilo de las demás pantallas (blancas, sin borde ni sombra).
+export const sectionContentClass =
+  "flex flex-col gap-4 px-4 pb-6 pt-3 md:px-6 [&>.shadow-sm]:rounded-2xl [&>.shadow-sm]:border-0 [&>.shadow-sm]:bg-card [&>.shadow-sm]:shadow-none";

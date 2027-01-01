@@ -44,9 +44,12 @@ const GENDER_OPTIONS: { value: CustomerGender | ""; label: string }[] = [
 export function CustomerForm({
   employeeId,
   customer,
+  onSaved,
 }: {
   employeeId: string;
   customer?: CustomerDetail;
+  // Al guardar los cambios de uno que ya existe.
+  onSaved?: () => void;
 }) {
   const router = useRouter();
   const isEdit = Boolean(customer);
@@ -105,6 +108,7 @@ export function CustomerForm({
           });
           router.refresh();
           notify("Cliente actualizado.");
+          onSaved?.();
         } else {
           const result = await createCustomer({
             employeeId,
@@ -169,12 +173,8 @@ export function CustomerForm({
     );
   }
 
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Datos</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
+  const fields = (
+    <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-1">
           <Label htmlFor="name">Nombre</Label>
           <Input
@@ -266,7 +266,16 @@ export function CustomerForm({
         <Button onClick={handleSubmit} disabled={isPending}>
           {isPending ? "Guardando..." : isEdit ? "Guardar cambios" : "Crear cliente"}
         </Button>
-      </CardContent>
+    </div>
+  );
+  // Al editar va en un diálogo que ya trae su título.
+  if (isEdit) return fields;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Datos</CardTitle>
+      </CardHeader>
+      <CardContent>{fields}</CardContent>
     </Card>
   );
 }

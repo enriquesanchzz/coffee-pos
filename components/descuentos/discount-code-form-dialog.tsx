@@ -161,15 +161,15 @@ export function DiscountCodeFormDialog({
         </div>
 
         {isEdit && (
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
+          <label className="flex min-h-11 items-center gap-3 text-base">
+            <input type="checkbox" className="!h-5 !w-5" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
             Activo
           </label>
         )}
 
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
-        <Button onClick={handleSave} disabled={isPending || discountCode?.lock === "NIVEL"}>
+        <Button className="min-h-11" onClick={handleSave} disabled={isPending || discountCode?.lock === "NIVEL"}>
           {isPending ? "Guardando..." : isEdit ? "Guardar cambios" : "Crear código"}
         </Button>
       </div>

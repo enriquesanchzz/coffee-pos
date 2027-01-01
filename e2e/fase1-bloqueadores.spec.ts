@@ -24,7 +24,8 @@ test.describe("QA-002 paquetes", () => {
   test("no se puede guardar un paquete más caro que sus productos", async ({ page }) => {
     await loginAdmin(page);
     await page.goto("/promociones");
-    await page.getByRole("button", { name: "+ Paquete" }).click();
+    await page.getByRole("button", { name: "+ Nueva promoción" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /^Paquete/ }).click();
     const dialog = page.getByRole("dialog");
     await page.fill("#combo-name", `Caro E2E ${Date.now()}`);
     await page.fill("#combo-price", "500");

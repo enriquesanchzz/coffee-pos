@@ -363,7 +363,7 @@ test.describe.serial("Mascotas en el perfil y en caja", () => {
 
     await loginAdmin(page);
     await page.goto("/clientes/cumpleanos");
-    const row = page.locator("div.py-3", { hasText: "Rocky" }).filter({ hasText: customerName });
+    const row = page.getByTestId("cumple-row").filter({ hasText: "Rocky" }).filter({ hasText: customerName });
     await expect(row).toContainText("Hoy");
     await expect(row).toContainText(coupon!.code);
     const href = await row.getByRole("link", { name: "Felicitar por WhatsApp" }).getAttribute("href");

@@ -40,7 +40,7 @@ test.describe.serial("Ajustes de administración", () => {
       await page.goto("/clientes");
       await page.getByRole("navigation", { name: "Secciones de Clientes" }).getByRole("link", { name: "Mascotas" }).click();
       await page.getByLabel("Buscar mascotas").fill(`lacteos`);
-      await page.getByRole("button", { name: "Buscar" }).click();
+      await page.waitForURL("**/clientes/mascotas?q=lacteos");
       await expect(page.getByText(`Firulais ${suffix}`)).toBeVisible();
       await page.getByText(`Firulais ${suffix}`).click();
       await page.waitForURL(`**/clientes/${customer.id}`);
