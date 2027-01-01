@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addProduct, db, expectSaleRegistered, loginPin, PIN, pickOption } from "./helpers";
+import { addProduct, confirmPhone, db, expectSaleRegistered, loginPin, pickOption, PIN } from "./helpers";
 import { activateWelcomeCoupons, createWelcomeCoupon } from "../lib/welcome-coupon";
 import { customerSubject, issueDueBirthdayCoupons, petSubject } from "../lib/birthdays";
 
@@ -113,7 +113,6 @@ test.describe.serial("Cupones en pesos", () => {
     await loginPin(page, PIN.ana);
     // Primera compra ($300, 6 puntos).
     await pickOption(page.locator("#customer"), customerName, new RegExp(`^${customerName}`));
-    await page.getByTestId("confirmar-cliente").getByRole("button").click();
     await addProduct(page, PRODUCT);
     await page.getByRole("button", { name: "Cobrar" }).click();
     await page.getByRole("button", { name: "Exacto" }).click();
@@ -123,9 +122,9 @@ test.describe.serial("Cupones en pesos", () => {
 
     await page.goto("/pos");
     await pickOption(page.locator("#customer"), customerName, new RegExp(`^${customerName}`));
-    await page.getByTestId("confirmar-cliente").getByRole("button").click();
     await addProduct(page, PRODUCT);
     await page.getByRole("button", { name: "Cobrar" }).click();
+    await confirmPhone(page.getByTestId("recompensas-cliente"), `57${String(RUN).padStart(8, "0")}`);
     await page.getByRole("button", { name: /^Cupón o descuento/ }).click();
     await page.getByRole("button", { name: new RegExp(welcomeCode) }).click();
     await expect(page.getByText("Este cupón es para compras desde $400.00; esta cuenta lleva $300.00.")).toBeVisible();
@@ -169,9 +168,9 @@ test.describe.serial("Cupones en pesos", () => {
     });
     await loginPin(page, PIN.ana);
     await pickOption(page.locator("#customer"), customerName, new RegExp(`^${customerName}`));
-    await page.getByTestId("confirmar-cliente").getByRole("button").click();
     await addProduct(page, BIG);
     await page.getByRole("button", { name: "Cobrar" }).click();
+    await confirmPhone(page.getByTestId("recompensas-cliente"), `57${String(RUN).padStart(8, "0")}`);
     await page.getByRole("button", { name: /^Cupón o descuento/ }).click();
     await page.getByRole("button", { name: new RegExp(birthday.code) }).click();
     await expect(page.getByText(/Válido — 5% en Pet Shop \(máx\. \$30\), descuento de \$30\.00/)).toBeVisible();
@@ -190,9 +189,9 @@ test.describe.serial("Cupones en pesos", () => {
     await db.discountCode.update({ where: { id: grant.discountCodeId! }, data: { value: 500 } });
     await loginPin(page, PIN.ana);
     await pickOption(page.locator("#customer"), customerName, new RegExp(`^${customerName}`));
-    await page.getByTestId("confirmar-cliente").getByRole("button").click();
     await addProduct(page, PRODUCT);
     await page.getByRole("button", { name: "Cobrar" }).click();
+    await confirmPhone(page.getByTestId("recompensas-cliente"), `57${String(RUN).padStart(8, "0")}`);
     await page.getByRole("button", { name: /^Cupón o descuento/ }).click();
     await page.getByRole("button", { name: new RegExp(grant.discountCode!.code) }).click();
     await expect(page.getByText("Este cupón de $500.00 es mayor que esta cuenta ($300.00): agrega más productos.")).toBeVisible();

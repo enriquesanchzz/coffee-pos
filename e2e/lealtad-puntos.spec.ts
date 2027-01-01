@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addProduct, db, expectSaleRegistered, loginAdmin, loginPin, payExactCash, PIN, pickOption } from "./helpers";
+import { addProduct, confirmPhone, db, expectSaleRegistered, loginAdmin, loginPin, payExactCash, pickOption, PIN } from "./helpers";
 
 // Lealtad por puntos (lib/loyalty-points.ts): puntos por negocio, nivel con
 // cupón limitado a su negocio, ticket con los puntos y reversa al anular.
@@ -131,13 +131,13 @@ test.describe.serial("Lealtad por puntos", () => {
   test("el cupón de Cafetería no aplica a Pet Shop y sí a las bebidas", async ({ page }) => {
     await loginPin(page, PIN.ana);
     await pickOption(page.locator("#customer"), customerName, new RegExp(`^${customerName}`));
-    // Buscado por nombre: quien atiende confirma que es el cliente.
-    await page.getByTestId("confirmar-cliente").getByRole("button").click();
     await addProduct(page, PET_PRODUCT);
     await page.getByRole("button", { name: "Cobrar" }).click();
-    await page.getByRole("button", { name: /^Cupón o descuento/ }).click();
+    // Buscado por nombre: quien atiende confirma que es el cliente.
+    await confirmPhone(page.getByTestId("recompensas-cliente"), `55${String(RUN).padStart(8, "0")}`);
     await page.getByRole("button", { name: new RegExp(couponCode) }).click();
-    await expect(page.getByText("Este cupón es solo para productos de Cafetería.")).toBeVisible();
+    // El motivo queda a la vista aunque "Cupón o descuento" estuviera plegado.
+    await expect(page.getByText("Este cupón es solo para productos de Cafetería.")).toBeInViewport();
     await page.getByRole("button", { name: "Exacto" }).click();
     await expect(page.getByRole("button", { name: /^(Cobrar \$|Faltan \$|Calculando…|Cobrando…)/ })).toBeDisabled();
     await page.getByRole("button", { name: "Atrás" }).click();
@@ -145,6 +145,7 @@ test.describe.serial("Lealtad por puntos", () => {
     await addProduct(page, "Latte", ["Chico", "Caliente"]);
     // El cupón sigue elegido al volver a cobrar; se recalcula con la bebida.
     await page.getByRole("button", { name: "Cobrar" }).click();
+    await page.getByRole("button", { name: /^Cupón o descuento/ }).click();
     await expect(page.getByText(/Válido — 10% en Cafetería, descuento de/)).toBeVisible();
     await page.getByRole("button", { name: "Exacto" }).click();
     await page.getByRole("button", { name: /^(Cobrar \$|Faltan \$|Calculando…|Cobrando…)/ }).click();

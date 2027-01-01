@@ -301,6 +301,11 @@ export function CheckoutForm({
   const [codeInput, setCodeInput] = useState("");
   const [resolvedCode, setResolvedCode] = useState<FoundDiscountCode | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
+  // Un cupón tocado en la franja de arriba avisa aquí abajo: que se vea.
+  const codeErrorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (codeError) codeErrorRef.current?.scrollIntoView({ block: "nearest" });
+  }, [codeError]);
   const [isCheckingCode, startCheckingCode] = useTransition();
   // Monto exacto del cupón según el servidor (previewDiscountCode): los
   // cupones de un solo negocio o de producto gratis dependen de qué líneas
@@ -1679,7 +1684,11 @@ export function CheckoutForm({
               {isCheckingCode ? "Validando…" : "Validar"}
             </Button>
           </div>
-          {codeError && <Alert variant="error">{codeError}</Alert>}
+          {codeError && (
+            <div ref={codeErrorRef}>
+              <Alert variant="error">{codeError}</Alert>
+            </div>
+          )}
           {resolvedCode && !codeError && (
             <p className="text-sm text-muted-foreground">
               Válido — {resolvedCode.label}
