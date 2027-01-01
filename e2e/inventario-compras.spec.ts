@@ -1,4 +1,4 @@
-import { expect, test, type Request } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { db, loginAdmin } from "./helpers";
 
 // Inventario con el conteo a la mano y Compras con lo que falta por recibir
@@ -248,30 +248,41 @@ test("Productos: si la página se vuelve a pedir al abrir un producto, no se pie
     // Con el contador de pedidos a medio preguntar, buscar hace que Next pida
     // otra vez la página, y abrir el producto después la pide de nuevo. Esa
     // última respuesta llega aquí cuando ya se escribió.
-    let release = () => {};
-    const ready = new Promise<void>((resolve) => (release = resolve));
-    const isReload = (r: Request) => !!r.headers()["rsc"] && !r.headers()["next-router-prefetch"] && r.url().includes("/productos?");
-    const isOpened = (r: Request) => isReload(r) && r.url().includes(product.id);
+    const signal = () => {
+      let done = () => {};
+      const promise = new Promise<void>((resolve) => (done = resolve));
+      return { promise, done: () => done() };
+    };
+    const [asking, searched, written, reloaded] = [signal(), signal(), signal(), signal()];
     await page.route("**/productos*", async (route) => {
-      if (route.request().headers()["next-action"] || isOpened(route.request())) await ready;
-      await route.continue();
+      const request = route.request();
+      const headers = request.headers();
+      if (headers["next-action"]) {
+        asking.done();
+        await written.promise;
+        return route.continue();
+      }
+      if (!headers["rsc"] || headers["next-router-prefetch"]) return route.continue();
+      // Se entrega ya completa: así se sabe cuándo la recibió la página.
+      const response = await route.fetch();
+      const opened = request.url().includes(product.id);
+      if (opened) await written.promise;
+      await route.fulfill({ response });
+      (opened ? reloaded : searched).done();
     });
-    const action = page.waitForRequest((r) => !!r.headers()["next-action"] && r.url().endsWith("/productos"));
     await page.goto("/productos");
-    await action;
-    const searched = page.waitForResponse((r) => isReload(r.request()));
+    await asking.promise;
     await page.getByLabel("Buscar producto").fill(name);
-    await (await searched).finished();
+    await searched.promise;
     // Lo que tarda Next en tomar la respuesta.
     await page.waitForTimeout(1000);
-    const again = page.waitForResponse((r) => isOpened(r.request()));
     await page.getByText(name, { exact: true }).first().click();
     await page.getByRole("button", { name: "Cambiar propiedades" }).click();
     await page.getByRole("group", { name: "Propiedades del producto" }).getByRole("button", { name: "Talla", exact: true }).click();
     await page.getByLabel("Talla de Chica").fill("S");
 
-    release();
-    await (await again).finished();
+    written.done();
+    await reloaded.promise;
     // Lo que tarda en pintarse la respuesta.
     await page.waitForTimeout(1000);
     await expect(page.getByLabel("Talla de Chica")).toHaveValue("S");
