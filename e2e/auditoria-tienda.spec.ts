@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addProduct, confirmPhone, db, loginPin, openFold, PIN } from "./helpers";
+import { addProduct, confirmPhone, db, loginPin, PIN, continueOrder } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Correcciones de la auditoría de la tienda (diciembre 2026): headers,
@@ -115,7 +115,6 @@ test("ficha: descripción propia, JSON-LD, párrafos y sin decir cuántas hay", 
   expect(jsonLd["@type"]).toBe("Product");
   expect(jsonLd.offers[0]).toMatchObject({ price: "99.00", priceCurrency: "MXN", availability: "https://schema.org/InStock" });
   // El texto pegado se separa en párrafos con encabezado.
-  await openFold(page, "Más detalles");
   await expect(page.locator("strong", { hasText: "Cuidado dental:" })).toBeVisible();
   await expect(page.getByText("Última pieza")).toHaveCount(0);
 
@@ -158,15 +157,18 @@ test("el carrito limpia cantidades editadas a mano", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Pedir" })).toBeDisabled();
   // Ni entrando directo a los datos.
   await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
+  await page.getByRole("button", { name: /Recoger en tienda/ }).click();
+  // Recoger en tienda: domicilio completo con mapa y horario.
+  await expect(page.locator("form").getByRole("link", { name: /Calle Ejemplo 10, Centro/ })).toHaveAttribute("href", /google\.com\/maps/);
+  await expect(page.locator("form").getByText("Horario: Lun a sáb 9:00–20:00")).toBeVisible();
+  await continueOrder(page);
   await page.getByLabel("Tu WhatsApp").fill(`35${STAMP}`);
   await page.getByLabel("Tu nombre").fill("De más");
+  await continueOrder(page);
   await page.getByLabel(/Acepto el/).check();
   await page.getByRole("button", { name: /^Hacer pedido/ }).click();
   await expect(page.getByText("Ya no hay tantas piezas: ajusta tu carrito para pedir.")).toBeVisible();
   expect(await db.onlineOrder.count({ where: { phone: `35${STAMP}` } })).toBe(0);
-  // Recoger en tienda: domicilio completo con mapa y horario.
-  await expect(page.getByRole("region", { name: "¿Cómo lo quieres recibir?" }).getByRole("link", { name: /Calle Ejemplo 10, Centro/ })).toHaveAttribute("href", /google\.com\/maps/);
-  await expect(page.getByText("Horario: Lun a sáb 9:00–20:00")).toBeVisible();
 });
 
 test("el aviso de privacidad cubre pedidos, ARCO por correo y fecha", async ({ page }) => {

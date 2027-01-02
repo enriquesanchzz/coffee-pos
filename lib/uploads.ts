@@ -20,7 +20,9 @@ import sharp from "sharp";
 export const UPLOAD_MAX_BYTES = 15 * 1024 * 1024;
 const MAX_DIMENSION = 1200;
 export const MEDIA_PREFIX = "/media/";
-const FILE_PATTERN = /^[0-9a-f-]{36}\.webp$/;
+// "-recorte": la misma foto sin fondo (lib/photo-cutouts.ts).
+const FILE_PATTERN = /^[0-9a-f-]{36}(-recorte)?\.webp$/;
+export const cutoutName = (name: string) => name.replace(/\.webp$/, "-recorte.webp");
 
 export function uploadDir() {
   return process.env.UPLOAD_DIR || path.join(homedir(), ".coffee-pos-data", "uploads");
@@ -29,6 +31,8 @@ export function uploadDir() {
 export function isStoredFileName(name: string) {
   return FILE_PATTERN.test(name);
 }
+
+export const isStoredImageUrl = (url: string) => url.startsWith(MEDIA_PREFIX) && isStoredFileName(url.slice(MEDIA_PREFIX.length));
 
 export async function storeImage(input: Buffer): Promise<string> {
   let output: Buffer;

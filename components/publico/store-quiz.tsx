@@ -23,8 +23,8 @@ type Step = "pet" | "size" | "chew" | "category" | "avoid" | "budget";
 
 const chip = (active: boolean) =>
   cn(
-    "inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-medium",
-    active ? "border-pdp-ink bg-pdp-ink text-pdp-surface" : "border-pdp-ink/25 bg-pdp-surface hover:border-pdp-ink/60"
+    "flex min-h-16 w-full items-center gap-3 rounded-[20px] border-2 px-5 py-3 text-left text-[19px] font-semibold leading-6",
+    active ? "border-pdp-ink bg-pdp-honey" : "border-pdp-border bg-pdp-bg hover:border-pdp-ink"
   );
 
 // Quiz "¿Qué le compro?" (lib/store-quiz.ts): una pregunta a la vez; las de
@@ -63,12 +63,12 @@ export function StoreQuiz({ products, pet = null }: { products: StoreProduct[]; 
     return (
       <section className="flex flex-col gap-4" aria-labelledby="quiz-resultado" data-testid="quiz-resultado">
         <div className="flex flex-col gap-1">
-          <h1 id="quiz-resultado" className="text-xl font-semibold">
+          <h1 id="quiz-resultado" className="text-[34px] font-bold leading-9 tracking-[-0.6px] md:text-[44px] md:leading-[48px]">
             {result.products.length ? "Te recomendamos" : "No encontramos algo así"}
           </h1>
-          <p className="text-sm text-pdp-text-2">{answersSummary(answers, label)}</p>
+          <p className="text-[17px] leading-6 text-pdp-text-2">{answersSummary(answers, label)}</p>
           {result.relaxedCategory && result.products.length > 0 && (
-            <p className="text-sm">
+            <p className="text-[17px] leading-6">
               Ahorita no tenemos {answers.category?.toLowerCase()} que le queden; esto sí le puede gustar.
             </p>
           )}
@@ -80,14 +80,14 @@ export function StoreQuiz({ products, pet = null }: { products: StoreProduct[]; 
             ))}
           </ul>
         ) : (
-          <p className="text-sm">Prueba con otro presupuesto o quitando algún ingrediente, o mira toda la tienda.</p>
+          <p className="text-[17px] leading-6">Prueba con otro presupuesto o quitando algún ingrediente, o mira toda la tienda.</p>
         )}
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className={cn(pdpSecondaryButton, "h-11 gap-2 text-sm")} onClick={restart}>
+        <div className="flex flex-wrap gap-3">
+          <button type="button" className={cn(pdpSecondaryButton, "h-14 gap-2 text-[17px]")} onClick={restart}>
             <RotateCcw className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
             Volver a empezar
           </button>
-          <Link href="/tienda" className={cn(pdpPrimaryButton, "h-11 text-sm")}>
+          <Link href="/tienda" className={cn(pdpPrimaryButton, "h-14 text-[17px]")}>
             Ver toda la tienda
           </Link>
         </div>
@@ -99,13 +99,22 @@ export function StoreQuiz({ products, pet = null }: { products: StoreProduct[]; 
   }
 
   return (
-    <section className="flex flex-col gap-4 rounded-[18px] bg-pdp-surface p-5" data-testid="quiz">
-      <div className="flex items-center justify-between gap-2 text-sm text-pdp-text-2">
+    <section className="flex flex-col gap-5 rounded-[28px] bg-pdp-surface p-5 md:p-8" data-testid="quiz">
+      {/* La explicación solo antes de empezar; después manda la pregunta. */}
+      {index === 0 && (
+        <p className="text-[17px] leading-6 text-pdp-text-2">Contesta unas preguntas y te decimos qué le puede gustar a tu mascota.</p>
+      )}
+      <div className="flex gap-1.5" aria-hidden="true">
+        {steps.map((s, i) => (
+          <span key={s} className={cn("h-2 flex-1 rounded-full", i <= index ? "bg-pdp-caramel" : "bg-pdp-border")} />
+        ))}
+      </div>
+      <div className="flex min-h-11 items-center justify-between gap-2 text-base text-pdp-text-2">
         <span>
           Pregunta {index + 1} de {steps.length}
         </span>
         {index > 0 && (
-          <button type="button" className="inline-flex min-h-11 items-center gap-1 font-medium text-pdp-ink" onClick={() => setIndex((i) => i - 1)}>
+          <button type="button" className="inline-flex min-h-11 items-center gap-1 text-[17px] font-semibold text-pdp-ink" onClick={() => setIndex((i) => i - 1)}>
             <ArrowLeft className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
             Atrás
           </button>
@@ -161,7 +170,7 @@ export function StoreQuiz({ products, pet = null }: { products: StoreProduct[]; 
               );
             })}
           </Question>
-          <button type="button" className={cn(pdpPrimaryButton, "h-11 self-start text-sm")} onClick={() => setIndex((i) => i + 1)}>
+          <button type="button" className={cn(pdpPrimaryButton, "min-h-[62px] w-full text-[19px]")} onClick={() => setIndex((i) => i + 1)}>
             {answers.avoid.length ? "Siguiente" : "Puede comer de todo"}
           </button>
         </>
@@ -180,19 +189,21 @@ export function StoreQuiz({ products, pet = null }: { products: StoreProduct[]; 
 
 function Question({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
-    <fieldset className="flex flex-col gap-3">
-      <legend className="mb-1 text-lg font-semibold">{title}</legend>
-      {hint && <p className="-mt-2 text-sm text-pdp-text-2">{hint}</p>}
-      <div className="flex flex-wrap gap-2">{children}</div>
+    <fieldset className="flex flex-col">
+      <legend>
+        <h1 className="text-balance text-[34px] font-bold leading-[1.08] tracking-[-0.6px] md:text-[44px]">{title}</h1>
+      </legend>
+      {hint && <p className="mt-2 text-[17px] leading-6 text-pdp-text-2">{hint}</p>}
+      <div className="mt-5 grid gap-2.5 sm:grid-cols-2">{children}</div>
     </fieldset>
   );
 }
 
 function Choice({ label, hint, active, onClick }: { label: string; hint?: string; active: boolean; onClick: () => void }) {
   return (
-    <button type="button" aria-pressed={active} className={cn(chip(active), hint && "flex-col items-start py-2")} onClick={onClick}>
+    <button type="button" aria-pressed={active} className={cn(chip(active), hint && "!flex-col !items-start !gap-0.5")} onClick={onClick}>
       <span>{label}</span>
-      {hint && <span className={cn("text-xs font-normal", active ? "text-pdp-surface/80" : "text-pdp-text-2")}>{hint}</span>}
+      {hint && <span className={cn("text-base font-normal", active ? "text-pdp-ink" : "text-pdp-text-2")}>{hint}</span>}
     </button>
   );
 }

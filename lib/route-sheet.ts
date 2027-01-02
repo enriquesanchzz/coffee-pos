@@ -27,7 +27,9 @@ export async function getRouteSheet(date: string, today: string) {
   };
 }
 
-export function groupByZone(stops: RouteStop[]): RouteGroup[] {
+// Por zona y, dentro, por horario; los que no tienen, al final.
+export function groupByZone(list: RouteStop[]): RouteGroup[] {
+  const stops = [...list].sort((a, b) => (a.deliveryTime ?? "~").localeCompare(b.deliveryTime ?? "~", "en"));
   const map = new Map<string, RouteStop[]>();
   for (const stop of stops) {
     const zone = stop.deliveryZoneName ?? "Sin zona";

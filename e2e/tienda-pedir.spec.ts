@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { PUBLIC_PORT } from "../playwright.config";
-import { addFromProduct, db, hashPassword, onlyDeliveryZone } from "./helpers";
+import { addFromProduct, db, hashPassword, onlyDeliveryZone, continueOrder } from "./helpers";
 
 // Rediseño, fase 15: pedir en una página y estado del pedido.
 const PUBLIC = `http://127.0.0.1:${PUBLIC_PORT}`;
@@ -79,7 +79,6 @@ async function fillForm(page: Page, phone: string) {
   await page.getByLabel("Tu WhatsApp").fill(phone);
   await page.getByLabel("Tu nombre").fill("Mariana Prueba");
   await page.getByLabel("Calle, número y colonia").fill("Calle Ejemplo 123, Centro");
-  await page.getByLabel(/Acepto el/).check();
 }
 
 // Pedido hecho por la API, para revisar su página.
@@ -108,12 +107,24 @@ test("de la portada al pedido hecho son 4 pantallas; un doble toque crea uno sol
   await expect(page).toHaveURL(/\/tienda\/producto\//);
   const panel = await addFromProduct(page);
   await panel.getByRole("link", { name: /^Pedir/ }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "¿A dónde lo llevamos?" })).toBeVisible();
-  // Una sola forma de entrega, una zona y se paga al recibir: nada que elegir.
+  await expect(page.getByRole("heading", { level: 1, name: "¿Para quién es?" })).toBeVisible();
+  // Una sola forma de entrega, una zona y se paga al recibir: nada que elegir,
+  // así que son dos pasos.
+  await expect(page.getByTestId("pasos-pedido")).toContainText("Paso 1 de 2");
   await expect(page.getByRole("radio")).toHaveCount(0);
-  await expect(page.getByTestId("pedir-pago")).toContainText("Pagas al recibir");
   await fillForm(page, phone);
   await page.getByLabel("¿Cómo llegamos? (opcional)").fill("Portón verde");
+  await continueOrder(page);
+  await expect(page.getByRole("heading", { level: 1, name: "Revisa y confirma" })).toBeFocused();
+  await expect(page.getByTestId("pedir-entrega")).toContainText("Calle Ejemplo 123, Centro. Cómo llegar: Portón verde");
+  await expect(page.getByTestId("pedir-pago")).toContainText("Pagas al recibir");
+  // "Atrás" regresa un paso con lo escrito, y recargar no lo borra.
+  await page.goBack();
+  await expect(page.getByLabel("Tu nombre")).toHaveValue("Mariana Prueba");
+  await page.reload();
+  await expect(page.getByLabel("¿Cómo llegamos? (opcional)")).toHaveValue("Portón verde");
+  await continueOrder(page);
+  await page.getByLabel(/Acepto el/).check();
   await expect(orderButton(page)).toHaveText("Hacer pedido · $235");
   await orderButton(page).evaluate((b: HTMLButtonElement) => {
     b.click();
@@ -147,15 +158,25 @@ test("si falta algo marca cada campo, enfoca el primero y no borra lo escrito", 
   await fillCart(page, [["pelota", 1]]);
   await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
   await page.getByLabel("Tu nombre").fill("Mariana");
-  await expect(page.getByLabel(/Acepto el/)).not.toBeChecked();
-  await orderButton(page).click();
+  await continueOrder(page);
   await expect(page.getByLabel("Tu WhatsApp")).toBeFocused();
-  for (const id of ["order-phone", "order-address", "order-privacy"]) {
+  for (const id of ["order-phone", "order-address"]) {
     await expect(page.locator(`#${id}`)).toHaveAttribute("aria-invalid", "true");
     await expect(page.locator(`#${id}-error`)).toBeVisible();
   }
   await expect(page.locator("#order-name")).not.toHaveAttribute("aria-invalid", "true");
   await expect(page.getByLabel("Tu nombre")).toHaveValue("Mariana");
+  // Con un enlace al pago no se salta lo que falta.
+  await page.goto(`${PUBLIC}/tienda/carrito?pedir=pago`);
+  await expect(page.getByRole("heading", { level: 1, name: "¿Para quién es?" })).toBeVisible();
+  await expect(page).toHaveURL(/\?pedir=datos$/);
+  // En el último paso, el aviso de privacidad.
+  await fillForm(page, `31${STAMP}2`);
+  await continueOrder(page);
+  await expect(page.getByLabel(/Acepto el/)).not.toBeChecked();
+  await orderButton(page).click();
+  await expect(page.locator("#order-privacy")).toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator("#order-privacy-error")).toBeVisible();
   // El servidor también exige el aviso.
   const res = await page.request.post(`${PUBLIC}/api/tienda/pedido`, {
     data: { items: [{ variantId: ids.pelota.variant, quantity: 1 }], fulfillment: "ENVIO", name: "Mariana", phone: `31${STAMP}2`, address: "Calle 1" },
@@ -167,12 +188,17 @@ test("un enlace con cupón lo trae aplicado y a la vista", async ({ page }) => {
   const { code } = await db.discountCode.create({ data: { code: `F15${STAMP}`, type: "PORCENTAJE", value: 10 } });
   await fillCart(page, [["pelota", 1]]);
   await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
+  await fillForm(page, `31${STAMP}8`);
+  await continueOrder(page);
   await expect(page.getByLabel("¿Tienes un código?")).toBeHidden();
   await page.goto(`${PUBLIC}/tienda/carrito?pedir=1&cupon=${code.toLowerCase()}`);
+  // Desde el primer paso ya se ve el total con su descuento.
+  await expect(page.getByTestId("pedir-avance")).toContainText("$125");
+  await expect(page).toHaveURL(/\?pedir=1$/);
+  await continueOrder(page);
   await expect(page.getByTestId("resumen-descuento")).toContainText("−$10");
   await expect(page.getByTestId("tus-descuentos")).toHaveAttribute("open", "");
   await expect(orderButton(page)).toHaveText("Hacer pedido · $125");
-  await expect(page).toHaveURL(/\?pedir=1$/);
 });
 
 test("con sesión, los datos guardados ya vienen escritos", async ({ page }) => {
@@ -235,12 +261,19 @@ test("accesibilidad: pedir, pedido hecho y cancelado sin faltas", async ({ page 
     await page.setViewportSize({ width, height: 844 });
     await fillCart(page, [["pelota", 1]]);
     await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
-    await page.getByText("Tengo un cupón").click();
     await page.getByText("Agregar una nota").click();
-    await orderButton(page).click();
-    await expect(page.getByText("Revisa los 4 campos marcados.")).toBeVisible();
-    await check(`pedir ${width}`);
+    // La segunda vuelta ya trae los datos de esta pestaña.
+    for (const label of ["Tu WhatsApp", "Tu nombre", "Calle, número y colonia"]) await page.getByLabel(label).fill("");
+    await continueOrder(page);
+    await expect(page.getByText("Revisa los 3 campos marcados.")).toBeVisible();
+    await check(`datos ${width}`);
     await fillForm(page, `31${STAMP}${5 + i}`);
+    await continueOrder(page);
+    await page.getByText("Tengo un cupón").click();
+    await orderButton(page).click();
+    await expect(page.getByText("Revisa el campo marcado.")).toBeVisible();
+    await check(`pago ${width}`);
+    await page.getByLabel(/Acepto el/).check();
     await orderButton(page).click();
     await expect(page.getByTestId("pedido-celebracion")).toBeVisible();
     await check(`hecho ${width}`);

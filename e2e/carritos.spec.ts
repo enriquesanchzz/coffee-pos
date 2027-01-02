@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { db, loginAdmin, orderFromProduct } from "./helpers";
+import { db, loginAdmin, orderFromProduct, chooseDelivery, continueOrder } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Carritos sin terminar (lib/saved-carts.ts): se guarda al revisar el
@@ -57,6 +57,8 @@ async function age(phone: string, hours: number) {
 test("con nombre y teléfono se guarda el carrito", async ({ page }) => {
   await page.goto(`${PUBLIC}/tienda/producto/${productId}`);
   await orderFromProduct(page);
+  const pickup = page.getByRole("button", { name: /Recoger en tienda/ });
+  if (await pickup.count()) await chooseDelivery(page, /Recoger en tienda/);
   await expect(page.getByText("Guardamos tu carrito con este número")).toBeVisible();
   await page.getByLabel("Tu nombre").fill(NAME);
   await page.getByLabel("Tu WhatsApp").fill(PHONE);
@@ -108,9 +110,13 @@ test("Clientes → Carritos lo muestra a las 3 horas y el link le devuelve su ca
   expect((await bogus.json()).lines).toEqual([]);
 
   await customer.getByRole("button", { name: "Pedir" }).click();
+  await expect(customer.getByTestId("pasos-pedido")).toBeVisible();
+  const pickup = customer.getByRole("button", { name: /Recoger en tienda/ });
+  if (await pickup.count()) await chooseDelivery(customer, /Recoger en tienda/);
   // Termina su pedido: cuenta en resultados.
   await customer.getByLabel("Tu nombre").fill(NAME);
   await customer.getByLabel("Tu WhatsApp").fill(PHONE);
+  await continueOrder(customer);
   await customer.getByLabel(/Acepto el/).check();
   await customer.getByRole("button", { name: "Hacer pedido" }).click();
   await customer.waitForURL(/\/tienda\/pedido\/[a-z0-9]+$/);

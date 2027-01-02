@@ -9,6 +9,10 @@ export const DELIVERY_HORIZON_DAYS = 14;
 // Cuántas fechas se ofrecen al cliente.
 export const DELIVERY_DATE_CHOICES = 6;
 export const FAIL_REASON_MAX = 200;
+// Puntos de entrega y horarios por zona.
+export const DELIVERY_POINT_MAX = 120;
+export const DELIVERY_POINTS_MAX = 10;
+export const TIME_SLOTS_MAX = 8;
 
 export const WEEKDAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"] as const;
 const WEEKDAYS_SHORT = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"] as const;
@@ -51,6 +55,41 @@ export function isValidCutoff(value: string): boolean {
   const m = /^(\d{2}):(\d{2})$/.exec(value);
   return !!m && Number(m[1]) <= 23 && Number(m[2]) <= 59;
 }
+
+const SLOT = /^(\d{2}:\d{2})-(\d{2}:\d{2})$/;
+// De una hora o del inicio de un horario.
+const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+
+// Horario "10:00-12:00" con el fin después del inicio.
+export function isTimeSlot(value: string): boolean {
+  const m = SLOT.exec(value);
+  return !!m && isValidCutoff(m[1]) && isValidCutoff(m[2]) && minutesOf(m[1]) < minutesOf(m[2]);
+}
+
+// Horarios normalizados: válidos, sin repetir, del más temprano al más tarde.
+export function normalizeTimeSlots(slots: unknown): string[] {
+  if (!Array.isArray(slots)) return [];
+  return [...new Set(slots.filter((s): s is string => typeof s === "string" && isTimeSlot(s)))].sort();
+}
+
+// "10:00-12:00" → "10:00 a 12:00"; "09:00-11:00" → "9:00 a 11:00".
+export function formatTimeSlot(slot: string): string {
+  return slot.split("-").map((t) => t.replace(/^0(\d)/, "$1")).join(" a ");
+}
+
+// Días que se ofrecen, cada uno con los horarios que le quedan: hoy no salen
+// los que ya empezaron, y sin horarios por delante hoy ya no se ofrece.
+export type DeliveryDay = { date: string; times: string[] };
+export function deliveryDays(dates: string[], slots: string[], todayKey: string, nowMinutes: number): DeliveryDay[] {
+  if (slots.length === 0) return dates.map((date) => ({ date, times: [] }));
+  return dates
+    .map((date) => ({ date, times: date === todayKey ? slots.filter((s) => minutesOf(s) > nowMinutes) : slots }))
+    .filter((d) => d.times.length > 0);
+}
+
+// Punto de entrega en la dirección del pedido: así lo ven Pedidos, la hoja de
+// ruta, la caja y los avisos sin cambiar nada.
+export const pointAddress = (point: string) => `Punto de entrega: ${point}`;
 
 // Fechas en que se puede entregar en una zona, a partir de hoy:
 // hoy solo si la zona reparte hoy y todavía no pasa la hora límite.

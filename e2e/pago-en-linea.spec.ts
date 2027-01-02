@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { db, expectSaleRegistered, hashPassword, loginAdmin, loginPin, PIN, stockOf, addFromProduct, openFold, openOrder } from "./helpers";
+import { db, expectSaleRegistered, hashPassword, loginAdmin, loginPin, PIN, stockOf, addFromProduct, openFold, openOrder, chooseDelivery, continueOrder } from "./helpers";
 import { CLIP_MOCK_PORT, PUBLIC_PORT } from "../playwright.config";
 
 // Pago en línea con Clip (lib/online-payments.ts) contra un simulador local
@@ -196,12 +196,13 @@ test("comprar pagando en línea: va a Clip, regresa pagado y en caja no se cobra
   await expect(page.getByText(/Pagas en línea(,| o) al/)).toBeVisible();
   await addFromProduct(page);
   await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
-  await page.getByRole("radio", { name: /Recoger en tienda/ }).check();
+  await chooseDelivery(page, /Recoger en tienda/);
+  await page.getByLabel("Tu nombre").fill("Rosa Clip");
+  await page.getByLabel("Tu WhatsApp").fill(`39${STAMP}`);
+  await continueOrder(page);
   await expect(page.getByRole("radio", { name: /^Al recoger/ })).toBeChecked();
   await page.getByRole("radio", { name: /En línea, ahora/ }).check();
   await expect(page.getByRole("button", { name: "Ir a pagar · $349.50" })).toBeVisible();
-  await page.getByLabel("Tu nombre").fill("Rosa Clip");
-  await page.getByLabel("Tu WhatsApp").fill(`39${STAMP}`);
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Ir a pagar" }).click();
   await expect(page.getByRole("heading", { name: "Clip simulado" })).toBeVisible();

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { db, loginAdmin, png, startNewProduct, openFold } from "./helpers";
+import { db, loginAdmin, png, startNewProduct } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Galería de fotos y descripción de un producto de Pet Shop: se editan en
@@ -62,7 +62,6 @@ test("varias fotos y descripción en la ficha, y la galería en la tienda", asyn
   await db.branch.updateMany({ data: { onlineStoreEnabled: true } });
   try {
     await page.goto(`${PUBLIC}/tienda/producto/${product.id}`);
-    await openFold(page, "Más detalles");
     await expect(page.getByText("Mordedera de hule natural.")).toBeVisible();
     await expect(page.getByRole("button", { name: /^Ver foto/ })).toHaveCount(2);
     await page.getByRole("button", { name: "Ver foto 2" }).click();

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AlertTriangle, CalendarDays, Check, ChevronRight, CreditCard, House, PawPrint, ShoppingBag, Store, Truck } from "lucide-react";
-import { formatDeliveryDate } from "@/lib/delivery-schedule-shared";
+import { formatDeliveryDate, formatTimeSlot } from "@/lib/delivery-schedule-shared";
 import { todayKey } from "@/lib/delivery-schedule";
 import { getBusinessSettings } from "@/lib/settings";
 import { getOrderByToken, getStoreVariants, variantLabel, type OnlineOrderView } from "@/lib/online-store";
@@ -13,6 +13,7 @@ import { orNotFound } from "@/lib/not-found";
 import { cn, formatCurrency, formatStorePrice, toWhatsAppNumber } from "@/lib/utils";
 import { formatDate, formatTime } from "@/lib/time";
 import { syncOnlinePayment } from "@/lib/online-payments";
+import { ProductPhoto } from "@/components/publico/product-photo";
 import { PaymentWatcher } from "@/components/publico/payment-watcher";
 import { OrderHeader } from "@/components/publico/order-header";
 import { ReorderButton } from "@/components/publico/reorder-button";
@@ -169,7 +170,8 @@ export default async function TiendaPedidoPage({ params }: { params: Promise<{ t
         {!pickup && order.deliveryDate && open && !failed && (
           <p className="flex items-center gap-2.5 rounded-pdp-panel bg-pdp-tint-2 px-5 py-4 text-lg font-semibold" data-testid="pedido-fecha-entrega">
             <CalendarDays className="h-6 w-6 flex-shrink-0" strokeWidth={2} aria-hidden="true" />
-            Llega el {formatDeliveryDate(order.deliveryDate, todayKey())}
+            {order.deliveryPoint ? "Te esperamos el" : "Llega el"} {formatDeliveryDate(order.deliveryDate, todayKey())}
+            {order.deliveryTime && `, de ${formatTimeSlot(order.deliveryTime)}`}
           </p>
         )}
 
@@ -210,8 +212,7 @@ export default async function TiendaPedidoPage({ params }: { params: Promise<{ t
                     )}
                   >
                     {photo?.imageUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={photo.imageUrl} alt="" width={54} height={54} className="h-full w-full object-contain p-1 mix-blend-multiply" />
+                      <ProductPhoto url={photo.imageUrl} cutout={photo.cutoutUrl} width={54} height={54} pad="p-1" />
                     ) : (
                       <PawPrint className="h-6 w-6 text-pdp-text-2" strokeWidth={2} aria-hidden="true" />
                     )}
@@ -263,7 +264,7 @@ export default async function TiendaPedidoPage({ params }: { params: Promise<{ t
                 </>
               ) : (
                 <p className="break-words">
-                  Te lo llevamos a: {order.address}
+                  {order.deliveryPoint ? order.address : `Te lo llevamos a: ${order.address}`}
                   {order.deliveryZoneName ? ` (${order.deliveryZoneName})` : ""}
                 </p>
               )}

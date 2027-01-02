@@ -62,7 +62,7 @@ export function StoreBanners({ banners, seconds }: { banners: StoreBannerView[];
     >
       <div
         ref={trackRef}
-        className="flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain rounded-pdp-card [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="flex snap-x snap-mandatory items-center overflow-x-auto overscroll-x-contain rounded-pdp-card [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         onScroll={(e) => {
           const el = e.currentTarget;
           if (el.clientWidth > 0) setIndex(Math.round(el.scrollLeft / el.clientWidth));
@@ -75,7 +75,8 @@ export function StoreBanners({ banners, seconds }: { banners: StoreBannerView[];
             <img
               src={b.imageUrl}
               alt={b.title}
-              className="block aspect-[2/1] w-full bg-pdp-surface object-cover sm:aspect-[3/1]"
+              // Completo, con su propia proporción: nunca se recorta.
+              className="mx-auto block h-auto max-h-[80vh] w-full rounded-pdp-card object-contain"
               loading={i === 0 ? "eager" : "lazy"}
               draggable={false}
             />

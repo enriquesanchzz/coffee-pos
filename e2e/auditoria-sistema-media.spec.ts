@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
-import { db, loginAdmin } from "./helpers";
+import { db, loginAdmin, chooseDelivery, continueOrder } from "./helpers";
 import { PUBLIC_PORT, E2E_DATABASE_URL } from "../playwright.config";
 import { DEFAULT_BRANCH_ID, DEFAULT_STOCK_LOCATION_ID } from "../lib/constants";
 import { archiveQaData, findQaData, QA_CANCEL_REASON } from "../lib/qa-data";
@@ -105,17 +105,23 @@ test.describe("S2 formularios: todos los errores a la vez", () => {
         localStorage.setItem("pata-de-perro-carrito", JSON.stringify({ state: { lines: [{ variantId: id, quantity: 1 }] }, version: 0 }));
       }, variantId);
       await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
-      await expect(page.getByText(PRODUCT)).toBeVisible();
-      await page.getByRole("radio", { name: /Envío a domicilio/ }).check();
-      await page.getByRole("button", { name: /^Hacer pedido/ }).click();
+      await expect(page.getByTestId("pasos-pedido")).toBeVisible();
+      await chooseDelivery(page, /Envío a domicilio/);
+      await continueOrder(page);
 
-      await expect(page.getByRole("alert").filter({ hasText: "Revisa" })).toHaveText("Revisa los 4 campos marcados.");
+      await expect(page.getByRole("alert").filter({ hasText: "Revisa" })).toHaveText("Revisa los 3 campos marcados.");
       await expectFieldError(page, "order-name", "Tu nombre es obligatorio.");
       await expectFieldError(page, "order-phone", "Tu teléfono es obligatorio.");
       await expectFieldError(page, "order-address", "La dirección de entrega es obligatoria.");
-      await expectFieldError(page, "order-privacy", "Acéptalos para pedir.");
       // El foco va al primero, en el orden de la página.
       await expect(page.locator("#order-phone")).toBeFocused();
+
+      await page.locator("#order-phone").fill("5512345678");
+      await page.locator("#order-name").fill("Ana");
+      await page.locator("#order-address").fill("Calle 1");
+      await continueOrder(page);
+      await page.getByRole("button", { name: /^Hacer pedido/ }).click();
+      await expectFieldError(page, "order-privacy", "Acéptalos para pedir.");
     });
   });
 });

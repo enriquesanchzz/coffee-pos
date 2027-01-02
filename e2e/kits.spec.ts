@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addProduct, db, loginAdmin, loginPin, payExactCash, pickOption, PIN, stockOf, orderFromProduct } from "./helpers";
+import { addProduct, db, loginAdmin, loginPin, payExactCash, pickOption, PIN, stockOf, orderFromProduct, chooseDelivery, continueOrder } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 import { DEFAULT_BRANCH_ID as BRANCH, DEFAULT_STOCK_LOCATION_ID as LOCATION } from "../lib/constants";
 
@@ -125,10 +125,11 @@ test("en la tienda muestra lo que trae y el pedido aparta sus piezas", async ({ 
   await expect(page.getByRole("heading", { name: "Este kit trae" })).toBeVisible();
   await expect(page.getByText(`2 × ${COLLAR}`)).toBeVisible();
   await orderFromProduct(page);
-  const pickup = page.getByRole("radio", { name: /Recoger en tienda/ });
-  if (await pickup.count()) await pickup.check();
+  const pickup = page.getByRole("button", { name: /Recoger en tienda/ });
+  if (await pickup.count()) await chooseDelivery(page, /Recoger en tienda/);
   await page.getByLabel("Tu nombre").fill(`Cliente Kit ${STAMP}`);
   await page.getByLabel("Tu WhatsApp").fill(PHONE);
+  await continueOrder(page);
   await page.getByLabel(/Acepto el/).check();
   await page.getByRole("button", { name: "Hacer pedido" }).click();
   await page.waitForURL(/\/tienda\/pedido\/[a-z0-9]+$/);

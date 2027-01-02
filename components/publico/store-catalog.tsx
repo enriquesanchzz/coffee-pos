@@ -10,7 +10,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ChevronLeft, Heart, PawPrint, Search, SlidersHorizontal, X } from "lucide-react";
-import type { StoreCollection, StoreProduct } from "@/lib/online-store";
+import type { StoreCategoryPhotos, StoreCollection, StoreProduct } from "@/lib/online-store";
 import { searchPredicate } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import {
@@ -41,6 +41,7 @@ import {
 } from "@/lib/store-look";
 import { CategoryChips } from "./category-chips";
 import { ProductCard } from "./product-card";
+import { ProductPhoto } from "./product-photo";
 import { useStoreFavorites } from "./store-favorites";
 import { pdpPrimaryButton, pdpSecondaryButton } from "./pdp-field";
 import { trackStoreEvent } from "./store-analytics";
@@ -68,6 +69,7 @@ export function StoreCatalog({
   banners = [],
   bannerSeconds = 5,
   facts,
+  categoryPhotos = {},
   points = null,
   whatsapp = null,
 }: {
@@ -80,8 +82,10 @@ export function StoreCatalog({
   loyalty?: LoyaltyStripData | null;
   // Reglas y premios vigentes, para la portada.
   loyaltyFacts?: string[];
-  // Los tres datos con ícono (lib/store-text.ts storeFacts).
+  // Los datos con ícono (lib/store-text.ts storeFacts).
   facts: StoreFact[];
+  // Fotos elegidas para las categorías (Productos).
+  categoryPhotos?: StoreCategoryPhotos;
   // Puntos del cliente con sesión abierta.
   points?: number | null;
   // Dígitos de WhatsApp para "¿Te lo conseguimos?".
@@ -343,7 +347,7 @@ export function StoreCatalog({
           </div>
         )}
         {screen === "buscar" && !query.trim() ? (
-          <CategoryTiles products={products} categories={categories} tintOf={tintOf} />
+          <CategoryTiles products={products} categories={categories} photos={categoryPhotos} tintOf={tintOf} />
         ) : (
           <>
       {(categories.length > 1 || collections.length > 0) && (
@@ -588,10 +592,13 @@ const SECTION_TITLE = "text-[38px] font-bold leading-10 tracking-[-0.7px] md:tex
 function CategoryTiles({
   products,
   categories,
+  photos,
   tintOf,
 }: {
   products: StoreProduct[];
   categories: string[];
+  // La que se eligió en Productos; si no, la de su primer producto.
+  photos: StoreCategoryPhotos;
   tintOf: Map<string, number>;
 }) {
   return (
@@ -601,7 +608,9 @@ function CategoryTiles({
       </h2>
       <ul className="grid grid-cols-2 gap-3 md:grid-cols-3">
         {categories.map((c) => {
-          const image = products.find((p) => p.category === c && p.imageUrl && p.variants.some((v) => v.available > 0))?.imageUrl;
+          const first = products.find((p) => p.category === c && p.imageUrl && p.variants.some((v) => v.available > 0));
+          const image = photos[c]?.imageUrl ?? first?.imageUrl;
+          const cutout = photos[c] ? photos[c].cutoutUrl : image && first?.cutouts?.[image];
           return (
             <li key={c} className="pdp-sube">
               <Link
@@ -609,8 +618,7 @@ function CategoryTiles({
                 className={cn("pdp-toca flex min-h-[84px] items-center gap-2.5 rounded-[20px] p-3", tintClass(tintOf.get(c) ?? 0))}
               >
                 {image ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={image} alt="" loading="lazy" className="h-[58px] w-[58px] flex-shrink-0 object-contain mix-blend-multiply" />
+                  <ProductPhoto url={image} cutout={cutout} loading="lazy" pad="" className="h-[58px] w-[58px] flex-shrink-0 rounded-[14px]" />
                 ) : (
                   <PawPrint className="h-8 w-8 flex-shrink-0" strokeWidth={2} aria-hidden="true" />
                 )}

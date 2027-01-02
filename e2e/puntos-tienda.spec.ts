@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { db, expectSaleRegistered, hashPassword, loginAdmin, loginPin, PIN, addFromProduct, openOrder } from "./helpers";
+import { db, expectSaleRegistered, hashPassword, loginAdmin, loginPin, PIN, addFromProduct, openOrder, chooseDelivery, continueOrder } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Puntos del saldo en la tienda en línea (lib/online-order-points.ts): los
@@ -177,7 +177,8 @@ test("elige usar sus puntos en el carrito, se apartan y en caja se cobran; anula
   expect(pesos(await page.getByTestId("carrito-total").locator("b").innerText())).toBe(before - 20);
   // Lo elegido sigue en "Pedir".
   await page.getByRole("button", { name: "Pedir", exact: true }).click();
-  await page.getByRole("radio", { name: /Recoger en tienda/ }).check();
+  await chooseDelivery(page, /Recoger en tienda/);
+  await continueOrder(page);
   await expect(strip(page)).toHaveAttribute("aria-checked", "true");
   await expect(page.getByTestId("resumen-descuento")).toHaveText("Tus puntos−$20");
   await expect(page.getByTestId("pedir-total")).toContainText("$380");
@@ -262,6 +263,8 @@ test("la franja: sin sesión, compra chica, sin saldo o apagado, y puntos o cup�
   await db.discountCode.create({ data: { code: `VALE${STAMP}`, type: "MONTO_FIJO", value: 30, isReusable: true } });
   await strip(page).click();
   await page.getByRole("button", { name: "Pedir", exact: true }).click();
+  await chooseDelivery(page, /Recoger en tienda/);
+  await continueOrder(page);
   await page.getByText("Tengo un cupón").click();
   await page.getByLabel("¿Tienes un código?").fill("NOEXISTE99");
   await page.getByRole("button", { name: "Aplicar" }).click();
@@ -301,6 +304,8 @@ test("computadora: se encienden en el cajón y siguen en Pedir", async ({ page }
   await drawer.getByRole("switch").click();
   await expect(drawer.getByTestId("carrito-descuento")).toHaveText("Tus puntos−$20");
   await drawer.getByRole("link", { name: "Pedir" }).click();
+  await chooseDelivery(page, /Recoger en tienda/);
+  await continueOrder(page);
   await expect(page.getByTestId("resumen-descuento")).toHaveText("Tus puntos−$20");
 });
 

@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Banknote, Check, PawPrint, Plus, RefreshCw, Truck } from "lucide-react";
+import { Banknote, Check, PawPrint, Plus, Truck } from "lucide-react";
 import type { StoreCollection, StoreProduct } from "@/lib/online-store";
 import type { StoreBannerView } from "@/lib/store-banners-shared";
 import type { StoreFact } from "@/lib/store-text";
 import {
+  mainPhoto,
   minPrice,
   needTiles,
   quickAddVariant,
@@ -19,6 +20,7 @@ import { cn, formatStorePrice } from "@/lib/utils";
 import { flyToCart } from "./cart-fly";
 import { LoyaltyFacts, type LoyaltyStripData } from "./loyalty-strip";
 import { ProductCard } from "./product-card";
+import { ProductPhoto } from "./product-photo";
 import { StoreBanners } from "./store-banners";
 import { openCartPanel } from "./store-cart-panel";
 import { MAX_LINE_QUANTITY, useStoreCart } from "./store-cart";
@@ -90,17 +92,12 @@ export function StoreHome({
                   >
                     <span className="relative z-10 max-w-[130px] break-words text-[22px] font-bold leading-6 line-clamp-3">{n.name}</span>
                     {n.imageUrl && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={n.imageUrl}
-                        alt=""
+                      <ProductPhoto
+                        url={n.imageUrl}
+                        cutout={n.cutoutUrl}
                         loading="lazy"
-                        className={cn(
-                          "absolute object-contain",
-                          i % NEED_COLORS.length === NEED_COLORS.length - 1
-                            ? "bottom-0 right-0 h-[74px] w-[84px] rounded-tl-2xl bg-pdp-surface p-1.5 md:h-[120px] md:w-[140px]"
-                            : "bottom-2 right-2 h-[96px] w-[96px] mix-blend-multiply md:h-[140px] md:w-[140px]"
-                        )}
+                        pad=""
+                        className="absolute bottom-2 right-2 h-[96px] w-[96px] rounded-2xl md:h-[140px] md:w-[140px]"
                       />
                     )}
                   </Link>
@@ -138,7 +135,6 @@ export function StoreHome({
   );
 }
 
-// El último va en verde bosque, con la foto sobre blanco.
 const NEED_COLORS = [
   "bg-pdp-tint-2",
   "bg-pdp-tint-3",
@@ -147,6 +143,14 @@ const NEED_COLORS = [
   "bg-pdp-tint-4",
   "bg-pdp-ink text-pdp-bg",
 ] as const;
+
+// El título se lee completo: entre más largo, más chico.
+function titleSize(title: string) {
+  if (title.length <= 28) return "clamp(50px, 7vw, 92px)";
+  if (title.length <= 45) return "clamp(40px, 5vw, 66px)";
+  if (title.length <= 75) return "clamp(32px, 4vw, 52px)";
+  return "clamp(26px, 3.2vw, 42px)";
+}
 
 // (1) Producto estrella: hasta 3; cambian solo con los puntos.
 function Star({ products }: { products: StoreProduct[] }) {
@@ -159,6 +163,7 @@ function Star({ products }: { products: StoreProduct[] }) {
   const price = minPrice(product);
   const list = Math.min(...product.variants.map((v) => v.listPrice ?? v.price));
   const varies = product.variants.some((v) => v.price !== price);
+  const title = product.tagline ?? product.name;
   const priceText = `${varies ? "desde " : ""}${formatStorePrice(price)}`;
   const buy =
     "flex min-h-[66px] w-full items-center justify-center rounded-[20px] bg-pdp-ink px-6 text-[21px] font-bold text-pdp-surface active:scale-[.97] md:w-auto md:px-10";
@@ -169,9 +174,9 @@ function Star({ products }: { products: StoreProduct[] }) {
     // Ya lleva todas las piezas: se abre igual, sin agregar de más.
     if (inCart < Math.min(quick.available, MAX_LINE_QUANTITY)) {
       add(quick.id, 1);
-      flyToCart(product.imageUrl);
+      flyToCart(mainPhoto(product));
     }
-    openCartPanel({ name: product.name, imageUrl: product.imageUrl }, e.currentTarget);
+    openCartPanel({ name: product.name, imageUrl: mainPhoto(product) }, e.currentTarget);
   };
 
   function buyButton(phone: boolean) {
@@ -218,10 +223,10 @@ function Star({ products }: { products: StoreProduct[] }) {
         <div className="flex flex-col md:gap-3">
           <h1
             key={product.id}
-            className="pdp-sube pb-2 text-balance break-words text-[54px] font-bold leading-[.98] tracking-[-1.4px] max-md:line-clamp-3 md:text-[92px]"
-            style={product.tagline || product.name.length <= 28 ? undefined : { fontSize: "clamp(36px, 6vw, 64px)" }}
+            className="pdp-sube pb-2 text-balance break-words font-bold tracking-[-0.025em]"
+            style={{ fontSize: titleSize(title), lineHeight: title.length <= 28 ? 0.98 : 1.06 }}
           >
-            {product.tagline ?? product.name}
+            {title}
           </h1>
           <p className="text-lg font-medium leading-6 md:text-[22px] md:leading-7">
             {product.tagline ? product.name : null}
@@ -248,13 +253,13 @@ function Star({ products }: { products: StoreProduct[] }) {
           className="relative mx-auto my-3 flex h-[264px] w-[264px] items-center justify-center rounded-full bg-pdp-bg md:my-0 md:h-[430px] md:w-[430px]"
         >
           {product.imageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
+            <ProductPhoto
               key={product.id}
-              src={product.imageUrl}
-              alt=""
+              url={product.imageUrl}
+              cutout={product.cutouts?.[product.imageUrl]}
               fetchPriority="high"
-              className="pdp-estrella h-[92%] w-[92%] object-contain mix-blend-multiply"
+              pad=""
+              className={cn("pdp-estrella", product.cutouts?.[product.imageUrl] ? "h-[86%] w-[86%]" : "rounded-full")}
             />
           ) : (
             <PawPrint className="h-24 w-24" strokeWidth={1.5} aria-hidden="true" />
@@ -269,8 +274,8 @@ function Star({ products }: { products: StoreProduct[] }) {
   );
 }
 
-// (2) Tres datos con ícono, de la configuración.
-const FACT_ICONS = { pago: Banknote, entrega: Truck, cambios: RefreshCw } as const;
+// (2) Datos con ícono, de la configuración.
+const FACT_ICONS = { pago: Banknote, entrega: Truck } as const;
 
 function Facts({ facts }: { facts: StoreFact[] }) {
   return (
@@ -332,8 +337,7 @@ function UniqueCard({ product, onAnnounce }: { product: StoreProduct; onAnnounce
       <Link href={`/tienda/producto/${product.id}`} aria-label={product.name} className="block rounded-[18px]">
         <span className="flex h-40 items-center justify-center overflow-hidden rounded-[18px] bg-pdp-surface">
           {product.imageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={product.imageUrl} alt="" loading="lazy" className="h-full w-full object-contain p-2" />
+            <ProductPhoto url={product.imageUrl} cutout={product.cutouts?.[product.imageUrl]} loading="lazy" pad="p-2" />
           ) : (
             <PawPrint className="h-10 w-10 text-pdp-text-2" strokeWidth={2} aria-hidden="true" />
           )}
@@ -360,7 +364,7 @@ function UniqueCard({ product, onAnnounce }: { product: StoreProduct; onAnnounce
             aria-label={`Agregar al carrito: ${product.name}`}
             onClick={() => {
               add(variant.id, 1);
-              flyToCart(product.imageUrl);
+              flyToCart(mainPhoto(product));
               onAnnounce(`${product.name}: agregado a tu carrito.`);
             }}
             className={cn(round, "bg-pdp-ink text-pdp-surface")}

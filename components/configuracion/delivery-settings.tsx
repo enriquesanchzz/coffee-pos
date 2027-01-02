@@ -13,7 +13,7 @@ import { useToast } from "@/components/ui/toast";
 import { withActionErrors } from "@/lib/action-result";
 import { formatCurrency } from "@/lib/utils";
 import { ZONE_AREA_MAX, ZONE_NAME_MAX, zoneLabel } from "@/lib/delivery-zones-shared";
-import { WEEKDAYS, deliveryDaysPhrase } from "@/lib/delivery-schedule-shared";
+import { DELIVERY_POINTS_MAX, TIME_SLOTS_MAX, WEEKDAYS, deliveryDaysPhrase, formatTimeSlot } from "@/lib/delivery-schedule-shared";
 import type { DeliveryAdminState, DeliveryZoneAdmin } from "@/lib/delivery-zones";
 import {
   deleteDeliveryZone as deleteDeliveryZoneAction,
@@ -163,7 +163,13 @@ function ZoneRow({ zone, onEdit }: { zone: DeliveryZoneAdmin; onEdit: () => void
             {deliveryDaysPhrase(zone.deliveryDays)
               ? `Reparto: ${deliveryDaysPhrase(zone.deliveryDays)}`
               : "Sin días de reparto (sin fecha de entrega)"}
+            {zone.timeSlots.length > 0 && ` · ${zone.timeSlots.map(formatTimeSlot).join(", ")}`}
           </p>
+          {zone.deliveryPoints.length > 0 && (
+            <p className="break-words text-sm text-muted-foreground">
+              {zone.homeDelivery ? "A domicilio o en" : "Solo en"}: {zone.deliveryPoints.join(" · ")}
+            </p>
+          )}
           <p className="text-sm">
             Envío <span className="font-semibold tabular-nums">{formatCurrency(zone.fee)}</span>
             {" · "}
@@ -239,6 +245,16 @@ function ZoneForm({ zone, onDone }: { zone?: DeliveryZoneAdmin; onDone: () => vo
   const [fee, setFee] = useState(zone ? String(zone.fee) : "");
   const [freeFrom, setFreeFrom] = useState(zone?.freeFrom != null ? String(zone.freeFrom) : "");
   const [days, setDays] = useState<number[]>(zone?.deliveryDays ?? []);
+  const [homeDelivery, setHomeDelivery] = useState(zone?.homeDelivery ?? true);
+  const [points, setPoints] = useState((zone?.deliveryPoints ?? []).join("\n"));
+  const [slots, setSlots] = useState(
+    (zone?.timeSlots ?? []).map((s) => {
+      const [from, to] = s.split("-");
+      return { from, to };
+    })
+  );
+  const setSlot = (i: number, patch: Partial<{ from: string; to: string }>) =>
+    setSlots((list) => list.map((s, n) => (n === i ? { ...s, ...patch } : s)));
   const prefix = zone ? `zona-${zone.id}` : "zona-nueva";
 
   return (
@@ -255,6 +271,10 @@ function ZoneForm({ zone, onDone }: { zone?: DeliveryZoneAdmin; onDone: () => vo
               fee: fee.trim() === "" ? NaN : Number(fee),
               freeFrom: freeFrom.trim() === "" ? null : Number(freeFrom),
               deliveryDays: days,
+              homeDelivery,
+              deliveryPoints: points.split("\n").map((p) => p.trim()).filter(Boolean),
+              // Un renglón vacío no cuenta; uno a medias lo rechaza el servidor.
+              timeSlots: slots.filter((s) => s.from || s.to).map((s) => `${s.from}-${s.to}`),
             }),
           zone ? `${zoneLabel(name.trim())} guardada.` : `${zoneLabel(name.trim())} agregada.`,
           onDone
@@ -327,6 +347,60 @@ function ZoneForm({ zone, onDone }: { zone?: DeliveryZoneAdmin; onDone: () => vo
           Con días, el cliente elige qué día recibe su pedido y aparece en la hoja de ruta de ese día. Sin días, se entrega en cuanto
           esté listo.
         </p>
+      </fieldset>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="text-sm font-medium">Horarios de entrega (opcional)</legend>
+        {slots.map((slot, i) => (
+          <div key={i} className="flex flex-wrap items-center gap-2 text-sm">
+            <Input
+              type="time"
+              aria-label={`Horario ${i + 1}, desde`}
+              className="h-11 w-32 min-w-0 appearance-none"
+              value={slot.from}
+              onChange={(e) => setSlot(i, { from: e.target.value })}
+            />
+            a
+            <Input
+              type="time"
+              aria-label={`Horario ${i + 1}, hasta`}
+              className="h-11 w-32 min-w-0 appearance-none"
+              value={slot.to}
+              onChange={(e) => setSlot(i, { to: e.target.value })}
+            />
+            <Button type="button" variant="ghost" className="min-h-11" aria-label={`Quitar horario ${i + 1}`} onClick={() => setSlots((l) => l.filter((_, n) => n !== i))}>
+              Quitar
+            </Button>
+          </div>
+        ))}
+        {slots.length < TIME_SLOTS_MAX && (
+          <Button type="button" variant="outline" className="min-h-11 w-fit" onClick={() => setSlots((l) => [...l, { from: "", to: "" }])}>
+            Agregar horario
+          </Button>
+        )}
+        <p className="text-xs text-muted-foreground">
+          El cliente elige uno, para todos los días de reparto marcados arriba. Sin horarios, solo elige el día.
+        </p>
+      </fieldset>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="text-sm font-medium">Dónde se entrega</legend>
+        <label className="flex min-h-9 items-center gap-2 text-sm">
+          <input type="checkbox" checked={homeDelivery} onChange={(e) => setHomeDelivery(e.target.checked)} />
+          En el domicilio del cliente
+        </label>
+        <div className="flex flex-col gap-1">
+          <Label htmlFor={`${prefix}-points`}>Puntos de entrega (opcional)</Label>
+          <textarea
+            id={`${prefix}-points`}
+            rows={3}
+            value={points}
+            onChange={(e) => setPoints(e.target.value)}
+            placeholder={"Uno por renglón, ej.\nJardín principal, junto al kiosco"}
+            className="rounded-md border border-input bg-background px-3 py-2 text-sm"
+          />
+          <p className="text-xs text-muted-foreground">
+            Uno por renglón, hasta {DELIVERY_POINTS_MAX}. El cliente elige entre su domicilio y estos puntos.
+          </p>
+        </div>
       </fieldset>
       {error && <Alert variant="error">{error}</Alert>}
       <div className="flex flex-wrap gap-2">

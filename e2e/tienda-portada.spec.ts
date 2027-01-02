@@ -105,10 +105,10 @@ test("producto estrella: frase o nombre, se agrega con un toque y abre Agregado"
   await expect(page.getByRole("heading", { level: 1, name: N.star })).toBeVisible();
 });
 
-test("los tres datos y, desde la tarjeta, agregar sin salir; con opciones abre la ficha", async ({ page }) => {
+test("los datos y, desde la tarjeta, agregar sin salir; con opciones abre la ficha", async ({ page }) => {
   await page.goto(`${PUBLIC}/tienda`);
-  await expect(page.getByRole("list", { name: "Compra tranquilo" }).getByRole("listitem")).toHaveCount(3);
-  await expect(page.getByRole("list", { name: "Compra tranquilo" })).toContainText("7 días para cambiarlo");
+  await expect(page.getByRole("list", { name: "Compra tranquilo" }).getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByRole("list", { name: "Compra tranquilo" })).not.toContainText("cambiar");
   const treats = page.getByRole("region", { name: "Para consentirlo hoy" });
   await treats.getByRole("button", { name: `Agregar al carrito: ${N.second}` }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);

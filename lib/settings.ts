@@ -1,5 +1,5 @@
 import "server-only";
-import { normalizeDeliveryDays } from "./delivery-schedule-shared";
+import { normalizeDeliveryDays, normalizeTimeSlots } from "./delivery-schedule-shared";
 import { prisma } from "./prisma";
 import { DEFAULT_BRANCH_ID } from "./constants";
 import { setAppTimeZone } from "./time";
@@ -142,6 +142,9 @@ export async function getBusinessSettings(): Promise<BusinessSettings> {
       freeFrom: z.freeFrom?.toNumber() ?? null,
       variantId: z.variantId,
       deliveryDays: normalizeDeliveryDays(z.deliveryDays),
+      homeDelivery: z.homeDelivery,
+      deliveryPoints: z.deliveryPoints,
+      timeSlots: normalizeTimeSlots(z.timeSlots),
     })),
     storePaymentMethods: branch.storePaymentMethods?.length ? branch.storePaymentMethods : d.storePaymentMethods,
     storeReturnDays: branch.storeReturnDays,

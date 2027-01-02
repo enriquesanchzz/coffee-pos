@@ -5,8 +5,9 @@ import { useState } from "react";
 import { PawPrint, Plus } from "lucide-react";
 import type { StoreProduct, StoreVariant } from "@/lib/online-store";
 import { freeDeliveryProgress, type CartDelivery } from "@/lib/delivery-zones-shared";
-import { quickAddVariant, tintClass } from "@/lib/store-look";
+import { minPrice, quickAddVariant, tintClass } from "@/lib/store-look";
 import { cn, formatStorePrice } from "@/lib/utils";
+import { ProductPhoto } from "./product-photo";
 import { useStoreCart } from "./store-cart";
 
 // Venta complementaria (lib/complements.ts): "Los dos juntos" en el producto
@@ -16,8 +17,7 @@ function Photo({ product, className }: { product: StoreProduct; className: strin
   return (
     <span className={cn("flex items-center justify-center overflow-hidden", className)}>
       {product.imageUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={product.imageUrl} alt="" loading="lazy" className="h-full w-full object-contain p-2 mix-blend-multiply" />
+        <ProductPhoto url={product.imageUrl} cutout={product.cutouts?.[product.imageUrl]} loading="lazy" pad="p-2" />
       ) : (
         <PawPrint className="h-9 w-9 text-pdp-text-2" strokeWidth={2} aria-hidden="true" />
       )}
@@ -41,9 +41,11 @@ export function PairOffer({
   onAdd: (other: StoreVariant, trigger: HTMLElement) => void;
 }) {
   const otherVariant = quickAddVariant(other);
-  if (!otherVariant || variant.available <= 0) return null;
-  const sum = (Math.round(variant.price * 100) + Math.round(otherVariant.price * 100)) / 100;
-  const free = freeDeliveryProgress(sum, delivery)?.done === true;
+  if (variant.available <= 0) return null;
+  const otherPrice = otherVariant?.price ?? minPrice(other);
+  const sum = (Math.round(variant.price * 100) + Math.round(otherPrice * 100)) / 100;
+  // Con tallas u opciones se elige en su página: sin suma ni "agregar los dos".
+  const free = otherVariant !== null && freeDeliveryProgress(sum, delivery)?.done === true;
   return (
     <section aria-labelledby="los-dos-titulo" data-testid="los-dos" className="flex flex-col gap-3 rounded-[26px] bg-pdp-surface p-[18px]">
       <h2 id="los-dos-titulo" className="text-[21px] font-bold leading-6">
@@ -57,18 +59,27 @@ export function PairOffer({
         </Link>
       </div>
       <p className="break-words text-[17px] leading-[22px]">
-        {other.name} · <b className="tabular-nums">{formatStorePrice(otherVariant.price)}</b>
+        {other.name} ·{" "}
+        <b className="tabular-nums">
+          {otherVariant ? "" : "desde "}
+          {formatStorePrice(otherPrice)}
+        </b>
       </p>
-      <button
-        type="button"
-        onClick={(e) => onAdd(otherVariant, e.currentTarget)}
-        className="flex min-h-[58px] items-center justify-center rounded-[18px] border-2 border-pdp-ink px-4 text-[19px] font-bold active:scale-[.98]"
-      >
-        Agregar los dos · {formatStorePrice(sum)}
-      </button>
+      {otherVariant ? (
+        <button type="button" onClick={(e) => onAdd(otherVariant, e.currentTarget)} className={PAIR_BUTTON}>
+          Agregar los dos · {formatStorePrice(sum)}
+        </button>
+      ) : (
+        <Link href={`/tienda/producto/${other.id}`} className={PAIR_BUTTON}>
+          Ver opciones
+        </Link>
+      )}
     </section>
   );
 }
+
+const PAIR_BUTTON =
+  "flex min-h-[58px] items-center justify-center rounded-[18px] border-2 border-pdp-ink px-4 text-[19px] font-bold active:scale-[.98]";
 
 // Una sola: al agregarla ya no se ofrece otra.
 export function CartSuggestion({ product, onNavigate }: { product: StoreProduct | null; onNavigate?: () => void }) {

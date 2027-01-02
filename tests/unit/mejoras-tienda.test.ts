@@ -4,7 +4,7 @@ import { brandList, normalizeBrand } from "../../lib/product-brand";
 import { normalizeSocial, socialLinks } from "../../lib/social-links";
 import { breadcrumbJsonLd, categoryPageFor, categoryPages, gtinOf } from "../../lib/store-seo";
 import { brandsIn, catalogQueryString, effectiveFilters, filterAndSortCatalog, NO_FILTERS, parseCatalogParams } from "../../lib/store-look";
-import { productQuestionHref, returnsPhrase } from "../../lib/store-text";
+import { productQuestionHref } from "../../lib/store-text";
 import type { StoreProduct } from "../../lib/online-store";
 
 function item(id: string, category: string, subcategory: string | null, brand: string | null, price: number, available = 1): StoreProduct {
@@ -91,10 +91,7 @@ test("redes: usuario o link, siempre a la red correcta", () => {
   ]);
 });
 
-test("ficha: cambios y pregunta por WhatsApp", () => {
-  const s = { storePickupEnabled: false, storeDeliveryEnabled: true };
-  assert.equal(returnsPhrase(7, false, s), "Cambios dentro de 7 días, sin uso y en su empaque original.");
-  assert.match(returnsPhrase(7, true, s), /no tiene cambios ni devoluciones\. Revísala al recibir\./);
+test("ficha: pregunta por WhatsApp", () => {
   assert.equal(
     productQuestionHref("333 111 2222", "Pelota & más", "https://x.mx/p"),
     `https://wa.me/523331112222?text=${encodeURIComponent("Hola, tengo una pregunta sobre Pelota & más: https://x.mx/p")}`

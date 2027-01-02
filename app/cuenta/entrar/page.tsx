@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Entra a tu cuenta", robots: { index:
 // Entrar con teléfono y contraseña (lib/customer-account.ts).
 // ?volver=: viene del carrito ("Entra y usa tus puntos") o de los datos del
 // pedido y regresa ahí. El carrito vive en el navegador: no se pierde.
-const BACK: Record<string, "/tienda/carrito" | "/tienda/carrito?pedir=1" | undefined> = { carrito: "/tienda/carrito", pedir: "/tienda/carrito?pedir=1" };
+const BACK: Record<string, "/tienda/carrito" | "/tienda/carrito?pedir=pago" | undefined> = { carrito: "/tienda/carrito", pedir: "/tienda/carrito?pedir=pago" };
 
 export default async function EntrarPage({ searchParams }: { searchParams: Promise<{ volver?: string }> }) {
   const next = BACK[(await searchParams).volver ?? ""] ?? "/cuenta";

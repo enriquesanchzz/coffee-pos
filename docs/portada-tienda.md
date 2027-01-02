@@ -7,8 +7,8 @@ La portada (`/tienda`) se arma sola con los productos, las colecciones y la conf
 | Sección | De dónde sale |
 | --- | --- |
 | Producto estrella | Hasta 3 productos marcados como **Destacado** con piezas. Sin destacados, los primeros del catálogo. Se cambian con los puntos; no avanzan solos |
-| Tres datos | Formas de pago, zonas de envío y días de cambio de la configuración. Con zonas de distinto precio dice "Envío desde $X" |
-| Banners | Diseño de tienda, dentro de sus fechas |
+| Dos datos | Formas de pago y zonas de envío de la configuración. Los cambios solo se explican en los términos. Con zonas de distinto precio dice "Envío desde $X" |
+| Banners | Diseño de tienda, dentro de sus fechas. Salen completos, sin recorte |
 | ¿Qué necesita hoy? | Colecciones marcadas, si hay al menos dos con piezas |
 | Para consentirlo hoy | Los primeros con piezas: 4 en celular y 8 en computadora |
 | Solo hay una | Segunda mano con una sola pieza |

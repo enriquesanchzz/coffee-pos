@@ -18,6 +18,7 @@ import { formatCurrency } from "@/lib/utils";
 import {
   CHEW_LEVELS,
   CONDITION_NOTE_LENGTH,
+  DESCRIPTION_LENGTH,
   hasCents,
   ITEM_CONDITIONS,
   KEY_POINTS_MAX,
@@ -29,6 +30,8 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 
 import { BrandInput } from "./brand-input";
+import { ComplementPicker, type ComplementOption } from "./complement-picker";
+import { PhotoBackgrounds } from "./photo-backgrounds";
 import { DOG_SIZES, type DogSizeValue } from "@/lib/store-look";
 
 const setProductTracksExpiration = withActionErrors(setProductTracksExpirationAction);
@@ -76,11 +79,14 @@ export function PetProductTools({
   product,
   employeeId,
   brands,
+  complementOptions,
 }: {
   product: RecipeOverviewProduct;
   employeeId: string;
   // Marcas ya capturadas, para sugerirlas.
   brands: string[];
+  // Productos de la tienda que se pueden elegir en "Se llevan bien".
+  complementOptions: ComplementOption[];
 }) {
   const router = useRouter();
   const notify = useToast();
@@ -99,6 +105,9 @@ export function PetProductTools({
   const [description, setDescription] = useState(product.onlineDescription ?? "");
   const [tagline, setTagline] = useState(product.tagline ?? "");
   const [brand, setBrand] = useState(product.brand ?? "");
+  const savedComplements = product.complementIds.join(",");
+  const [complementIds, setComplementIds] = useState(product.complementIds);
+  useEffect(() => setComplementIds(savedComplements ? savedComplements.split(",") : []), [product.id, savedComplements]);
   const savedPhotos = [product.imageUrl, ...product.imageUrls].filter((u): u is string => !!u);
   const savedPhotosKey = savedPhotos.join("|");
   const [photos, setPhotos] = useState(savedPhotos);
@@ -133,6 +142,7 @@ export function PetProductTools({
     description.trim() !== (product.onlineDescription ?? "") ||
     tagline.trim() !== (product.tagline ?? "") ||
     photos.join("|") !== savedPhotosKey ||
+    complementIds.join(",") !== savedComplements ||
     JSON.stringify(sheet) !== savedSheetKey;
 
   function saveOnline() {
@@ -149,6 +159,7 @@ export function PetProductTools({
           tagline,
           brand,
           photos,
+          complementIds,
           condition: sheet.condition || null,
           conditionNote: sheet.conditionNote,
           breedExamples: sheet.breeds.split(","),
@@ -206,6 +217,8 @@ export function PetProductTools({
             onChange={setPhotos}
             hint="Hasta 8. Arrastra o usa ◀ ▶ para ordenarlas: la primera es la principal (POS y tienda) y las demás salen en ese orden en la galería."
           />
+          {/* Las guardadas: una recién subida se recorta al guardar. */}
+          <PhotoBackgrounds photos={savedPhotos} employeeId={employeeId} />
           <BrandInput id={`brand-${product.id}`} value={brand} onChange={setBrand} brands={brands} />
           <div className="flex flex-col gap-1">
             <Label htmlFor={`tagline-${product.id}`}>Frase de la portada (opcional)</Label>
@@ -224,14 +237,24 @@ export function PetProductTools({
             <Label htmlFor={`online-description-${product.id}`}>Descripción (opcional)</Label>
             <textarea
               id={`online-description-${product.id}`}
-              rows={4}
-              maxLength={1000}
+              rows={8}
+              maxLength={DESCRIPTION_LENGTH}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Materiales, medidas, para qué mascota es…"
               className="rounded-md border border-input bg-background px-3 py-2 text-sm"
             />
+            <span className="text-xs text-muted-foreground">
+              Para darle formato: <code>**negritas**</code>, <code>## Título</code> y renglones que empiezan con <code>-</code> para una
+              lista.
+            </span>
           </div>
+          <ComplementPicker
+            id={`complements-${product.id}`}
+            options={complementOptions}
+            value={complementIds}
+            onChange={setComplementIds}
+          />
           <label className="flex items-start gap-2 text-sm">
             <input type="checkbox" className="mt-0.5" checked={showOnline} onChange={(e) => setShowOnline(e.target.checked)} />
             <span>

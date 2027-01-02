@@ -8,7 +8,7 @@ import { countOrders, countPaymentsToWatch } from "@/lib/online-store";
 import { addDaysToKey } from "@/lib/time";
 import { cn, formatCurrency, pluralize } from "@/lib/utils";
 import { todayKey } from "@/lib/delivery-schedule";
-import { DELIVERY_HORIZON_DAYS, ROUTE_SHEET_HREF, formatDeliveryDate, isDateKey } from "@/lib/delivery-schedule-shared";
+import { DELIVERY_HORIZON_DAYS, ROUTE_SHEET_HREF, formatDeliveryDate, formatTimeSlot, isDateKey } from "@/lib/delivery-schedule-shared";
 import { getRouteSheet, type RouteStop } from "@/lib/route-sheet";
 import { AuthenticatedShell } from "@/components/layout/authenticated-shell";
 import { alertTextClass, roundButtonClass } from "@/components/layout/module-classes";
@@ -132,6 +132,7 @@ function StopList({ stops, showDate, today }: { stops: RouteStop[]; showDate?: b
               </span>
               <span className="font-semibold tabular-nums">{stop.due > 0 ? `Cobrar ${formatCurrency(stop.due)}` : "Ya pagó en línea"}</span>
             </p>
+            {stop.deliveryTime && <p className="font-semibold">De {formatTimeSlot(stop.deliveryTime)}</p>}
             <p className="break-words">{stop.address}</p>
             <p className="text-muted-foreground">
               Tel. {stop.phone} · {stop.status === "LISTO" ? "Listo" : "Por preparar"}

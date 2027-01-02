@@ -144,6 +144,17 @@ export async function startNewProduct(page: Page, unit: "Pet Shop" | "Cafetería
   }
 }
 
+// Pedir en línea va por pasos (components/publico/store-checkout.tsx):
+// entrega, tus datos y pago. Sin nada que elegir no hay paso de entrega.
+export async function chooseDelivery(page: Page, ...options: (string | RegExp)[]) {
+  for (const name of options) await page.getByRole("button", { name }).click();
+  await continueOrder(page);
+}
+
+export async function continueOrder(page: Page) {
+  await page.getByRole("button", { name: "Continuar", exact: true }).click();
+}
+
 // Deja una sola zona de envío activa (la principal, con este nombre y costo)
 // y devuelve cómo dejar las zonas como estaban.
 export async function onlyDeliveryZone(name: string, fee: number, freeFrom: number | null = null) {
@@ -227,10 +238,10 @@ export async function addFromProduct(page: Page) {
 export async function orderFromProduct(page: Page) {
   const panel = await addFromProduct(page);
   await panel.getByRole("link", { name: /^Pedir/ }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Tu pedido" })).toBeVisible();
+  await expect(page.getByTestId("pasos-pedido")).toBeVisible();
 }
 
-// Sección plegada de la ficha ("¿Le queda?", "Entrega y pago", "Cambios").
+// Sección plegada de la ficha ("¿Le queda?", "Entrega y pago").
 export async function openFold(page: Page, title: string) {
   await page.locator("summary").filter({ hasText: title }).click();
 }

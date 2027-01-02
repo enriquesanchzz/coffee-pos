@@ -107,7 +107,7 @@ function CodeRow({ code, onOpen }: { code: DiscountCodeListItem; onOpen: () => v
     >
       <span className="min-w-0 flex-1">
         <span className="block break-all text-base font-semibold leading-6">{code.code}</span>
-        <span className="block break-words text-sm text-muted-foreground">{[code.customerName, code.detail, expires].filter(Boolean).join(" · ")}</span>
+        <span className="block break-words text-sm text-muted-foreground">{[code.customerName, code.category === "CLIENTE_ESPECIFICO" && !code.customerId ? "Falta elegir de qué cliente es" : null, code.detail, expires].filter(Boolean).join(" · ")}</span>
       </span>
       <span className="flex flex-shrink-0 items-center gap-3 max-md:flex-col max-md:items-end max-md:gap-1">
         <Chip tone={status.tone}>{status.label}</Chip>

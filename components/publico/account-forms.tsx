@@ -80,7 +80,7 @@ export function LoginForm({
 }: {
   signupEnabled: boolean;
   forgotHref: string | null;
-  next?: "/cuenta" | "/tienda/carrito" | "/tienda/carrito?pedir=1";
+  next?: "/cuenta" | "/tienda/carrito" | "/tienda/carrito?pedir=pago";
 }) {
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");

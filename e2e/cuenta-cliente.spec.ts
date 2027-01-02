@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { db, loginAdmin, orderFromProduct } from "./helpers";
+import { db, loginAdmin, orderFromProduct, chooseDelivery } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Cuenta del cliente en la tienda (teléfono + contraseña): link de caja,
@@ -183,6 +183,8 @@ test("el carrito ya trae nombre y teléfono de la cuenta", async ({ browser }) =
   await page.waitForURL(/\/cuenta$/);
   await page.goto(`${PUBLIC}/tienda/producto/${productId}`);
   await orderFromProduct(page);
+  const pickup = page.getByRole("button", { name: /Recoger en tienda/ });
+  if (await pickup.count()) await chooseDelivery(page, /Recoger en tienda/);
   await expect(page.getByLabel("Tu nombre")).toHaveValue(CAJA.name);
   await expect(page.getByLabel("Tu WhatsApp")).toHaveValue(CAJA.phone);
 });

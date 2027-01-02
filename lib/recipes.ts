@@ -29,6 +29,8 @@ export type ProductCategoryOption = {
   businessUnit: BusinessUnit;
   // Etiqueta corta de la tienda (tarjeta); null = el nombre.
   shortName: string | null;
+  // Foto en la tienda; null = la de su primer producto.
+  imageUrl: string | null;
   // Qué pide el alta de un producto (lib/product-traits.ts).
   traits: ProductTrait[];
   inheritTraits: boolean;
@@ -76,6 +78,7 @@ export async function getProductCategories({ systemToo = false }: { systemToo?: 
     parentName: c.parent?.name ?? null,
     businessUnit: c.businessUnit,
     shortName: c.shortName,
+    imageUrl: c.imageUrl,
     traits: c.traits,
     inheritTraits: c.inheritTraits,
   }));
@@ -232,6 +235,8 @@ export type RecipeOverviewProduct = {
   brand: string | null;
   // Fotos adicionales (la principal es imageUrl).
   imageUrls: string[];
+  // "Se llevan bien" elegidos a mano (lib/complements.ts).
+  complementIds: string[];
   // En qué cambian sus variantes (lib/variant-properties-shared.ts).
   variantProperties: string[];
   variants: RecipeOverviewVariant[];
@@ -299,6 +304,7 @@ export async function getRecipeOverview(): Promise<RecipeOverviewProduct[]> {
     tagline: product.tagline,
     brand: product.brand,
     imageUrls: product.imageUrls,
+    complementIds: product.complementIds,
     variantProperties: product.variantProperties,
     variants: product.variants.map((variant) => ({
       id: variant.id,

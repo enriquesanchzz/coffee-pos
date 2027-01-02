@@ -15,7 +15,9 @@ import { useCartItems } from "./use-cart-items";
 
 export const CART_HREF = "/tienda/carrito";
 // El mismo carrito, ya en los datos del pedido (store-checkout.tsx).
+// Sigue por pasos: entrega, datos y pago.
 export const ORDER_HREF = "/tienda/carrito?pedir=1";
+export const ORDER_STEP_HREF = { entrega: ORDER_HREF, datos: "/tienda/carrito?pedir=datos", pago: "/tienda/carrito?pedir=pago" } as const;
 
 export type AddedProduct = { name: string; imageUrl: string | null };
 

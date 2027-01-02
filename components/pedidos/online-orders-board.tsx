@@ -37,7 +37,7 @@ import {
   refundOnlineOrder as refundOnlineOrderAction,
   rescheduleOnlineOrderDelivery as rescheduleOnlineOrderDeliveryAction,
 } from "@/actions/online-orders";
-import { FAIL_REASONS, FAIL_REASON_MAX, formatDeliveryDate } from "@/lib/delivery-schedule-shared";
+import { FAIL_REASONS, FAIL_REASON_MAX, formatDeliveryDate, formatTimeSlot } from "@/lib/delivery-schedule-shared";
 import { zoneLabel } from "@/lib/delivery-zones-shared";
 
 const markOnlineOrderReady = withActionErrors(markOnlineOrderReadyAction);
@@ -171,7 +171,7 @@ function whatsAppMessage(order: OnlineOrderView, storeName: string, storeAddress
     }. ¿Qué día te queda bien para llevártelo? ${orderUrl}`;
   }
   if (order.status === "LISTO" && order.fulfillment === "ENVIO" && order.deliveryDate && today && order.deliveryDate > today) {
-    return `¡Hola, ${first}! Tu pedido ${order.folio} de ${storeName} ya está listo y te lo llevamos el ${formatDeliveryDate(order.deliveryDate, today)}. ${toPayText(order)}. ${orderUrl}`;
+    return `¡Hola, ${first}! Tu pedido ${order.folio} de ${storeName} ya está listo y te lo ${order.deliveryPoint ? "entregamos" : "llevamos"} el ${formatDeliveryDate(order.deliveryDate, today)}${order.deliveryTime ? `, de ${formatTimeSlot(order.deliveryTime)}` : ""}${order.deliveryPoint ? `, en ${order.deliveryPoint}` : ""}. ${toPayText(order)}. ${orderUrl}`;
   }
   if (order.status === "LISTO") {
     return order.fulfillment === "RECOGER"
@@ -370,7 +370,7 @@ function OrderPanel({
                   {failed
                     ? "Por acordar"
                     : order.deliveryDate
-                      ? `${capitalize(formatDeliveryDate(order.deliveryDate, today))}${late ? " (ya pasó)" : ""}`
+                      ? `${capitalize(formatDeliveryDate(order.deliveryDate, today))}${order.deliveryTime ? `, de ${formatTimeSlot(order.deliveryTime)}` : ""}${late ? " (ya pasó)" : ""}`
                       : "En cuanto esté listo"}
                 </span>
               </Fact>

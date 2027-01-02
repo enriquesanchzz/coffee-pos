@@ -9,6 +9,7 @@ import {
 } from "@/actions/recipes";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
+import { ImageUpload } from "@/components/ui/image-upload";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
@@ -52,6 +53,7 @@ export function EditCategoryDialog({
   const [name, setName] = useState(category?.name ?? "");
   const [shortName, setShortName] = useState(current?.shortName ?? "");
   const [icon, setIcon] = useState<string | null>(category?.icon ?? null);
+  const [imageUrl, setImageUrl] = useState(category?.imageUrl ?? "");
   const [parentId, setParentId] = useState(category?.parentId ?? "");
   const [businessUnit, setBusinessUnit] = useState<BusinessUnit>(current?.businessUnit ?? defaultUnit);
   const parentUnit = categories.find((c) => c.id === parentId)?.businessUnit ?? null;
@@ -98,6 +100,7 @@ export function EditCategoryDialog({
           parentId: parentId || undefined,
           businessUnit,
           shortName,
+          ...(parentId ? {} : { imageUrl }),
           traits,
           inheritTraits: !!parentId && inheritTraits,
         };
@@ -143,6 +146,16 @@ export function EditCategoryDialog({
               Para la etiqueta de las tarjetas (ej. &quot;Segunda mano&quot;). En filtros y menú sale el nombre completo.
             </p>
           </div>
+        )}
+        {(parentUnit ?? businessUnit) === "PET_SHOP" && !parentId && (
+          <ImageUpload
+            id="edit-category-photo"
+            label="Foto en la tienda (opcional)"
+            value={imageUrl}
+            onChange={setImageUrl}
+            fit="contain"
+            hint="Sale en la tarjeta de la categoría. De preferencia el producto solo, con fondo liso: se le quita solo. Sin foto, se usa la de uno de sus productos."
+          />
         )}
         <CategoryIconPicker value={icon} onChange={setIcon} />
         {childCount > 0 ? (

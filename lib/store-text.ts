@@ -1,5 +1,6 @@
 // Textos de las páginas públicas (tienda, tarjeta, aviso, términos) que
 // usan tanto el servidor como el navegador. Sin "server-only".
+import { plainDescription } from "./description-text";
 import { deliveryFeeSummary } from "./delivery-zones-shared";
 import { formatStorePrice, toWhatsAppNumber } from "./utils";
 
@@ -24,28 +25,10 @@ export function displayAddress(address: string): string {
     .join("");
 }
 
-// Descripciones pegadas sin saltos de línea: "…de juego.Cuidado dental: …"
-// → un párrafo por punto. Detecta "punto pegado a una mayúscula" y los
-// encabezados "Algo:" que quedaron unidos; respeta los saltos que sí hay.
-export function descriptionBlocks(text: string): { heading: string | null; body: string }[] {
-  const normalized = text
-    .replace(/\r\n?/g, "\n")
-    .replace(/([.!?…)])(?=[A-ZÁÉÍÓÚÑ¡¿])/g, "$1\n")
-    .replace(/[ \t]{2,}(?=[A-ZÁÉÍÓÚÑ¡¿][^.\n:]{1,40}:)/g, "\n");
-  return normalized
-    .split(/\n+/)
-    .map((line) => line.trim().replace(/^[-•*]\s*/, ""))
-    .filter(Boolean)
-    .map((line) => {
-      const m = /^([A-ZÁÉÍÓÚÑ¡¿][^.:\n]{1,40}):\s*(.*)$/.exec(line);
-      return m ? { heading: m[1], body: m[2] } : { heading: null, body: line };
-    });
-}
-
 // Meta descripción (Google, WhatsApp, Facebook) de una ficha: primeras
 // ~155 letras de la descripción, o el nombre y precio.
 export function metaDescription(text: string | null, fallback: string): string {
-  const flat = (text ?? "").replace(/\s+/g, " ").trim();
+  const flat = plainDescription(text ?? "").replace(/\s+/g, " ").trim();
   if (!flat) return fallback;
   if (flat.length <= 155) return flat;
   return `${flat.slice(0, 152).replace(/\s+\S*$/, "")}…`;
@@ -129,12 +112,12 @@ export function payOptionsPhrase(s: FulfillmentSettings, onlinePayment: boolean)
   return `en línea${s.storePickupEnabled && s.storeDeliveryEnabled ? "," : " o"} ${payMomentPhrase(s)}`;
 }
 
-// Los tres datos con ícono de la portada. Sin envío a domicilio, dice que se
+// Los datos con ícono de la portada. Los cambios solo van en Términos. Sin envío a domicilio, dice que se
 // recoge en tienda (solo si está encendido).
-export type StoreFact = { kind: "pago" | "entrega" | "cambios"; text: string };
+export type StoreFact = { kind: "pago" | "entrega"; text: string };
 
 export function storeFacts(
-  s: FulfillmentSettings & { deliveryZones: { fee: number }[]; storeReturnDays: number },
+  s: FulfillmentSettings & { deliveryZones: { fee: number }[] },
   onlinePayment: boolean
 ): StoreFact[] {
   const facts: StoreFact[] = [{ kind: "pago", text: `Pagas ${payOptionsPhrase(s, onlinePayment)}` }];
@@ -146,20 +129,7 @@ export function storeFacts(
       text: varies ? `Envío desde ${price}` : fee === 0 ? "Envío gratis" : `A tu casa por ${price}`,
     });
   } else if (s.storePickupEnabled) facts.push({ kind: "entrega", text: "Recoge en tienda" });
-  const days = s.storeReturnDays;
-  facts.push({
-    kind: "cambios",
-    text: days <= 0 ? "Cambios el mismo día" : days === 1 ? "1 día para cambiarlo" : `${days} días para cambiarlo`,
-  });
   return facts;
-}
-
-// Cambios en la ficha del producto: lo mismo que dicen los Términos
-// (app/terminos), en una línea.
-export function returnsPhrase(days: number, secondHand: boolean, s: FulfillmentSettings): string {
-  if (secondHand) return `Segunda mano: no tiene cambios ni devoluciones. Revísala ${payMomentPhrase(s)}.`;
-  const when = days <= 0 ? "el mismo día" : days === 1 ? "dentro de 1 día" : `dentro de ${days} días`;
-  return `Cambios ${when}, sin uso y en su empaque original.`;
 }
 
 // WhatsApp de la tienda con la pregunta por un producto ya escrita.

@@ -18,10 +18,13 @@ import {
   ITEM_CONDITIONS,
   KEY_POINT_LENGTH,
   KEY_POINTS_MAX,
+  DESCRIPTION_LENGTH,
   TAGLINE_LENGTH,
   parseMeasure,
   validateWeights,
 } from "@/lib/store-sheet";
+import { COMPLEMENT_MANUAL_MAX } from "@/lib/complements-shared";
+import { photoCutoutStates } from "@/lib/photo-cutouts";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { assertSessionEmployee } from "@/lib/session";
@@ -203,6 +206,19 @@ export const setProductTracksExpiration = safeAction(async function setProductTr
   refresh();
 });
 
+// Fotos sin fondo de la tienda (lib/photo-cutouts.ts): cómo va cada una y
+// cuál se usa. Se guarda al momento.
+export const getPhotoCutouts = safeAction(async function getPhotoCutouts(input: { employeeId: string; urls: string[] }) {
+  await requireProductAdmin(input.employeeId);
+  return photoCutoutStates(input.urls.slice(0, 20));
+});
+
+export const setPhotoCutout = safeAction(async function setPhotoCutout(input: { employeeId: string; url: string; enabled: boolean }) {
+  await requireProductAdmin(input.employeeId);
+  await prisma.photoCutout.updateMany({ where: { url: input.url, cutoutUrl: { not: null } }, data: { enabled: input.enabled } });
+  revalidatePath("/tienda", "layout");
+});
+
 // Tienda en línea: si el producto se muestra y su descripción.
 export const setProductOnlineInfo = safeAction(async function setProductOnlineInfo(input: {
   employeeId: string;
@@ -218,6 +234,8 @@ export const setProductOnlineInfo = safeAction(async function setProductOnlineIn
   brand: string;
   // Galería: la primera es la principal (también la del POS).
   photos: string[];
+  // "Se llevan bien" elegidos a mano, en orden (lib/complements.ts).
+  complementIds: string[];
   // Ficha de la tienda (lib/store-sheet.ts).
   condition: ItemCondition | null;
   conditionNote: string;
@@ -236,10 +254,12 @@ export const setProductOnlineInfo = safeAction(async function setProductOnlineIn
 }) {
   await requireProductAdmin(input.employeeId);
   const description = input.onlineDescription.trim();
-  if (description.length > 1000) throw new Error("La descripción puede tener hasta 1000 caracteres.");
+  if (description.length > DESCRIPTION_LENGTH) throw new Error("La descripción puede tener hasta 3000 caracteres.");
   const tagline = input.tagline.replace(/\s+/g, " ").trim();
   if (tagline.length > TAGLINE_LENGTH) throw new Error(`La frase puede tener hasta ${TAGLINE_LENGTH} caracteres.`);
   const photos = normalizeProductPhotos(input.photos);
+  const complementIds = [...new Set(input.complementIds)].filter((id) => id !== input.productId);
+  if (complementIds.length > COMPLEMENT_MANUAL_MAX) throw new Error(`Puedes elegir hasta ${COMPLEMENT_MANUAL_MAX} productos que se llevan bien.`);
   const condition = ITEM_CONDITIONS.find((c) => c.value === input.condition)?.value ?? null;
   const chewLevel = CHEW_LEVELS.find((c) => c.value === input.chewLevel)?.value ?? null;
   const conditionNote = input.conditionNote.replace(/\s+/g, " ").trim();
@@ -269,6 +289,7 @@ export const setProductOnlineInfo = safeAction(async function setProductOnlineIn
         tagline: tagline || null,
         brand: await canonicalBrand(tx, input.brand, input.productId),
         ...photos,
+        complementIds,
         condition,
         conditionNote: conditionNote || null,
         breedExamples: cleanList(input.breedExamples, BREEDS_MAX, BREED_LENGTH),

@@ -13,6 +13,8 @@ export type VariantInfo = {
   productName: string;
   variantName: string;
   imageUrl: string | null;
+  // Sin fondo (lib/photo-cutouts.ts); null = la foto completa.
+  cutoutUrl?: string | null;
   tint: number;
   price: number;
   // Oferta relámpago vigente: precio normal y % (lib/flash-offers.ts).
