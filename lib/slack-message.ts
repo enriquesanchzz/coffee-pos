@@ -1,3 +1,4 @@
+import { formatDeliveryDate, formatTimeSlot } from "./delivery-schedule-shared";
 import { formatCurrency } from "./utils";
 import { onlineOrderTotal } from "./online-order-price";
 import { FEEDBACK_KINDS, FEEDBACK_TOPICS, type FeedbackKind, type FeedbackTopic } from "./feedback-shared";
@@ -44,6 +45,10 @@ export type SlackOrderInput = {
   address: string | null;
   // Zona de envío (Administración → Envíos); opcional en pedidos viejos.
   zoneName?: string | null;
+  // En un punto de entrega (la dirección ya lo dice), y cuándo.
+  point?: boolean;
+  deliveryDate?: string | null;
+  deliveryTime?: string | null;
   notes: string | null;
   subtotal: number;
   // Lo que descontó su cupón; no toca el envío.
@@ -65,9 +70,12 @@ export function buildOrderSlackMessage(order: SlackOrderInput, siteName: string)
   const discount = order.discount ?? 0;
   const total = onlineOrderTotal({ ...order, discountTotal: discount });
   const totalText = formatCurrency(total);
+  const when = order.deliveryDate
+    ? `${formatDeliveryDate(order.deliveryDate)}${order.deliveryTime ? `, de ${formatTimeSlot(order.deliveryTime)}` : ""}`
+    : "";
   const delivery =
     order.fulfillment === "ENVIO"
-      ? `Envío a domicilio${order.zoneName?.trim() ? ` · ${slackEscape(order.zoneName.trim())}` : ""}${order.address?.trim() ? `\n${slackEscape(order.address.trim())}` : ""}`
+      ? `${order.point ? "Envío" : "Envío a domicilio"}${order.zoneName?.trim() ? ` · ${slackEscape(order.zoneName.trim())}` : ""}${order.address?.trim() ? `\n${slackEscape(order.address.trim())}` : ""}${when ? `\n${when}` : ""}`
       : "Recoger en tienda";
 
   const lines = order.items.map((item) => {

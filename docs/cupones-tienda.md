@@ -15,6 +15,7 @@ El cliente usa **un** cupón o código al pedir en `/tienda/carrito`, y paga exa
 - **Un cupón nunca descuenta el envío**, tampoco en caja. El envío gratis se mide antes del descuento.
 - **Una pieza en oferta relámpago o con precio promocional** no recibe el cupón en la tienda.
 - **Un cupón personal** exige la sesión de su dueño. Su teléfono solo no basta, y el pedido queda a su nombre.
+- **"Cliente específico"** pide elegir al cliente al crear o editar el código (Descuentos). Los creados antes sin cliente dicen "Falta elegir de qué cliente es".
 - Adivinar códigos se bloquea por conexión, con los intentos y minutos de Configuración → Seguridad.
 
 ## Qué pasa con el cupón
@@ -52,6 +53,8 @@ El cliente usa **un** cupón o código al pedir en `/tienda/carrito`, y paga exa
 
 - **Base de datos:** migración `20270119100000_cupon_pedido_en_linea`. Solo agrega: `online_orders.discountCodeId` y `discountTotal`; `discount_codes.awaitsFirstSale` y `activatedBySaleId`.
 - **A mano en Windows:** agregar `api/tienda/cupon` al `path` de `C:\PataDePerro\tunel\config.yml` y reiniciar la tarea `PataDePerro-Tunel`. Sin esto, los descuentos no se calculan desde internet; lo demás funciona.
+  - Señal: el cliente ve "Por ahora no podemos calcular descuentos en línea" (antes decía "No hay conexión y no pudimos calcular tu descuento").
+  - Para revisarlo, abre `https://patadeperro.club/api/tienda/cupon` en un navegador. Una página 404 del túnel, sin nada de la tienda, quiere decir que falta la ruta.
 - **Regresar a la versión anterior:** antes, termina o cancela los pedidos abiertos con cupón. La versión anterior no conoce el descuento y los cobraría completos.
 - **Archivos:** `lib/discount-rules.ts`, `lib/online-store.ts`, `lib/online-order-price.ts`, `lib/welcome-coupon-activation.ts`, `app/api/tienda/cupon/route.ts`.
 - **Pruebas:** `tests/unit/cupones-pedido.test.ts` y `e2e/cupones-tienda.spec.ts`.

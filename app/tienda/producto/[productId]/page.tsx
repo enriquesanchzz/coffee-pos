@@ -8,7 +8,8 @@ import { getSignedInCustomer } from "@/lib/customer-account";
 import { getStoreComplements } from "@/lib/complements";
 import { orNotFound } from "@/lib/not-found";
 import { absoluteUrl, publicSiteOrigin } from "@/lib/public-site";
-import { fulfillmentPhrase, metaDescription, payOptionsPhrase, productQuestionHref, publicAddress, returnsPhrase } from "@/lib/store-text";
+import { fulfillmentPhrase, metaDescription, payOptionsPhrase, productQuestionHref, publicAddress } from "@/lib/store-text";
+import { plainDescription } from "@/lib/description-text";
 import { productCategoryLinks } from "@/lib/store-look";
 import { breadcrumbJsonLd, gtinOf } from "@/lib/store-seo";
 import { JsonLd } from "@/components/publico/json-ld";
@@ -48,7 +49,7 @@ export default async function TiendaProductoPage({ params }: { params: Promise<{
   const [product, customer, [complement = null]] = await Promise.all([
     orNotFound(getStoreProduct(productId)),
     getSignedInCustomer(),
-    getStoreComplements([productId], { limit: 1, quickAdd: true }),
+    getStoreComplements([productId], { limit: 1 }),
   ]);
   const reviews = await getProductReviews(product.id);
 
@@ -63,7 +64,7 @@ export default async function TiendaProductoPage({ params }: { params: Promise<{
     "@context": "https://schema.org",
     "@type": "Product",
     name: product.name,
-    description: product.description ?? undefined,
+    description: product.description ? plainDescription(product.description) : undefined,
     image: product.images.map((u) => absoluteUrl(u)).filter(Boolean),
     category: product.category,
     brand: product.brand ? { "@type": "Brand", name: product.brand } : undefined,
@@ -110,7 +111,6 @@ export default async function TiendaProductoPage({ params }: { params: Promise<{
         }}
         sizeGuide={settings.storeSizeGuide}
         help={{
-          returns: returnsPhrase(settings.storeReturnDays, product.secondHand, settings),
           whatsappHref: productQuestionHref(
             settings.whatsappPhone ?? settings.phone,
             product.name,

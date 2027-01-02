@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { db, loginAdmin, onlyDeliveryZone, addFromProduct, openFold } from "./helpers";
+import { db, loginAdmin, onlyDeliveryZone, addFromProduct, openFold, continueOrder } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Tienda, Regla 0 y Fase 1 (auditoría 15/12/2026): los datos del negocio
@@ -147,14 +147,20 @@ test("el carrito dice cuánto falta para el envío gratis y cuándo ya es gratis
   await expect(bar).toContainText("Envío $35. Con $50 más, es gratis");
   await expect(page.getByTestId("carrito-total")).toHaveText("Total con envío$135");
   await page.getByRole("button", { name: "Pedir" }).click();
+  await page.getByLabel("Tu WhatsApp").fill("5512345678");
+  await page.getByLabel("Tu nombre").fill("Ana");
+  await page.getByLabel("Calle, número y colonia").fill("Calle 1");
+  await continueOrder(page);
   await expect(page.getByText("Con $50 más, tu envío es gratis.")).toBeVisible();
   await expect(page.getByTestId("pedir-pago")).toHaveText("Pagas al recibirEfectivo o transferencia");
   await expect(page.getByTestId("pedir-total")).toContainText("$135");
   await page.goBack();
+  await page.getByRole("link", { name: "Volver a tu carrito" }).click();
   await page.getByRole("button", { name: `Agregar uno de ${NAMES.featured}` }).click();
   await expect(bar).toContainText("¡Envío gratis!");
   await expect(page.getByTestId("carrito-total")).toHaveText("Total con envío$200");
   await page.getByRole("button", { name: "Pedir" }).click();
+  await continueOrder(page);
   await expect(page.getByRole("definition").filter({ hasText: "Gratis" })).toBeVisible();
   await expect(page.getByText(/tu envío es gratis/)).toHaveCount(0);
 });

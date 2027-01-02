@@ -47,6 +47,10 @@ export type DeliveryZoneOption = {
   variantId: string;
   // Días de reparto (0 = domingo); vacío = sin fecha de entrega.
   deliveryDays: number[];
+  // A domicilio y/o en puntos de entrega, y horarios ("10:00-12:00").
+  homeDelivery: boolean;
+  deliveryPoints: string[];
+  timeSlots: string[];
 };
 
 export type BusinessSettings = {

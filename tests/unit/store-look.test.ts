@@ -478,8 +478,8 @@ test("portada: ¿qué necesita hoy? pide dos colecciones marcadas con algo a la 
     needProductIds,
   });
   assert.deepEqual(needTiles(list, [need("dormir", ["a", "b"]), need("jugar", ["c"]), need("otra", null)]), [
-    { slug: "dormir", name: "dormir", imageUrl: "/b.png" },
-    { slug: "jugar", name: "jugar", imageUrl: null },
+    { slug: "dormir", name: "dormir", imageUrl: "/b.png", cutoutUrl: null },
+    { slug: "jugar", name: "jugar", imageUrl: null, cutoutUrl: null },
   ]);
   assert.deepEqual(needTiles(list, [need("dormir", ["a", "b"]), need("vacia", ["a"])]), []);
 });

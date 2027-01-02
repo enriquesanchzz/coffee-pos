@@ -3,6 +3,8 @@
 
 export const COMPLEMENT_DAYS = 180;
 export const COMPLEMENT_LIMIT = 4;
+// Cuántos se pueden elegir a mano en un producto.
+export const COMPLEMENT_MANUAL_MAX = 4;
 // Pares vistos al menos estas veces para contar como "se compran juntos".
 export const COMPLEMENT_MIN_TOGETHER = 2;
 
@@ -25,13 +27,15 @@ export function coPurchaseCounts(baskets: string[][]): Map<string, Map<string, n
   return pairs;
 }
 
-export type ComplementCandidate = { id: string; categoryKey: string; sold: number; available: boolean };
+export type ComplementCandidate = { id: string; sold: number; available: boolean };
 
-// Sugerencias para lo que el cliente ve o lleva (`forIds`): primero lo que
-// más se compra junto con eso; si no alcanza, lo más vendido de las mismas
-// categorías; nunca lo que ya lleva ni lo agotado.
+// Sugerencias para lo que el cliente ve o lleva (`forIds`): primero las
+// elegidas a mano (`manual`, en su orden), luego lo que más se compra junto
+// con eso; nunca lo que ya lleva ni lo agotado. Si no hay nada que ver, no se
+// sugiere nada: rellenar con lo más vendido ponía lo mismo en todos.
 export function pickComplements(input: {
   forIds: string[];
+  manual?: string[];
   pairs: Map<string, Map<string, number>>;
   candidates: ComplementCandidate[];
   limit?: number;
@@ -49,20 +53,8 @@ export function pickComplements(input: {
       if (count >= minTogether && usable(other)) scores.set(other, (scores.get(other) ?? 0) + count);
     }
   }
-  const picked = [...scores]
+  const together = [...scores]
     .sort((a, b) => b[1] - a[1] || (byId.get(b[0])!.sold - byId.get(a[0])!.sold) || a[0].localeCompare(b[0]))
-    .map(([id]) => id)
-    .slice(0, limit);
-
-  if (picked.length < limit) {
-    const categories = new Set(input.forIds.map((id) => byId.get(id)?.categoryKey).filter(Boolean));
-    const fill = input.candidates
-      .filter((c) => categories.has(c.categoryKey) && usable(c.id) && !picked.includes(c.id) && c.sold > 0)
-      .sort((a, b) => b.sold - a.sold || a.id.localeCompare(b.id));
-    for (const c of fill) {
-      if (picked.length >= limit) break;
-      picked.push(c.id);
-    }
-  }
-  return picked;
+    .map(([id]) => id);
+  return [...new Set([...(input.manual ?? []).filter(usable), ...together])].slice(0, limit);
 }

@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { addFromProduct, confirmPhone, db, expectSaleRegistered, hashPassword, loginAdmin, loginPin, onlyDeliveryZone, openOrder, payExactCash, PIN } from "./helpers";
+import { addFromProduct, confirmPhone, db, expectSaleRegistered, hashPassword, loginAdmin, loginPin, onlyDeliveryZone, openOrder, payExactCash, PIN, chooseDelivery, continueOrder } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Cupones en la tienda en línea (lib/discount-rules.ts, lib/online-store.ts)
@@ -149,6 +149,11 @@ test("entra desde el carrito, elige su cupón y paga exactamente ese total al re
   await page.goto(`${PUBLIC}/tienda/producto/${product.productId}`);
   await addFromProduct(page);
   await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
+  await chooseDelivery(page, /Envío a domicilio/);
+  await page.getByLabel("Tu nombre").fill("Ana");
+  await page.getByLabel("Tu WhatsApp").fill(ANA.phone);
+  await page.getByLabel("Calle, número y colonia").fill("Calle Uno 123");
+  await continueOrder(page);
   await expect(page.getByTestId("resumen-descuento")).toHaveCount(0);
 
   // El cupón va plegado. Sin sesión: entrar y volver al mismo carrito.
@@ -158,7 +163,9 @@ test("entra desde el carrito, elige su cupón y paga exactamente ese total al re
   await page.getByLabel("Tu WhatsApp").fill(ANA.phone);
   await page.getByLabel("Contraseña", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Entrar" }).click();
-  await page.waitForURL(/\/tienda\/carrito\?pedir=1$/);
+  // Regresa al mismo paso, con lo que ya había escrito.
+  await page.waitForURL(/\/tienda\/carrito\?pedir=pago$/);
+  await expect(page.getByTestId("pedir-entrega")).toContainText("Calle Uno 123");
   await expect(page.getByText(CAMA)).toBeVisible();
 
   // Los de Cafetería no se ofrecen en la tienda.
@@ -170,8 +177,6 @@ test("entra desde el carrito, elige su cupón y paga exactamente ese total al re
   await expect(discounts.getByText("Te descontamos $20.00.")).toBeVisible();
 
   // El descuento no toca el envío.
-  await page.getByRole("radio", { name: /Envío a domicilio/ }).check();
-  await page.getByLabel("Calle, número y colonia").fill("Calle Uno 123");
   await expect(page.getByTestId("resumen-descuento")).toContainText("−$20");
   await expect(page.getByTestId("pedir-total")).toContainText("$240");
   await expect(page.getByRole("button", { name: "Hacer pedido · $240" })).toBeVisible();
@@ -320,7 +325,8 @@ test("si el cupón deja de valer antes de enviar, se avisa y se recalcula el tot
   await page.goto(`${PUBLIC}/tienda/producto/${product.productId}`);
   await addFromProduct(page);
   await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
-  await page.getByRole("radio", { name: /Recoger en tienda/ }).check();
+  await chooseDelivery(page, /Recoger en tienda/);
+  await continueOrder(page);
   await page.getByText("Tengo un cupón").click();
   await page.getByLabel("¿Tienes un código?").fill(mine.code);
   await page.getByRole("button", { name: "Aplicar" }).click();

@@ -16,6 +16,7 @@ export type DiscountCodeListItem = {
   expiresAt: string | null;
   category: DiscountCodeCategory | null;
   // Cupón personal (ej. bienvenida): a quién pertenece.
+  customerId: string | null;
   customerName: string | null;
   // "10%", "$20", "Gratis", y de qué es: "Regalo de cumpleaños de Coco, en
   // compras desde $400" (null si no hay más que decir).
@@ -54,6 +55,7 @@ export async function getDiscountCodes(): Promise<DiscountCodeListItem[]> {
           : "ACTIVO",
     expiresAt: discountCode.expiresAt?.toISOString() ?? null,
     category: discountCode.category,
+    customerId: discountCode.customerId,
     customerName: discountCode.customer?.name ?? null,
     loyaltyLabel: discountCode.businessUnit || discountCode.productVariantId || discountCode.loyaltyProgram ? couponLabel(discountCode) : null,
     lock: discountCode.loyaltyProgram ? "NIVEL" : discountCode.businessUnit || discountCode.productVariantId ? "RECOMPENSA" : null,

@@ -1,5 +1,6 @@
 "use server";
 
+import { DESCRIPTION_LENGTH } from "@/lib/store-sheet";
 import { safeAction } from "@/lib/safe-action";
 import { canHardDeleteProduct } from "@/lib/product-delete";
 import { moveToTrash } from "@/lib/trash";
@@ -7,6 +8,7 @@ import { recordAudit } from "@/lib/audit";
 import { diffFields } from "@/lib/audit-shared";
 import { revalidatePath } from "next/cache";
 import { Prisma, ProductType, UnitOfMeasure, VariantTemperature, type ChewLevel, type DogSize, type ItemCondition } from "@prisma/client";
+import { isStoredImageUrl } from "@/lib/uploads";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_BRANCH_ID, DELIVERY_CATEGORY_ID } from "@/lib/constants";
 import { getSessionEmployeeId, assertSessionEmployee, SessionExpiredError } from "@/lib/session";
@@ -548,8 +550,8 @@ export const createProductWithRecipe = safeAction(async function createProductWi
 
     const photos = input.photos ? normalizeProductPhotos(input.photos) : null;
     const onlineDescription = input.onlineDescription?.trim() || null;
-    if (onlineDescription && onlineDescription.length > 1000) {
-      throw new Error("La descripción puede tener hasta 1000 caracteres.");
+    if (onlineDescription && onlineDescription.length > DESCRIPTION_LENGTH) {
+      throw new Error("La descripción puede tener hasta 3000 caracteres.");
     }
     const product = await tx.product.create({
       data: {
@@ -933,11 +935,20 @@ export type UpdateProductCategoryInput = {
   businessUnit?: string;
   // Etiqueta corta de la tienda en línea (tarjeta). Vacío = el nombre.
   shortName?: string;
+  // Foto en la tienda en línea (categorías principales). Vacía = automática.
+  imageUrl?: string;
   // Qué pide el alta de sus productos (lib/product-traits.ts). En una
   // subcategoría, inheritTraits = usar los de su categoría padre.
   traits?: string[];
   inheritTraits?: boolean;
 };
+
+// Solo fotos subidas aquí (lib/uploads.ts).
+function categoryPhoto(url: string | undefined): string | null {
+  if (!url) return null;
+  if (!isStoredImageUrl(url)) throw new Error("Sube la foto de la categoría otra vez.");
+  return url;
+}
 
 // Primera UI real para editar una categoría ya existente (antes solo se
 // creaban, vía "+ Nueva categoría" dentro de Nuevo producto) — nombre,
@@ -993,6 +1004,7 @@ export const updateProductCategory = safeAction(async function updateProductCate
         parentId: input.parentId || null,
         businessUnit,
         ...(input.shortName !== undefined ? { shortName: shortName || null } : {}),
+        ...(input.imageUrl !== undefined ? { imageUrl: categoryPhoto(input.imageUrl) } : {}),
         ...(input.traits !== undefined ? { traits: normalizeTraits(input.traits, businessUnit) } : {}),
         ...(input.inheritTraits !== undefined ? { inheritTraits: input.inheritTraits } : {}),
       },
@@ -1044,6 +1056,7 @@ export const createProductCategory = safeAction(async function createProductCate
     data: {
       name,
       shortName: !parent && shortName ? shortName : null,
+      imageUrl: parent ? null : categoryPhoto(input.imageUrl),
       icon: input.icon || null,
       parentId: parent?.id ?? null,
       businessUnit,

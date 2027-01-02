@@ -2,7 +2,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { DEFAULT_BRANCH_ID } from "./constants";
-import { deliveryDaysPhrase, normalizeDeliveryDays } from "./delivery-schedule-shared";
+import { deliveryDaysPhrase, formatTimeSlot, normalizeDeliveryDays, normalizeTimeSlots } from "./delivery-schedule-shared";
 import { zoneLabel } from "@/lib/delivery-zones-shared";
 
 // Zonas de envío a domicilio (Administración → Envíos). Cada zona es una
@@ -21,6 +21,10 @@ export type DeliveryZoneAdmin = {
   orderCount: number;
   // Días de reparto (0 = domingo); vacío = sin fecha de entrega.
   deliveryDays: number[];
+  // A domicilio y/o en puntos de entrega, y horarios ("10:00-12:00").
+  homeDelivery: boolean;
+  deliveryPoints: string[];
+  timeSlots: string[];
 };
 
 export type DeliveryAdminState = {
@@ -71,6 +75,9 @@ export async function getDeliveryAdminState(): Promise<DeliveryAdminState> {
       isActive: z.isActive,
       orderCount: z._count.orders,
       deliveryDays: normalizeDeliveryDays(z.deliveryDays),
+      homeDelivery: z.homeDelivery,
+      deliveryPoints: z.deliveryPoints,
+      timeSlots: normalizeTimeSlots(z.timeSlots),
     })),
   };
 }
@@ -84,7 +91,7 @@ export async function deliverySnapshot(): Promise<Record<string, unknown>> {
     ...Object.fromEntries(
       state.zones.map((z) => [
         zoneLabel(z.name),
-        `$${z.fee}${z.freeFrom !== null ? ` (gratis desde $${z.freeFrom})` : ""} · ${z.isActive ? "activa" : "apagada"}${z.area ? ` · ${z.area}` : ""} · ${deliveryDaysPhrase(z.deliveryDays) ?? "sin días de reparto"}`,
+        `$${z.fee}${z.freeFrom !== null ? ` (gratis desde $${z.freeFrom})` : ""} · ${z.isActive ? "activa" : "apagada"}${z.area ? ` · ${z.area}` : ""} · ${deliveryDaysPhrase(z.deliveryDays) ?? "sin días de reparto"}${z.timeSlots.length > 0 ? ` · ${z.timeSlots.map(formatTimeSlot).join(", ")}` : ""}${z.homeDelivery ? "" : " · sin domicilio"}${z.deliveryPoints.length > 0 ? ` · puntos: ${z.deliveryPoints.join("; ")}` : ""}`,
       ])
     ),
   };

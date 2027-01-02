@@ -10,7 +10,7 @@ test("complementos: cuenta pares por compra, sin repetir dentro de la misma", ()
   assert.equal(pairs.has("d"), false);
 });
 
-test("complementos: primero comprados juntos, luego lo más vendido de la categoría", () => {
+test("complementos: solo lo que de verdad se compra junto", () => {
   const pairs = coPurchaseCounts([
     ["croq", "plato"],
     ["croq", "plato"],
@@ -22,19 +22,34 @@ test("complementos: primero comprados juntos, luego lo más vendido de la catego
     ["croq", "agotado"],
   ]);
   const candidates = [
-    { id: "croq", categoryKey: "alimento", sold: 50, available: true },
-    { id: "plato", categoryKey: "accesorios", sold: 5, available: true },
-    { id: "premio", categoryKey: "alimento", sold: 20, available: true },
-    { id: "collar", categoryKey: "accesorios", sold: 30, available: true },
-    { id: "agotado", categoryKey: "alimento", sold: 99, available: false },
-    { id: "lata", categoryKey: "alimento", sold: 8, available: true },
-    { id: "arena", categoryKey: "alimento", sold: 0, available: true },
+    { id: "croq", sold: 50, available: true },
+    { id: "plato", sold: 5, available: true },
+    { id: "premio", sold: 20, available: true },
+    { id: "collar", sold: 30, available: true },
+    { id: "agotado", sold: 99, available: false },
+    { id: "lata", sold: 8, available: true },
+    { id: "arena", sold: 0, available: true },
   ];
-  assert.deepEqual(pickComplements({ forIds: ["croq"], pairs, candidates, limit: 4 }), ["plato", "premio", "lata"]);
+  assert.deepEqual(pickComplements({ forIds: ["croq"], pairs, candidates, limit: 4 }), ["plato", "premio"]);
   assert.deepEqual(pickComplements({ forIds: ["croq"], pairs, candidates, limit: 1 }), ["plato"]);
   // Lo que ya lleva no se sugiere.
-  // (con "plato" también cuenta su categoría: accesorios.)
-  assert.deepEqual(pickComplements({ forIds: ["croq", "plato"], pairs, candidates, limit: 2 }), ["premio", "collar"]);
-  // Sin historial: lo más vendido de su categoría.
-  assert.deepEqual(pickComplements({ forIds: ["lata"], pairs: new Map(), candidates, limit: 4 }), ["croq", "premio"]);
+  assert.deepEqual(pickComplements({ forIds: ["croq", "plato"], pairs, candidates, limit: 2 }), ["premio"]);
+  // Sin historial no se rellena: salía lo mismo en todos los productos.
+  assert.deepEqual(pickComplements({ forIds: ["lata"], pairs: new Map(), candidates, limit: 4 }), []);
+});
+
+test("complementos: los elegidos a mano van primero y en su orden", () => {
+  const pairs = coPurchaseCounts([["croq", "plato"], ["croq", "plato"]]);
+  const candidates = [
+    { id: "croq", sold: 1, available: true },
+    { id: "plato", sold: 9, available: true },
+    { id: "lata", sold: 0, available: true },
+    { id: "cama", sold: 0, available: true },
+    { id: "agotado", sold: 0, available: false },
+  ];
+  const pick = (manual: string[], limit = 4) => pickComplements({ forIds: ["croq"], manual, pairs, candidates, limit });
+  assert.deepEqual(pick(["lata", "cama"]), ["lata", "cama", "plato"]);
+  assert.deepEqual(pick(["lata"], 1), ["lata"]);
+  // Agotado, borrado o él mismo: se salta. Repetido: una sola vez.
+  assert.deepEqual(pick(["agotado", "borrado", "croq", "plato"]), ["plato"]);
 });

@@ -6,15 +6,16 @@ import { starsText } from "@/lib/reviews-shared";
 import type { StoreProduct } from "@/lib/online-store";
 import { cn, formatStorePrice } from "@/lib/utils";
 import { flyToCart } from "./cart-fly";
-import { productBadge, productMeta, quickAddVariant, tintClass } from "@/lib/store-look";
+import { mainPhoto, productBadge, productMeta, quickAddVariant, tintClass } from "@/lib/store-look";
 import { useStoreCart } from "./store-cart";
+import { ProductPhoto } from "./product-photo";
 import { PillBadge } from "./pill-badge";
 import { FavoriteButton } from "./favorite-button";
 import { FlashCountdown } from "./flash-countdown";
 import { FEW_LEFT } from "@/lib/flash-sales-shared";
 
 // Tarjeta del catálogo: blanca, con la foto sobre el color de su categoría
-// (lib/store-look.ts tintClass; el fondo blanco de la foto se funde con él),
+// (lib/store-look.ts tintClass; product-photo.tsx),
 // "Pieza única" o "Segunda mano" si aplica (productBadge) y el corazón;
 // debajo, tipo y talla completos (productMeta), el nombre en máximo 2 líneas,
 // el precio (con oferta, el anterior tachado) y abajo la acción:
@@ -61,14 +62,12 @@ export function ProductCard({
         <Link href={href} tabIndex={-1} aria-hidden="true" className="block h-[150px] md:h-[220px]">
           <span className={cn("flex h-full w-full items-center justify-center overflow-hidden rounded-[18px]", tint)}>
             {product.imageUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={product.imageUrl}
-                alt=""
+              <ProductPhoto
+                url={product.imageUrl}
+                cutout={product.cutouts?.[product.imageUrl]}
                 width={320}
                 height={336}
                 loading={eager ? "eager" : "lazy"}
-                className="h-full w-full object-contain p-3 mix-blend-multiply"
               />
             ) : (
               <PawPrint className="h-10 w-10 text-pdp-text-2" strokeWidth={2} aria-hidden="true" />
@@ -145,7 +144,7 @@ export function ProductCard({
             aria-label={`Agregar al carrito: ${product.name}`}
             onClick={() => {
               add(quick.id, 1);
-              flyToCart(product.imageUrl);
+              flyToCart(mainPhoto(product));
               onAdded?.(`${product.name}: agregado a tu carrito.`);
             }}
             className="flex h-12 w-full items-center justify-center rounded-pdp-btn bg-pdp-ink px-3 text-[17px] font-semibold text-pdp-surface"

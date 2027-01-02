@@ -7,6 +7,7 @@ import { zonedDateKey, zonedEndOfDay } from "@/lib/time";
 import { revalidatePath } from "next/cache";
 import type { BusinessUnit, DiscountType, DiscountCodeCategory, Prisma } from "@prisma/client";
 import { couponLabel, COUPON_LABEL_INCLUDE, type CouponForLabel } from "@/lib/coupon-label";
+import { searchCustomerOptions } from "@/lib/customers";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_BRANCH_ID } from "@/lib/constants";
 import { assertSessionEmployee } from "@/lib/session";
@@ -19,6 +20,8 @@ export type CreateDiscountCodeInput = {
   value: number;
   expiresAt?: string; // ISO date, opcional
   category?: DiscountCodeCategory | null;
+  // Dueño del cupón; obligatorio con la categoría "Cliente específico".
+  customerId?: string | null;
 };
 
 // Reglas comunes de alta/edición (QA-008): el código se teclea en caja, así
@@ -65,6 +68,24 @@ async function assertCodeAvailable(code: string, excludeId?: string) {
   }
 }
 
+// "Cliente específico" es un cupón personal: solo lo usa su dueño y una vez
+// (lib/discount-rules.ts). Sin dueño lo podría usar cualquiera.
+async function ownerFor(category: DiscountCodeCategory | null | undefined, customerId: string | null | undefined) {
+  if (category !== "CLIENTE_ESPECIFICO") return null;
+  if (!customerId) throw new Error("Elige para qué cliente es el código.");
+  const customer = await prisma.customer.findUnique({ where: { id: customerId }, select: { id: true } });
+  if (!customer) throw new Error("No se encontró ese cliente. Búscalo otra vez.");
+  return customer.id;
+}
+
+// Para elegir al dueño de un código (Descuentos).
+export const searchCodeCustomers = safeAction(async function searchCodeCustomers(input: { employeeId: string; query: string }) {
+  await assertSessionEmployee(input.employeeId);
+  await requirePermission(input.employeeId, DEFAULT_BRANCH_ID, "DESCUENTO_CODIGO_CREAR");
+  const found = await searchCustomerOptions(String(input.query ?? "").slice(0, 80));
+  return found.map((c) => ({ id: c.id, name: c.name, phone: c.phone }));
+});
+
 function describeCreateDiscountCode(i: CreateDiscountCodeInput) {
   return { summary: `Creó el código ${i.code.trim().toUpperCase()} (${i.type === "PORCENTAJE" ? `${i.value}%` : `$${i.value}`})`, entityType: "DiscountCode" };
 }
@@ -77,6 +98,7 @@ export const createDiscountCode = safeAction(audited("descuentos.codigo", descri
   await requirePermission(input.employeeId, DEFAULT_BRANCH_ID, "DESCUENTO_CODIGO_CREAR");
   await requireAdminRole(input.employeeId, DEFAULT_BRANCH_ID);
   await assertCodeAvailable(code);
+  const customerId = await ownerFor(input.category, input.customerId);
 
   await prisma.discountCode.create({
     data: {
@@ -85,6 +107,7 @@ export const createDiscountCode = safeAction(audited("descuentos.codigo", descri
       value: input.value,
       expiresAt: input.expiresAt ? zonedEndOfDay(input.expiresAt.slice(0, 10)) : null,
       category: input.category ?? null,
+      customerId,
     },
   });
 
@@ -99,6 +122,8 @@ export type UpdateDiscountCodeInput = {
   value: number;
   expiresAt?: string; // ISO date, opcional
   category?: DiscountCodeCategory | null;
+  // Dueño del cupón; obligatorio con la categoría "Cliente específico".
+  customerId?: string | null;
   isActive: boolean;
 };
 
@@ -134,6 +159,20 @@ export const updateDiscountCode = safeAction(audited("descuentos.codigo", descri
     throw new Error("Es una recompensa de lealtad: solo se puede cambiar su vencimiento o desactivarla.");
   }
 
+  // Un cupón automático sin categoría conserva su dueño.
+  const wasPersonal = current.category === "CLIENTE_ESPECIFICO";
+  const customerId =
+    input.category === "CLIENTE_ESPECIFICO"
+      ? await ownerFor(input.category, input.customerId ?? current.customerId)
+      : wasPersonal
+        ? null
+        : current.customerId;
+  if (customerId !== current.customerId && (current.businessUnit || current.productVariantId || current.usedAt)) {
+    throw new Error(
+      current.usedAt ? "Ese código ya se usó: crea uno nuevo para otro cliente." : "Es una recompensa de lealtad: no se puede pasar a otro cliente."
+    );
+  }
+
   await prisma.discountCode.update({
     where: { id: input.discountCodeId },
     data: {
@@ -142,6 +181,7 @@ export const updateDiscountCode = safeAction(audited("descuentos.codigo", descri
       value: input.value,
       expiresAt: input.expiresAt ? zonedEndOfDay(input.expiresAt.slice(0, 10)) : null,
       category: input.category ?? null,
+      customerId,
       isActive: input.isActive,
       // Activado a mano: ya no espera la confirmación del cliente.
       ...(input.isActive ? { awaitsFirstSale: false } : {}),

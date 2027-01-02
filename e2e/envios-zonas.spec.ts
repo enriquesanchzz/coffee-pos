@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addProduct, db, loginAdmin, loginPin, payExactCash, pickOption, PIN, openFold } from "./helpers";
+import { addProduct, db, loginAdmin, loginPin, payExactCash, pickOption, PIN, openFold, continueOrder } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Envío por zonas (Administración → Envíos): alta y edición de zonas, el
@@ -114,22 +114,29 @@ test("el cliente elige su zona y paga el envío de esa zona", async ({ page }) =
     localStorage.setItem("pata-de-perro-carrito", JSON.stringify({ state: { lines: [{ variantId: id, quantity: 1 }] }, version: 0 }));
   }, variantId);
   await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
-  await page.getByRole("radio", { name: /Envío a domicilio/ }).check();
-  await expect(page.getByText("Según tu zona")).toBeVisible();
-  await page.getByLabel("Tu nombre").fill(`Cliente Zonas ${STAMP}`);
-  await page.getByLabel("Tu WhatsApp").fill(PHONE);
-  await page.getByLabel("Calle, número y colonia").fill("Calle Norte 5");
-  await page.getByLabel(/Acepto el/).check();
-  await page.getByRole("button", { name: "Hacer pedido" }).click();
+  await page.getByRole("button", { name: /Envío a domicilio/ }).click();
+  await expect(page.getByTestId("pedir-avance")).toContainText("Total sin envío");
+  await continueOrder(page);
   await expect(page.getByText("Elige tu zona de entrega.").first()).toBeVisible();
 
-  const zones = page.getByRole("radiogroup", { name: "Tu zona" });
-  await expect(zones.getByRole("radio", { name: new RegExp(SUR) })).toBeVisible();
-  await zones.getByRole("radio", { name: new RegExp(NORTE) }).check();
+  const zones = page.getByRole("group", { name: "¿En qué zona estás?" });
+  await zones.getByRole("button", { name: new RegExp(SUR) }).click();
+  // Las que no eligió se cierran; "Cambiar" las regresa.
+  await expect(page.getByText(new RegExp(NORTE))).toHaveCount(0);
+  await expect(page.getByTestId("order-zone-elegido")).toContainText(SUR);
+  await page.getByRole("button", { name: "Cambiar: ¿En qué zona estás?" }).click();
+  await zones.getByRole("button", { name: new RegExp(NORTE) }).click();
+  await expect(page.getByText(new RegExp(SUR))).toHaveCount(0);
   // El aviso de arriba se va al corregir el único campo marcado.
   await expect(page.getByText("Revisa el campo marcado.")).toHaveCount(0);
   await expect(page.getByText("Colonia Norte, Las Lomas · Envío $50")).toBeVisible();
+  await continueOrder(page);
+  await page.getByLabel("Tu nombre").fill(`Cliente Zonas ${STAMP}`);
+  await page.getByLabel("Tu WhatsApp").fill(PHONE);
+  await page.getByLabel("Calle, número y colonia").fill("Calle Norte 5");
+  await continueOrder(page);
   await expect(page.getByTestId("pedir-total")).toContainText("$250");
+  await page.getByLabel(/Acepto el/).check();
   await page.getByRole("button", { name: "Hacer pedido" }).click();
   await page.waitForURL(/\/tienda\/pedido\/[a-z0-9]+$/);
   await expect(page.getByText(`Te lo llevamos a: Calle Norte 5 (${NORTE})`)).toBeVisible();
@@ -149,14 +156,14 @@ test("el envío gratis es de cada zona", async ({ page }) => {
     localStorage.setItem("pata-de-perro-carrito", JSON.stringify({ state: { lines: [{ variantId: id, quantity: 1 }] }, version: 0 }));
   }, variantId);
   await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
-  await page.getByRole("radio", { name: /Envío a domicilio/ }).check();
-  const zones = page.getByRole("radiogroup", { name: "Tu zona" });
+  await page.getByRole("button", { name: /Envío a domicilio/ }).click();
+  const zones = page.getByRole("group", { name: "¿En qué zona estás?" });
   // $200 de compra: en Sur (gratis desde $150) no paga; en Norte, sí.
-  await zones.getByRole("radio", { name: new RegExp(SUR) }).check();
-  await expect(page.getByTestId("pedir-total")).toContainText("$200");
-  await expect(page.getByRole("definition").filter({ hasText: "Gratis" })).toBeVisible();
-  await zones.getByRole("radio", { name: new RegExp(NORTE) }).check();
-  await expect(page.getByTestId("pedir-total")).toContainText("$250");
+  await zones.getByRole("button", { name: new RegExp(SUR) }).click();
+  await expect(page.getByTestId("pedir-avance")).toContainText("$200");
+  await page.getByRole("button", { name: /^Cambiar: ¿En qué zona/ }).click();
+  await zones.getByRole("button", { name: new RegExp(NORTE) }).click();
+  await expect(page.getByTestId("pedir-avance")).toContainText("$250");
   await expect(page.getByText("Te faltan $")).toHaveCount(0);
 });
 
@@ -218,8 +225,9 @@ test("una zona apagada ya no se ofrece ni se acepta", async ({ page, request }) 
     localStorage.setItem("pata-de-perro-carrito", JSON.stringify({ state: { lines: [{ variantId: id, quantity: 1 }] }, version: 0 }));
   }, variantId);
   await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
-  await page.getByRole("radio", { name: /Envío a domicilio/ }).check();
-  await expect(page.getByRole("radio", { name: new RegExp(SUR) })).toHaveCount(0);
+  await page.getByRole("button", { name: /Envío a domicilio/ }).click();
+  await expect(page.getByRole("button", { name: "Continuar" })).toBeVisible();
+  await expect(page.getByText(new RegExp(SUR))).toHaveCount(0);
 
   const res = await request.post(`${PUBLIC}/api/tienda/pedido`, {
     headers: { "cf-connecting-ip": `10.9.${Number(STAMP) % 250}.7` },

@@ -7,6 +7,7 @@ import { freeDeliveryProgress, type CartDelivery } from "@/lib/delivery-zones-sh
 import { onlyLeftLabel } from "@/lib/store-text";
 import { tintClass } from "@/lib/store-look";
 import { cn, formatStorePrice } from "@/lib/utils";
+import { ProductPhoto } from "./product-photo";
 import { QuantityStepper } from "./quantity-stepper";
 import { MAX_LINE_QUANTITY, useStoreCart } from "./store-cart";
 import type { CartItem } from "./use-cart-items";
@@ -63,8 +64,7 @@ export function CartLines({ items, onNavigate }: { items: CartItem[]; onNavigate
               )}
             >
               {variant.imageUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={variant.imageUrl} alt="" width={92} height={92} className="h-full w-full object-contain p-1.5 mix-blend-multiply" />
+                <ProductPhoto url={variant.imageUrl} cutout={variant.cutoutUrl} width={92} height={92} pad="p-1.5" />
               ) : (
                 <PawPrint className="h-8 w-8 text-pdp-text-2" strokeWidth={2} aria-hidden="true" />
               )}

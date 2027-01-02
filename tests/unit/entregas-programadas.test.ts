@@ -9,6 +9,10 @@ import {
   normalizeDeliveryDays,
   shortDeliveryDate,
   weekdayOfKey,
+  deliveryDays,
+  formatTimeSlot,
+  isTimeSlot,
+  normalizeTimeSlots,
 } from "../../lib/delivery-schedule-shared";
 
 // 2026-12-24 es jueves.
@@ -56,4 +60,19 @@ test("motivo de no entrega", () => {
   assert.equal(cleanFailReason("  No  había nadie "), "No había nadie");
   assert.throws(() => cleanFailReason(" "), /motivo/);
   assert.throws(() => cleanFailReason("x".repeat(201)), /200/);
+});
+
+test("horarios: válidos, ordenados y los de hoy que ya empezaron no salen", () => {
+  assert.equal(isTimeSlot("10:00-12:00"), true);
+  for (const bad of ["12:00-10:00", "10:00-10:00", "25:00-26:00", "-", "10:00-", "10-12"]) assert.equal(isTimeSlot(bad), false, bad);
+  assert.deepEqual(normalizeTimeSlots(["16:00-18:00", "09:00-11:00", "09:00-11:00", "x"]), ["09:00-11:00", "16:00-18:00"]);
+  assert.equal(formatTimeSlot("09:00-11:30"), "9:00 a 11:30");
+  const slots = ["09:00-11:00", "16:00-18:00"];
+  assert.deepEqual(deliveryDays(["2026-12-24", "2026-12-25"], slots, "2026-12-24", 12 * 60), [
+    { date: "2026-12-24", times: ["16:00-18:00"] },
+    { date: "2026-12-25", times: slots },
+  ]);
+  // Hoy sin horarios por delante no se ofrece.
+  assert.deepEqual(deliveryDays(["2026-12-24"], slots, "2026-12-24", 20 * 60), []);
+  assert.deepEqual(deliveryDays(["2026-12-24"], [], "2026-12-24", 20 * 60), [{ date: "2026-12-24", times: [] }]);
 });

@@ -392,6 +392,11 @@ export function treatProducts(products: StoreProduct[], limit: number, shown: Re
   return (fresh.length >= TREAT_ROW ? fresh : base).slice(0, limit);
 }
 
+// La foto principal, sin fondo si ya está recortada (lib/photo-cutouts.ts).
+export function mainPhoto(product: Pick<StoreProduct, "imageUrl" | "cutouts">): string | null {
+  return product.imageUrl && (product.cutouts?.[product.imageUrl] ?? product.imageUrl);
+}
+
 // "Solo hay una": segunda mano con una sola pieza.
 export function uniquePieces(products: StoreProduct[]): StoreProduct[] {
   return inStoreOrder(products).filter(isUniquePiece);
@@ -399,14 +404,16 @@ export function uniquePieces(products: StoreProduct[]): StoreProduct[] {
 
 // "¿Qué necesita hoy?": colecciones marcadas con algo a la venta, con la foto
 // del primer producto con existencias. Con menos de dos, no hay sección.
-export type NeedTile = { slug: string; name: string; imageUrl: string | null };
+export type NeedTile = { slug: string; name: string; imageUrl: string | null; cutoutUrl: string | null };
 
 export function needTiles(products: StoreProduct[], collections: readonly StoreCollection[]): NeedTile[] {
   const byId = new Map(products.map((p) => [p.id, p]));
   const tiles = collections.flatMap((c) => {
     const available = (c.needProductIds ?? []).map((id) => byId.get(id)).filter((p): p is StoreProduct => !!p && isAvailable(p));
     if (available.length === 0) return [];
-    return [{ slug: c.slug, name: c.name, imageUrl: available.find((p) => p.imageUrl)?.imageUrl ?? null }];
+    const imageUrl = available.find((p) => p.imageUrl)?.imageUrl ?? null;
+    const cutoutUrl = imageUrl ? (available.find((p) => p.imageUrl === imageUrl)?.cutouts?.[imageUrl] ?? null) : null;
+    return [{ slug: c.slug, name: c.name, imageUrl, cutoutUrl }];
   });
   return tiles.length < 2 ? [] : tiles;
 }

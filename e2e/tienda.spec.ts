@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { db, loginAdmin, loginPin, onlyDeliveryZone, payExactCash, PIN, addFromProduct, openFold, openOrder } from "./helpers";
+import { db, loginAdmin, loginPin, onlyDeliveryZone, payExactCash, PIN, addFromProduct, openFold, openOrder, chooseDelivery, continueOrder } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Tienda en línea (Pet Shop) por la puerta pública: configuración, pedido
@@ -95,7 +95,6 @@ test("el cliente pide con envío y ve su pedido", async ({ page }) => {
   await expect(page.getByTestId("tarjeta-producto")).toHaveCount(1);
   await page.getByRole("link", { name: PRODUCT, exact: true }).click();
   await expect(page.getByRole("heading", { name: PRODUCT })).toBeVisible();
-  await openFold(page, "Más detalles");
   await expect(page.getByText("Collar de nylon ajustable.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Grande · agotado" })).toBeVisible();
   // No se dice cuántas hay.
@@ -107,19 +106,20 @@ test("el cliente pide con envío y ve su pedido", async ({ page }) => {
   await expect(cart.getByTestId("carrito-total")).toContainText("Total con envío");
   await expect(cart.getByTestId("carrito-total")).toContainText("$340");
   await cart.getByRole("link", { name: "Pedir" }).click();
-  await expect(page.getByRole("heading", { name: "Tu pedido" })).toBeVisible();
-  await page.getByRole("radio", { name: /Envío a domicilio/ }).check();
+  await expect(page.getByRole("heading", { name: "¿Cómo lo quieres recibir?" })).toBeVisible();
+  await chooseDelivery(page, /Envío a domicilio/);
   await expect(page.getByText("Entregamos en Centro y colonias cercanas.")).toBeVisible();
   await page.getByLabel("Tu nombre").fill(`Cliente Tienda ${STAMP}`);
   await page.getByLabel("Tu WhatsApp").fill(PHONE);
   await page.getByLabel("Calle, número y colonia").fill("Calle Uno 123, Centro");
+  await continueOrder(page);
   await expect(page.getByTestId("pedir-total")).toContainText("$340");
 
   // Sin aceptar el aviso no se envía, y lo escrito sigue ahí.
   await page.getByRole("button", { name: "Hacer pedido · $340" }).click();
   await expect(page.getByText("Acéptalos para pedir.")).toBeVisible();
   await expect(page.getByLabel(/Acepto el/)).toBeFocused();
-  await expect(page.getByLabel("Calle, número y colonia")).toHaveValue("Calle Uno 123, Centro");
+  await expect(page.getByTestId("pedir-entrega")).toContainText("Calle Uno 123, Centro");
   await page.getByLabel(/Acepto el/).check();
   await page.getByRole("button", { name: "Hacer pedido" }).click();
   await expect(page.getByText("Estamos preparando tu pedido…")).toBeVisible();
@@ -259,7 +259,7 @@ test("Administración apaga 'Recoger en tienda' y el cliente solo ve envío", as
     }, chicoId);
     await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
     await expect(page.getByText("Entregamos en Centro y colonias cercanas.")).toBeVisible();
-    await expect(page.getByRole("radio", { name: /Recoger en tienda/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Recoger en tienda/ })).toHaveCount(0);
   } finally {
     await db.branch.updateMany({ data: { storePickupEnabled: true } });
   }

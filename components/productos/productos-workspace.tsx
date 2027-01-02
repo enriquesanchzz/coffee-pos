@@ -324,7 +324,14 @@ export function ProductosWorkspace({
             <ProductCategoryCard product={selectedProduct} categories={categories} employeeId={employeeId} />
 
             {selectedProduct.businessUnit === "PET_SHOP" && selectedProduct.type === "REVENTA_DIRECTA" && (
-              <PetProductTools product={selectedProduct} employeeId={employeeId} brands={brands} />
+              <PetProductTools
+                product={selectedProduct}
+                employeeId={employeeId}
+                brands={brands}
+                complementOptions={products
+                  .filter((p) => p.businessUnit === "PET_SHOP" && p.isActive && p.showOnline && p.id !== selectedProduct.id)
+                  .map((p) => ({ id: p.id, name: p.name, categoryName: p.categoryName }))}
+              />
             )}
 
             <VariantsTable

@@ -129,9 +129,9 @@ test.describe("celular", () => {
   test("ficha de ropa: talla, medidas, peso, razas, estado, guía y descripción, plegados", async ({ page }) => {
     await page.goto(`${PUBLIC}/tienda/producto/${ids.sueter}`);
     const sheet = page.getByRole("region", { name: "Ficha del producto" });
-    // Plegada: la ficha y la descripción larga no estorban hasta abrirla.
+    // La ficha va plegada; la descripción, a la vista.
     await expect(sheet).toBeHidden();
-    await expect(page.locator("#descripcion-producto")).toBeHidden();
+    await expect(page.locator("#descripcion-producto")).toBeVisible();
     await openFold(page, "¿Le queda?");
     await expect(sheet.locator("dt", { hasText: /^Talla$/ })).toBeVisible();
     await expect(sheet.locator("dd", { hasText: /^M$/ })).toBeVisible();

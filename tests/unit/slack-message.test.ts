@@ -66,3 +66,17 @@ test("mensaje de pedido con envío: dirección y desglose", () => {
   assert.match(all, /Subtotal \$1,000\.00 · Envío \$60\.00 · \*Total \$1,060\.00\*/);
   assert.match(all, /\*Notas:\* Sin timbre/);
 });
+
+test("punto de entrega con día y horario", () => {
+  const text = JSON.stringify(
+    buildOrderSlackMessage(
+      {
+        folio: "W-1", name: "Ana", phone: "5512345678", fulfillment: "ENVIO", address: "Punto de entrega: Kiosco", zoneName: "Guzmán",
+        point: true, deliveryDate: "2026-12-24", deliveryTime: "10:00-12:00", notes: null, subtotal: 10, deliveryFee: 0, items: [],
+      },
+      "Tienda"
+    )
+  );
+  assert.match(text, /Envío · Guzmán\\nPunto de entrega: Kiosco\\njueves 24 de diciembre, de 10:00 a 12:00/);
+  assert.doesNotMatch(text, /a domicilio/);
+});

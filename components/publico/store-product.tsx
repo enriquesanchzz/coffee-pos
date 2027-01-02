@@ -6,13 +6,13 @@ import { Banknote, ChevronDown, ChevronLeft, ChevronRight, MessageCircle, PawPri
 import type { StoreProduct, StoreVariant } from "@/lib/online-store";
 import type { CartDelivery } from "@/lib/delivery-zones-shared";
 import { cn, formatStorePrice } from "@/lib/utils";
-import { descriptionBlocks } from "@/lib/store-text";
-import { piecesLabel, productCategoryLinks, tintClass } from "@/lib/store-look";
+import { mainPhoto, piecesLabel, productCategoryLinks, tintClass } from "@/lib/store-look";
 import { MAX_LINE_QUANTITY, useStoreCart } from "./store-cart";
 import { FavoriteButton } from "./favorite-button";
 import { StoreCrumbs } from "./store-crumbs";
 import { BackButton } from "./back-button";
 import { hasFitData, hasSheetData, ProductSheet } from "./product-sheet";
+import { ProductDescription } from "./product-description";
 import { StockAlertForm } from "./stock-alert-form";
 import { PairOffer } from "./complement-row";
 import { cartPrimaryButton, hasVariantName } from "./cart-parts";
@@ -38,9 +38,8 @@ export type StoreProductDelivery = {
   payMoment: string;
 };
 
-// Confianza junto al botón de compra: los días de cambio de los Términos y
 // WhatsApp con el producto ya escrito.
-export type StoreProductHelp = { returns: string; whatsappHref: string | null };
+export type StoreProductHelp = { whatsappHref: string | null };
 
 export function StoreProductView({
   product,
@@ -75,8 +74,9 @@ export function StoreProductView({
   const points = product.keyPoints.slice(0, KEY_POINTS_SHOWN);
   const morePoints = product.keyPoints.slice(KEY_POINTS_SHOWN);
   const fits = hasFitData(product, variant);
-  const hasSheet = hasSheetData(product, variant, sizeGuide) || morePoints.length > 0 || !!product.description;
+  const hasSheet = hasSheetData(product, variant, sizeGuide) || morePoints.length > 0;
   const crumbs = [{ label: "Tienda", href: "/tienda" }, ...productCategoryLinks(product), { label: product.name }];
+  const sheet = <ProductSheet product={product} variant={variant} sizeGuide={sizeGuide} morePoints={morePoints} />;
   const buyButton = cn(cartPrimaryButton, "tabular-nums");
 
   // Se lee el carrito al momento: dos toques seguidos no pasan del tope.
@@ -95,7 +95,7 @@ export function StoreProductView({
       </div>
       <div className="-mx-5 grid grid-cols-[minmax(0,1fr)] min-[900px]:mx-0 min-[900px]:mt-3 min-[900px]:grid-cols-2 min-[900px]:items-start min-[900px]:gap-11">
         <div className="relative min-[900px]:sticky min-[900px]:top-24">
-          <PhotoCarousel name={product.name} images={product.images} tint={tintClass(product.tint)} />
+          <PhotoCarousel name={product.name} images={product.images} cutouts={product.cutouts} tint={tintClass(product.tint)} />
           <BackButton label="Seguir viendo" fallbackHref="/tienda" iconOnly className="absolute left-4 top-3 min-[900px]:hidden" />
           <div className="absolute right-4 top-3 flex gap-2">
             {/* Sin barra de arriba en el celular, el carrito sigue a la mano. */}
@@ -243,7 +243,7 @@ export function StoreProductView({
                   className={buyButton}
                   onClick={(e) => {
                     addOne(variant);
-                    openCartPanel({ name: product.name, imageUrl: product.imageUrl }, e.currentTarget);
+                    openCartPanel({ name: product.name, imageUrl: mainPhoto(product) }, e.currentTarget);
                   }}
                 >
                   Lo quiero · {formatStorePrice(variant.price)}
@@ -261,35 +261,22 @@ export function StoreProductView({
               onAdd={(other, trigger) => {
                 addOne(variant);
                 addOne(other);
-                openCartPanel({ name: `${product.name} y ${complement.name}`, imageUrl: product.imageUrl }, trigger);
+                openCartPanel({ name: `${product.name} y ${complement.name}`, imageUrl: mainPhoto(product) }, trigger);
               }}
             />
           )}
 
           <div className="border-b border-pdp-border">
-            {hasSheet && (
-              <Fold title={fits ? "¿Le queda?" : "Más detalles"}>
-                <ProductSheet product={product} variant={variant} sizeGuide={sizeGuide} morePoints={morePoints} />
-                {product.description && (
-                  <div id="descripcion-producto" className="flex flex-col gap-2">
-                    {descriptionBlocks(product.description).map((b, i) => (
-                      <p key={i} className="break-words">
-                        {b.heading && <strong className="font-semibold">{b.heading}: </strong>}
-                        {b.body}
-                      </p>
-                    ))}
-                  </div>
-                )}
+            {/* Si le queda o no va antes que la descripción. */}
+            {fits && hasSheet && <Fold title="¿Le queda?">{sheet}</Fold>}
+            {product.description && (
+              <Fold title="Descripción" open>
+                <ProductDescription text={product.description} />
               </Fold>
             )}
+            {!fits && hasSheet && <Fold title="Más detalles">{sheet}</Fold>}
             <Fold title="Entrega y pago">
               <DeliveryInfo delivery={delivery} />
-            </Fold>
-            <Fold title="Cambios" testId="ficha-confianza">
-              <p>{help.returns}</p>
-              <Link href="/terminos" className="inline-flex min-h-11 items-center self-start underline underline-offset-4">
-                Ver términos y cambios
-              </Link>
             </Fold>
           </div>
           {help.whatsappHref && (
@@ -315,9 +302,9 @@ export function StoreProductView({
 const KEY_POINTS_SHOWN = 3;
 
 // Sección plegada (<details>: abre sin JavaScript y con el teclado).
-function Fold({ title, testId, children }: { title: string; testId?: string; children: React.ReactNode }) {
+function Fold({ title, open, children }: { title: string; open?: boolean; children: React.ReactNode }) {
   return (
-    <details className="group/fold border-t border-pdp-border" data-testid={testId}>
+    <details className="group/fold border-t border-pdp-border" open={open}>
       <summary className="flex min-h-[58px] cursor-pointer list-none items-center justify-between gap-3 px-0.5 [&::-webkit-details-marker]:hidden">
         <h2 className="text-[19px] font-semibold">{title}</h2>
         <ChevronDown
@@ -375,7 +362,17 @@ function DeliveryInfo({ delivery }: { delivery: StoreProductDelivery }) {
 // Fotos del producto: carrusel con scroll-snap (deslizar en el celular o con
 // el trackpad), puntos y flechas para ir a una foto. Sobre el color del
 // producto, con una huella atrás.
-function PhotoCarousel({ name, images, tint }: { name: string; images: string[]; tint: string }) {
+function PhotoCarousel({
+  name,
+  images,
+  cutouts = {},
+  tint,
+}: {
+  name: string;
+  images: string[];
+  cutouts?: Record<string, string>;
+  tint: string;
+}) {
   const scroller = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   const many = images.length > 1;
@@ -408,17 +405,25 @@ function PhotoCarousel({ name, images, tint }: { name: string; images: string[];
           className="pdp-scroll-x absolute inset-0 flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain focus-visible:outline-offset-[-4px]"
         >
           {images.map((url, i) => (
-            <div key={url} className={cn("h-full w-full flex-shrink-0 snap-center p-5 pt-14 min-[900px]:p-10", many && "pb-12")}>
+            // Sin recorte la foto va completa sobre blanco: puede traer medidas
+            // o texto que no se deben cortar.
+            <div
+              key={url}
+              className={cn(
+                "h-full w-full flex-shrink-0 snap-center",
+                cutouts[url] ? cn("p-5 pt-14 min-[900px]:p-10", many && "pb-12") : "bg-white"
+              )}
+            >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={url}
+                src={cutouts[url] ?? url}
                 alt={many ? `${name}, foto ${i + 1} de ${images.length}` : name}
                 width={600}
                 height={600}
                 loading={i === 0 ? "eager" : "lazy"}
                 fetchPriority={i === 0 ? "high" : undefined}
                 draggable={false}
-                className="h-full w-full object-contain mix-blend-multiply"
+                className="h-full w-full object-contain"
               />
             </div>
           ))}

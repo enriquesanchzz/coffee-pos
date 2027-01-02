@@ -1,4 +1,4 @@
-import { shortDeliveryDate } from "./delivery-schedule-shared";
+import { formatTimeSlot, shortDeliveryDate } from "./delivery-schedule-shared";
 import { addDaysToKey } from "./time";
 
 // Pedidos en línea (components/pedidos/online-orders-board.tsx): en qué
@@ -7,6 +7,8 @@ type BoardOrder = {
   status: "POR_PAGAR" | "NUEVO" | "LISTO" | "ENTREGADO" | "CANCELADO";
   fulfillment: "RECOGER" | "ENVIO";
   deliveryDate: string | null;
+  // Horario elegido, "10:00-12:00".
+  deliveryTime?: string | null;
   deliveryFailedAt: string | null;
   createdAt: string;
 };
@@ -61,5 +63,5 @@ export function orderChips(order: BoardOrder, today: string): OrderChip[] {
       : order.deliveryDate === addDaysToKey(today, 1)
         ? "mañana"
         : `el ${shortDeliveryDate(order.deliveryDate)}`;
-  return [status, { label: `Entregar ${when}`, tone: "plain" }];
+  return [status, { label: `Entregar ${when}${order.deliveryTime ? `, ${formatTimeSlot(order.deliveryTime)}` : ""}`, tone: "plain" }];
 }

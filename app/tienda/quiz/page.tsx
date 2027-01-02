@@ -24,11 +24,7 @@ export default async function QuizPage({ searchParams }: { searchParams: Promise
   return (
     <StoreShell settings={settings}>
       <div className="mx-auto mt-5 flex w-full max-w-3xl flex-col gap-4">
-        <div className="flex flex-col gap-1">
-          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-pdp-text-2">¿Qué le compro?</p>
-          <p className="text-sm">Contesta unas preguntas y te decimos qué le puede gustar a tu mascota.</p>
-        </div>
-        {products.length ? <StoreQuiz products={products} pet={parseQuizPet(mascota)} /> : <p className="text-sm">Pronto tendremos productos aquí.</p>}
+        {products.length ? <StoreQuiz products={products} pet={parseQuizPet(mascota)} /> : <p className="text-lg">Pronto tendremos productos aquí.</p>}
       </div>
     </StoreShell>
   );

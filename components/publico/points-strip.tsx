@@ -6,6 +6,7 @@ import { ChevronRight } from "lucide-react";
 import { create } from "zustand";
 import type { PointsOffer } from "@/lib/online-store";
 import { cn, formatStorePrice } from "@/lib/utils";
+import { DISCOUNT_UNAVAILABLE, readDiscountReply } from "./discount-reply";
 import type { CartItem } from "./use-cart-items";
 
 // Usar puntos en la tienda (rediseño, fase 17): la franja del carrito, el
@@ -30,9 +31,11 @@ async function quotePoints(key: string, items: { variantId: string; quantity: nu
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ points: true, items }),
     });
-    const data = (await res.json()) as
+    const data = await readDiscountReply<
       | { ok: true; points: number; discount: number; available: number }
-      | { ok: false; error?: string; offer?: PointsOffer | null };
+      | { ok: false; error?: string; offer?: PointsOffer | null }
+    >(res);
+    if (!data) return { key, offer: null, error: DISCOUNT_UNAVAILABLE };
     if (data.ok) {
       return { key, offer: { state: "listo", points: data.points, amount: data.discount, left: data.available - data.points }, error: null };
     }

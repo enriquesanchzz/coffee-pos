@@ -8,7 +8,7 @@ import { StoreCheckout } from "@/components/publico/store-checkout";
 import { openingHours, publicAddress } from "@/lib/store-text";
 import { getSignedInCustomer } from "@/lib/customer-account";
 import { loyaltyStripData } from "@/components/publico/loyalty-strip";
-import { todayKey, zoneDeliveryDates } from "@/lib/delivery-schedule";
+import { todayKey, zoneDeliveryDays } from "@/lib/delivery-schedule";
 import { prisma } from "@/lib/prisma";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -34,13 +34,15 @@ export default async function TiendaCarritoPage() {
           pickupEnabled: settings.storePickupEnabled,
           deliveryEnabled: settings.storeDeliveryEnabled,
           // Entregas programadas: los próximos días de reparto de cada zona.
-          zones: settings.deliveryZones.map(({ id, name, area, fee, freeFrom, deliveryDays }) => ({
-            id,
-            name,
-            area,
-            fee,
-            freeFrom,
-            dates: zoneDeliveryDates(deliveryDays, settings.storeDeliveryCutoff),
+          zones: settings.deliveryZones.map((z) => ({
+            id: z.id,
+            name: z.name,
+            area: z.area,
+            fee: z.fee,
+            freeFrom: z.freeFrom,
+            homeDelivery: z.homeDelivery,
+            points: z.deliveryPoints,
+            days: zoneDeliveryDays(z, settings.storeDeliveryCutoff),
           })),
           today: todayKey(),
           storeAddress: publicAddress(settings),

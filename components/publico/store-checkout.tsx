@@ -4,8 +4,8 @@ import { LoyaltyStrip, type LoyaltyStripData } from "./loyalty-strip";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Banknote, CalendarDays, ChevronLeft, CreditCard, HandCoins, MapPin, PawPrint, ShoppingBag, Store, Ticket, TicketPercent, Truck } from "lucide-react";
-import { formatDeliveryDate } from "@/lib/delivery-schedule-shared";
+import { Banknote, CalendarDays, ChevronLeft, Clock, CreditCard, HandCoins, MapPin, PackageCheck, PawPrint, ShoppingBag, Ticket, TicketPercent } from "lucide-react";
+import { formatDeliveryDate, formatTimeSlot, type DeliveryDay } from "@/lib/delivery-schedule-shared";
 import { formatDate } from "@/lib/time";
 import {
   collectErrors,
@@ -24,13 +24,17 @@ import { tintClass } from "@/lib/store-look";
 import { useStoreCart } from "./store-cart";
 import { CartEmpty, CartLines, cartPrimaryButton, hasVariantName, ShippingBar, UndoRemove } from "./cart-parts";
 import { CartSuggestion } from "./complement-row";
-import { CART_HREF, CartTotal, ORDER_HREF, PointsError } from "./store-cart-panel";
+import { CART_HREF, CartTotal, ORDER_HREF, ORDER_STEP_HREF, PointsError } from "./store-cart-panel";
+import { ProductPhoto } from "./product-photo";
 import { PointsStrip, PointsTotal, setStorePoints, useCartPoints, useStorePoints } from "./points-strip";
 import { useCartItems, type CartItem } from "./use-cart-items";
 import { trackStoreEvent } from "./store-analytics";
 import { readPendingPayment, savePendingPayment } from "./pending-payment";
 import { celebrateOrder } from "./order-celebration";
 import { DeliveryOption } from "./delivery-option";
+import { CheckoutChoice, CheckoutProgress } from "./checkout-choice";
+import { clearDraft, readDraft, saveDraft } from "./checkout-draft";
+import { DISCOUNT_UNAVAILABLE, readDiscountReply } from "./discount-reply";
 import { PAY_WINDOW_MINUTES } from "@/lib/online-payments-shared";
 import { cartShipping, deliveryFeeFor } from "@/lib/delivery-zones-shared";
 import { StoreCrumbs } from "./store-crumbs";
@@ -40,9 +44,10 @@ export type StoreCheckoutConfig = {
   pickupEnabled: boolean;
   deliveryEnabled: boolean;
   // Zonas activas (Administración → Envíos), de la más barata a la más cara.
-  // dates: próximos días de reparto de la zona ("YYYY-MM-DD"); vacío = sin fecha.
+  // homeDelivery/points: a domicilio y/o en puntos de entrega. days: próximos
+  // días de reparto con sus horarios; vacío = sin fecha.
   // freeFrom: envío gratis desde ese subtotal en la zona (null = sin).
-  zones: { id: string; name: string; area: string | null; fee: number; freeFrom: number | null; dates?: string[] }[];
+  zones: { id: string; name: string; area: string | null; fee: number; freeFrom: number | null; homeDelivery: boolean; points: string[]; days: DeliveryDay[] }[];
   // Hoy en la zona del negocio, para decir "hoy"/"mañana".
   today?: string;
   storeAddress: string | null;
@@ -53,8 +58,15 @@ export type StoreCheckoutConfig = {
   onlinePayment: boolean;
 };
 
-// Carrito y, al tocar "Pedir", una sola página con los datos y el resumen. Precios y existencias se consultan al abrir
-// (y el servidor los vuelve a validar al pedir, lib/online-store.ts).
+type Step = "entrega" | "datos" | "pago";
+const STEP_LABELS: Record<Step, string> = { entrega: "Entrega", datos: "Tus datos", pago: "Pago" };
+// "Me lo llevan a mi casa" en la pregunta de dónde; lo demás es el nombre de
+// un punto de entrega.
+const HOME = "domicilio";
+
+// Carrito y, al tocar "Pedir", el pedido por pasos: entrega, datos y pago, una
+// cosa a la vez. Precios y existencias se consultan al abrir (y el servidor los
+// vuelve a validar al pedir, lib/online-store.ts).
 export function StoreCheckout({
   config,
   customer = null,
@@ -75,20 +87,25 @@ export function StoreCheckout({
   // Sube cuando el servidor avisa que algo cambió: recarga precios y cupón.
   const [refresh, setRefresh] = useState(0);
   const { lines, items, loaded, error: loadError, removedCount, suggestion, subtotal, overStock } = useCartItems(hydrated, refresh);
-  // El carrito es /tienda/carrito; los datos del pedido, la misma página con
-  // ?pedir=1 (así "atrás" regresa al carrito y no se pierde lo escrito).
-  const ordering = useSearchParams().has("pedir");
+  // El carrito es /tienda/carrito; el pedido, la misma página con ?pedir=1,
+  // ?pedir=datos y ?pedir=pago (así "atrás" regresa al paso anterior y no se
+  // pierde lo escrito).
+  const asked = useSearchParams().get("pedir");
+  const ordering = asked !== null;
 
-  const [fulfillment, setFulfillment] = useState<"RECOGER" | "ENVIO">(config.pickupEnabled ? "RECOGER" : "ENVIO");
+  // "" = todavía no elige.
+  const [fulfillmentChoice, setFulfillment] = useState<"RECOGER" | "ENVIO" | "">("");
   const [name, setName] = useState(customer?.name ?? "");
   const [phone, setPhone] = useState(customer?.phone ?? "");
   // "Calle, número y colonia" y "¿Cómo llegamos?": se guardan juntas
   // (lib/delivery-address.ts).
   const [street, setStreet] = useState(() => splitAddress(customer?.address).street);
   const [hint, setHint] = useState(() => splitAddress(customer?.address).hint);
-  // Con una sola zona se elige sola.
-  const [zoneId, setZoneId] = useState(config.zones.length === 1 ? config.zones[0].id : "");
-  const [deliveryDate, setDeliveryDate] = useState("");
+  const [zoneChoice, setZoneId] = useState("");
+  // HOME o el nombre del punto de entrega.
+  const [placeChoice, setPlace] = useState("");
+  const [dateChoice, setDeliveryDate] = useState("");
+  const [timeChoice, setDeliveryTime] = useState("");
   const [payment, setPayment] = useState<"AL_RECIBIR" | "EN_LINEA">("AL_RECIBIR");
   const payOnline = config.onlinePayment && payment === "EN_LINEA";
   // Pedido que dejó en la página de pago de Clip.
@@ -115,6 +132,7 @@ export function StoreCheckout({
   // Respaldo del carrito: lo último que se guardó y si sigue en camino.
   const backup = useRef<{ key: string; request: Promise<unknown> }>({ key: "", request: Promise.resolve() });
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
 
   // Si regresa de la página de Clip con "atrás", el navegador puede devolver
   // esta página como se quedó: se quita la animación y se avisa del pedido.
@@ -131,15 +149,93 @@ export function StoreCheckout({
     return () => window.removeEventListener("pageshow", onShow);
   }, []);
 
+  // Lo que se resuelve solo cuando hay una sola opción.
+  const fulfillment = !config.pickupEnabled ? "ENVIO" : !config.deliveryEnabled ? "RECOGER" : fulfillmentChoice;
+  const delivering = fulfillment === "ENVIO";
+  const zone = (delivering && (config.zones.length === 1 ? config.zones[0] : config.zones.find((z) => z.id === zoneChoice))) || null;
+  const places = zone ? [...(zone.homeDelivery ? [HOME] : []), ...zone.points] : [];
+  const place = places.length === 1 ? places[0] : places.includes(placeChoice) ? placeChoice : "";
+  const atHome = place === HOME;
+  const days = zone?.days ?? [];
+  const day = (days.length === 1 ? days[0] : days.find((d) => d.date === dateChoice)) ?? null;
+  const times = day?.times ?? [];
+  const time = times.length === 1 ? times[0] : times.includes(timeChoice) ? timeChoice : "";
+
+  // Sin nada que elegir (una sola forma, zona, lugar y día), no hay paso.
+  const choosesDelivery =
+    (config.pickupEnabled && config.deliveryEnabled) ||
+    (config.deliveryEnabled &&
+      (config.zones.length > 1 ||
+        config.zones.some((z) => z.points.length + (z.homeDelivery ? 1 : 0) > 1 || z.days.length > 1 || z.days.some((d) => d.times.length > 1))));
+  const steps: Step[] = choosesDelivery ? ["entrega", "datos", "pago"] : ["datos", "pago"];
+
+  // Las mismas reglas que lib/online-store.ts, de cada paso.
+  const stepErrors: Record<Step, FieldErrors> = {
+    entrega: collectErrors({
+      "order-fulfillment": fulfillment ? null : "Elige cómo lo quieres recibir.",
+      "order-zone": delivering && !zone ? "Elige tu zona de entrega." : null,
+      "order-place": zone && !place ? "Elige dónde te lo entregamos." : null,
+      "order-date": place && days.length > 0 && !day ? "Elige qué día quieres recibir tu pedido." : null,
+      "order-time": place && times.length > 0 && !time ? "Elige a qué hora quieres recibir tu pedido." : null,
+    }),
+    datos: collectErrors({
+      "order-phone": phoneProblem(phone, { required: true, label: "Tu teléfono", requiredMessage: "Tu teléfono es obligatorio." }),
+      "order-name": requiredProblem(name, "Tu nombre es obligatorio."),
+      "order-address": delivering && atHome ? requiredProblem(street, "La dirección de entrega es obligatoria.") : null,
+    }),
+    pago: collectErrors({ "order-privacy": privacyAccepted ? null : "Acéptalos para pedir." }),
+  };
+  // No se salta un paso a medias (enlace guardado, recargar, otra zona).
+  const wanted = steps.find((s) => s === asked) ?? steps[0];
+  const incomplete = steps.find((s) => s !== "pago" && Object.keys(stepErrors[s]).length > 0);
+  const step = incomplete && steps.indexOf(incomplete) < steps.indexOf(wanted) ? incomplete : wanted;
+  const stepIndex = steps.indexOf(step);
+  useEffect(() => {
+    if (ordering && hydrated && step !== wanted) window.history.replaceState(null, "", ORDER_STEP_HREF[step]);
+  }, [ordering, hydrated, step, wanted]);
+
   // Al cambiar de paso: arriba de la página y el foco en el título.
-  const view = ordering ? "pedir" : "carrito";
+  const view = ordering ? step : "carrito";
   const lastView = useRef(view);
   useEffect(() => {
     if (lastView.current === view) return;
     lastView.current = view;
+    setFieldErrors({});
+    setError(null);
     window.scrollTo(0, 0);
-    stepHeadingRef.current?.focus();
+    stepHeadingRef.current?.focus({ preventScroll: true });
   }, [view]);
+
+  // Al elegir en el paso de entrega: a la vista y con el foco lo que sigue.
+  const [chosen, setChosen] = useState(0);
+  useEffect(() => {
+    if (chosen === 0) return;
+    const next = formRef.current?.querySelector<HTMLElement>('[data-pregunta="abierta"]') ?? formRef.current?.querySelector<HTMLElement>("[data-continuar]");
+    const target = next?.querySelector<HTMLElement>('[role="group"]') ?? next;
+    target?.focus({ preventScroll: true });
+    if (next?.dataset.pregunta) {
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      next.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
+    }
+  }, [chosen]);
+
+  // Lo elegido y escrito sobrevive a recargar y a entrar a la cuenta.
+  useEffect(() => {
+    if (!hydrated || !ordering || placed) return;
+    saveDraft({
+      fulfillment: fulfillmentChoice,
+      zoneId: zoneChoice,
+      place: placeChoice,
+      date: dateChoice,
+      time: timeChoice,
+      name,
+      phone,
+      street,
+      hint,
+      notes,
+      payment,
+    });
+  }, [hydrated, ordering, placed, fulfillmentChoice, zoneChoice, placeChoice, dateChoice, timeChoice, name, phone, street, hint, notes, payment]);
 
   // El carrito se rehidrata en StoreNav; aquí se espera a que termine. Con
   // ?recuperar=<token> (recordatorio de carrito sin terminar,
@@ -148,6 +244,20 @@ export function StoreCheckout({
   useEffect(() => {
     let cancelled = false;
     const done = async () => {
+      const draft = readDraft();
+      if (draft.fulfillment === "RECOGER" || draft.fulfillment === "ENVIO") setFulfillment(draft.fulfillment);
+      if (draft.zoneId) setZoneId(draft.zoneId);
+      if (draft.place) setPlace(draft.place);
+      if (draft.date) setDeliveryDate(draft.date);
+      if (draft.time) setDeliveryTime(draft.time);
+      if (draft.name) setName(draft.name);
+      if (draft.phone) setPhone(draft.phone);
+      if (draft.street) {
+        setStreet(draft.street);
+        setHint(draft.hint ?? "");
+      }
+      if (draft.notes) setNotes(draft.notes);
+      if (draft.payment === "EN_LINEA") setPayment("EN_LINEA");
       const params = new URLSearchParams(window.location.search);
       const token = params.get("recuperar");
       const linkCoupon = cleanCode(params.get("cupon") ?? "");
@@ -165,7 +275,7 @@ export function StoreCheckout({
         }
       }
       if (token || linkCoupon) {
-        window.history.replaceState(null, "", params.has("pedir") ? ORDER_HREF : CART_HREF);
+        window.history.replaceState(null, "", params.has("pedir") ? `${CART_HREF}?pedir=${encodeURIComponent(params.get("pedir") ?? "1")}` : CART_HREF);
       }
       if (!cancelled) setHydrated(true);
     };
@@ -224,13 +334,8 @@ export function StoreCheckout({
     return <PdpAlert>No pudimos cargar tu carrito. Revisa tu conexión y recarga la página.</PdpAlert>;
   }
 
-  const zone = config.zones.find((z) => z.id === zoneId) ?? null;
-  const zoneDates = fulfillment === "ENVIO" ? (zone?.dates ?? []) : [];
-  // Con un solo día posible no hay nada que elegir.
-  const chosenDate = zoneDates.length === 1 ? zoneDates[0] : zoneDates.includes(deliveryDate) ? deliveryDate : "";
-  // null: con envío y sin zona elegida todavía.
-  const shipping =
-    fulfillment === "ENVIO" ? (zone ? deliveryFeeFor(subtotal, zone.fee, zone.freeFrom) : null) : 0;
+  // null: sin forma de entrega o sin zona elegida todavía.
+  const shipping = fulfillment === "RECOGER" ? 0 : zone ? deliveryFeeFor(subtotal, zone.fee, zone.freeFrom) : null;
   const usingPoints = points.on && !coupon;
   const discount = coupon?.discount ?? points.discount;
   // Elegido pero aún sin calcular: no se avanza con un total a medias.
@@ -345,18 +450,15 @@ export function StoreCheckout({
     if (busy.current) return;
     setError(null);
     backupCart();
-    // S2: todos los campos a la vez (mismas reglas que lib/online-store.ts).
-    const errors = collectErrors({
-      "order-zone": fulfillment === "ENVIO" && !zone ? "Elige tu zona de entrega." : null,
-      "order-date": zoneDates.length > 0 && !chosenDate ? "Elige qué día quieres recibir tu pedido." : null,
-      "order-phone": phoneProblem(phone, { required: true, label: "Tu teléfono", requiredMessage: "Tu teléfono es obligatorio." }),
-      "order-name": requiredProblem(name, "Tu nombre es obligatorio."),
-      "order-address": fulfillment === "ENVIO" ? requiredProblem(street, "La dirección de entrega es obligatoria.") : null,
-      "order-privacy": privacyAccepted ? null : "Acéptalos para pedir.",
-    });
+    // S2: todos los campos del paso a la vez.
+    const errors = stepErrors[step];
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
-      focusFirstError(errors, ["order-zone", "order-date", "order-phone", "order-name", "order-address", "order-privacy"]);
+      focusFirstError(errors, Object.keys(errors));
+      return;
+    }
+    if (step !== "pago") {
+      window.history.pushState(null, "", ORDER_STEP_HREF[steps[stepIndex + 1]]);
       return;
     }
     const problem = overStock
@@ -390,9 +492,11 @@ export function StoreCheckout({
             fulfillment,
             name,
             phone,
-            address: fulfillment === "ENVIO" ? joinAddress(street, hint) : undefined,
-            deliveryZoneId: fulfillment === "ENVIO" ? zone?.id : undefined,
-            deliveryDate: chosenDate || undefined,
+            address: delivering && atHome ? joinAddress(street, hint) : undefined,
+            deliveryZoneId: zone?.id,
+            deliveryPoint: delivering && !atHome ? place : undefined,
+            deliveryDate: day?.date,
+            deliveryTime: time || undefined,
             notes,
             payment: payOnline ? "EN_LINEA" : "AL_RECIBIR",
             // Con cupón o puntos: el total que está viendo; si ya no es
@@ -419,6 +523,7 @@ export function StoreCheckout({
         // El carrito se vacía hasta que el pago se confirma
         // (components/publico/payment-watcher.tsx).
         savePendingPayment(data.publicToken);
+        clearDraft();
         setPlaced(true);
         window.location.assign(data.paymentUrl);
         return;
@@ -427,6 +532,7 @@ export function StoreCheckout({
         trackStoreEvent("PEDIDO", { orderToken: data.publicToken });
         celebrateOrder(data.publicToken);
         setPlaced(true);
+        clearDraft();
         setStorePoints(false);
         clear();
         router.push(`/tienda/pedido/${data.publicToken}`);
@@ -458,38 +564,50 @@ export function StoreCheckout({
 
   const field = (id: string) => ({ id, ...invalidProps(id, fieldErrors) });
   const corrected = (id: string) => setFieldErrors((f) => withoutError(f, id));
-  const showDelivery = config.pickupEnabled || config.zones.length > 1 || zoneDates.length > 0;
   const freeFrom = zone?.freeFrom ?? null;
-  const missingForFree =
-    fulfillment === "ENVIO" && zone && zone.fee > 0 && freeFrom !== null && subtotal < freeFrom ? freeFrom - subtotal : 0;
+  const missingForFree = zone && zone.fee > 0 && freeFrom !== null && subtotal < freeFrom ? freeFrom - subtotal : 0;
   // Sin zona o con el descuento a medias, el botón no dice un total que cambia.
   const totalText = shipping === null || couponPending ? null : formatStorePrice(total);
   const moment = fulfillment === "RECOGER" ? "al recoger" : "al recibir";
+  const title = step === "entrega" ? "¿Cómo lo quieres recibir?" : step === "datos" ? "¿Para quién es?" : "Revisa y confirma";
+  const when = day && `${sentenceCase(formatDeliveryDate(day.date, config.today))}${time ? `, de ${formatTimeSlot(time)}` : ""}`;
+  // Cada respuesta cierra su pregunta y muestra la siguiente.
+  const answer = (id: string, apply: () => void) => {
+    apply();
+    corrected(id);
+    setChosen((n) => n + 1);
+  };
+  const backHref = stepIndex === 0 ? CART_HREF : ORDER_STEP_HREF[steps[stepIndex - 1]];
 
   return (
     <form
+      ref={formRef}
       data-vista="carrito"
+      data-paso={step}
       onSubmit={handleSubmit}
       onBlur={backupCart}
       noValidate
-      className="-mx-1 flex flex-col gap-4 pb-32 pt-3 md:mx-auto md:max-w-[1040px] md:pb-10"
+      className="-mx-1 flex flex-col gap-4 pb-40 pt-3 md:mx-auto md:w-full md:max-w-[640px] md:pb-10"
     >
       <div className="flex items-center gap-3">
         <Link
-          href={CART_HREF}
-          aria-label="Volver a tu carrito"
+          href={backHref}
+          aria-label={stepIndex === 0 ? "Volver a tu carrito" : `Volver a ${STEP_LABELS[steps[stepIndex - 1]]}`}
           className="inline-flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-pdp-surface text-pdp-ink"
         >
           <ChevronLeft className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
         </Link>
-        <h1
-          ref={stepHeadingRef}
-          tabIndex={-1}
-          className="text-[28px] font-bold leading-8 tracking-[-0.5px] outline-none md:text-[44px] md:leading-[46px] md:tracking-[-1px]"
-        >
-          {config.pickupEnabled ? "Tu pedido" : "¿A dónde lo llevamos?"}
-        </h1>
+        <div className="min-w-0 flex-1">
+          <CheckoutProgress steps={steps.map((s) => STEP_LABELS[s])} current={stepIndex} />
+        </div>
       </div>
+      <h1
+        ref={stepHeadingRef}
+        tabIndex={-1}
+        className="text-balance text-[32px] font-bold leading-[1.08] tracking-[-0.6px] outline-none md:text-[44px] md:tracking-[-1px]"
+      >
+        {title}
+      </h1>
       {pendingNotice}
       {removedNotice}
       {overStock && (
@@ -501,221 +619,214 @@ export function StoreCheckout({
         </PdpAlert>
       )}
 
-      <div className="grid items-start gap-4 md:grid-cols-2 md:gap-8">
-        <div className="flex min-w-0 flex-col gap-4">
-          {showDelivery && (
-            <section aria-labelledby="entrega-titulo" className={cn(PANEL, "gap-3.5")}>
-              <h2 id="entrega-titulo" className="text-[17px] font-semibold">
-                {config.pickupEnabled ? "¿Cómo lo quieres recibir?" : "Tu entrega"}
-              </h2>
-              {config.pickupEnabled && config.deliveryEnabled && (
-                <div role="radiogroup" aria-labelledby="entrega-titulo" className="grid gap-2">
-                  <DeliveryOption
-                    name="entrega"
-                    value="RECOGER"
-                    checked={fulfillment === "RECOGER"}
-                    onChange={() => setFulfillment("RECOGER")}
-                    title="Recoger en tienda"
-                    detail={config.storeAddress ? displayAddress(config.storeAddress) : "En la tienda"}
-                    Icon={Store}
-                  />
-                  <DeliveryOption
-                    name="entrega"
-                    value="ENVIO"
-                    checked={fulfillment === "ENVIO"}
-                    onChange={() => setFulfillment("ENVIO")}
-                    title="Envío a domicilio"
-                    detail="Te lo llevamos"
-                    Icon={Truck}
-                  />
-                </div>
-              )}
-              {fulfillment === "RECOGER" && (!config.deliveryEnabled || config.storeAddress || config.storeHours) && (
-                <div className="flex flex-col gap-1 text-base text-pdp-text-2">
-                  <p>
-                    Recoges en tienda
-                    {config.storeAddress && (
-                      <>
-                        :{" "}
-                        <a
-                          href={mapsUrl(config.storeAddress)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-pdp-ink underline underline-offset-2"
-                        >
-                          {displayAddress(config.storeAddress)}
-                        </a>
-                      </>
-                    )}
-                  </p>
-                  {config.storeHours && <p>Horario: {config.storeHours}</p>}
-                </div>
-              )}
-              {fulfillment === "ENVIO" && config.zones.length > 1 && (
-                <div className="flex flex-col gap-2">
-                  <p id="zona-titulo" className="text-[17px] font-semibold">
-                    Tu zona
-                  </p>
-                  <div {...field("order-zone")} role="radiogroup" aria-labelledby="zona-titulo" tabIndex={-1} className="grid gap-2 outline-none">
-                    {config.zones.map((z) => (
-                      <DeliveryOption
-                        key={z.id}
-                        name="zona"
-                        value={z.id}
-                        checked={zoneId === z.id}
-                        onChange={(id) => {
-                          setZoneId(id);
-                          corrected("order-zone");
-                        }}
-                        title={z.name}
-                        detail={`${z.area ? `${z.area} · ` : ""}Envío ${formatStorePrice(z.fee)}`}
-                        Icon={MapPin}
-                      />
-                    ))}
-                  </div>
-                  <PdpFieldError id="order-zone-error" live={false}>{fieldErrors["order-zone"]}</PdpFieldError>
-                </div>
-              )}
-              {zoneDates.length === 1 && <p className="text-lg font-semibold">Llega el {formatDeliveryDate(chosenDate, config.today)}</p>}
-              {zoneDates.length > 1 && (
-                <div className="flex flex-col gap-2">
-                  <p id="fecha-titulo" className="text-[17px] font-semibold">
-                    ¿Qué día te lo llevamos?
-                  </p>
-                  <div
-                    {...field("order-date")}
-                    role="radiogroup"
-                    aria-labelledby="fecha-titulo"
-                    tabIndex={-1}
-                    className="grid grid-cols-2 gap-2 outline-none"
-                    data-testid="fechas-entrega"
-                  >
-                    {zoneDates.map((d) => {
-                      // "Hoy" / "jueves 24 de diciembre", o "Lunes" / "28 de diciembre".
-                      const text = formatDeliveryDate(d, config.today);
-                      const [first, rest] = text.includes(", ")
-                        ? text.split(", ")
-                        : [text.slice(0, text.indexOf(" ")), text.slice(text.indexOf(" ") + 1)];
-                      return (
-                        <DeliveryOption
-                          key={d}
-                          name="fecha-entrega"
-                          value={d}
-                          checked={chosenDate === d}
-                          onChange={(v) => {
-                            setDeliveryDate(v);
-                            corrected("order-date");
-                          }}
-                          title={sentenceCase(first)}
-                          detail={rest}
-                          Icon={CalendarDays}
-                        />
-                      );
-                    })}
-                  </div>
-                  <PdpFieldError id="order-date-error" live={false}>{fieldErrors["order-date"]}</PdpFieldError>
-                </div>
-              )}
-            </section>
+      {step === "entrega" && (
+        <div className={cn(PANEL, "gap-6")}>
+          {config.pickupEnabled && config.deliveryEnabled && (
+            <CheckoutChoice
+              id="order-fulfillment"
+              title="Elige una opción"
+              value={fulfillment}
+              onChoose={(v) => answer("order-fulfillment", () => setFulfillment(v === "RECOGER" ? "RECOGER" : "ENVIO"))}
+              Icon={PackageCheck}
+              error={fieldErrors["order-fulfillment"]}
+              options={[
+                { value: "RECOGER", title: "Recoger en tienda", detail: config.storeAddress ? displayAddress(config.storeAddress) : "En la tienda" },
+                config.zones.some((z) => z.points.length > 0)
+                  ? { value: "ENVIO", title: "Envío", detail: "A tu casa o a un punto de entrega" }
+                  : { value: "ENVIO", title: "Envío a domicilio", detail: "Te lo llevamos" },
+              ]}
+            />
           )}
+          {fulfillment === "RECOGER" && <PickupInfo config={config} />}
+          {delivering && config.zones.length > 1 && (
+            <CheckoutChoice
+              id="order-zone"
+              title="¿En qué zona estás?"
+              value={zone?.id ?? ""}
+              onChoose={(v) => answer("order-zone", () => setZoneId(v))}
+              Icon={MapPin}
+              error={fieldErrors["order-zone"]}
+              options={config.zones.map((z) => ({
+                value: z.id,
+                title: z.name,
+                detail: `${z.area ? `${z.area} · ` : ""}${z.fee === 0 ? "Envío gratis" : `Envío ${formatStorePrice(z.fee)}`}`,
+              }))}
+            />
+          )}
+          {zone && (places.length > 1 || !atHome) && (
+            <CheckoutChoice
+              key={`lugar-${zone.id}`}
+              id="order-place"
+              title={zone.homeDelivery ? "¿Dónde te lo entregamos?" : "Punto de entrega"}
+              value={place}
+              onChoose={(v) => answer("order-place", () => setPlace(v))}
+              Icon={MapPin}
+              error={fieldErrors["order-place"]}
+              options={places.map((p) =>
+                p === HOME ? { value: p, title: "En mi domicilio", detail: "Te lo llevamos hasta tu puerta" } : { value: p, title: p, detail: "Punto de entrega" }
+              )}
+            />
+          )}
+          {place && days.length > 0 && (
+            <CheckoutChoice
+              key={`dia-${zone?.id}`}
+              id="order-date"
+              title={atHome ? "¿Qué día te lo llevamos?" : "¿Qué día lo recoges?"}
+              value={day?.date ?? ""}
+              onChoose={(v) => answer("order-date", () => setDeliveryDate(v))}
+              Icon={CalendarDays}
+              columns
+              error={fieldErrors["order-date"]}
+              options={days.map((d) => {
+                // "Hoy" / "jueves 24 de diciembre", o "Lunes" / "28 de diciembre".
+                const text = formatDeliveryDate(d.date, config.today);
+                const [first, rest] = text.includes(", ")
+                  ? text.split(", ")
+                  : [text.slice(0, text.indexOf(" ")), text.slice(text.indexOf(" ") + 1)];
+                return { value: d.date, title: sentenceCase(first), detail: rest };
+              })}
+            />
+          )}
+          {place && day && times.length > 0 && (
+            <CheckoutChoice
+              key={`hora-${zone?.id}-${day.date}`}
+              id="order-time"
+              title="¿A qué hora?"
+              value={time}
+              onChoose={(v) => answer("order-time", () => setDeliveryTime(v))}
+              Icon={Clock}
+              columns
+              error={fieldErrors["order-time"]}
+              options={times.map((t) => ({ value: t, title: `De ${formatTimeSlot(t)}` }))}
+            />
+          )}
+        </div>
+      )}
 
-          <section aria-label="Tus datos" className={cn(PANEL, "gap-3.5")}>
-            <div className="flex flex-col gap-1.5">
-              <PdpLabel htmlFor="order-phone" className={LABEL}>
-                Tu WhatsApp
-              </PdpLabel>
-              <input
-                {...field("order-phone")}
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel-national"
-                placeholder="10 dígitos"
-                maxLength={20}
-                value={phone}
-                onChange={(e) => {
-                  setPhone(e.target.value);
-                  corrected("order-phone");
-                }}
-                className={INPUT}
-              />
-              <PdpFieldError id="order-phone-error" live={false}>{fieldErrors["order-phone"]}</PdpFieldError>
-              <p className="text-base leading-5 text-pdp-text-2">Guardamos tu carrito con este número, por si no lo terminas.</p>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <PdpLabel htmlFor="order-name" className={LABEL}>
-                Tu nombre
-              </PdpLabel>
-              <input
-                {...field("order-name")}
-                autoComplete="name"
-                maxLength={80}
-                value={name}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  corrected("order-name");
-                }}
-                className={INPUT}
-              />
-              <PdpFieldError id="order-name-error" live={false}>{fieldErrors["order-name"]}</PdpFieldError>
-            </div>
-            {fulfillment === "ENVIO" && (
-              <>
-                <div className="flex flex-col gap-1.5">
-                  <PdpLabel htmlFor="order-address" className={LABEL}>
-                    Calle, número y colonia
-                  </PdpLabel>
-                  <input
-                    {...field("order-address")}
-                    autoComplete="street-address"
-                    maxLength={addressRoom(hint)}
-                    value={street}
-                    onChange={(e) => {
-                      setStreet(e.target.value);
-                      corrected("order-address");
-                    }}
-                    className={INPUT}
-                  />
-                  <PdpFieldError id="order-address-error" live={false}>{fieldErrors["order-address"]}</PdpFieldError>
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <PdpLabel htmlFor="order-hint" className={LABEL}>
-                    ¿Cómo llegamos? (opcional)
-                  </PdpLabel>
-                  <input
-                    id="order-hint"
-                    autoComplete="off"
-                    maxLength={addressRoom(street)}
-                    placeholder="Portón verde, tocar fuerte"
-                    value={hint}
-                    onChange={(e) => setHint(e.target.value)}
-                    className={INPUT}
-                  />
-                </div>
-                {zone && config.zones.length === 1 && (
-                  <p className="text-base text-pdp-text-2">
-                    Entregamos en {zone.name}
-                    {zone.area ? ` (${zone.area})` : ""}.
-                  </p>
-                )}
-              </>
-            )}
-            <details>
-              <summary className={FOLD}>Agregar una nota</summary>
-              <div className="flex flex-col gap-1.5 pb-1">
-                <PdpLabel htmlFor="order-notes" className="sr-only">
-                  Nota para tu pedido
+      {step === "datos" && (
+        <section aria-label="Tus datos" className={cn(PANEL, "gap-3.5")}>
+          <div className="flex flex-col gap-1.5">
+            <PdpLabel htmlFor="order-phone" className={LABEL}>
+              Tu WhatsApp
+            </PdpLabel>
+            <input
+              {...field("order-phone")}
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel-national"
+              placeholder="10 dígitos"
+              maxLength={20}
+              value={phone}
+              onChange={(e) => {
+                setPhone(e.target.value);
+                corrected("order-phone");
+              }}
+              className={INPUT}
+            />
+            <PdpFieldError id="order-phone-error" live={false}>{fieldErrors["order-phone"]}</PdpFieldError>
+            <p className="text-base leading-5 text-pdp-text-2">Guardamos tu carrito con este número, por si no lo terminas.</p>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <PdpLabel htmlFor="order-name" className={LABEL}>
+              Tu nombre
+            </PdpLabel>
+            <input
+              {...field("order-name")}
+              autoComplete="name"
+              maxLength={80}
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                corrected("order-name");
+              }}
+              className={INPUT}
+            />
+            <PdpFieldError id="order-name-error" live={false}>{fieldErrors["order-name"]}</PdpFieldError>
+          </div>
+          {delivering && atHome && (
+            <>
+              <div className="flex flex-col gap-1.5">
+                <PdpLabel htmlFor="order-address" className={LABEL}>
+                  Calle, número y colonia
                 </PdpLabel>
-                <input id="order-notes" maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} className={INPUT} />
+                <input
+                  {...field("order-address")}
+                  autoComplete="street-address"
+                  maxLength={addressRoom(hint)}
+                  value={street}
+                  onChange={(e) => {
+                    setStreet(e.target.value);
+                    corrected("order-address");
+                  }}
+                  className={INPUT}
+                />
+                <PdpFieldError id="order-address-error" live={false}>{fieldErrors["order-address"]}</PdpFieldError>
               </div>
-            </details>
-            <div aria-hidden="true" className="absolute -left-[10000px] h-px w-px overflow-hidden">
-              <label htmlFor="order-website">No llenar</label>
-              <input id="order-website" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
+              <div className="flex flex-col gap-1.5">
+                <PdpLabel htmlFor="order-hint" className={LABEL}>
+                  ¿Cómo llegamos? (opcional)
+                </PdpLabel>
+                <input
+                  id="order-hint"
+                  autoComplete="off"
+                  maxLength={addressRoom(street)}
+                  placeholder="Portón verde, tocar fuerte"
+                  value={hint}
+                  onChange={(e) => setHint(e.target.value)}
+                  className={INPUT}
+                />
+              </div>
+              {zone && config.zones.length === 1 && (
+                <p className="text-base text-pdp-text-2">
+                  Entregamos en {zone.name}
+                  {zone.area ? ` (${zone.area})` : ""}.
+                </p>
+              )}
+            </>
+          )}
+          <details>
+            <summary className={FOLD}>Agregar una nota</summary>
+            <div className="flex flex-col gap-1.5 pb-1">
+              <PdpLabel htmlFor="order-notes" className="sr-only">
+                Nota para tu pedido
+              </PdpLabel>
+              <input id="order-notes" maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} className={INPUT} />
+            </div>
+          </details>
+          <div aria-hidden="true" className="absolute -left-[10000px] h-px w-px overflow-hidden">
+            <label htmlFor="order-website">No llenar</label>
+            <input id="order-website" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
+          </div>
+        </section>
+      )}
+
+      {step === "pago" && (
+        <>
+          <section aria-label="Entrega" className={cn(PANEL, "gap-3")} data-testid="pedir-entrega">
+            {fulfillment === "RECOGER" ? (
+              <PickupInfo config={config} />
+            ) : (
+              <div className="flex flex-col gap-1 text-[17px] leading-6">
+                <p className="break-words font-semibold">{atHome ? joinAddress(street, hint) : `Punto de entrega: ${place}`}</p>
+                {zone && <p className="text-pdp-text-2">{zone.name}</p>}
+                {when && <p>{when}</p>}
+              </div>
+            )}
+            <p className="break-words border-t border-pdp-border pt-3 text-[17px] leading-6">
+              {name.trim()} · {phone.trim()}
+            </p>
+            <div className="flex flex-wrap gap-x-5">
+              {choosesDelivery && (
+                <Link href={ORDER_STEP_HREF.entrega} className={CHANGE}>
+                  Cambiar entrega
+                </Link>
+              )}
+              <Link href={ORDER_STEP_HREF.datos} className={CHANGE}>
+                Cambiar mis datos
+              </Link>
             </div>
           </section>
-        </div>
 
-        <div className="flex min-w-0 flex-col gap-4">
           <section aria-label="Resumen" className={cn(PANEL, "gap-3.5")}>
             <ItemThumbs items={items} />
             <PointsStrip points={points} loginHref="/cuenta/entrar?volver=pedir" onToggle={togglePoints} />
@@ -738,7 +849,7 @@ export function StoreCheckout({
                   <dd className="font-bold">{points.pending ? "Calculando…" : `−${formatStorePrice(discount)}`}</dd>
                 </div>
               )}
-              {fulfillment === "ENVIO" && (
+              {delivering && (
                 <div className="flex justify-between gap-3.5">
                   <dt>Envío</dt>
                   <dd className="font-bold">{shipping === null ? "Según tu zona" : shipping === 0 ? "Gratis" : formatStorePrice(shipping)}</dd>
@@ -815,7 +926,7 @@ export function StoreCheckout({
               <input
                 {...field("order-privacy")}
                 type="checkbox"
-                className="!h-7 !w-7 flex-shrink-0 scroll-mb-36"
+                className="!h-7 !w-7 flex-shrink-0 scroll-mb-44"
                 checked={privacyAccepted}
                 onChange={(e) => {
                   setPrivacyAccepted(e.target.checked);
@@ -836,24 +947,58 @@ export function StoreCheckout({
             <PdpFieldError id="order-privacy-error" live={false}>{fieldErrors["order-privacy"]}</PdpFieldError>
           </div>
 
-          {errorBox}
-          {/* En el celular va fijo abajo; el espacio lo deja el pb-32 del formulario. */}
-          <div className="max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-20 max-md:border-t max-md:border-pdp-border max-md:bg-pdp-bg max-md:px-4 max-md:pb-[max(1rem,env(safe-area-inset-bottom))] max-md:pt-3">
-            <button type="submit" className={cartPrimaryButton}>
-              {payOnline ? "Ir a pagar" : "Hacer pedido"}
-              {totalText && ` · ${totalText}`}
+        </>
+      )}
+
+      {errorBox}
+      {/* En el celular va fijo abajo; el espacio lo deja el pb-40 del formulario. */}
+      <div className="flex flex-col gap-2 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-20 max-md:border-t max-md:border-pdp-border max-md:bg-pdp-bg max-md:px-4 max-md:pb-[max(1rem,env(safe-area-inset-bottom))] max-md:pt-3">
+        {step === "pago" ? (
+          <button type="submit" className={cartPrimaryButton}>
+            {payOnline ? "Ir a pagar" : "Hacer pedido"}
+            {totalText && ` · ${totalText}`}
+          </button>
+        ) : (
+          <>
+            <p className="flex items-baseline justify-between text-base" data-testid="pedir-avance">
+              <span>{shipping === null ? "Total sin envío" : "Total"}</span>
+              <b className="text-xl tabular-nums">{couponPending ? "…" : formatStorePrice(total)}</b>
+            </p>
+            <button type="submit" data-continuar="" className={cartPrimaryButton}>
+              Continuar
             </button>
-          </div>
-        </div>
+          </>
+        )}
       </div>
     </form>
   );
 }
 
+// Dónde y a qué hora se recoge.
+function PickupInfo({ config }: { config: StoreCheckoutConfig }) {
+  return (
+    <div className="flex flex-col gap-1 text-[17px] leading-6">
+      <p>
+        Recoges en tienda
+        {config.storeAddress && (
+          <>
+            :{" "}
+            <a href={mapsUrl(config.storeAddress)} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+              {displayAddress(config.storeAddress)}
+            </a>
+          </>
+        )}
+      </p>
+      {config.storeHours && <p className="text-pdp-text-2">Horario: {config.storeHours}</p>}
+    </div>
+  );
+}
+
+const CHANGE = "inline-flex min-h-11 items-center text-base font-semibold underline underline-offset-4";
 const PANEL = "flex flex-col rounded-pdp-panel bg-pdp-surface p-5";
 const LABEL = "text-[17px] font-semibold";
 // scroll-mb: al enfocarlo no queda debajo del botón fijo del celular.
-const INPUT = cn(pdpInput, "h-[58px] scroll-mb-36 border-2 text-[19px] font-medium");
+const INPUT = cn(pdpInput, "h-[58px] scroll-mb-44 border-2 text-[19px] font-medium");
 const FOLD =
   "inline-flex min-h-11 cursor-pointer list-none items-center text-base font-semibold underline underline-offset-4 [&::-webkit-details-marker]:hidden";
 
@@ -861,14 +1006,13 @@ function ItemThumbs({ items }: { items: CartItem[] }) {
   return (
     <ul aria-label="Productos de tu pedido" className="flex flex-wrap gap-2.5">
       {items.map(({ line, variant }) => (
-        <li key={variant.id} className={cn("relative flex h-[66px] w-[66px] items-center justify-center rounded-2xl", tintClass(variant.tint))}>
+        <li key={variant.id} className={cn("relative flex h-[66px] w-[66px] items-center justify-center rounded-2xl [&>img]:rounded-2xl", tintClass(variant.tint))}>
           <span className="sr-only">
             {line.quantity} × {variant.productName}
             {hasVariantName(variant.variantName) && ` · ${variant.variantName}`}
           </span>
           {variant.imageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={variant.imageUrl} alt="" width={66} height={66} className="h-full w-full object-contain p-1.5 mix-blend-multiply" />
+            <ProductPhoto url={variant.imageUrl} cutout={variant.cutoutUrl} width={66} height={66} pad="p-1.5" />
           ) : (
             <PawPrint className="h-7 w-7 text-pdp-text-2" strokeWidth={2} aria-hidden="true" />
           )}
@@ -897,7 +1041,8 @@ async function quoteCoupon(code: string, items: { variantId: string; quantity: n
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ code, items }),
     });
-    const data = (await res.json()) as { ok: boolean; error?: string } & AppliedCoupon;
+    const data = await readDiscountReply<{ ok: boolean; error?: string } & AppliedCoupon>(res);
+    if (!data) return { error: DISCOUNT_UNAVAILABLE };
     if (data.ok) return { code: data.code, label: data.label, discount: data.discount };
     return { error: data.error ?? "No se pudo calcular tu descuento." };
   } catch {

@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { categoryHref, piecesLabel } from "@/lib/store-look";
 import type { StoreCategoryLink } from "@/lib/online-store";
 import { useHydrateStoreCart, useStoreCartCount } from "./store-cart";
-import { useHydrateStoreFavorites } from "./store-favorites";
+import { useHydrateStoreFavorites, useStoreFavorites } from "./store-favorites";
 import { CARD_CODE_KEY } from "./install-card-hint";
 import { CartPill } from "./cart-pill";
 import { useCartFlyCount } from "./cart-fly";
@@ -23,6 +23,23 @@ const NAV_CATEGORIES = 5;
 // En producto, carrito y pedir manda el botón principal: sin barra de abajo.
 function hidesTabs(pathname: string) {
   return pathname.startsWith("/tienda/producto") || pathname.startsWith("/tienda/carrito");
+}
+
+const favoritesLabel = (n: number) => (n === 0 ? "Favoritos" : n === 1 ? "Favoritos: 1 producto" : `Favoritos: ${n} productos`);
+
+// Circulito con la cantidad, igual en Favoritos y en Carrito.
+function CountBadge({ count, className }: { count: number; className: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "absolute h-[22px] min-w-[22px] rounded-full bg-pdp-error px-1.5 text-center text-sm font-bold leading-[22px] text-pdp-surface",
+        className
+      )}
+    >
+      {count}
+    </span>
+  );
 }
 
 // "Mi tarjeta": con sesión, a la cuenta; si en este celular ya se abrió una
@@ -56,6 +73,7 @@ export function StoreNav({
   useHydrateStoreFavorites(signedIn);
   const cardHref = useCardHref(signedIn);
   const pathname = usePathname();
+  const favorites = useStoreFavorites((s) => s.ids.length);
   const round = "inline-flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full";
 
   return (
@@ -81,8 +99,9 @@ export function StoreNav({
         </Link>
       )}
       {storeEnabled && (
-        <Link href={FAVORITES_HREF} aria-label="Favoritos" className={cn(round, "hidden md:inline-flex")}>
+        <Link href={FAVORITES_HREF} aria-label={favoritesLabel(favorites)} className={cn(round, "relative hidden md:inline-flex")}>
           <Heart className="h-[22px] w-[22px]" strokeWidth={2} aria-hidden="true" />
+          {favorites > 0 && <CountBadge count={favorites} className="right-0 top-0" />}
         </Link>
       )}
       <Link href={cardHref} aria-label="Mi tarjeta de puntos" className={cn(round, storeEnabled && "hidden md:inline-flex")}>
@@ -139,6 +158,7 @@ export function StoreTabBar({ signedIn }: { signedIn: boolean }) {
   const cardHref = useCardHref(signedIn);
   const count = useStoreCartCount();
   const flown = useCartFlyCount();
+  const saved = useStoreFavorites((s) => s.ids.length);
   if (hidesTabs(pathname)) return null;
 
   const store = pathname === "/tienda";
@@ -163,9 +183,10 @@ export function StoreTabBar({ signedIn }: { signedIn: boolean }) {
         <Search {...icon} />
         Buscar
       </Link>
-      <Link href={FAVORITES_HREF} aria-current={current(favorites)} className={tab}>
+      <Link href={FAVORITES_HREF} aria-label={favoritesLabel(saved)} aria-current={current(favorites)} className={tab}>
         <Heart {...icon} />
         Favoritos
+        {saved > 0 && <CountBadge count={saved} className="left-[54%] top-0.5" />}
       </Link>
       <Link href={cardHref} aria-label="Mi tarjeta de puntos" aria-current={current(card)} className={tab}>
         <CreditCard {...icon} />
@@ -180,11 +201,7 @@ export function StoreTabBar({ signedIn }: { signedIn: boolean }) {
         <span key={flown} className={cn("flex flex-col items-center gap-[3px]", flown > 0 && "pdp-brinca")}>
           <ShoppingBag {...icon} />
           Carrito
-          {count > 0 && (
-            <span className="absolute left-[54%] top-0.5 h-[22px] min-w-[22px] rounded-full bg-pdp-error px-1.5 text-center text-sm font-bold leading-[22px] text-pdp-surface">
-              {count}
-            </span>
-          )}
+          {count > 0 && <CountBadge count={count} className="left-[54%] top-0.5" />}
         </span>
       </Link>
     </nav>

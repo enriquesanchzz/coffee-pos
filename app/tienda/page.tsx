@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getBusinessSettings } from "@/lib/settings";
-import { getStoreCatalog, getStoreCollections } from "@/lib/online-store";
+import { getStoreCatalog, getStoreCategoryPhotos, getStoreCollections } from "@/lib/online-store";
 import { contactWhatsApp, fulfillmentPhrase, storeFacts } from "@/lib/store-text";
 import { isOnlinePaymentReady } from "@/lib/clip";
 import { getLoyaltyInfo } from "@/lib/loyalty-info";
@@ -94,7 +94,7 @@ export default async function TiendaPage({ searchParams }: Props) {
   }
   if (!settings.storeOpen) redirect("/registro");
   const origin = publicSiteOrigin();
-  const [products, collections, me, banners, params, onlinePayment, loyaltyInfo] = await Promise.all([
+  const [products, collections, me, banners, params, onlinePayment, loyaltyInfo, categoryPhotos] = await Promise.all([
     getStoreCatalog(),
     getStoreCollections(settings.storeGiftMaxPrice),
     getSignedInCustomer(),
@@ -102,6 +102,7 @@ export default async function TiendaPage({ searchParams }: Props) {
     searchParams,
     isOnlinePaymentReady(),
     getLoyaltyInfo(settings),
+    getStoreCategoryPhotos(),
   ]);
   const wallet = me ? await getWalletSummary(prisma, me.id) : null;
 
@@ -144,6 +145,7 @@ export default async function TiendaPage({ searchParams }: Props) {
           banners={banners.banners}
           bannerSeconds={banners.seconds}
           facts={storeFacts(settings, onlinePayment)}
+          categoryPhotos={categoryPhotos}
           points={wallet ? wallet.units.reduce((sum, u) => sum + u.points, 0) : null}
           whatsapp={contactWhatsApp(settings)?.digits ?? null}
         />

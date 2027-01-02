@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { PUBLIC_PORT } from "../playwright.config";
-import { addFromProduct, db, onlyDeliveryZone, openFold } from "./helpers";
+import { addFromProduct, db, onlyDeliveryZone, openFold, chooseDelivery, continueOrder } from "./helpers";
 
 // Rediseño, fase 14: ficha del producto, "Agregado", cajón y carrito.
 const PUBLIC = `http://127.0.0.1:${PUBLIC_PORT}`;
@@ -82,9 +82,9 @@ test("ficha: frase, nombre como h1, 3 puntos y lo demás plegado", async ({ page
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(N.cama);
   await expect(page.getByRole("list", { name: "Lo más importante" }).getByRole("listitem")).toHaveCount(3);
   await expect(page.getByRole("button", { name: "Lo quiero · $200" })).toBeInViewport();
-  await expect(page.getByText("Suave y firme.")).toBeHidden();
-  await openFold(page, "Más detalles");
+  await expect(page.getByText("Funda lavable")).toBeHidden();
   await expect(page.getByText("Suave y firme.")).toBeVisible();
+  await openFold(page, "Más detalles");
   // El cuarto punto no se pierde.
   await expect(page.getByText("Funda lavable")).toBeVisible();
   await openFold(page, "Entrega y pago");
@@ -164,16 +164,20 @@ test("el total del carrito es el que cobra el servidor", async ({ page }) => {
   await page.goto(`${PUBLIC}/tienda/carrito`);
   await expect(page.getByTestId("carrito-total")).toHaveText("Total con envío$315");
   await page.getByRole("button", { name: "Pedir" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Tu pedido" })).toBeFocused();
-  await page.getByRole("radio", { name: /Envío a domicilio/ }).check();
+  await expect(page.getByRole("heading", { level: 1, name: "¿Cómo lo quieres recibir?" })).toBeFocused();
+  await chooseDelivery(page, /Envío a domicilio/);
   await page.getByLabel("Tu nombre").fill(`Cliente F14 ${STAMP}`);
-  // "Atrás" regresa al carrito y no se pierde lo escrito.
+  // "Atrás" regresa paso por paso hasta el carrito y no se pierde lo escrito.
+  await page.goBack();
+  await expect(page.getByTestId("order-fulfillment-elegido")).toContainText("Envío a domicilio");
   await page.goBack();
   await expect(page.getByRole("heading", { level: 1, name: "Tu carrito" })).toBeVisible();
   await page.getByRole("button", { name: "Pedir" }).click();
+  await continueOrder(page);
   await expect(page.getByLabel("Tu nombre")).toHaveValue(`Cliente F14 ${STAMP}`);
   await page.getByLabel("Tu WhatsApp").fill(`38${STAMP}0`);
   await page.getByLabel("Calle, número y colonia").fill("Calle 14");
+  await continueOrder(page);
   await page.getByLabel(/Acepto el/).check();
   await page.getByRole("button", { name: "Hacer pedido" }).click();
   await page.waitForURL(/\/tienda\/pedido\/[a-z0-9]+$/);
@@ -208,7 +212,7 @@ test("accesibilidad: ficha, Agregado, cajón, carrito y vacío sin faltas", asyn
     await expect(page.getByRole("heading", { name: "Tu carrito tiene hambre" })).toBeVisible();
     await check(`vacío ${width}`);
     await goProduct(page, "cama");
-    for (const fold of ["Más detalles", "Entrega y pago", "Cambios"]) await openFold(page, fold);
+    for (const fold of ["Más detalles", "Entrega y pago"]) await openFold(page, fold);
     await check(`ficha ${width}`);
     const panel = await addFromProduct(page);
     await expect(panel.getByTestId("barra-envio")).toBeVisible();
@@ -219,7 +223,7 @@ test("accesibilidad: ficha, Agregado, cajón, carrito y vacío sin faltas", asyn
     await expect(page.getByTestId("carrito-total")).toBeVisible();
     await check(`carrito ${width}`);
     await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
-    await expect(page.getByRole("heading", { name: "Tu pedido" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "¿Cómo lo quieres recibir?" })).toBeVisible();
     await check(`pedir ${width}`);
   }
 });

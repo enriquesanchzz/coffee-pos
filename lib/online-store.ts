@@ -11,8 +11,9 @@ import { type GarmentMeasures } from "./store-sheet";
 import { deliveryFeeFor } from "./delivery-zones-shared";
 import { activeFlashOffers, type FlashOffer } from "./flash-offers";
 import { flashPrice } from "./flash-sales-shared";
-import { zoneDeliveryDates } from "./delivery-schedule";
-import { formatDeliveryDate } from "./delivery-schedule-shared";
+import { zoneDeliveryDays } from "./delivery-schedule";
+import { photoCutouts } from "./photo-cutouts";
+import { formatDeliveryDate, pointAddress } from "./delivery-schedule-shared";
 import { kitComponentsByVariant, kitsContaining, type KitPiece } from "./kit-pieces";
 import { kitAvailability, pieceDemand } from "./kits-shared";
 import { storeComingSoon, storeOpenNow } from "./store-launch";
@@ -103,6 +104,9 @@ export type StoreProduct = {
   imageUrl: string | null;
   // Galería completa (la principal primero).
   images: string[];
+  // Fotos sin fondo (lib/photo-cutouts.ts): original → recorte. Las que no
+  // están se ven completas.
+  cutouts?: Record<string, string>;
   description: string | null;
   // Frase de la portada (Product.tagline); null = se usa el nombre.
   tagline: string | null;
@@ -470,6 +474,32 @@ async function ratingsByProduct(productIds: string[]) {
   return new Map(rows.map((r) => [r.productId, { average: Math.round((r._avg.rating ?? 0) * 10) / 10, count: r._count._all }]));
 }
 
+async function withCutouts(products: StoreProduct[]): Promise<StoreProduct[]> {
+  const cutouts = await photoCutouts(
+    products.flatMap((p) => p.images),
+    products.map((p) => p.imageUrl)
+  );
+  if (cutouts.size === 0) return products;
+  return products.map((p) => {
+    const own = p.images.flatMap((url) => (cutouts.has(url) ? [[url, cutouts.get(url)!]] : []));
+    return own.length > 0 ? { ...p, cutouts: Object.fromEntries(own) } : p;
+  });
+}
+
+// Foto elegida a mano de cada categoría principal (Productos → categoría),
+// por nombre. Sin foto, la tienda usa la de su primer producto.
+export type StoreCategoryPhotos = Record<string, { imageUrl: string; cutoutUrl: string | null }>;
+
+export async function getStoreCategoryPhotos(): Promise<StoreCategoryPhotos> {
+  const categories = await prisma.productCategory.findMany({
+    where: { businessUnit: "PET_SHOP", parentId: null, imageUrl: { not: null } },
+    select: { name: true, imageUrl: true },
+  });
+  const urls = categories.map((c) => c.imageUrl);
+  const cutouts = await photoCutouts(urls, urls);
+  return Object.fromEntries(categories.map((c) => [c.name, { imageUrl: c.imageUrl!, cutoutUrl: cutouts.get(c.imageUrl!) ?? null }]));
+}
+
 export async function getStoreCatalog(): Promise<StoreProduct[]> {
   const products = await prisma.product.findMany({
     where: STORE_PRODUCT_WHERE,
@@ -484,7 +514,7 @@ export async function getStoreCatalog(): Promise<StoreProduct[]> {
     ratingsByProduct(products.map((p) => p.id)),
   ]);
   return withFlashOffers(
-    toStoreProducts(products, available, tints, sold).map((p) => (ratings.has(p.id) ? { ...p, rating: ratings.get(p.id) } : p))
+    (await withCutouts(toStoreProducts(products, available, tints, sold))).map((p) => (ratings.has(p.id) ? { ...p, rating: ratings.get(p.id) } : p))
   );
 }
 
@@ -499,7 +529,7 @@ export async function getStoreProduct(productId: string): Promise<StoreProduct |
     categoryTints(),
     product.isKit ? kitComponentsByVariant(prisma, product.variants.slice(0, 1).map((v) => v.id)) : null,
   ]);
-  const result = (await withFlashOffers(toStoreProducts([product], available, tints)))[0] ?? null;
+  const result = (await withFlashOffers(await withCutouts(toStoreProducts([product], available, tints))))[0] ?? null;
   const pieces = kits?.get(product.variants[0]?.id ?? "");
   return result && pieces ? { ...result, kitPieces: pieces.map((p) => ({ label: p.label, quantity: p.quantity })) } : result;
 }
@@ -511,10 +541,12 @@ export async function getStoreVariants(variantIds: string[]) {
     where: { id: { in: variantIds.slice(0, 50) }, ...STORE_VARIANT_WHERE, product: STORE_PRODUCT_WHERE },
     include: { product: true },
   });
-  const [available, tints, offers] = await Promise.all([
+  const photos = variants.map((v) => v.product.imageUrl);
+  const [available, tints, offers, cutouts] = await Promise.all([
     availableByVariant(prisma, variants),
     categoryTints(),
     activeFlashOffers(prisma, [...new Set(variants.map((v) => v.productId))]),
+    photoCutouts(photos, photos),
   ]);
   return variants.map((v) => {
     const offer = offers.get(v.productId);
@@ -527,6 +559,7 @@ export async function getStoreVariants(variantIds: string[]) {
       productName: v.product.name,
       variantName: v.name,
       imageUrl: v.product.imageUrl,
+      cutoutUrl: cutouts.get(v.product.imageUrl ?? "") ?? null,
       tint: tints.get(v.product.categoryId) ?? 0,
       price: withFlash,
       ...(withFlash < price ? { listPrice: price } : {}),
@@ -795,6 +828,10 @@ export type PlaceOrderInput = {
   // Día de entrega "YYYY-MM-DD" si la zona tiene días de reparto
   // (lib/delivery-schedule-shared.ts).
   deliveryDate?: string;
+  // Horario "10:00-12:00" si la zona los tiene, y punto de entrega si lo
+  // recibe ahí y no en su domicilio.
+  deliveryTime?: string;
+  deliveryPoint?: string;
   notes?: string;
   privacyAccepted: boolean;
   // EN_LINEA: paga con Clip antes de que se prepare (lib/online-payments.ts).
@@ -861,37 +898,59 @@ export async function placeOnlineOrder(
   const fulfillment = input.fulfillment;
   if (fulfillment !== "RECOGER" && fulfillment !== "ENVIO") throw new OrderError("Elige cómo recibir tu pedido.");
   if (fulfillment === "RECOGER" && !branch.storePickupEnabled) throw new OrderError("Por ahora no hay recoger en tienda.");
-  let zone: { id: string; name: string; fee: Prisma.Decimal; freeFrom: Prisma.Decimal | null; deliveryDays: number[] } | null = null;
+  let zone: { id: string; name: string; fee: Prisma.Decimal; freeFrom: Prisma.Decimal | null } | null = null;
   let deliveryDate: string | null = null;
+  let deliveryTime: string | null = null;
+  let deliveryPoint: string | null = null;
   if (fulfillment === "ENVIO") {
     const zones = branch.storeDeliveryEnabled
       ? await prisma.deliveryZone.findMany({
           where: { branchId: DEFAULT_BRANCH_ID, isActive: true },
-          select: { id: true, name: true, fee: true, freeFrom: true, deliveryDays: true },
+          select: {
+            id: true,
+            name: true,
+            fee: true,
+            freeFrom: true,
+            deliveryDays: true,
+            homeDelivery: true,
+            deliveryPoints: true,
+            timeSlots: true,
+          },
         })
       : [];
     if (zones.length === 0) throw new OrderError("Por ahora no hay envío a domicilio.");
-    zone =
+    const chosen =
       typeof input.deliveryZoneId === "string" && input.deliveryZoneId
         ? (zones.find((z) => z.id === input.deliveryZoneId) ?? null)
         : zones.length === 1
           ? zones[0]
           : null;
-    if (!zone) {
+    if (!chosen) {
       throw new OrderError(
         input.deliveryZoneId ? "Ya no entregamos en esa zona. Elige otra." : "Elige tu zona de entrega."
       );
     }
     // Zona con días de reparto: el cliente elige uno de los próximos.
-    const dates = zoneDeliveryDates(zone.deliveryDays, branch.storeDeliveryCutoff);
-    if (dates.length > 0) {
+    zone = chosen;
+    if (typeof input.deliveryPoint === "string" && input.deliveryPoint) {
+      if (!chosen.deliveryPoints.includes(input.deliveryPoint)) throw new OrderError("Ese punto de entrega ya no está disponible. Elige otro.");
+      deliveryPoint = input.deliveryPoint;
+    } else if (!chosen.homeDelivery) throw new OrderError("Elige tu punto de entrega.");
+    const days = zoneDeliveryDays(chosen, branch.storeDeliveryCutoff);
+    if (days.length > 0) {
       if (typeof input.deliveryDate !== "string" || !input.deliveryDate) {
         throw new OrderError("Elige qué día quieres recibir tu pedido.");
       }
-      if (!dates.includes(input.deliveryDate)) {
+      const day = days.find((d) => d.date === input.deliveryDate);
+      if (!day) {
         throw new OrderError(
-          `Ya no podemos entregar ese día. El próximo día de entrega en ${zone.name} es el ${formatDeliveryDate(dates[0])}.`
+          `Ya no podemos entregar ese día. El próximo día de entrega en ${chosen.name} es el ${formatDeliveryDate(days[0].date)}.`
         );
+      }
+      if (day.times.length > 0) {
+        if (typeof input.deliveryTime !== "string" || !input.deliveryTime) throw new OrderError("Elige a qué hora quieres recibir tu pedido.");
+        if (!day.times.includes(input.deliveryTime)) throw new OrderError("Ese horario ya no está disponible. Elige otro.");
+        deliveryTime = input.deliveryTime;
       }
       deliveryDate = input.deliveryDate;
     }
@@ -905,7 +964,9 @@ export async function placeOnlineOrder(
     throw new OrderError(err instanceof Error ? err.message : "Revisa tu teléfono.");
   }
   if (!phone) throw new OrderError("Tu teléfono es obligatorio.");
-  const address = fulfillment === "ENVIO" ? cleanText(input.address, "La dirección de entrega", 300, true) : null;
+  const homeAddress =
+    fulfillment === "ENVIO" && !deliveryPoint ? cleanText(input.address, "La dirección de entrega", 300, true) : null;
+  const address = deliveryPoint ? pointAddress(deliveryPoint) : homeAddress;
   const notes = cleanText(input.notes, "Las notas", 300, false) || null;
   if (input.privacyAccepted !== true) throw new OrderError("Para pedir, acepta el aviso de privacidad.");
 
@@ -1008,7 +1069,7 @@ export async function placeOnlineOrder(
           if (!customer) {
             const now = new Date();
             customer = await tx.customer.create({
-              data: { name, phone, address, source: "WEB", privacyAcceptedAt: now },
+              data: { name, phone, address: homeAddress, source: "WEB", privacyAcceptedAt: now },
               select: { id: true },
             });
             await tx.loyaltyCard.create({ data: { customerId: customer.id } });
@@ -1033,6 +1094,8 @@ export async function placeOnlineOrder(
               deliveryZoneId: zone?.id ?? null,
               deliveryZoneName: zone?.name ?? null,
               deliveryDate,
+              deliveryTime,
+              deliveryPoint,
               notes,
               subtotal,
               deliveryFee,
@@ -1093,6 +1156,8 @@ export type OnlineOrderView = {
   deliveryZoneName: string | null;
   // Entrega programada y "no se pudo entregar" (lib/delivery-schedule-shared.ts).
   deliveryDate: string | null;
+  deliveryTime: string | null;
+  deliveryPoint: string | null;
   deliveryAttempts: number;
   deliveryFailedAt: string | null;
   deliveryFailReason: string | null;
@@ -1149,6 +1214,8 @@ export function toOrderView(order: Prisma.OnlineOrderGetPayload<{ include: typeo
     deliveryZoneId: order.deliveryZoneId,
     deliveryZoneName: order.deliveryZoneName,
     deliveryDate: order.deliveryDate,
+    deliveryTime: order.deliveryTime,
+    deliveryPoint: order.deliveryPoint,
     deliveryAttempts: order.deliveryAttempts,
     deliveryFailedAt: order.deliveryFailedAt?.toISOString() ?? null,
     deliveryFailReason: order.deliveryFailReason,

@@ -11,7 +11,15 @@ import { requirePermission } from "@/lib/permissions";
 import { deliveryAvailable, deliverySnapshot } from "@/lib/delivery-zones";
 import { DELIVERY_PRODUCT_ID, ensureDeliveryProduct } from "@/lib/online-store";
 import { FREE_FROM_MAX, ZONE_AREA_MAX, ZONE_FEE_MAX, ZONE_NAME_MAX } from "@/lib/delivery-zones-shared";
-import { isValidCutoff, normalizeDeliveryDays } from "@/lib/delivery-schedule-shared";
+import {
+  DELIVERY_POINT_MAX,
+  DELIVERY_POINTS_MAX,
+  isTimeSlot,
+  isValidCutoff,
+  normalizeDeliveryDays,
+  normalizeTimeSlots,
+  TIME_SLOTS_MAX,
+} from "@/lib/delivery-schedule-shared";
 
 // Administración → Envíos (lib/delivery-zones.ts): envío a domicilio
 // encendido o apagado y las zonas con su costo y su envío gratis.
@@ -79,6 +87,10 @@ export type SaveZoneInput = {
   // Envío gratis desde este subtotal; null = sin envío gratis en la zona.
   freeFrom?: number | null;
   deliveryDays?: number[];
+  // Sin mandarlos: a domicilio, sin puntos y sin horarios.
+  homeDelivery?: boolean;
+  deliveryPoints?: string[];
+  timeSlots?: string[];
 };
 
 export const saveDeliveryZone = safeAction(
@@ -93,6 +105,20 @@ export const saveDeliveryZone = safeAction(
     const deliveryDays = normalizeDeliveryDays(input.deliveryDays ?? []);
     const freeFrom = input.freeFrom == null ? null : money(input.freeFrom, "El envío gratis desde", FREE_FROM_MAX);
     if (freeFrom === 0) throw new Error("El envío gratis desde debe ser mayor a $0; déjalo vacío para no tenerlo.");
+    const homeDelivery = input.homeDelivery !== false;
+    const deliveryPoints = [...new Set((input.deliveryPoints ?? []).map((p) => p.replace(/\s+/g, " ").trim()).filter(Boolean))];
+    if (deliveryPoints.length > DELIVERY_POINTS_MAX) throw new Error(`Puedes poner hasta ${DELIVERY_POINTS_MAX} puntos de entrega.`);
+    if (deliveryPoints.some((p) => p.length > DELIVERY_POINT_MAX)) {
+      throw new Error(`Cada punto de entrega puede tener hasta ${DELIVERY_POINT_MAX} caracteres.`);
+    }
+    if (!homeDelivery && deliveryPoints.length === 0) {
+      throw new Error("Elige cómo se entrega: a domicilio, o agrega al menos un punto de entrega.");
+    }
+    if ((input.timeSlots ?? []).some((s) => !isTimeSlot(s))) throw new Error("Revisa los horarios: la hora final debe ser después de la inicial.");
+    const timeSlots = normalizeTimeSlots(input.timeSlots);
+    if (timeSlots.length > TIME_SLOTS_MAX) throw new Error(`Puedes poner hasta ${TIME_SLOTS_MAX} horarios.`);
+    if (timeSlots.length > 0 && deliveryDays.length === 0) throw new Error("Para ofrecer horarios, elige también los días de reparto.");
+    const delivery = { deliveryDays, homeDelivery, deliveryPoints, timeSlots };
 
     await prisma.$transaction(async (tx) => {
       const duplicate = await tx.deliveryZone.findFirst({
@@ -103,13 +129,13 @@ export const saveDeliveryZone = safeAction(
       if (input.id) {
         const zone = await tx.deliveryZone.findUnique({ where: { id: input.id } });
         if (!zone || zone.branchId !== DEFAULT_BRANCH_ID) throw new Error("No se encontró la zona.");
-        await tx.deliveryZone.update({ where: { id: zone.id }, data: { name, area: area || null, fee, freeFrom, deliveryDays } });
+        await tx.deliveryZone.update({ where: { id: zone.id }, data: { name, area: area || null, fee, freeFrom, ...delivery } });
         await tx.productVariant.update({ where: { id: zone.variantId }, data: { name, price: fee } });
       } else {
         await ensureDeliveryProduct(tx);
         const variant = await tx.productVariant.create({ data: { productId: DELIVERY_PRODUCT_ID, name, price: fee } });
         await tx.deliveryZone.create({
-          data: { branchId: DEFAULT_BRANCH_ID, name, area: area || null, fee, freeFrom, deliveryDays, variantId: variant.id },
+          data: { branchId: DEFAULT_BRANCH_ID, name, area: area || null, fee, freeFrom, ...delivery, variantId: variant.id },
         });
       }
     });

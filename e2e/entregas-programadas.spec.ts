@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { db, loginAdmin, onlyDeliveryZone, openOrder } from "./helpers";
+import { db, loginAdmin, onlyDeliveryZone, openOrder, continueOrder } from "./helpers";
 import { PUBLIC_PORT } from "../playwright.config";
 
 // Entregas programadas (lib/delivery-schedule-shared.ts): la zona tiene días
@@ -103,18 +103,23 @@ test("el cliente elige qué día recibe su pedido", async ({ page }) => {
     localStorage.setItem("pata-de-perro-carrito", JSON.stringify({ state: { lines: [{ variantId: id, quantity: 1 }] }, version: 0 }));
   }, variantId);
   await page.goto(`${PUBLIC}/tienda/carrito?pedir=1`);
-  await page.getByRole("radio", { name: /Envío a domicilio/ }).check();
-  const dates = page.getByRole("radiogroup", { name: "¿Qué día te lo llevamos?" });
-  await expect(dates.getByRole("radio")).toHaveCount(6);
-  await expect(dates.getByRole("radio").first()).toHaveAccessibleName(/^Mañana/);
+  await page.getByRole("button", { name: /Envío a domicilio/ }).click();
+  const dates = page.getByRole("group", { name: "¿Qué día te lo llevamos?" });
+  await expect(dates.getByRole("button")).toHaveCount(6);
+  await expect(dates.getByRole("button").first()).toHaveAccessibleName(/^Mañana/);
+  await continueOrder(page);
+  await expect(page.getByText("Elige qué día quieres recibir tu pedido.").first()).toBeVisible();
+  // Al elegir se cierran los demás días y el foco pasa a "Continuar".
+  await dates.getByRole("button").first().click();
+  await expect(dates).toHaveCount(0);
+  await expect(page.getByTestId("order-date-elegido")).toContainText("Mañana");
+  await expect(page.getByRole("button", { name: "Continuar" })).toBeFocused();
+  await continueOrder(page);
   await page.getByLabel("Tu nombre").fill(`Cliente Ruta ${STAMP}`);
   await page.getByLabel("Tu WhatsApp").fill(PHONE);
   await page.getByLabel("Calle, número y colonia").fill("Calle Ruta 9");
+  await continueOrder(page);
   await page.getByLabel(/Acepto el/).check();
-  await page.getByRole("button", { name: "Hacer pedido" }).click();
-  await expect(page.getByText("Elige qué día quieres recibir tu pedido.").first()).toBeVisible();
-
-  await dates.getByRole("radio").first().check();
   await page.getByRole("button", { name: "Hacer pedido" }).click();
   await page.waitForURL(/\/tienda\/pedido\/[a-z0-9]+$/);
   await expect(page.getByTestId("pedido-fecha-entrega")).toContainText("Llega el mañana, ");

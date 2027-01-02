@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { createDiscountCode as createDiscountCodeAction, updateDiscountCode as updateDiscountCodeAction } from "@/actions/discounts";
+import { CodeCustomerPicker, type CodeCustomer } from "./code-customer-picker";
 import { discountTypeLabels, discountCategoryLabels } from "./enum-labels";
 import { withActionErrors } from "@/lib/action-result";
 import { zonedDateKey } from "@/lib/time";
@@ -17,6 +18,9 @@ import { useToast } from "@/components/ui/toast";
 // Ver lib/action-result.ts: convierte {__actionError} de vuelta en Error.
 const createDiscountCode = withActionErrors(createDiscountCodeAction);
 const updateDiscountCode = withActionErrors(updateDiscountCodeAction);
+
+const ownerOf = (code: DiscountCodeListItem | null): CodeCustomer | null =>
+  code?.customerId ? { id: code.customerId, name: code.customerName ?? "Cliente" } : null;
 
 // Crea o edita un código de descuento — mismo diálogo para ambos casos,
 // mismo patrón que IngredientFormDialog (Inventario): montado de forma
@@ -42,6 +46,7 @@ export function DiscountCodeFormDialog({
   const [type, setType] = useState<DiscountType>((discountCode?.type as DiscountType) ?? "PORCENTAJE");
   const [value, setValue] = useState(discountCode ? String(discountCode.value) : "10");
   const [category, setCategory] = useState<DiscountCodeCategory | "">(discountCode?.category ?? "");
+  const [customer, setCustomer] = useState<CodeCustomer | null>(ownerOf(discountCode));
   const [expiresAt, setExpiresAt] = useState(
     discountCode?.expiresAt ? zonedDateKey(discountCode.expiresAt) : ""
   );
@@ -56,14 +61,22 @@ export function DiscountCodeFormDialog({
     setType((discountCode?.type as DiscountType) ?? "PORCENTAJE");
     setValue(discountCode ? String(discountCode.value) : "10");
     setCategory(discountCode?.category ?? "");
+    setCustomer(ownerOf(discountCode));
     setExpiresAt(discountCode?.expiresAt ? zonedDateKey(discountCode.expiresAt) : "");
     setIsActive(discountCode?.isActive ?? true);
     setError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, discountCode]);
 
+  const forCustomer = category === "CLIENTE_ESPECIFICO";
+
   function handleSave() {
     setError(null);
+    if (forCustomer && !customer && !locked) {
+      setError("Elige de qué cliente es el código.");
+      document.getElementById("discount-customer")?.focus();
+      return;
+    }
     startTransition(async () => {
       try {
         if (isEdit && discountCode) {
@@ -75,6 +88,7 @@ export function DiscountCodeFormDialog({
             value: Number(value) || 0,
             expiresAt: expiresAt || undefined,
             category: category || null,
+            customerId: forCustomer ? customer?.id : undefined,
             isActive,
           });
         } else {
@@ -85,6 +99,7 @@ export function DiscountCodeFormDialog({
             value: Number(value) || 0,
             expiresAt: expiresAt || undefined,
             category: category || null,
+            customerId: forCustomer ? customer?.id : undefined,
           });
         }
         onSaved();
@@ -155,9 +170,14 @@ export function DiscountCodeFormDialog({
           </Select>
         </div>
 
-        <div className="flex flex-col gap-1">
+        {(forCustomer || (locked && customer)) && (
+          <CodeCustomerPicker employeeId={employeeId} value={customer} onChange={setCustomer} disabled={locked} />
+        )}
+
+        <div className="flex min-w-0 flex-col gap-1">
           <Label htmlFor="discount-expires">Expira (opcional)</Label>
-          <Input id="discount-expires" type="date" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} />
+          {/* En iPhone el campo de fecha se sale del diálogo si no se le quita su ancho propio. */}
+          <Input id="discount-expires" type="date" className="min-w-0 max-w-full appearance-none" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} />
         </div>
 
         {isEdit && (

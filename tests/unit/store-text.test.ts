@@ -56,16 +56,15 @@ test("formas de pago y teléfonos", () => {
   assert.equal(displayPhone("123"), "123");
 });
 
-test("los tres datos de la portada salen de la configuración", () => {
-  const base = { storePickupEnabled: false, storeDeliveryEnabled: true, deliveryZones: [{ fee: 35 }], storeReturnDays: 7 };
+test("los datos de la portada salen de la configuración", () => {
+  const base = { storePickupEnabled: false, storeDeliveryEnabled: true, deliveryZones: [{ fee: 35 }] };
   const texts = (s: Partial<typeof base>, online = false) => storeFacts({ ...base, ...s }, online).map((f) => f.text);
-  assert.deepEqual(texts({}), ["Pagas al recibir", "A tu casa por $35", "7 días para cambiarlo"]);
+  assert.deepEqual(texts({}), ["Pagas al recibir", "A tu casa por $35"]);
   assert.equal(texts({ deliveryZones: [{ fee: 50 }, { fee: 35.5 }] })[1], "Envío desde $35.50");
   assert.equal(texts({ deliveryZones: [{ fee: 0 }] })[1], "Envío gratis");
-  assert.deepEqual(texts({ storeDeliveryEnabled: false, storePickupEnabled: true, storeReturnDays: 1 }), [
+  assert.deepEqual(texts({ storeDeliveryEnabled: false, storePickupEnabled: true }), [
     "Pagas al recoger",
     "Recoge en tienda",
-    "1 día para cambiarlo",
   ]);
   assert.equal(texts({}, true)[0], "Pagas en línea o al recibir");
 });

@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "./prisma";
-import { getStoreCatalog, type StoreProduct } from "./online-store";
+import { getStoreCatalog } from "./online-store";
 import { COMPLEMENT_DAYS, COMPLEMENT_LIMIT, coPurchaseCounts, pickComplements } from "./complements-shared";
 import { quickAddVariant } from "./store-look";
 import { sqlUtc } from "@/lib/sql-time";
@@ -8,9 +8,11 @@ import { sqlUtc } from "@/lib/sql-time";
 // Venta complementaria en la tienda en línea ("Los dos juntos" en el
 // producto y una sola sugerencia en el carrito). Sale de lo que la gente
 // compra junta: ventas completadas (caja y pedidos ya cobrados) y pedidos en
-// línea abiertos, de los últimos 180 días; si no alcanza, lo más vendido de
-// la misma categoría. Solo productos de la tienda con existencias.
+// línea abiertos, de los últimos 180 días
+// (si no alcanza, no se sugiere). Solo productos de la tienda con existencias.
 // Guía: docs/venta-complementaria.md.
+
+// Lo elegido a mano en Productos (Product.complementIds) va primero.
 
 // 15 min de caché (COMPLEMENT_CACHE_SECONDS lo cambia; las pruebas e2e usan 0).
 function cacheMs() {
@@ -49,21 +51,29 @@ async function pairs() {
   return cache.pairs;
 }
 
-export async function getStoreComplements(forIds: string[], options: { limit?: number; catalog?: StoreProduct[]; quickAdd?: boolean } = {}) {
+export async function getStoreComplements(forIds: string[], options: { limit?: number; quickAdd?: boolean } = {}) {
   const ids = Array.from(new Set(forIds)).slice(0, 30);
   if (ids.length === 0) return [];
-  const [catalog, together] = await Promise.all([options.catalog ?? getStoreCatalog(), pairs()]);
+  const [catalog, together, chosen] = await Promise.all([
+    getStoreCatalog(),
+    pairs(),
+    prisma.product.findMany({ where: { id: { in: ids } }, select: { id: true, complementIds: true } }),
+  ]);
+  const manualOf = new Map(chosen.map((p) => [p.id, p.complementIds]));
+  const manual = ids.flatMap((id) => manualOf.get(id) ?? []);
   const byId = new Map(catalog.map((p) => [p.id, p]));
   const picked = pickComplements({
     forIds: ids,
+    manual,
     pairs: together,
     limit: options.limit ?? COMPLEMENT_LIMIT,
     candidates: catalog.map((p) => ({
       id: p.id,
-      categoryKey: p.category,
       sold: p.sold,
-      // quickAdd: solo lo que se agrega con un toque (sin opciones que elegir).
-      available: options.quickAdd ? quickAddVariant(p) !== null : p.variants.some((v) => v.available > 0),
+      // quickAdd: solo lo que se agrega con un toque (sin opciones que
+      // elegir). Sin quickAdd, lo elegido a mano sale aunque tenga opciones.
+      available:
+        !options.quickAdd && manual.includes(p.id) ? p.variants.some((v) => v.available > 0) : quickAddVariant(p) !== null,
     })),
   });
   return picked.map((id) => byId.get(id)!).filter(Boolean);
