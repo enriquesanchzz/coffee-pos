@@ -54,7 +54,7 @@ El cliente usa **un** cupón o código al pedir en `/tienda/carrito`, y paga exa
 - **Base de datos:** migración `20270119100000_cupon_pedido_en_linea`. Solo agrega: `online_orders.discountCodeId` y `discountTotal`; `discount_codes.awaitsFirstSale` y `activatedBySaleId`.
 - **A mano en Windows:** agregar `api/tienda/cupon` al `path` de `C:\PataDePerro\tunel\config.yml` y reiniciar la tarea `PataDePerro-Tunel`. Sin esto, los descuentos no se calculan desde internet; lo demás funciona.
   - Señal: el cliente ve "Por ahora no podemos calcular descuentos en línea" (antes decía "No hay conexión y no pudimos calcular tu descuento").
-  - Para revisarlo, abre `https://patadeperro.club/api/tienda/cupon` en un navegador. Una página 404 del túnel, sin nada de la tienda, quiere decir que falta la ruta.
+  - Para revisarlo: `curl -i -X POST -H "content-type: application/json" -d "{}" https://patadeperro.club/api/tienda/cupon`. Un 404 vacío, sin `content-type`, es del túnel: falta la ruta. La tienda siempre contesta JSON.
 - **Regresar a la versión anterior:** antes, termina o cancela los pedidos abiertos con cupón. La versión anterior no conoce el descuento y los cobraría completos.
 - **Archivos:** `lib/discount-rules.ts`, `lib/online-store.ts`, `lib/online-order-price.ts`, `lib/welcome-coupon-activation.ts`, `app/api/tienda/cupon/route.ts`.
 - **Pruebas:** `tests/unit/cupones-pedido.test.ts` y `e2e/cupones-tienda.spec.ts`.
