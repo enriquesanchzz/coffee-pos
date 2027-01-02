@@ -17,7 +17,7 @@ import {
 import { quizOptions } from "@/lib/store-quiz";
 import { cn, formatStorePrice } from "@/lib/utils";
 import { flyToCart } from "./cart-fly";
-import type { LoyaltyStripData } from "./loyalty-strip";
+import { LoyaltyFacts, type LoyaltyStripData } from "./loyalty-strip";
 import { ProductCard } from "./product-card";
 import { StoreBanners } from "./store-banners";
 import { openCartPanel } from "./store-cart-panel";
@@ -40,6 +40,7 @@ export function StoreHome({
   banners,
   bannerSeconds,
   loyalty,
+  loyaltyFacts,
   points,
   onAnnounce,
 }: {
@@ -49,6 +50,8 @@ export function StoreHome({
   banners: StoreBannerView[];
   bannerSeconds: number;
   loyalty: LoyaltyStripData | null;
+  // Reglas y premios vigentes (Clientes → Lealtad).
+  loyaltyFacts: string[];
   points: number | null;
   onAnnounce: (message: string) => void;
 }) {
@@ -129,7 +132,7 @@ export function StoreHome({
       {unique.length > 0 && <Unique products={unique} onAnnounce={onAnnounce} />}
       <div className={cn(WRAP, "grid gap-4 py-8 md:grid-cols-2 md:gap-6 md:py-14")}>
         <QuizInvite hasCats={hasCats} />
-        <CardInvite loyalty={loyalty} points={points} />
+        <CardInvite loyalty={loyalty} facts={loyaltyFacts} points={points} />
       </div>
     </>
   );
@@ -398,7 +401,7 @@ function QuizInvite({ hasCats }: { hasCats: boolean }) {
 
 // (7) Tarjeta: con sesión, sus puntos; si no, la invitación con el texto de
 // Configuración → Sitio web (vacío = no sale).
-function CardInvite({ loyalty, points }: { loyalty: LoyaltyStripData | null; points: number | null }) {
+function CardInvite({ loyalty, facts, points }: { loyalty: LoyaltyStripData | null; facts: string[]; points: number | null }) {
   const button = "flex min-h-[58px] items-center justify-center rounded-[18px] border-2 border-pdp-ink px-4 text-lg font-bold";
   if (points !== null) {
     return (
@@ -406,6 +409,7 @@ function CardInvite({ loyalty, points }: { loyalty: LoyaltyStripData | null; poi
         <h2 id="tu-tarjeta" className={PANEL_TITLE}>
           {points === 1 ? "Tienes 1 punto" : `Tienes ${points.toLocaleString("es-MX")} puntos`}
         </h2>
+        <LoyaltyFacts facts={facts} className="text-lg" />
         <Link href="/cuenta" className={button}>
           Ver mi tarjeta
         </Link>
@@ -418,6 +422,7 @@ function CardInvite({ loyalty, points }: { loyalty: LoyaltyStripData | null; poi
       <h2 id="tu-tarjeta" className={PANEL_TITLE}>
         {loyalty.text}
       </h2>
+      <LoyaltyFacts facts={facts} className="text-lg" />
       {loyalty.href && (
         <Link href={loyalty.href} className={button}>
           Quiero mi tarjeta gratis

@@ -3,6 +3,13 @@
 @tailwind utilities;
 
 @layer base {
+  /* El navegador no deja que un fieldset sea más angosto que su contenido:
+     una tabla adentro lo ensanchaba y el formulario se salía de la pantalla
+     en celular. */
+  fieldset {
+    min-width: 0;
+  }
+
   :root {
     --background: 30 20% 98%;
     --foreground: 24 10% 12%;

@@ -8,17 +8,17 @@ import { diffFields } from "@/lib/audit-shared";
 import { revalidatePath } from "next/cache";
 import { Prisma, ProductType, UnitOfMeasure, VariantTemperature, type ChewLevel, type DogSize, type ItemCondition } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { DEFAULT_BRANCH_ID } from "@/lib/constants";
+import { DEFAULT_BRANCH_ID, DELIVERY_CATEGORY_ID } from "@/lib/constants";
 import { getSessionEmployeeId, assertSessionEmployee, SessionExpiredError } from "@/lib/session";
 import { requirePermission, requireAdminRole } from "@/lib/permissions";
-import { addPetStockEntry, ensurePetStockItems } from "@/lib/pet-stock";
+import { addPetStockEntry, ensurePetStockItems, NO_SUPPLIER_NAME, setStockItemCost, supplierByName } from "@/lib/pet-stock";
 import { saveStockItemSettings } from "@/lib/stock-item-settings";
 import { recordRecipeCostSnapshot } from "@/lib/recipe-cost";
 import { getVariantRecipeDetail } from "@/lib/recipes";
 import { assertMoney, normalizeImageUrl, normalizeProductPhotos } from "@/lib/validation";
 import { isBusinessUnit } from "@/lib/business-unit";
 import { normalizeAllergenTags } from "@/lib/allergens";
-import { normalizeTraits } from "@/lib/product-traits";
+import { canMoveToUnit, normalizeTraits } from "@/lib/product-traits";
 import { generateInternalEan13, normalizeBarcode } from "@/lib/barcode";
 import { canonicalBrand } from "@/lib/canonical-brand";
 import { DOG_SIZES } from "@/lib/store-look";
@@ -323,8 +323,6 @@ async function freeInternalBarcode(tx: Prisma.TransactionClient): Promise<string
   throw new Error("No se pudo generar un código único. Intenta de nuevo.");
 }
 
-const NO_SUPPLIER_NAME = "Sin proveedor";
-
 // Costo por pieza al dar de alta (Pet Shop de reventa): el costo activo de
 // su artículo de inventario, como si viniera de Compras, con su historial.
 async function saveInitialCosts(
@@ -348,10 +346,7 @@ async function saveInitialCosts(
     supplier = await tx.supplier.findFirst({ where: { id: supplierId, isActive: true } });
     if (!supplier) throw new Error("Ese proveedor ya no está activo. Elige otro.");
   } else {
-    const name = typedName || NO_SUPPLIER_NAME;
-    supplier =
-      (await tx.supplier.findFirst({ where: { name: { equals: name, mode: "insensitive" }, isActive: true } })) ??
-      (await tx.supplier.create({ data: { name } }));
+    supplier = await supplierByName(tx, typedName || NO_SUPPLIER_NAME);
   }
 
   for (const { variantId, cost } of withItem) {
@@ -1062,13 +1057,14 @@ export const createProductCategory = safeAction(async function createProductCate
   return { id: category.id };
 });
 
-// Vista de producto (tabla con todas sus variantes): precio y si está
-// activa, varias a la vez. La receta, modificadores y demás campos se
+// Vista de producto (tabla con todas sus variantes): precio, costo por pieza
+// (Pet Shop de reventa) y si está activa, varias a la vez. La receta, modificadores y demás campos se
 // siguen editando al abrir cada variante (updateVariantRecipe).
 export const updateVariantsQuick = safeAction(async function updateVariantsQuick(input: {
   employeeId: string;
   productId: string;
-  variants: { variantId: string; price: number; isActive: boolean }[];
+  // cost: solo si cambió.
+  variants: { variantId: string; price: number; isActive: boolean; cost?: number }[];
 }) {
   await assertSessionEmployee(input.employeeId);
   await requirePermission(input.employeeId, DEFAULT_BRANCH_ID, "RECETA_MODIFICAR");
@@ -1077,6 +1073,10 @@ export const updateVariantsQuick = safeAction(async function updateVariantsQuick
   for (const v of input.variants) {
     if (!(v.price > 0)) throw new Error("Cada precio debe ser mayor a cero.");
     assertMoney(v.price, "El precio");
+    if (v.cost !== undefined) {
+      if (!(v.cost > 0)) throw new Error("Cada costo debe ser mayor a cero.");
+      assertMoney(v.cost, "El costo");
+    }
   }
   await prisma.$transaction(async (tx) => {
     const owned = await tx.productVariant.count({
@@ -1087,9 +1087,15 @@ export const updateVariantsQuick = safeAction(async function updateVariantsQuick
     }
     const before = await tx.productVariant.findMany({
       where: { id: { in: input.variants.map((v) => v.variantId) } },
-      select: { id: true, name: true, price: true, isActive: true, product: { select: { name: true } } },
+      select: { id: true, name: true, price: true, isActive: true, stockItemId: true, product: { select: { name: true } } },
     });
+    const oldCosts = new Map<string, number | null>();
     for (const v of input.variants) {
+      if (v.cost !== undefined) {
+        const stockItemId = before.find((b) => b.id === v.variantId)?.stockItemId;
+        if (!stockItemId) throw new Error("El costo solo se captura aquí en productos de reventa de Pet Shop.");
+        oldCosts.set(v.variantId, await setStockItemCost(tx, stockItemId, v.cost));
+      }
       await tx.productVariant.update({
         where: { id: v.variantId },
         data: { price: Math.round(v.price * 100) / 100, isActive: v.isActive },
@@ -1101,12 +1107,13 @@ export const updateVariantsQuick = safeAction(async function updateVariantsQuick
       const old = before.find((b) => b.id === v.variantId);
       if (!old) continue;
       const diff = diffFields(
-        { precio: old.price, activo: old.isActive },
-        { precio: Math.round(v.price * 100) / 100, activo: v.isActive }
+        { precio: old.price, activo: old.isActive, costo: oldCosts.get(v.variantId) ?? null },
+        { precio: Math.round(v.price * 100) / 100, activo: v.isActive, costo: v.cost ?? null }
       );
       if (Object.keys(diff).length === 0) continue;
       cambios[old.name] = diff;
       if (diff.precio) lines.push(`${old.name} $${diff.precio.antes} → $${diff.precio.despues}`);
+      if (diff.costo) lines.push(`${old.name} costo ${diff.costo.antes ? `$${diff.costo.antes}` : "sin capturar"} → $${diff.costo.despues}`);
       if (diff.activo) lines.push(`${old.name} ${v.isActive ? "activada" : "desactivada"}`);
     }
     if (lines.length > 0) {
@@ -1208,6 +1215,55 @@ export const setProductActive = safeAction(async function setProductActive(input
   revalidatePath("/productos");
   revalidatePath("/pos");
   revalidatePath("/tienda");
+});
+
+// Pasar un producto ya creado a otra categoría. Lo de Pet Shop con inventario
+// propio (o kits) se queda en Pet Shop; lo de Cafetería que se revende sí
+// puede pasar a Pet Shop, y ahí estrena inventario en cero.
+export const setProductCategory = safeAction(async function setProductCategory(input: {
+  employeeId: string;
+  productId: string;
+  categoryId: string;
+}) {
+  await assertSessionEmployee(input.employeeId);
+  await requirePermission(input.employeeId, DEFAULT_BRANCH_ID, "RECETA_MODIFICAR");
+  await requireAdminRole(input.employeeId, DEFAULT_BRANCH_ID);
+  if (PROTECTED_PRODUCT_IDS.has(input.productId) || input.categoryId === DELIVERY_CATEGORY_ID) {
+    throw new Error("Los envíos de la tienda los maneja el sistema.");
+  }
+  await prisma.$transaction(async (tx) => {
+    const product = await tx.product.findUnique({
+      where: { id: input.productId },
+      select: { name: true, type: true, categoryId: true, category: { select: { name: true, businessUnit: true } } },
+    });
+    if (!product) throw new Error("El producto ya no existe.");
+    const target = await tx.productCategory.findUnique({
+      where: { id: input.categoryId },
+      select: { name: true, businessUnit: true },
+    });
+    if (!target) throw new Error("La categoría elegida ya no existe.");
+    if (product.categoryId === input.categoryId) return;
+    if (!canMoveToUnit(product.type, product.category.businessUnit, target.businessUnit)) {
+      throw new Error("Este producto solo puede pasar a una categoría del mismo negocio.");
+    }
+    await tx.product.update({ where: { id: input.productId }, data: { categoryId: input.categoryId } });
+    await ensurePetStockItems(tx);
+    await recordAudit(
+      {
+        action: "catalogo.producto",
+        actorId: input.employeeId,
+        summary: `${product.name}: categoría ${product.category.name} → ${target.name}`,
+        entityType: "Product",
+        entityId: input.productId,
+        details: { categoria: { antes: product.category.name, despues: target.name } },
+      },
+      tx
+    );
+  });
+  revalidatePath("/productos");
+  revalidatePath("/inventario");
+  revalidatePath("/pos");
+  revalidatePath("/tienda", "layout");
 });
 
 // Cambiar en qué varían las variantes de un producto ya creado (Color,

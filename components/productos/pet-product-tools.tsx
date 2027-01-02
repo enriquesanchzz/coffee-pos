@@ -316,8 +316,9 @@ export function PetProductTools({
               <div className="flex flex-col gap-1">
                 <p className="font-medium">Medidas de la prenda y peso del perro</p>
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[34rem] text-sm">
-                    <thead>
+                  <table className="w-full text-sm max-md:block md:min-w-[34rem]">
+                    {/* En celular cada opción es un bloque y cada medida lleva su nombre. */}
+                    <thead className="max-md:hidden">
                       <tr className="text-left text-muted-foreground">
                         <th scope="col" className="py-1 pr-2 font-medium">
                           Opción
@@ -329,21 +330,30 @@ export function PetProductTools({
                         ))}
                       </tr>
                     </thead>
-                    <tbody>
+                    <tbody className="max-md:block">
                       {sheet.measures.map((m) => {
                         const variant = product.variants.find((v) => v.id === m.variantId);
                         const label = variant ? `${variant.name}${variant.size ? ` · ${variant.size}` : ""}` : "";
                         return (
-                          <tr key={m.variantId}>
-                            <th scope="row" className="max-w-[10rem] truncate py-1 pr-2 text-left font-normal">
+                          <tr
+                            key={m.variantId}
+                            className="max-md:grid max-md:grid-cols-3 max-md:gap-x-2 max-md:border-b max-md:border-border max-md:py-2 max-md:last:border-0"
+                          >
+                            <th
+                              scope="row"
+                              className="py-1 pr-2 text-left font-normal max-md:col-span-3 max-md:font-medium md:max-w-[10rem] md:truncate"
+                            >
                               {label}
                             </th>
                             {MEASURE_FIELDS.map((f) => (
-                              <td key={f.key} className="px-1 py-1">
+                              <td key={f.key} className="py-1 md:px-1">
+                                <span className="mb-1 block text-xs text-muted-foreground md:hidden" aria-hidden="true">
+                                  {f.label} ({f.unit})
+                                </span>
                                 <Input
                                   aria-label={`${f.label} (${f.unit}) de ${label}`}
                                   inputMode="decimal"
-                                  className="h-9 w-20"
+                                  className="h-9 w-20 max-md:h-11 max-md:w-full"
                                   value={m[f.key]}
                                   onChange={(e) => setMeasure(m.variantId, f.key, e.target.value)}
                                 />
@@ -367,7 +377,7 @@ export function PetProductTools({
                 id={`chew-${product.id}`}
                 value={sheet.chewLevel}
                 onChange={(e) => setSheetField("chewLevel", e.target.value as ChewLevelValue | "")}
-                className="h-10 w-fit rounded-md border border-input bg-background px-3 text-sm"
+                className="h-10 w-fit max-w-full rounded-md border border-input bg-background px-3 text-sm"
               >
                 <option value="">Sin indicar</option>
                 {CHEW_LEVELS.map((c) => (

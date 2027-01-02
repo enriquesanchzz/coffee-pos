@@ -34,6 +34,7 @@ import { NewProductForm } from "./new-product-form";
 import { PetProductTools } from "./pet-product-tools";
 import { PetVariantPanel } from "./pet-variant-panel";
 import { ProductCard } from "./product-card";
+import { ProductCategoryCard } from "./product-category-card";
 import { ProductDangerZone } from "./product-danger-zone";
 import { CategoriesDialog, ProductsMenu } from "./products-menu";
 import { PromoPriceCard } from "./promo-price-card";
@@ -319,6 +320,8 @@ export function ProductosWorkspace({
                 )}
               </div>
             </div>
+
+            <ProductCategoryCard product={selectedProduct} categories={categories} employeeId={employeeId} />
 
             {selectedProduct.businessUnit === "PET_SHOP" && selectedProduct.type === "REVENTA_DIRECTA" && (
               <PetProductTools product={selectedProduct} employeeId={employeeId} brands={brands} />

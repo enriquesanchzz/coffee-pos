@@ -17,15 +17,25 @@ import { PetStockBadges } from "./pet-stock-badges";
 
 const updateVariantsQuick = withActionErrors(updateVariantsQuickAction);
 
-type Draft = { price: string; isActive: boolean };
+type Draft = { price: string; cost: string; isActive: boolean };
+type Variant = RecipeOverviewProduct["variants"][number];
+
+const draftOf = (v: Variant): Draft => ({
+  price: v.price.toFixed(2),
+  cost: v.cost === null ? "" : String(v.cost),
+  isActive: v.isActive,
+});
 
 function draftsOf(product: RecipeOverviewProduct): Record<string, Draft> {
-  return Object.fromEntries(product.variants.map((v) => [v.id, { price: v.price.toFixed(2), isActive: v.isActive }]));
+  return Object.fromEntries(product.variants.map((v) => [v.id, draftOf(v)]));
 }
 
+// Borrar un costo ya guardado también cuenta (y no se deja guardar vacío).
+const costChanged = (v: Variant, d: Draft) => (d.cost.trim() === "" ? v.cost !== null : Number(d.cost) !== v.cost);
+
 // Todas las variantes de un producto a la vez (dic 2026): el producto se ve
-// como un solo objeto y el precio (y si está activa) de cada variante se
-// cambia ahí mismo; "Abrir" lleva al detalle de una (receta, modificadores,
+// como un solo objeto y el precio, el costo por pieza (Pet Shop) y si está
+// activa cada variante se cambian ahí mismo; "Abrir" lleva al detalle de una (receta, modificadores,
 // código de barras, existencias).
 export function VariantsTable({
   product,
@@ -51,11 +61,14 @@ export function VariantsTable({
     () =>
       product.variants.filter((v) => {
         const d = drafts[v.id];
-        return d && (Number(d.price) !== v.price || d.isActive !== v.isActive);
+        return d && (Number(d.price) !== v.price || d.isActive !== v.isActive || costChanged(v, d));
       }),
     [product.variants, drafts]
   );
-  const invalid = changed.some((v) => !(Number(drafts[v.id].price) > 0));
+  const invalid = changed.some((v) => {
+    const d = drafts[v.id];
+    return !(Number(d.price) > 0) || (costChanged(v, d) && !(Number(d.cost) > 0));
+  });
 
   function save() {
     setError(null);
@@ -64,7 +77,15 @@ export function VariantsTable({
         await updateVariantsQuick({
           employeeId,
           productId: product.id,
-          variants: changed.map((v) => ({ variantId: v.id, price: Number(drafts[v.id].price), isActive: drafts[v.id].isActive })),
+          variants: changed.map((v) => {
+            const d = drafts[v.id];
+            return {
+              variantId: v.id,
+              price: Number(d.price),
+              isActive: d.isActive,
+              ...(costChanged(v, d) ? { cost: Number(d.cost) } : {}),
+            };
+          }),
         });
         notify(changed.length === 1 ? "Variante actualizada." : `${changed.length} variantes actualizadas.`);
         router.refresh();
@@ -88,11 +109,13 @@ export function VariantsTable({
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[34rem] text-sm">
-            <thead>
+          <table className="w-full text-sm max-md:block md:min-w-[34rem]">
+            {/* En celular cada variante es un bloque y cada dato lleva su nombre. */}
+            <thead className="max-md:hidden">
               <tr className="border-b border-border text-left text-xs text-muted-foreground">
                 <th className="py-2 pr-3 font-medium">Variante</th>
                 <th className="py-2 pr-3 font-medium">Precio</th>
+                {isPet && <th className="py-2 pr-3 font-medium">Costo</th>}
                 {isPet && <th className="py-2 pr-3 font-medium">Existencias</th>}
                 <th className="py-2 pr-3 font-medium">Activa</th>
                 <th className="py-2 font-medium">
@@ -100,9 +123,9 @@ export function VariantsTable({
                 </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="max-md:block">
               {product.variants.map((variant) => {
-                const draft = drafts[variant.id] ?? { price: variant.price.toFixed(2), isActive: variant.isActive };
+                const draft = drafts[variant.id] ?? draftOf(variant);
                 // Con propiedades (Color, Tamaño…), sus valores; si no, talla y color.
                 const details = [
                   variant.temperature ? temperatureLabels[variant.temperature] : null,
@@ -112,16 +135,20 @@ export function VariantsTable({
                     : [variant.size, variant.color]),
                 ].filter(Boolean);
                 return (
-                  <tr key={variant.id} className="border-b border-border last:border-0">
-                    <td className="py-2 pr-3">
+                  <tr
+                    key={variant.id}
+                    className="border-b border-border last:border-0 max-md:grid max-md:grid-cols-2 max-md:items-end max-md:gap-x-3 max-md:py-2"
+                  >
+                    <td className="py-2 pr-3 max-md:col-span-2">
                       <p className="font-medium">{variant.name}</p>
                       {details.length > 0 && <p className="text-xs text-muted-foreground">{details.join(" · ")}</p>}
                       {isPet && (
                         <p className="font-mono text-xs text-muted-foreground">{variant.barcode ?? "Sin código"}</p>
                       )}
                     </td>
-                    <td className="py-2 pr-3">
-                      <div className="relative w-28">
+                    <td className="py-2 pr-3 max-md:pr-0">
+                      <MobileLabel>Precio</MobileLabel>
+                      <div className="relative w-28 max-md:w-full">
                         <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
                         <Input
                           type="number"
@@ -135,7 +162,35 @@ export function VariantsTable({
                         />
                       </div>
                     </td>
-                    {isPet && <td className="py-2 pr-3">{variant.stock ? <PetStockBadges variant={variant} /> : "—"}</td>}
+                    {isPet && (
+                      <td className="py-2 pr-3 max-md:pr-0">
+                        <MobileLabel>Costo</MobileLabel>
+                        {variant.stock ? (
+                          <div className="relative w-28 max-md:w-full">
+                            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
+                            <Input
+                              type="number"
+                              min="0"
+                              step="0.5"
+                              inputMode="decimal"
+                              placeholder="Sin costo"
+                              aria-label={`Costo de ${variant.name}`}
+                              value={draft.cost}
+                              onChange={(e) => setDrafts((prev) => ({ ...prev, [variant.id]: { ...draft, cost: e.target.value } }))}
+                              className="h-11 pl-6 tabular-nums"
+                            />
+                          </div>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    )}
+                    {isPet && (
+                      <td className="py-2 pr-3 max-md:col-span-2">
+                        <MobileLabel>Existencias</MobileLabel>
+                        {variant.stock ? <PetStockBadges variant={variant} /> : "—"}
+                      </td>
+                    )}
                     <td className="py-2 pr-3">
                       <label className="flex h-11 items-center gap-2">
                         <input
@@ -145,6 +200,9 @@ export function VariantsTable({
                           checked={draft.isActive}
                           onChange={(e) => setDrafts((prev) => ({ ...prev, [variant.id]: { ...draft, isActive: e.target.checked } }))}
                         />
+                        <span className="md:hidden" aria-hidden="true">
+                          Activa
+                        </span>
                       </label>
                     </td>
                     <td className="py-2 text-right">
@@ -178,17 +236,26 @@ export function VariantsTable({
               </Button>
               <p className="text-xs text-muted-foreground">
                 {changed.length} sin guardar
-                {changed.length === 1 && ` (antes ${formatCurrency(changed[0].price)})`}
+                {changed.length === 1 && Number(drafts[changed[0].id].price) !== changed[0].price && ` (antes ${formatCurrency(changed[0].price)})`}
               </p>
             </>
           )}
         </div>
         <p className="text-xs text-muted-foreground">
           {isPet
-            ? "El código de barras, las existencias y los demás datos se editan al abrir cada variante."
+            ? "El costo es por pieza. El código de barras, las existencias y los demás datos se editan al abrir cada variante."
             : "La receta, los modificadores y los demás datos se editan al abrir cada variante."}
         </p>
       </CardContent>
     </Card>
+  );
+}
+
+// Nombre del dato en celular, donde la tabla no lleva encabezados.
+function MobileLabel({ children }: { children: string }) {
+  return (
+    <span className="mb-1 block text-xs text-muted-foreground md:hidden" aria-hidden="true">
+      {children}
+    </span>
   );
 }

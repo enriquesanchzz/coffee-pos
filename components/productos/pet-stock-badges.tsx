@@ -13,7 +13,7 @@ export function PetStockBadges({ variant }: { variant: RecipeOverviewVariant }) 
   const stock = variant.stock!;
   const summary = todayKey ? expirySummary(stock.lots, todayKey) : null;
   return (
-    <div className="flex flex-col items-center gap-1">
+    <div className="flex flex-col items-center max-md:items-start gap-1">
       <p className={stock.onHand > 0 ? "text-sm font-medium tabular-nums" : "text-sm font-medium text-destructive"}>
         {stock.onHand} {stock.onHand === 1 ? "pieza" : "piezas"}
       </p>
