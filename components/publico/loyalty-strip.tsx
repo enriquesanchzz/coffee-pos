@@ -1,11 +1,40 @@
 import Link from "next/link";
 import { Gift } from "lucide-react";
+import type { LoyaltyInfo } from "@/lib/loyalty-info";
 
 // Franja de lealtad de la tienda (bajo el buscador y en el carrito):
 // "Gana puntos en cada compra · Crea tu tarjeta →". El texto sale de
 // Configuración → Sitio web (Regla 0); vacío, o con sesión iniciada, no hay
 // franja. El enlace al registro solo si el registro en línea está abierto.
 export type LoyaltyStripData = { text: string; href: string | null };
+
+// Lo que hoy da el programa, de Clientes → Lealtad: cómo se ganan puntos en
+// lo que vende la tienda (Pet Shop), el primer premio y el regalo de
+// bienvenida (solo sin sesión). Así un cambio ahí se ve en la portada aunque
+// el texto de la franja esté escrito a mano.
+export function loyaltyFacts(info: LoyaltyInfo, signedIn: boolean): string[] {
+  const earn = info.earn.find((e) => e.business === "Pet Shop");
+  const ladder = info.ladders.find((l) => l.label === null || l.label === "Pet Shop");
+  const first = ladder?.tiers.find((t) => t.reward);
+  return [
+    earn?.sentence ?? null,
+    first ? `Con ${first.points.toLocaleString("es-MX")} ${first.points === 1 ? "punto" : "puntos"}: ${first.reward}.` : null,
+    !signedIn && info.welcome
+      ? `Regalo de bienvenida: ${info.welcome}${info.welcomeMinPurchase > 0 ? ` en compras desde $${info.welcomeMinPurchase.toLocaleString("es-MX")}` : ""}.`
+      : null,
+  ].filter((t): t is string => !!t);
+}
+
+export function LoyaltyFacts({ facts, className }: { facts: string[]; className?: string }) {
+  if (facts.length === 0) return null;
+  return (
+    <ul data-testid="reglas-lealtad" className={className}>
+      {facts.map((f) => (
+        <li key={f}>{f}</li>
+      ))}
+    </ul>
+  );
+}
 
 export function loyaltyStripData(
   settings: { storeLoyaltyText: string | null; webSignupEnabled: boolean },

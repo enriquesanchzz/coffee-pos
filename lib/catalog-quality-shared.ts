@@ -32,7 +32,7 @@ export const QUALITY_LABELS: Record<QualityKind, { title: string; hint: string }
   "sin-descripcion": { title: "Sin descripción", hint: "Agrega para qué sirve, materiales o medidas en la ficha de la tienda." },
   "sin-costo": {
     title: "Sin costo registrado",
-    hint: "Sin costo no se puede calcular el margen ni la utilidad. Cotízalo en Compras o en la receta.",
+    hint: "Sin costo no se puede calcular el margen ni la utilidad. Captúralo en el producto, en Compras o en la receta.",
   },
 };
 

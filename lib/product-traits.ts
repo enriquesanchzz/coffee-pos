@@ -1,4 +1,4 @@
-import type { BusinessUnit, ProductTrait } from "@prisma/client";
+import type { BusinessUnit, ProductTrait, ProductType } from "@prisma/client";
 
 // Qué datos pide el alta de un producto según su categoría (Productos →
 // Editar categoría). Una subcategoría hereda los de su categoría padre
@@ -73,6 +73,13 @@ export function effectiveTraits(categoryId: string, categories: readonly TraitCa
   const parent = category.parentId ? byId.get(category.parentId) : undefined;
   const source = parent && category.inheritTraits ? parent : category;
   return ORDER.filter((t) => source.traits.includes(t));
+}
+
+// Si un producto puede pasar a una categoría de ese negocio: dentro del suyo
+// siempre; a otro, solo lo de reventa de Cafetería a Pet Shop (al revés
+// perdería el control de sus existencias).
+export function canMoveToUnit(type: ProductType, from: BusinessUnit, to: BusinessUnit) {
+  return from === to || (type === "REVENTA_DIRECTA" && from === "CAFE" && to === "PET_SHOP");
 }
 
 export function hasTrait(traits: readonly ProductTrait[], trait: ProductTrait) {

@@ -206,3 +206,31 @@ export async function addPetStockEntry(
     },
   });
 }
+
+// Nombre del proveedor cuando se captura un costo sin decir de quién es.
+export const NO_SUPPLIER_NAME = "Sin proveedor";
+
+export async function supplierByName(tx: Prisma.TransactionClient, name: string) {
+  return (
+    (await tx.supplier.findFirst({ where: { name: { equals: name, mode: "insensitive" }, isActive: true } })) ??
+    (await tx.supplier.create({ data: { name } }))
+  );
+}
+
+// Cambia el costo por pieza de un artículo ya creado (Productos → tabla de
+// variantes): el del proveedor elegido o, si no tiene, uno "Sin proveedor".
+// Devuelve el costo anterior.
+export async function setStockItemCost(tx: Prisma.TransactionClient, ingredientId: string, cost: number): Promise<number | null> {
+  const selected = await tx.ingredientSupplier.findFirst({ where: { ingredientId, isSelected: true } });
+  const supplierId = selected?.supplierId ?? (await supplierByName(tx, NO_SUPPLIER_NAME)).id;
+  const link = await tx.ingredientSupplier.upsert({
+    where: { ingredientId_supplierId: { ingredientId, supplierId } },
+    update: { cost, costUnit: "PIEZA", isSelected: true },
+    create: { ingredientId, supplierId, cost, costUnit: "PIEZA", isSelected: true },
+  });
+  const previousCost = selected?.cost ?? null;
+  await tx.ingredientCostHistory.create({
+    data: { ingredientId, ingredientSupplierId: link.id, previousCost, newCost: cost, costUnit: "PIEZA", source: "Productos" },
+  });
+  return previousCost?.toNumber() ?? null;
+}

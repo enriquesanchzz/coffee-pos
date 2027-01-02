@@ -4,6 +4,7 @@ import { getBusinessSettings } from "@/lib/settings";
 import { getStoreCatalog, getStoreCollections } from "@/lib/online-store";
 import { contactWhatsApp, fulfillmentPhrase, storeFacts } from "@/lib/store-text";
 import { isOnlinePaymentReady } from "@/lib/clip";
+import { getLoyaltyInfo } from "@/lib/loyalty-info";
 import { getWalletSummary } from "@/lib/loyalty-wallet";
 import { prisma } from "@/lib/prisma";
 import { absoluteUrl, publicSiteOrigin } from "@/lib/public-site";
@@ -15,7 +16,7 @@ import { JsonLd } from "@/components/publico/json-ld";
 import { StoreShell } from "@/components/publico/store-shell";
 import { StoreCatalog } from "@/components/publico/store-catalog";
 import { StoreHero } from "@/components/publico/store-hero";
-import { loyaltyStripData } from "@/components/publico/loyalty-strip";
+import { loyaltyFacts, loyaltyStripData } from "@/components/publico/loyalty-strip";
 import { getSignedInCustomer } from "@/lib/customer-account";
 import { StoreComingSoon } from "@/components/publico/store-coming-soon";
 import { getLiveStoreBanners } from "@/lib/store-banners";
@@ -93,13 +94,14 @@ export default async function TiendaPage({ searchParams }: Props) {
   }
   if (!settings.storeOpen) redirect("/registro");
   const origin = publicSiteOrigin();
-  const [products, collections, me, banners, params, onlinePayment] = await Promise.all([
+  const [products, collections, me, banners, params, onlinePayment, loyaltyInfo] = await Promise.all([
     getStoreCatalog(),
     getStoreCollections(settings.storeGiftMaxPrice),
     getSignedInCustomer(),
     getLiveStoreBanners(),
     searchParams,
     isOnlinePaymentReady(),
+    getLoyaltyInfo(settings),
   ]);
   const wallet = me ? await getWalletSummary(prisma, me.id) : null;
 
@@ -138,6 +140,7 @@ export default async function TiendaPage({ searchParams }: Props) {
           products={products}
           collections={collections}
           loyalty={loyaltyStripData(settings, me !== null)}
+          loyaltyFacts={loyaltyFacts(loyaltyInfo, me !== null)}
           banners={banners.banners}
           bannerSeconds={banners.seconds}
           facts={storeFacts(settings, onlinePayment)}

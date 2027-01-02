@@ -202,6 +202,8 @@ export type RecipeOverviewVariant = {
   stock: VariantStockInfo | null;
   // Kit: cuántos alcanzan con sus piezas; null si no es kit.
   kitStock: number | null;
+  // Pet Shop de reventa: costo por pieza (proveedor elegido); null = sin costo.
+  cost: number | null;
 } & GarmentMeasures;
 
 export type RecipeOverviewProduct = {
@@ -252,6 +254,7 @@ export async function getRecipeOverview(): Promise<RecipeOverviewProduct[]> {
         orderBy: [{ sizeOz: { sort: "asc", nulls: "last" } }, { price: "asc" }, { temperature: "asc" }],
         include: {
           _count: { select: { kitComponents: true } },
+          stockItem: { select: { suppliers: { where: { isSelected: true }, take: 1, select: { cost: true } } } },
           recipes: {
             where: { kind: "PRODUCTO_VENDIBLE" },
             include: {
@@ -323,6 +326,7 @@ export async function getRecipeOverview(): Promise<RecipeOverviewProduct[]> {
       weightMaxKg: variant.weightMaxKg?.toNumber() ?? null,
       stock: variant.stockItemId ? stockInfo.get(variant.stockItemId) ?? { onHand: 0, lots: [], lowStockAlert: null, storageLocation: null } : null,
       kitStock: variant._count.kitComponents > 0 ? (kitStock.get(variant.id) ?? 0) : null,
+      cost: variant.stockItem?.suppliers[0]?.cost.toNumber() ?? null,
     })),
   }));
 }

@@ -366,7 +366,8 @@ export const setLoyaltyEarnPercent = safeAction(auditSettings("Puntos por produc
   } else {
     throw new Error("Elige una categoría o un producto.");
   }
-  revalidatePath("/clientes/lealtad");
+  // También la tienda, el registro y la tarjeta.
+  revalidatePath("/", "layout");
 }));
 
 // Cupones de cumpleaños (lib/birthdays.ts). No tocan puntos ni niveles, así
@@ -543,7 +544,8 @@ export const saveLoyaltyTier = safeAction(async function saveLoyaltyTier(input: 
   await saveLoyaltyChange((tx) =>
     id ? tx.loyaltyTier.update({ where: { id }, data }) : tx.loyaltyTier.create({ data })
   );
-  revalidatePath("/clientes/lealtad");
+  // También la tienda, el registro y la tarjeta.
+  revalidatePath("/", "layout");
 });
 
 // Borrar un nivel: el nivel de cada cliente se calcula al vuelo con los
@@ -555,7 +557,8 @@ export const deleteLoyaltyTier = safeAction(async function deleteLoyaltyTier(id:
     await tx.loyaltyCard.updateMany({ where: { tierId: id }, data: { tierId: null } });
     await tx.loyaltyTier.delete({ where: { id } });
   });
-  revalidatePath("/clientes/lealtad");
+  // También la tienda, el registro y la tarjeta.
+  revalidatePath("/", "layout");
 });
 
 export const updateDiscountSettings = safeAction(auditSettings("Descuentos", async function updateDiscountSettings(input: {

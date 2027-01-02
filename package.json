@@ -19,6 +19,7 @@
     "loyalty:convert": "dotenv -e .env -- ts-node -T -O '{\"module\":\"commonjs\",\"moduleResolution\":\"node\"}' prisma/convert-loyalty-points.ts",
     "test:e2e": "playwright test",
     "test:unit": "tsx --test tests/unit/*.test.ts",
+    "base:limpiar": "tsx scripts/limpiar-base.ts",
     "qa:archivar": "dotenv -e .env -- tsx scripts/archivar-datos-qa.ts"
   },
   "prisma": {

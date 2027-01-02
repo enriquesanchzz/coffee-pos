@@ -463,7 +463,8 @@ export function OnlineStoreForm({ initial, siteUrl }: { initial: BusinessSetting
         />
         <p className="text-xs text-muted-foreground">
           Sale bajo el buscador de la tienda y en el carrito, con &quot;Crea tu tarjeta →&quot; si el registro en línea está
-          abierto. No se muestra a quien ya inició sesión. Vacío = sin franja.
+          abierto. No se muestra a quien ya inició sesión. Vacío = sin franja. Este texto es fijo: las reglas y los premios de
+          Clientes → Lealtad salen solos debajo de él en la portada.
         </p>
       </div>
     </SettingsCard>

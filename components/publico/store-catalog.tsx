@@ -64,6 +64,7 @@ export function StoreCatalog({
   products,
   collections = [],
   loyalty = null,
+  loyaltyFacts = [],
   banners = [],
   bannerSeconds = 5,
   facts,
@@ -77,6 +78,8 @@ export function StoreCatalog({
   bannerSeconds?: number;
   // Invitación a la tarjeta (sin sesión y con texto configurado).
   loyalty?: LoyaltyStripData | null;
+  // Reglas y premios vigentes, para la portada.
+  loyaltyFacts?: string[];
   // Los tres datos con ícono (lib/store-text.ts storeFacts).
   facts: StoreFact[];
   // Puntos del cliente con sesión abierta.
@@ -267,6 +270,7 @@ export function StoreCatalog({
           banners={banners}
           bannerSeconds={bannerSeconds}
           loyalty={loyalty}
+          loyaltyFacts={loyaltyFacts}
           points={points}
           onAnnounce={setAnnounce}
         />
